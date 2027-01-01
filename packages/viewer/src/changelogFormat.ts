@@ -1,34 +1,34 @@
-// Logika murni layar Settings → Changelog (spec-changelog-screen, board ay0Rc "spec"): format tanggal lokal,
-// label relatif hari, perbandingan versi, state dot rail, dan penanda rilis stable di antara nightly.
-// Tanpa impor relatif (pola updates.ts/files.ts): dites langsung di Node lewat tsconfig.test.json.
+// Pure logic of the Settings → Changelog screen (spec-changelog-screen, board ay0Rc "spec"): local date format,
+// relative day labels, version comparison, rail dot state, and stable release markers among nightlies.
+// No relative imports (updates.ts/files.ts pattern): tested directly in Node through tsconfig.test.json.
 
 export type Channel = 'stable' | 'nightly';
 export type Badge = 'breaking' | 'new' | 'improved' | 'fixed' | 'other';
 
 export const BADGE_LABEL: Record<Badge, string> = { breaking: 'Breaking', new: 'New', improved: 'Improved', fixed: 'Fixed', other: 'Other' };
 
-/** Maks entri per rilis sebelum "Show all N changes"; rilis per halaman sebelum "Show older releases". */
+/** Max entries per release before "Show all N changes"; releases per page before "Show older releases". */
 export const MAX_CHANGES = 8;
 export const PAGE_SIZE = 10;
 
 const DATE_FMT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const TIME_FMT = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-/** `MMM D, YYYY · HH:mm` zona waktu lokal, 24 jam (mis. `Dec 1, 2026 · 01:39`). */
+/** `MMM D, YYYY · HH:mm` local time zone, 24 hour (e.g. `Dec 1, 2026 · 01:39`). */
 export function formatReleaseDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   return `${DATE_FMT.format(d)} · ${TIME_FMT.format(d)}`;
 }
 
-/** Jam lokal `HH:mm`. */
+/** Local time `HH:mm`. */
 export function formatTime(d: Date): string {
   return TIME_FMT.format(d);
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** Tooltip tanggal: ISO lokal dengan offset, mis. `2026-12-01 01:39 (UTC+07:00)`. */
+/** Date tooltip: local ISO with offset, e.g. `2026-12-01 01:39 (UTC+07:00)`. */
 export function isoTooltip(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
@@ -38,7 +38,7 @@ export function isoTooltip(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())} (UTC${sign}${pad(Math.floor(a / 60))}:${pad(a % 60)})`;
 }
 
-/** Selisih hari kalender lokal (`now` − `iso`); NaN bila tanggal tidak valid. */
+/** Difference in local calendar days (`now` − `iso`); NaN when the date is invalid. */
 export function daysAgo(iso: string, now: number): number {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return Number.NaN;
@@ -47,7 +47,7 @@ export function daysAgo(iso: string, now: number): number {
   return Math.round((day(n) - day(d)) / 86_400_000);
 }
 
-/** Label relatif: Today · Yesterday · N days ago (≤ 6), lalu tanpa label. */
+/** Relative label: Today · Yesterday · N days ago (≤ 6), then no label. */
 export function relativeDay(iso: string, now: number): string | undefined {
   const n = daysAgo(iso, now);
   if (!Number.isFinite(n) || n < 0) return undefined;
@@ -64,7 +64,7 @@ function parse(v: string): Parsed | undefined {
   return { core: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] ? m[4].split('.') : [] };
 }
 
-/** Bandingkan versi semver (prefix `v` diabaikan; pra-rilis < rilis dengan inti sama). <0, 0, >0. */
+/** Compare semver versions (`v` prefix ignored; pre-release < release with the same core). <0, 0, >0. */
 export function compareVersions(a: string, b: string): number {
   const x = parse(a);
   const y = parse(b);
@@ -86,12 +86,12 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-/** Kanal sebuah versi: `-nightly` → nightly, selain itu stable. */
+/** Channel of a version: `-nightly` → nightly, otherwise stable. */
 export function channelOfVersion(v: string): Channel {
   return /-nightly(\.|$)/.test(v) ? 'nightly' : 'stable';
 }
 
-/** Versi rilis sama dengan versi terpasang (prefix `v` diabaikan). */
+/** Release version equals the installed version (`v` prefix ignored). */
 export function sameVersion(a: string, b: string): boolean {
   return a.replace(/^v/, '') === b.replace(/^v/, '');
 }
@@ -99,8 +99,8 @@ export function sameVersion(a: string, b: string): boolean {
 export type DotState = 'installed' | 'newer' | 'older';
 
 /**
- * Dot rail: hijau = terpasang, accent = lebih baru dari build terpasang (kanal yang sama), abu = lainnya.
- * Versi terpasang tidak diketahui (browser) atau beda kanal → semua abu.
+ * Rail dot: green = installed, accent = newer than the installed build (same channel), grey = others.
+ * Installed version unknown (browser) or another channel → all grey.
  */
 export function dotState(version: string, installed: string | undefined, channel: Channel): DotState {
   if (!installed) return 'older';
@@ -109,16 +109,16 @@ export function dotState(version: string, installed: string | undefined, channel
   return compareVersions(version, installed) > 0 ? 'newer' : 'older';
 }
 
-/** Nightly terbuka bawaan: hari ini dan kemarin; lainnya terlipat. */
+/** Nightlies open by default: today and yesterday; the rest folded. */
 export function nightlyOpenByDefault(iso: string, now: number): boolean {
   const n = daysAgo(iso, now);
   return n === 0 || n === 1;
 }
 
 /**
- * Penanda "vX stable released" di antara nightly: untuk tiap nightly ke-i (terbaru di atas), rilis stable yang
- * terbit setelah nightly ke-(i+1) dan sebelum/sama dengan nightly ke-i → ditampilkan di bawah nightly ke-i.
- * Stable yang lebih tua dari nightly terakhir di daftar tidak ditandai (di luar jendela yang tampil).
+ * "vX stable released" markers among nightlies: for each i-th nightly (newest on top), stable releases published
+ * after nightly (i+1) and before/at nightly i → shown below nightly i.
+ * Stable releases older than the last nightly in the list are not marked (outside the shown window).
  */
 export function stableMarkers<T extends { publishedAt: string }>(nightlies: { publishedAt: string }[], stables: T[]): Map<number, T[]> {
   const out = new Map<number, T[]>();

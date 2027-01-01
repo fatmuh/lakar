@@ -1,4 +1,4 @@
-// Ukuran kustom strip Frame (spec-design-batch item 5, desain ui-polish-batch.pen c5NBC): model murni.
+// Custom sizes of the Frame strip (spec-design-batch item 5, design ui-polish-batch.pen c5NBC): pure model.
 import { describe, expect, it } from 'vitest';
 import {
   addCustomPreset,
@@ -19,15 +19,15 @@ const mem = () => {
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m };
 };
 
-describe('ukuran kustom', () => {
-  it('lebar < 600 → mobile, selain itu app', () => {
+describe('custom sizes', () => {
+  it('width < 600 → mobile, otherwise app', () => {
     expect(customDevicePreset({ name: 'Watch 45', width: 198, height: 242 })).toEqual({ name: 'Watch 45', width: 198, height: 242, screen: 'mobile' });
     expect(customDevicePreset({ name: 'Edge', width: 599, height: 900 }).screen).toBe('mobile');
     expect(customDevicePreset({ name: 'Kiosk', width: 1080, height: 1920 }).screen).toBe('app');
     expect(customDevicePreset({ name: 'At 600', width: 600, height: 900 }).screen).toBe('app');
   });
 
-  it('parseCustomSize: bilangan bulat 1–10000 (px opsional); selain itu pesan error', () => {
+  it('parseCustomSize: integer 1–10000 (optional px); otherwise an error message', () => {
     expect(parseCustomSize('390', 'Width')).toEqual({ value: 390 });
     expect(parseCustomSize(' 844px ', 'Height')).toEqual({ value: 844 });
     expect(parseCustomSize('0', 'Width')).toEqual({ error: 'Width must be 1–10000 px.' });
@@ -36,7 +36,7 @@ describe('ukuran kustom', () => {
     expect(parseCustomSize('', 'Width')).toHaveProperty('error');
   });
 
-  it('nama opsional (default "Custom", maks 32) dan keterangan bantu', () => {
+  it('optional name (default "Custom", max 32) and help line', () => {
     expect(customName('  ')).toBe('Custom');
     expect(customName('x'.repeat(40))).toHaveLength(32);
     expect(customHint({ width: 1080, height: 1920 }, true)).toBe('saved as app · portrait');
@@ -44,7 +44,7 @@ describe('ukuran kustom', () => {
     expect(customHint({ width: 1920, height: 1080 }, true)).toBe('saved as app · landscape');
   });
 
-  it('terbaru dulu, maks 8 (yang ke-9 membuang yang terlama), nama + ukuran sama tidak diduplikasi', () => {
+  it('newest first, max 8 (the 9th drops the oldest), same name + size not duplicated', () => {
     let list: CustomPreset[] = [];
     for (let i = 1; i <= CUSTOM_PRESETS_MAX + 1; i++) list = addCustomPreset(list, { name: `S${i}`, width: i, height: i });
     expect(list).toHaveLength(CUSTOM_PRESETS_MAX);
@@ -55,14 +55,14 @@ describe('ukuran kustom', () => {
     expect(list[0]!.name).toBe('S5');
   });
 
-  it('Undo hapus mengembalikan ke posisi semula', () => {
+  it('Undo delete restores the original position', () => {
     const a = { name: 'A', width: 1, height: 1 };
     const b = { name: 'B', width: 2, height: 2 };
     const c = { name: 'C', width: 3, height: 3 };
     expect(restoreCustomPreset([a, c], b, 1)).toEqual([a, b, c]);
   });
 
-  it('localStorage lakar.devicePresets.custom: simpan/baca; JSON rusak atau entri tak sah dibuang', () => {
+  it('localStorage lakar.devicePresets.custom: save/read; broken JSON or invalid entries dropped', () => {
     const s = mem();
     saveCustomPresets([{ name: 'Kiosk', width: 1080, height: 1920 }], s);
     expect(JSON.parse(s.m.get(CUSTOM_PRESETS_KEY)!)).toEqual([{ name: 'Kiosk', width: 1080, height: 1920 }]);

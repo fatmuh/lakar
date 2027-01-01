@@ -7,7 +7,7 @@ import { parseNumber } from './designValues';
 import { Icon } from './icons';
 import { Select } from './Select';
 
-/** Input teks kecil: commit pada Enter/blur; nilai invalid ditolak pemanggil dan draft kembali ke nilai dokumen. */
+/** Small text input: commits on Enter/blur; an invalid value is rejected by the caller and the draft returns to the document value. */
 export function TextEdit({ label, value, placeholder, onCommit, disabled, mono }: { label: string; value: string; placeholder?: string; onCommit: (text: string) => boolean; disabled?: boolean; mono?: boolean }) {
   const [draft, setDraft] = useState<string | undefined>(undefined);
   const shown = draft ?? value;

@@ -1,16 +1,16 @@
-// Normalisasi JSON token sebelum parser DTCG (`parseDtcgTokens`): import variabel menerima berbagai bentuk JSON,
-// bukan hanya W3C DTCG murni —
-//   • DTCG (`$value`/`$type`, alias `{a.b}`), termasuk ekspor Variables Figma (warna objek `{hex, alpha}`/`components`,
+// Token JSON normalization before the DTCG parser (`parseDtcgTokens`): variable import accepts several JSON forms,
+// not only pure W3C DTCG:
+//   • DTCG (`$value`/`$type`, alias `{a.b}`), including Figma Variables exports (object colors `{hex, alpha}`/`components`,
 //     `$type: number`)
-//   • Tokens Studio (`value`/`type` tanpa `$`, tipe `spacing`/`borderRadius`/`fontSizes`/…)
-//   • JSON biasa: `{"spacing": {"4": 4}, "color": {"primary": "#3B82F6"}}`
-// Nama grup/token dirapikan menjadi segmen Lakar (huruf kecil, `-`): "Font Size" → `font-size`, "fontSize" →
-// `font-size`. `collection` (opsional) membungkus semuanya di bawah satu segmen (collection ala Figma).
+//   • Tokens Studio (`value`/`type` without `$`, types `spacing`/`borderRadius`/`fontSizes`/…)
+//   • plain JSON: `{"spacing": {"4": 4}, "color": {"primary": "#3B82F6"}}`
+// Group/token names are tidied into Lakar segments (lowercase, `-`): "Font Size" → `font-size`, "fontSize" →
+// `font-size`. `collection` (optional) wraps everything under one segment (Figma-like collection).
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Segmen nama token Lakar: huruf kecil, digit, `-`; camelCase dan spasi/underscore/garis miring → `-`. */
+/** Lakar token name segment: lowercase, digits, `-`; camelCase and spaces/underscores/slashes → `-`. */
 export function tokenSegment(key: string): string {
   return key
     .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
@@ -21,7 +21,7 @@ export function tokenSegment(key: string): string {
     .replace(/^-|-$/g, '');
 }
 
-/** Tipe Tokens Studio / Figma → `$type` DTCG + tipe Lakar eksplisit (bila nama tidak cukup memberi petunjuk). */
+/** Tokens Studio / Figma type → DTCG `$type` + explicit Lakar type (when the name is not enough of a hint). */
 const STUDIO_TYPES: Record<string, { dtcg?: string; lakar?: string }> = {
   color: { dtcg: 'color' },
   spacing: { dtcg: 'dimension', lakar: 'spacing' },
@@ -43,7 +43,7 @@ const STUDIO_TYPES: Record<string, { dtcg?: string; lakar?: string }> = {
   float: {},
 };
 
-/** "16px"/"1.5rem"/"0.02em" → dimension DTCG; angka dalam string → angka; selain itu apa adanya. */
+/** "16px"/"1.5rem"/"0.02em" → DTCG dimension; a number in a string → number; otherwise as is. */
 function dimensionOf(v: unknown): unknown {
   if (typeof v !== 'string') return v;
   const m = /^\s*(-?\d*\.?\d+)\s*(px|rem|em)?\s*$/i.exec(v);
@@ -52,7 +52,7 @@ function dimensionOf(v: unknown): unknown {
   return m[2] ? { value: n, unit: m[2].toLowerCase() } : n;
 }
 
-/** Warna objek (DTCG 2025 / Figma: `{hex, alpha}` atau `{components:[r,g,b], alpha}`) → `#RRGGBB[AA]`. */
+/** Object color (DTCG 2025 / Figma: `{hex, alpha}` or `{components:[r,g,b], alpha}`) → `#RRGGBB[AA]`. */
 function colorOf(v: unknown): unknown {
   if (!isObj(v)) return v;
   const alpha =
@@ -75,11 +75,11 @@ function colorOf(v: unknown): unknown {
 
 const COLOR_TEXT = /^(#[0-9a-f]{3,8}|rgba?\(|hsla?\()/i;
 
-/** Token mentah (objek ber-`$value`/`value`, atau nilai primitif daun) → token DTCG; undefined = bukan token. */
+/** Raw token (object with `$value`/`value`, or a primitive leaf value) → DTCG token; undefined = not a token. */
 function tokenOf(v: unknown, inheritedType: string | undefined): Obj | undefined {
   if (isObj(v)) {
     const hasDollar = Object.hasOwn(v, '$value');
-    // Tokens Studio: objek ber-`value` (dan biasanya `type`) yang tidak berisi grup anak.
+    // Tokens Studio: an object with `value` (usually `type` too) that holds no child groups.
     const studio = !hasDollar && Object.hasOwn(v, 'value') && (typeof v.type === 'string' || Object.entries(v).every(([k, x]) => k === 'value' || !isObj(x)));
     if (!hasDollar && !studio) return undefined;
     const rawType = (hasDollar ? v.$type : v.type) ?? inheritedType;
@@ -121,8 +121,8 @@ function tokenOf(v: unknown, inheritedType: string | undefined): Obj | undefined
 }
 
 /**
- * Normalisasi `root` (objek JSON hasil parse) ke DTCG. Kunci `$…` tingkat akar (mis. `$extensions` ekspor Lakar)
- * dipertahankan; grup bertingkat dirapikan namanya; angka polos tanpa petunjuk tipe dari nama menjadi spacing.
+ * Normalize `root` (parsed JSON object) to DTCG. Root level `$…` keys (e.g. `$extensions` of a Lakar export)
+ * are kept; nested group names are tidied; bare numbers with no type hint from the name become spacing.
  */
 export function normalizeTokenJson(root: unknown, collection?: string): unknown {
   if (!isObj(root)) return root;
@@ -139,7 +139,7 @@ export function normalizeTokenJson(root: unknown, collection?: string): unknown 
       if (!seg) continue;
       const tok = tokenOf(v, type);
       if (tok) {
-        // Angka polos tanpa tipe: nama (mis. "radius", "font-size") memberi petunjuk; selain itu spacing.
+        // Bare number without type: the name (e.g. "radius", "font-size") gives the hint; otherwise spacing.
         if (tok.$type === undefined && !isObj(tok.$extensions)) {
           const hinted =
             /radius|radii|rounded|corner|size|weight|leading|line-?height|tracking|letter|spacing|space|gap|padding|margin|breakpoint|container/.test(

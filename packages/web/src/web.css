@@ -1,4 +1,4 @@
-/* Shell web client app.lakar.dev (spec-web-client). Token warna dari viewer tokens.css. */
+/* app.lakar.dev web client shell (spec-web-client). Color tokens from the viewer tokens.css. */
 html,
 body,
 #root {
@@ -16,7 +16,7 @@ body {
   flex: none;
 }
 
-/* Title bar: logo, nama file, tombol buka di aplikasi. */
+/* Title bar: logo, file name, open in app button. */
 .web-titlebar {
   gap: 10px;
 }
@@ -43,7 +43,7 @@ body {
   text-decoration: none;
 }
 
-/* Layar penuh sebelum editor (opening/joining/error) dan latar modal undangan. */
+/* Full screen before the editor (opening/joining/error) and invite modal backdrop. */
 .web-center,
 .web-backdrop {
   min-height: 100%;

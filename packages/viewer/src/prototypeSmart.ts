@@ -1,5 +1,5 @@
-// Smart-animate prototype: pencocokan name-path murni datang dari @lakar/schema; di sini hanya pengukuran DOM
-// dan tween WAAPI. Layout akhir tidak diubah; animasi adalah presentasi temporal dan dibersihkan browser.
+// Prototype smart-animate: pure name-path matching comes from @lakar/schema; here only DOM measurement
+// and WAAPI tweens. The final layout is not changed; animations are temporary presentation and cleaned up by the browser.
 import { matchPrototypeLayers, type PrototypeLayerMatch } from '@lakar/schema';
 import { animateEl, prototypeEasing, transitionDuration } from './prototypeTransitions';
 import type { Transition } from '@lakar/schema';
@@ -14,7 +14,7 @@ function nodeAt(shadow: ShadowRoot | undefined, id: string): HTMLElement | undef
   return shadow?.querySelector<HTMLElement>(`[data-lakar-id="${esc(id)}"]`) ?? undefined;
 }
 
-/** Keyframes tween properti paint sederhana bila computed style berbeda dan representasinya compatible. */
+/** Tween keyframes for a simple paint property when computed styles differ and their representations are compatible. */
 function paintKeyframes(fromEl: HTMLElement, toEl: HTMLElement): PropertyIndexedKeyframes {
   const a = fromEl.ownerDocument.defaultView?.getComputedStyle(fromEl);
   const b = toEl.ownerDocument.defaultView?.getComputedStyle(toEl);
@@ -27,8 +27,8 @@ function paintKeyframes(fromEl: HTMLElement, toEl: HTMLElement): PropertyIndexed
 }
 
 /**
- * Jalankan tween untuk satu pasangan layer. Rect dipakai untuk FLIP position/size; di jsdom rect nol sehingga
- * hanya paint/opacity yang bergerak, tetapi perilaku tetap deterministik dan aman.
+ * Run the tween for one layer pair. Rects are used for FLIP position/size; in jsdom rects are zero so
+ * only paint/opacity moves, but behavior stays deterministic and safe.
  */
 function tweenPair(match: PrototypeLayerMatch, fromShadow: ShadowRoot | undefined, toShadow: ShadowRoot | undefined, duration: number, easing: string): boolean {
   const fromEl = nodeAt(fromShadow, match.from.id);
@@ -49,7 +49,7 @@ function tweenPair(match: PrototypeLayerMatch, fromShadow: ShadowRoot | undefine
   return animateEl(toEl, keyframes, { duration, easing }) !== undefined;
 }
 
-/** Smart animate dua board yang sudah ter-mount. Mengembalikan true bila minimal satu tween layer dibuat. */
+/** Smart animate two mounted boards. Returns true when at least one layer tween was made. */
 export function runSmartAnimate(stage: HTMLElement, fromBoard: unknown, toBoard: unknown, fromId: string, toId: string, transition: Transition | undefined): boolean {
   if (reduced()) return false;
   const duration = reduced() ? Math.min(120, transitionDuration(transition)) : transitionDuration(transition);
@@ -59,7 +59,7 @@ export function runSmartAnimate(stage: HTMLElement, fromBoard: unknown, toBoard:
   const toShadow = boardShadow(stage, toId);
   let count = 0;
   for (const match of matching.matches) if (tweenPair(match, fromShadow, toShadow, duration, easing)) count++;
-  // Unmatched tidak morph: outgoing fade out, incoming fade in.
+  // Unmatched do not morph: outgoing fades out, incoming fades in.
   for (const item of matching.unmatchedFrom) animateEl(nodeAt(fromShadow, item.id), [{ opacity: 1 }, { opacity: 0 }], { duration, easing });
   for (const item of matching.unmatchedTo) animateEl(nodeAt(toShadow, item.id), [{ opacity: 0 }, { opacity: 1 }], { duration, easing });
   return count > 0;

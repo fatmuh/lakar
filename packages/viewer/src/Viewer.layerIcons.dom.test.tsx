@@ -1,6 +1,6 @@
-// Panel Layers: ikon per tipe node, chip tag semantik, dan baris section (spec-layer-type-icons).
-// Pohon dirender dari dokumen ter-resolve; dokumen dengan master hilang jatuh ke pohon tersimpan
-// (resolve SCHEMA_INVALID) dan instance tampil `instance-missing`.
+// Layers panel: icon per node type, semantic tag chip, and section rows (spec-layer-type-icons).
+// The tree renders from the resolved document; a document with a missing master falls back to the stored tree
+// (resolve SCHEMA_INVALID) and the instance shows `instance-missing`.
 import { waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { SCHEMA_VERSION, type LakarDocument } from '@lakar/schema';
@@ -55,8 +55,8 @@ async function openViewer(d: LakarDocument) {
   return view;
 }
 
-describe('Layers — ikon per tipe (spec-layer-type-icons)', () => {
-  it('kontainer: board/screen mobile, frame per layout, group dari properti', async () => {
+describe('Layers — icon per type (spec-layer-type-icons)', () => {
+  it('containers: mobile board/screen, frame per layout, group from properties', async () => {
     await openViewer(TREE);
     expect(iconOf('BdSecA01')).toBe('board');
     expect(iconOf('BdSecA02')).toBe('board-mobile');
@@ -67,7 +67,7 @@ describe('Layers — ikon per tipe (spec-layer-type-icons)', () => {
     expect(iconOf('Crd00001')).toBe('frame');
   });
 
-  it('konten dan bentuk: text/icon/rect/image/ellipse/path', async () => {
+  it('content and shapes: text/icon/rect/image/ellipse/path', async () => {
     await openViewer(TREE);
     expect(iconOf('Txt00001')).toBe('text');
     expect(iconOf('Ico00001')).toBe('icon');
@@ -80,7 +80,7 @@ describe('Layers — ikon per tipe (spec-layer-type-icons)', () => {
     expect(iconOf('Pth00002')).toBe('path-line');
   });
 
-  it('board image leaf: fill image tanpa children → image, termasuk screen mobile; container tetap board', async () => {
+  it('image leaf board: image fill without children → image, including mobile screens; containers stay board', async () => {
     const d = doc([
       board('ImgLeaf1', 'Pasted image', { fills: [imageFill], screen: 'app' }),
       board('ImgLeaf2', 'Pasted mobile', { fills: [imageFill], screen: 'mobile' }),
@@ -94,7 +94,7 @@ describe('Layers — ikon per tipe (spec-layer-type-icons)', () => {
     expect(iconOf('Solid001')).toBe('board');
   });
 
-  it('breakpoint board dengan children virtual tetap board meski mewarisi image fill base', async () => {
+  it('breakpoint board with virtual children stays a board even though it inherits the base image fill', async () => {
     const d = doc([
       board('BaseImg1', 'Base image', { width: 1440, fills: [imageFill] }, [node('RctBase1', 'rect', { name: 'Base content' })]),
       board('Bp390001', 'Base image · 390px', { width: 390, screen: 'mobile', breakpoint: { baseId: 'BaseImg1' } }),
@@ -104,7 +104,7 @@ describe('Layers — ikon per tipe (spec-layer-type-icons)', () => {
     expect(iconOf('Bp390001')).toBe('board-mobile');
   });
 
-  it('komponen: master = component ungu, instance = diamond ungu (kelas component, bukan missing)', async () => {
+  it('components: master = purple component, instance = purple diamond (component class, not missing)', async () => {
     await openViewer(TREE);
     expect(iconOf('Mast0001')).toBe('component');
     expect(iconOf('Ins00001')).toBe('instance');
@@ -113,27 +113,27 @@ describe('Layers — ikon per tipe (spec-layer-type-icons)', () => {
     expect(layer('Ins00001')?.querySelector('.type-icon.missing')).toBeNull();
   });
 
-  it('chip tag: frame ber-tag nav menampilkan <nav>; tanpa tag → tanpa chip', async () => {
+  it('tag chip: a nav-tagged frame shows <nav>; no tag → no chip', async () => {
     await openViewer(TREE);
     expect(layer('Nav00001')?.querySelector('.layer-tag')?.textContent).toBe('<nav>');
     expect(layer('Col00001')?.querySelector('.layer-tag')).toBeNull();
   });
 });
 
-describe('Layers — baris section', () => {
-  it('board ber-section digrupkan di bawah baris section; board bebas tetap top-level', async () => {
+describe('Layers — section rows', () => {
+  it('boards with a section group under a section row; free boards stay top-level', async () => {
     await openViewer(TREE);
     const sec = section('Marketing');
     expect(sec).not.toBeNull();
     expect(sec?.getAttribute('aria-expanded')).toBe('true');
     expect(sec?.querySelector('svg[data-icon="section"]')).not.toBeNull();
-    // Urutan baris: section, dua board anggota (indent 24px), lalu board bebas (indent 8px).
+    // Row order: section, two member boards (indent 24px), then the free board (indent 8px).
     expect(layer('BdSecA01')?.style.paddingLeft).toBe('24px');
     expect(layer('BdSecA02')?.style.paddingLeft).toBe('24px');
     expect(layer('BdFree01')?.style.paddingLeft).toBe('8px');
   });
 
-  it('klik baris section melipat board anggotanya; klik lagi membuka', async () => {
+  it('clicking a section row folds its member boards; clicking again opens', async () => {
     const v = await openViewer(TREE);
     const sec = section('Marketing')!;
     await v.user.click(sec);
@@ -146,11 +146,11 @@ describe('Layers — baris section', () => {
   });
 });
 
-describe('Layers — instance master hilang', () => {
-  it('componentId tak terselesaikan → ikon instance-missing berkelas --danger', async () => {
+describe('Layers — missing instance master', () => {
+  it('unresolved componentId → instance-missing icon with class --danger', async () => {
     const d = doc([board('Brd00001', 'A', {}, [node('Ins00001', 'instance', { name: 'Legacy', componentId: 'MastXXXX' })])]);
     await openViewer(d);
-    // Resolve gagal → pohon tersimpan: node instance tampil dengan glyph diamond putus-putus.
+    // Resolve failed → stored tree: the instance node shows with the dashed diamond glyph.
     await waitFor(() => expect(iconOf('Ins00001')).toBe('instance-missing'));
     expect(layer('Ins00001')?.querySelector('.type-icon.missing')).not.toBeNull();
   });

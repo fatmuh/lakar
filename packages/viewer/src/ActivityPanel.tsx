@@ -1,7 +1,7 @@
-// Tab Activity (desain bagian 03, frame "Viewer — Desktop — Activity"): sesi per harness (Live/Idle) dengan
-// daftar Tool Call Row (running, done, warning, error), dan bar "Follow agent" di bawah.
-// Paritas desain: execute gagal → meta "failed · rolled back" + blok pesan error mono di bawah baris (frame
-// "Viewer — Desktop — Error"); lakard offline → badge "Disconnected" dan call yang masih berjalan ditandai
+// Activity tab (design section 03, frame "Viewer — Desktop — Activity"): sessions per harness (Live/Idle) with
+// a Tool Call Row list (running, done, warning, error), and a "Follow agent" bar at the bottom.
+// Design parity: failed execute → "failed · rolled back" meta + mono error message block under the row (frame
+// "Viewer — Desktop — Error"); lakard offline → "Disconnected" badge and still running calls marked
 // "interrupted · no response" (frame "… — Offline").
 import { useMemo, useRef, useState } from 'react';
 import { callMeta, callTitle, harnessLabel, shortAgo, whoOf, type ActivityCall, type SessionView } from './activity';
@@ -12,7 +12,7 @@ import { HarnessMark, Icon, type IconName } from './icons';
 import { commitRow, selectionRead } from './liveChanges';
 
 const STATUS_ICON: Record<ActivityCall['status'], IconName> = { running: 'loaderCircle', done: 'circleCheck', warning: 'alert', error: 'circleX' };
-/** Baris yang ditampilkan per sesi. */
+/** Rows shown per session. */
 const CALLS_SHOWN = 50;
 
 export function ToolCallRow({
@@ -26,14 +26,14 @@ export function ToolCallRow({
   now: number;
   nameOf: (id: string) => string | undefined;
   offline?: boolean;
-  /** Baris baru sejak panel terbuka: masuk dengan `terminal-chunk-in` (spec-canvas-agent-effects). */
+  /** New rows since the panel opened: enter with `terminal-chunk-in` (spec-canvas-agent-effects). */
   fresh?: boolean;
 }) {
   const at = call.status === 'running' ? Date.parse(call.startedAt) : Date.parse(call.startedAt) + (call.durationMs ?? 0);
-  // Offline: call yang masih berjalan tidak akan mendapat jawaban dari stream → ditampilkan terputus.
+  // Offline: a running call will get no answer from the stream → shown as interrupted.
   const interrupted = offline && call.status === 'running';
   const rolledBack = call.status === 'error' && call.tool === 'execute';
-  // Desain Error: execute yang di-rollback memakai ikon segitiga kuning, meta merah.
+  // Error design: a rolled back execute uses the yellow triangle icon, red meta.
   const status = interrupted || rolledBack ? 'warning' : call.status;
   const meta = interrupted ? 'interrupted · no response' : rolledBack ? 'failed · rolled back' : callMeta(call, now);
   return (
@@ -53,7 +53,7 @@ export function ToolCallRow({
       </div>
       {call.status === 'error' && call.error && (
         <div className="tool-call-error">
-          {/* Baris pertama saja: sisa pesan daemon berisi kutipan snippet. */}
+          {/* First line only: the rest of the daemon message holds the snippet quote. */}
           {call.tool} error: {call.error.message.split('\n')[0]}
           {rolledBack ? ' No changes were applied.' : ''}
         </div>
@@ -63,8 +63,8 @@ export function ToolCallRow({
 }
 
 /**
- * Agent Commit Row (desain b53rG, bagian 06): call terbaru sesi berupa execute sukses ber-rev. Locate memilih node
- * utama (atau board) call itu di canvas. Slide-in 180ms dari atas daftar.
+ * Agent Commit Row (design b53rG, section 06): the session's latest call that is a successful execute with a rev. Locate selects
+ * that call's main node (or board) on the canvas. 180ms slide-in from the top of the list.
  */
 function AgentCommitRow({ call, color, meta, locate, now, nameOf, onLocate }: { call: ActivityCall; color: AgentColor; meta: string; locate: string | undefined; now: number; nameOf: (id: string) => string | undefined; onLocate?: ((id: string) => void) | undefined }) {
   const at = Date.parse(call.startedAt) + (call.durationMs ?? 0);
@@ -99,13 +99,13 @@ function SessionCard({
   isOld,
 }: {
   view: SessionView;
-  /** Warna sesi (sama dengan kursor canvas dan Layers; spec-agent-identity-history). */
+  /** Session color (same as the canvas and Layers cursors; spec-agent-identity-history). */
   color: AgentColor;
   now: number;
   nameOf: (id: string) => string | undefined;
   offline: boolean;
   onLocate?: ((id: string) => void) | undefined;
-  /** Call yang sudah ada saat panel dibuka (tanpa animasi masuk). */
+  /** Calls that already existed when the panel opened (no enter animation). */
   isOld: (callId: string) => boolean;
 }) {
   const [open, setOpen] = useState<boolean | undefined>(undefined);
@@ -113,9 +113,9 @@ function SessionCard({
   const expanded = open ?? live;
   const callCount = calls.length;
   const commit = commitRow(calls[0]);
-  // Baris konteks (desain RIpNN "Context"): agen membaca seleksi pengguna lewat get_selection.
+  // Context line (design RIpNN "Context"): the agent reads the user's selection through get_selection.
   const read = selectionRead(view);
-  // Alamat komposit AD-12 (`instance/node`): nama dari segmen terakhir bila alamat utuhnya tidak dikenal.
+  // AD-12 composite address (`instance/node`): name from the last segment when the full address is unknown.
   const readName = read?.target ? (nameOf(read.target) ?? nameOf(read.target.split('/').pop()!)) : undefined;
   const subtitle = live
     ? `Started ${relativeTime(session.createdAt, now)} · ${callCount} call${callCount === 1 ? '' : 's'}`
@@ -168,7 +168,7 @@ function SessionCard({
                 ),
               )
           )}
-          {/* Desain Waiting: sesi Live yang belum menjalankan execute pada file ini. */}
+          {/* Waiting design: a Live session that has not run an execute on this file yet. */}
           {live && !offline && !calls.some((c) => c.tool === 'execute') && (
             <div className="tool-call-waiting">
               <Icon name="hourglass" size={14} />
@@ -190,27 +190,27 @@ export function ActivityPanel({
   nameOf,
   onLocate,
 }: {
-  /** Locate di Agent Commit Row: pilih node/board di canvas. */
+  /** Locate in the Agent Commit Row: select the node/board on the canvas. */
   onLocate?: (id: string) => void;
   views: SessionView[];
   connected: boolean;
-  /** lakard tidak terjangkau (desain "Viewer — … — Offline"). */
+  /** lakard unreachable ("Viewer — … — Offline" design). */
   offline?: boolean;
   follow: boolean;
   onFollow: (v: boolean) => void;
   nameOf: (id: string) => string | undefined;
 }) {
   const now = useNow(views.some((v) => v.running) ? 1000 : 10_000);
-  // Call yang sudah ada saat panel dibuka atau tiba lewat snapshot (belum/baru tersambung) tidak dianimasikan; hanya
-  // baris yang tiba sesudahnya (termasuk baris pertama kartu sesi baru) masuk dengan `chunk-in`. Snapshot dikenali dari
-  // render pertama yang tersambung (saat mount atau sesudah putus): `hello` dan `connected` tiba di render yang sama.
-  // Bukan dari daftar yang kosong, supaya call pertama di panel yang dibuka kosong tetap dianimasikan.
+  // Calls that exist when the panel opens or arrive through a snapshot (not/just connected) are not animated; only
+  // rows arriving afterwards (including the first row of a new session card) enter with `chunk-in`. A snapshot is recognised by
+  // the first connected render (on mount or after a drop): `hello` and `connected` arrive in the same render.
+  // Not from an empty list, so that the first call in a panel opened empty is still animated.
   const old = useRef(new Set<string>());
   const wasConnected = useRef(false);
   if (!connected || !wasConnected.current) for (const v of views) for (const c of v.calls) old.current.add(c.callId);
   wasConnected.current = connected;
   const isOld = (id: string) => old.current.has(id);
-  // Warna per sesi Live, sama dengan presence canvas (`views` yang sama dari Viewer).
+  // Color per Live session, same as canvas presence (the same `views` from Viewer).
   const colors = useMemo(() => liveSessionColors(views), [views]);
   return (
     <div className="activity">

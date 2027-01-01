@@ -1,5 +1,5 @@
-// Logika murni Settings → Changelog (spec-changelog-screen): tanggal lokal, label relatif, versi, dot rail,
-// penanda stable di antara nightly. Zona waktu proses diset ke Asia/Jakarta (WIB, UTC+7) agar deterministik.
+// Pure logic of Settings → Changelog (spec-changelog-screen): local dates, relative labels, versions, rail dot,
+// stable markers among nightlies. The process time zone is set to Asia/Jakarta (WIB, UTC+7) to be deterministic.
 import { beforeAll, describe, expect, it } from 'vitest';
 
 let f: typeof import('./changelogFormat.ts');
@@ -8,21 +8,21 @@ beforeAll(async () => {
   f = await import('./changelogFormat.ts');
 });
 
-describe('tanggal', () => {
-  it('format lokal 24 jam: 18:39 UTC → Dec 1, 2026 · 01:39 WIB', () => {
+describe('dates', () => {
+  it('24-hour local format: 18:39 UTC → Dec 1, 2026 · 01:39 WIB', () => {
     expect(f.formatReleaseDate('2026-11-30T18:39:00Z')).toBe('Dec 1, 2026 · 01:39');
     expect(f.formatReleaseDate('2026-11-28T08:12:00Z')).toBe('Nov 28, 2026 · 15:12');
-    expect(f.formatReleaseDate('bukan tanggal')).toBe('');
+    expect(f.formatReleaseDate('not a date')).toBe('');
   });
 
-  it('tooltip ISO dengan offset', () => {
+  it('tooltip ISO with offset', () => {
     expect(f.isoTooltip('2026-11-30T18:39:00Z')).toBe('2026-12-01 01:39 (UTC+07:00)');
   });
 
-  it('relatif per hari kalender lokal: Today / Yesterday / N days ago (≤ 6) / tanpa label', () => {
+  it('relative by local calendar day: Today / Yesterday / N days ago (≤ 6) / no label', () => {
     const now = Date.parse('2026-12-01T05:00:00Z'); // 12:00 WIB
-    expect(f.relativeDay('2026-11-30T18:39:00Z', now)).toBe('Today'); // 01:39 WIB hari ini
-    expect(f.relativeDay('2026-11-30T16:00:00Z', now)).toBe('Yesterday'); // 23:00 WIB kemarin
+    expect(f.relativeDay('2026-11-30T18:39:00Z', now)).toBe('Today'); // 01:39 WIB today
+    expect(f.relativeDay('2026-11-30T16:00:00Z', now)).toBe('Yesterday'); // 23:00 WIB yesterday
     expect(f.relativeDay('2026-11-28T08:12:00Z', now)).toBe('3 days ago');
     expect(f.relativeDay('2026-11-25T03:00:00Z', now)).toBe('6 days ago');
     expect(f.relativeDay('2026-11-24T03:00:00Z', now)).toBeUndefined();
@@ -31,8 +31,8 @@ describe('tanggal', () => {
   });
 });
 
-describe('versi', () => {
-  it('compareVersions: semver, prefix v, pra-rilis < rilis, stamp nightly numerik', () => {
+describe('versions', () => {
+  it('compareVersions: semver, prefix v, pre-release < release, numeric nightly stamp', () => {
     expect(f.compareVersions('v0.2.0', '0.1.8')).toBeGreaterThan(0);
     expect(f.compareVersions('v0.2.0', '0.2.0')).toBe(0);
     expect(f.compareVersions('0.2.1-nightly.202612010139', '0.2.1')).toBeLessThan(0);
@@ -41,21 +41,21 @@ describe('versi', () => {
     expect(f.compareVersions('0.10.0', '0.9.9')).toBeGreaterThan(0);
   });
 
-  it('dotState: terpasang hijau, lebih baru (kanal sama) accent, lainnya abu', () => {
+  it('dotState: installed green, newer (same channel) accent, others grey', () => {
     expect(f.dotState('v0.2.0', '0.2.0', 'stable')).toBe('installed');
     expect(f.dotState('v0.2.0', '0.1.8', 'stable')).toBe('newer');
     expect(f.dotState('v0.1.7', '0.1.8', 'stable')).toBe('older');
     expect(f.dotState('0.2.1-nightly.202612010139', '0.2.1-nightly.202612010139', 'nightly')).toBe('installed');
     expect(f.dotState('0.2.1-nightly.202612020139', '0.2.1-nightly.202612010139', 'nightly')).toBe('newer');
-    // Pengguna stable membaca tab Nightly: tidak ada dot "lebih baru".
+    // A stable user reading the Nightly tab: no "newer" dot.
     expect(f.dotState('0.2.1-nightly.202612010139', '0.2.0', 'nightly')).toBe('older');
-    // Versi terpasang tidak diketahui (browser): semua abu.
+    // Installed version unknown (browser): all grey.
     expect(f.dotState('v0.2.0', undefined, 'stable')).toBe('older');
   });
 });
 
 describe('stableMarkers', () => {
-  it('stable yang terbit di antara dua nightly ditandai di bawah nightly yang lebih baru', () => {
+  it('a stable published between two nightlies is marked below the newer nightly', () => {
     const nightlies = [{ publishedAt: '2026-11-30T18:39:00Z' }, { publishedAt: '2026-11-29T18:38:00Z' }, { publishedAt: '2026-11-27T18:40:00Z' }, { publishedAt: '2026-11-26T18:37:00Z' }];
     const stables = [{ tag: 'v0.2.0', publishedAt: '2026-11-28T08:12:00Z' }, { tag: 'v0.1.0', publishedAt: '2026-10-01T00:00:00Z' }];
     const m = f.stableMarkers(nightlies, stables);

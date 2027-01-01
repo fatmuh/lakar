@@ -1,7 +1,7 @@
-// Logo produk harness untuk baris "Install in an agent" (spec-agent-install-acp; sumber + aturan render di board
-// I6aHN `design/agent-install-acp.pen`). Aset lokal di bundle viewer (penggunaan nominatif, tidak pernah hotlink).
-// Mark warna merek dipakai apa adanya (`src`); mark monokrom dikirim dua varian — `dark` berwarna teks tema gelap
-// (#F2F2F2), `light` berwarna teks tema terang (#171717) — dan CSS memilih sesuai `data-theme`.
+// Harness product logos for the "Install in an agent" rows (spec-agent-install-acp; sources + render rules on board
+// I6aHN `design/agent-install-acp.pen`). Local assets in the viewer bundle (nominative use, never hotlinked).
+// Brand color marks are used as is (`src`); monochrome marks ship in two variants — `dark` in the dark theme text color
+// (#F2F2F2), `light` in the light theme text color (#171717) — and CSS picks by `data-theme`.
 import amp from './assets/harness-logos/amp.svg';
 import claudeCode from './assets/harness-logos/claude-code.svg';
 import claudeDesktop from './assets/harness-logos/claude-desktop.svg';
@@ -29,7 +29,7 @@ import zedLight from './assets/harness-logos/zed-light.svg';
 
 export type HarnessLogo = { src: string } | { dark: string; light: string };
 
-/** Logo per id harness; id tanpa logo (`other`) memakai ikon plug. */
+/** Logo per harness id; ids without a logo (`other`) use the plug icon. */
 export const HARNESS_LOGOS: Record<string, HarnessLogo> = {
   amp: { src: amp },
   'claude-code': { src: claudeCode },

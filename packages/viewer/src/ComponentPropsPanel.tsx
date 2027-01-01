@@ -1,7 +1,7 @@
-// UI props dan slot komponen di panel Design (epic komponen story 5, desain 08 Components: grup Component master
-// C2xbUQ/yjpLy dengan Prop Row zbNXr + menu "Add property", grup Instance xTIr4/rmfSe dengan Properties dan Slot Box).
-// Semua op dibangun componentProps.ts dari dokumen terbaru saat giliran aksinya (`ComponentEdit` milik Viewer), lalu
-// dikirim sebagai satu permintaan route ops (undo per jendela, AD-7/AD-8).
+// Component props and slots UI in the Design panel (components epic story 5, design 08 Components: master Component group
+// C2xbUQ/yjpLy with Prop Row zbNXr + "Add property" menu, Instance group xTIr4/rmfSe with Properties and Slot Box).
+// All ops are built by componentProps.ts from the latest document when the action's turn comes (Viewer's `ComponentEdit`), then
+// sent as one ops route request (per-window undo, AD-7/AD-8).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ComponentDef, LakarDocument } from '@lakar/schema';
 import type { BuildResult } from './componentQueue';
@@ -35,8 +35,8 @@ import { Icon, NODE_ICON, type IconName } from './icons';
 import { Select } from './Select';
 
 /**
- * Penjalan aksi komponen milik Viewer: `build` dievaluasi pada dokumen tersimpan terbaru (sesudah aksi sebelumnya
- * tampil); `select` memilih node sesudah commit dari `refs` respons.
+ * Viewer's component action runner: `build` is evaluated on the latest stored document (after the previous action
+ * shows); `select` picks a node after the commit from the response `refs`.
  */
 export type ComponentEdit = (label: string, build: (doc: LakarDocument, info: ComponentInfo) => BuildResult, select?: (refs: Readonly<Record<string, string>>) => string | undefined) => void;
 
@@ -53,7 +53,7 @@ const menuAt = (el: HTMLElement) => {
 };
 const defOf = (model: MasterModel): ComponentDef => ({ props: model.props.map((p) => p.prop), slots: model.slots.map((s) => ({ name: s.name, nodeId: s.nodeId })) });
 
-/** Input teks berkotak: Enter/blur commit, Escape batal; `validate` → pesan inline tanpa commit. */
+/** Boxed text input: Enter/blur commits, Escape cancels; `validate` → inline message without commit. */
 function TextInput({ value, onCommit, disabled, label, mono, validate, autoFocus, placeholder }: { value: string; onCommit: (v: string) => void; disabled: boolean; label: string; mono?: boolean; validate?: (v: string) => string | undefined; autoFocus?: boolean; placeholder?: string }) {
   const [draft, setDraft] = useState<string | undefined>(undefined);
   const [problem, setProblem] = useState<string | undefined>(undefined);
@@ -95,7 +95,7 @@ function TextInput({ value, onCommit, disabled, label, mono, validate, autoFocus
             if (!typed || text === value) return;
             const p = validate?.(text);
             setProblem(p);
-            // Tidak sah: teks yang diketik tetap tampil di samping pesannya supaya bisa diperbaiki.
+            // Invalid: the typed text stays beside its message so it can be fixed.
             if (p) setDraft(text);
             else onCommit(text);
           }}
@@ -148,7 +148,7 @@ function SectionHeader({ title, onAdd, addTitle, disabled, open }: { title: stri
   );
 }
 
-/** Prop Row (zbNXr): ikon tipe, nama mono + tag tipe, default + target bind, tombol `…`. */
+/** Prop Row (zbNXr): type icon, mono name + type tag, default + bind target, `…` button. */
 function PropRow({ kind, name, line2, target, open, onToggle, onMore, disabled }: { kind: PropType | 'slot'; name: string; line2: string; target: string; open: boolean; onToggle: () => void; onMore: (el: HTMLElement) => void; disabled: boolean }) {
   return (
     <div className={`cp-row${open ? ' open' : ''}`}>
@@ -186,7 +186,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Editor prop (tanpa desain, C6): Name, Default, Options (enum), Bindings. Setiap commit = satu aksi. */
+/** Prop editor (no design, C6): Name, Default, Options (enum), Bindings. Every commit = one action. */
 function PropEditor({ row, model, edit, disabled, onRenamed }: { row: MasterPropRow; model: MasterModel; edit: ComponentEdit; disabled: boolean; onRenamed: (name: string) => void }) {
   const p = row.prop;
   const change = (label: string, c: Parameters<typeof updatePropOps>[4]) => edit(label, (doc, info) => updatePropOps(doc, info, model.masterId, p.name, c));
@@ -280,13 +280,13 @@ function SlotEditor({ row, model, edit, disabled, onRenamed }: { row: MasterSlot
 type MenuState = { x: number; y: number; items: Item[]; key: string } | undefined;
 
 /**
- * Grup Component master (desain C2xbUQ "Group Component"): Properties (+ menu Add property), Prop Row per prop
- * dengan editor, Slots (+ menu frame), Prop Row per slot, dan hint.
+ * Master Component group (design C2xbUQ "Group Component"): Properties (+ Add property menu), a Prop Row per prop
+ * with an editor, Slots (+ frame menu), a Prop Row per slot, and a hint.
  */
 export function MasterComponentGroup({ model, edit, disabled }: { model: MasterModel; edit: ComponentEdit; disabled: boolean }) {
   const [open, setOpen] = useState<string | undefined>(undefined);
   const [menu, setMenu] = useState<MenuState>(undefined);
-  // Editor yang dibuka sesudah tambah prop/slot menunggu barisnya muncul (rev berikutnya).
+  // The editor opened after adding a prop/slot waits for its row to appear (next rev).
   const pendingOpen = useRef<string | undefined>(undefined);
   const names = [...model.props.map((p) => `p:${p.name}`), ...model.slots.map((s) => `s:${s.name}`)];
   useEffect(() => {
@@ -382,7 +382,7 @@ export function MasterComponentGroup({ model, edit, disabled }: { model: MasterM
   );
 }
 
-/** Grup "Slot" untuk frame di dalam master (tanpa desain, C6): Mark as slot / Slot · nama + Remove slot. */
+/** "Slot" group for a frame inside a master (no design, C6): Mark as slot / Slot · name + Remove slot. */
 export function SlotFrameGroup({ frameId, masterId, masterName, slot, edit, disabled }: { frameId: string; masterId: string; masterName: string; slot: string | undefined; edit: ComponentEdit; disabled: boolean }) {
   return (
     <section className="dp-group cp-group">
@@ -436,8 +436,8 @@ const INSERT_IN_SLOT: { kind: InsertKind; label: string }[] = [
 const KIND_ICON: Partial<Record<InsertKind, IconName>> = { text: 'text', frame: 'frame', rect: 'square', ellipse: 'circle' };
 
 /**
- * Properties dan Slots grup Instance (desain xTIr4): satu baris label + kontrol per prop, Slot Box per slot. `+` Slot
- * Box: sisip layer baru/instance lain, atau pindahkan layer board ke slot.
+ * Instance group Properties and Slots (design xTIr4): one label + control row per prop, a Slot Box per slot. Slot
+ * Box `+`: insert a new layer/another instance, or move a board layer into the slot.
  */
 export function InstancePropsSlots({ model, masters, doc, info, edit, disabled, onSelect }: { model: InstanceModel; masters: readonly { id: string; name: string }[]; doc: LakarDocument; info: ComponentInfo; edit: ComponentEdit; disabled: boolean; onSelect: (address: string) => void }) {
   const [menu, setMenu] = useState<MenuState>(undefined);

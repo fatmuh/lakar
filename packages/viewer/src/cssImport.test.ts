@@ -1,4 +1,4 @@
-// Rencana impor CSS variables (dialog Import CSS variables): baris pratinjau, mode, ringkasan, op satu commit.
+// CSS variables import plan (Import CSS variables dialog): preview rows, modes, summary, ops of one commit.
 import { describe, expect, it } from 'vitest';
 import { SCHEMA_VERSION, type LakarDocument } from '@lakar/schema';
 import { copiedTokensLabel, CSS_IMPORT_MAX_CHARS, importedTokensLabel, importPlan, looksLikeCss, sourceLine, tokenVarHint } from './cssImport.js';
@@ -19,7 +19,7 @@ const CSS = `:root {
 }`;
 
 describe('importPlan', () => {
-  it('dokumen tanpa token: baris New/Skipped, mode light + dark, op setTokenModes lalu setTokens', () => {
+  it('document without tokens: New/Skipped rows, light + dark modes, setTokenModes then setTokens ops', () => {
     const p = importPlan(doc(), CSS);
     expect(p.modes).toEqual(['light', 'dark']);
     expect(p.counts).toEqual({ new: 5, update: 0, skipped: 1 });
@@ -47,7 +47,7 @@ describe('importPlan', () => {
     expect(p.error).toBeUndefined();
   });
 
-  it('token ada → Update (nama dokumen dipakai), mode tidak berubah → tanpa setTokenModes', () => {
+  it('existing token → Update (document name used), modes unchanged → no setTokenModes', () => {
     const d = doc({ tokens: { 'colors.text-primary': { type: 'color', value: '#111111', modes: { dark: '#EEEEEE' } } }, tokenModes: ['light', 'dark'] });
     const p = importPlan(d, ':root { --colors-text-primary: #222222; }');
     expect(p.counts).toEqual({ new: 0, update: 1, skipped: 0 });
@@ -57,7 +57,7 @@ describe('importPlan', () => {
     expect(p.label).toBe('Import 1 token from CSS');
   });
 
-  it('kosong → tanpa pesan; tanpa variabel sah → pesan + tanpa op; terlalu besar → pesan ukuran', () => {
+  it('empty → no message; no valid variable → message + no ops; too large → size message', () => {
     expect(importPlan(doc(), '   ')).toMatchObject({ ops: [], rows: [] });
     expect(importPlan(doc(), '   ').error).toBeUndefined();
     const none = importPlan(doc(), ':root { --shadow: 0 1px 2px #000; }');
@@ -67,7 +67,7 @@ describe('importPlan', () => {
     expect(importPlan(doc(), 'a'.repeat(CSS_IMPORT_MAX_CHARS + 1)).error).toMatch(/larger than 256 KB/);
   });
 
-  it('selektor dari hasil parser: blok dark tanpa nilai berbeda tidak ditampilkan; tanpa entri → kosong', () => {
+  it('selectors from the parser result: a dark block without different values is not shown; no entries → empty', () => {
     expect(importPlan(doc(), ':root { --radius-md: 12px; }').selectors).toEqual([{ selector: ':root', mode: 'Light', isDefault: true }]);
     expect(importPlan(doc(), ':root { --shadow: 0 1px 2px #000; }').selectors).toEqual([]);
   });
@@ -78,9 +78,9 @@ describe('importPlan', () => {
   });
 });
 
-// spec-design-batch item 1 (desain o5ewg): state "not CSS", nomor baris entri yang dilewati, label toast.
-describe('state dialog impor & label toast (desain o5ewg)', () => {
-  it('JSON atau teks tanpa blok aturan → notCss, tanpa op dan tanpa baris', () => {
+// spec-design-batch item 1 (design o5ewg): "not CSS" state, skipped entry line numbers, toast labels.
+describe('import dialog states & toast labels (design o5ewg)', () => {
+  it('JSON or text without rule blocks → notCss, no ops and no rows', () => {
     for (const text of ['{"colors": {"bg": {"$value": "#fff"}}}', '[1, 2]', 'just some words', '--brand: #f97316;']) {
       const p = importPlan(doc(), text);
       expect(p.notCss, text).toBe(true);
@@ -91,7 +91,7 @@ describe('state dialog impor & label toast (desain o5ewg)', () => {
     expect(looksLikeCss('/* tokens */\n:root{--a:1px}')).toBe(true);
   });
 
-  it('CSS terbaca tetapi semua entri dilewati: 0 token, n skipped + nomor baris sumber', () => {
+  it('CSS read but every entry skipped: 0 tokens, n skipped + source line numbers', () => {
     const css = `@media (prefers-color-scheme: dark) {
   :root { --bg: #0f0f0f; }
 }
@@ -109,12 +109,12 @@ describe('state dialog impor & label toast (desain o5ewg)', () => {
     expect(lines).toEqual([1, 4, 8]);
   });
 
-  it('sourceLine: sumber terpotong "…" dicari dari awalannya; tidak ketemu → undefined', () => {
+  it('sourceLine: a "…" truncated source is searched by its prefix; not found → undefined', () => {
     expect(sourceLine('a\nb\n@media (x) {', '@media (x) …')).toBe(3);
     expect(sourceLine('a', 'zzz')).toBeUndefined();
   });
 
-  it('label toast copy dan impor', () => {
+  it('copy and import toast labels', () => {
     expect(copiedTokensLabel(doc({ tokenModes: ['light', 'dark'], tokens: { a: { type: 'color', value: '#FFFFFF' } } }))).toBe('Copied 1 token as CSS · 2 modes');
     expect(copiedTokensLabel(doc({ tokens: { a: { type: 'radius', value: 1 }, b: { type: 'radius', value: 2 } } }))).toBe('Copied 2 tokens as CSS');
     expect(importedTokensLabel({ new: 18, update: 4, skipped: 0 })).toBe('Imported 22 tokens · 18 new, 4 updated');

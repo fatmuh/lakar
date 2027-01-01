@@ -1,29 +1,29 @@
-// Backend in-browser web client (spec-web-client): menjawab request viewer (`fetch` lewat host viewer, lihat
-// packages/viewer/src/host.ts) untuk SATU dokumen room, meniru kontrak route lakard pada slug room
-// (ops.ts, pages.ts, rooms.ts, DocTransport#inspect). Tulis selalu lewat `RoomSession.commit` (op core,
-// kontrak deterministik); tidak ada riwayat/snapshot lokal — sama dengan room di desktop.
-// Route khusus daemon (agen, export render, paste/import, file lokal, akun) → NOT_SUPPORTED dengan pesan
-// yang mengarahkan ke aplikasi desktop.
+// Web client in-browser backend (spec-web-client): answers viewer requests (`fetch` through the viewer host, see
+// packages/viewer/src/host.ts) for ONE room document, mimicking the lakard route contract on a room slug
+// (ops.ts, pages.ts, rooms.ts, DocTransport#inspect). Writes always go through `RoomSession.commit` (core ops,
+// deterministic contract); there is no local history/snapshot — same as a room on desktop.
+// Daemon-only routes (agent, render export, paste/import, local files, account) → NOT_SUPPORTED with a message
+// pointing to the desktop app.
 import { IdAllocator } from '@lakar/core';
 import { LakarError, OPS_MAX, type DocOp, type LakarDocument } from '@lakar/schema';
 import type { WebAssets } from './assets.js';
 import type { WebEventBus } from './events.js';
 import type { CommitOutcome, RoomPeer, RoomSession } from './roomSession.js';
 
-/** Bagian RoomSession yang dipakai backend (tes menyuntik palsu). */
+/** The part of RoomSession used by the backend (tests inject a fake). */
 export type RoomLike = Pick<RoomSession, 'commit' | 'commitOps' | 'sendPresence' | 'replica' | 'peerId' | 'peerList' | 'access' | 'connected' | 'server' | 'token'>;
 
 export type BackendOptions = {
   room: RoomLike;
-  /** Slug dokumen room di viewer (`room-<token6>`). */
+  /** Room document slug in the viewer (`room-<token6>`). */
   slug: string;
-  /** Nama tampilan file (judul room). */
+  /** File display name (room title). */
   name: () => string;
   assets: WebAssets;
   events: WebEventBus;
 };
 
-/** Slug dokumen room di viewer: `room-<6 karakter token>` (paritas tokenSlug daemon; state tampilan per room). */
+/** Room document slug in the viewer: `room-<6 token characters>` (parity with daemon tokenSlug; view state per room). */
 export function roomSlug(token: string): string {
   const s = token
     .slice(0, 6)
@@ -33,12 +33,12 @@ export function roomSlug(token: string): string {
   return `room-${s || 'x'}`;
 }
 
-/** Prefiks path yang dijawab backend; sisanya (font/ikon statis) diteruskan ke jaringan. */
+/** Path prefixes answered by the backend; the rest (static fonts/icons) goes to the network. */
 const API_PREFIXES = ['/viewer/', '/sessions', '/docs/', '/inspect', '/execute', '/screenshot', '/icons/search', '/status', '/layout-check', '/boards'];
 
 export const isApiPath = (path: string): boolean => API_PREFIXES.some((p) => path === p.replace(/\/$/, '') || path.startsWith(p));
 
-/** Status HTTP per kode error (paritas STATUS daemon). */
+/** HTTP status per error code (parity with daemon STATUS). */
 const STATUS: Record<string, number> = {
   SCHEMA_INVALID: 400,
   NOT_FOUND: 404,
@@ -56,7 +56,7 @@ const DESC_MAX = 200;
 const OPS_DEFAULT_DESCRIPTION = 'Edited in app';
 const PAGE_NAME_MAX = 100;
 
-/** Fitur khusus aplikasi desktop (butuh lakard: render, agen, file lokal). */
+/** Desktop app only features (need lakard: render, agents, local files). */
 export const notSupported = (what: string) =>
   new LakarError('NOT_SUPPORTED', `${what} isn't available in the web app yet`, { hint: 'open this file in the Lakar desktop app to use it' });
 
@@ -73,7 +73,7 @@ function errorResponse(e: unknown): Response {
   return json(500, { ok: false, error: { code: 'EXEC_ERROR', message, hint: 'reload the page and try again', retryable: true } });
 }
 
-/** Nama halaman default `Page N` (paritas daemon defaultPageName). */
+/** Default page name `Page N` (parity with daemon defaultPageName). */
 function defaultPageName(pages: readonly { name: string }[]): string {
   const taken = new Set(pages.map((p) => p.name));
   for (let n = pages.length + 1; ; n++) if (!taken.has(`Page ${n}`)) return `Page ${n}`;
@@ -81,7 +81,7 @@ function defaultPageName(pages: readonly { name: string }[]): string {
 
 type AnyTree = { id: string; name: string; children?: readonly AnyTree[] };
 
-/** Node `id` (root halaman atau keturunannya) beserta root pemiliknya (paritas inspect.ts daemon). */
+/** Node `id` (page root or its descendants) with its owning root (parity with daemon inspect.ts). */
 function locateNode(doc: LakarDocument, id: string): { root: AnyTree; node: AnyTree } | undefined {
   const walk = (n: AnyTree): AnyTree | undefined => {
     if (n.id === id) return n;
@@ -100,7 +100,7 @@ function locateNode(doc: LakarDocument, id: string): { root: AnyTree; node: AnyT
   return undefined;
 }
 
-/** Pohon inspect tanpa bounds (render tidak tersedia; paritas DocTransport#inspect mode room). */
+/** Inspect tree without bounds (render unavailable; parity with DocTransport#inspect in room mode). */
 function inspectTree(node: AnyTree, depth: number, comments: ReadonlyMap<string, number>): Record<string, unknown> {
   const { children, ...props } = node;
   const out: Record<string, unknown> = { ...props };
@@ -125,7 +125,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 
 export class WebBackend {
   readonly #o: BackendOptions;
-  /** Sesi tiruan untuk route agen-gaya (`/sessions`, `/docs/open`, `/inspect`) yang dipakai viewer. */
+  /** Fake session for the agent style routes (`/sessions`, `/docs/open`, `/inspect`) used by the viewer. */
   readonly #session = `web-${Math.random().toString(36).slice(2, 10)}`;
 
   constructor(options: BackendOptions) {
@@ -139,7 +139,7 @@ export class WebBackend {
   }
 
   #checkSlug(slug: string): void {
-    if (slug !== this.#o.slug) throw new LakarError('NOT_FOUND', `dokumen ${slug} tidak ada`, { hint: 'the web app only has the shared file open' });
+    if (slug !== this.#o.slug) throw new LakarError('NOT_FOUND', `document ${slug} does not exist`, { hint: 'the web app only has the shared file open' });
   }
 
   #summary() {
@@ -160,12 +160,12 @@ export class WebBackend {
     };
   }
 
-  /** Commit + event `change` sudah dipancarkan hook onDoc sesi (jangan emit ganda). */
+  /** The commit + `change` event were already emitted by the session onDoc hook (do not emit twice). */
   async #commitOps(ops: DocOp[], description: string): Promise<CommitOutcome> {
     return this.#o.room.commitOps(ops, description);
   }
 
-  /** Viewer-gaya `fetch`: path API → Response JSON AD-11; selain itu jaringan biasa. */
+  /** Viewer style `fetch`: API path → AD-11 JSON Response; otherwise the normal network. */
   fetch = async (input: string, init?: RequestInit): Promise<Response> => {
     const url = new URL(input, 'http://web.local');
     if (!isApiPath(url.pathname)) return globalThis.fetch(input, init);
@@ -175,7 +175,7 @@ export class WebBackend {
       try {
         body = JSON.parse(init.body);
       } catch {
-        return errorResponse(invalid('body bukan JSON', 'kirim JSON'));
+        return errorResponse(invalid('body is not JSON', 'send JSON'));
       }
     }
     try {
@@ -188,7 +188,7 @@ export class WebBackend {
   async #route(method: string, path: string, query: URLSearchParams, body: unknown): Promise<Response> {
     const o = this.#o;
     const seg = path.split('/').filter(Boolean).map((s) => decodeURIComponent(s));
-    // ---- sesi agen-gaya yang dipakai viewer untuk inspect ----
+    // ---- agent style session used by the viewer for inspect ----
     if (method === 'POST' && path === '/sessions') return ok({ sessionId: this.#session });
     if (method === 'POST' && path === '/docs/open') {
       const slug = isObj(body) && typeof body.slug === 'string' ? body.slug : '';
@@ -238,12 +238,12 @@ export class WebBackend {
     this.#checkSlug(slug);
     if (method === 'GET' && what === 'peers') return ok({ slug, connected: o.room.connected, peers: o.room.peerList, ...(o.room.peerId !== undefined ? { self: o.room.peerId } : {}) });
     if (method === 'PUT' && what === 'presence') {
-      if (!isObj(body) || !('presence' in body)) throw invalid('presence wajib', 'kirim {presence}');
+      if (!isObj(body) || !('presence' in body)) throw invalid('presence is required', 'send {presence}');
       o.room.sendPresence(body.presence);
       return ok({ slug });
     }
     if (method === 'GET' && what === 'share') {
-      // Hanya token yang dipegang tamu ini yang bisa dibagikan (token lain tidak pernah diketahui klien).
+      // Only the token this guest holds can be shared (the client never knows other tokens).
       const access = o.room.access ?? 'view';
       return ok({ slug, server: o.room.server, access, ...(access === 'edit' ? { editToken: o.room.token } : { viewToken: o.room.token }) });
     }
@@ -253,7 +253,7 @@ export class WebBackend {
 
   async #ops(slug: string, body: unknown) {
     if (!isObj(body) || !Array.isArray(body.ops) || body.ops.length === 0 || body.ops.length > OPS_MAX) {
-      throw invalid(`ops harus 1–${OPS_MAX} op`, `kirim {ops:[{op:"update", id, patch}, …], description?}`);
+      throw invalid(`ops must hold 1–${OPS_MAX} ops`, `send {ops:[{op:"update", id, patch}, …], description?}`);
     }
     const description = typeof body.description === 'string' && body.description.trim() ? body.description.trim().slice(0, DESC_MAX) : OPS_DEFAULT_DESCRIPTION;
     this.#requireEdit();
@@ -270,7 +270,7 @@ export class WebBackend {
     const room = this.#o.room;
     const indexOf = (doc: LakarDocument, id: string) => {
       const i = doc.pages.findIndex((p) => p.id === id);
-      if (i < 0) throw new LakarError('NOT_FOUND', `halaman ${id} tidak ada di ${slug}`, { hint: 'reload the page' });
+      if (i < 0) throw new LakarError('NOT_FOUND', `page ${id} does not exist in ${slug}`, { hint: 'reload the page' });
       return i;
     };
     if (method === 'POST' && pageId === undefined) {
@@ -286,7 +286,7 @@ export class WebBackend {
     if (pageId === undefined) throw notSupported('This action');
     if (method === 'POST' && action === 'rename') {
       const name = isObj(body) && typeof body.name === 'string' ? body.name.trim() : '';
-      if (!name || name.length > PAGE_NAME_MAX) throw invalid('name 1–100 karakter', 'kirim {name}');
+      if (!name || name.length > PAGE_NAME_MAX) throw invalid('name must be 1–100 characters', 'send {name}');
       const r = await room.commit((base) => {
         const i = indexOf(base, pageId);
         if (base.pages[i]!.name === name) return null;
@@ -298,7 +298,7 @@ export class WebBackend {
       const index = isObj(body) && typeof body.index === 'number' && Number.isInteger(body.index) ? body.index : -1;
       const r = await room.commit((base) => {
         const from = indexOf(base, pageId);
-        if (index < 0 || index >= base.pages.length) throw invalid(`index harus 0..${base.pages.length - 1}`, 'index = posisi akhir halaman');
+        if (index < 0 || index >= base.pages.length) throw invalid(`index must be 0..${base.pages.length - 1}`, 'index = final position of the page');
         if (index === from) return null;
         return { ops: [{ op: 'movePage', id: pageId, index } as DocOp], description: `Moved page ${JSON.stringify(base.pages[from]!.name)}` };
       });
@@ -320,7 +320,7 @@ export class WebBackend {
     const id = isObj(body) && typeof body.id === 'string' ? body.id : '';
     const depth = isObj(body) && typeof body.depth === 'number' && Number.isInteger(body.depth) ? Math.max(0, Math.min(6, body.depth)) : 2;
     const hit = locateNode(doc, id);
-    if (!hit) throw new LakarError('NOT_FOUND', `node ${id} tidak ada di dokumen`, { hint: 'reload the page' });
+    if (!hit) throw new LakarError('NOT_FOUND', `node ${id} does not exist in the document`, { hint: 'reload the page' });
     const comments = openCommentCounts(doc);
     for (let dd = depth; dd >= 0; dd--) {
       const tree = inspectTree(hit.node, dd, comments);
@@ -329,7 +329,7 @@ export class WebBackend {
       }
     }
     /* c8 ignore next */
-    throw new Error('tidak terjangkau');
+    throw new Error('unreachable');
   }
 
   /** Peer room → event `peers` stream viewer. */

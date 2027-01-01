@@ -1,6 +1,6 @@
-// Settings → General (spec-viewer-cloud-parity): About per varian — workspace cloud (deskripsi cloud, Version dari
-// `/status.build`, tanpa Channel/Daemon/Data folder), aplikasi desktop Tauri (versi + channel updater), browser lokal
-// (tidak berubah) — dan section Account khusus cloud (form POST `/auth/signout`, link `/auth/signin`).
+// Settings → General (spec-viewer-cloud-parity): About per variant — cloud workspace (cloud description, Version from
+// `/status.build`, without Channel/Daemon/Data folder), Tauri desktop app (version + updater channel), local browser
+// (unchanged) — and the cloud-only Account section (POST `/auth/signout` form, `/auth/signin` link).
 import { act, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SettingsGeneral } from './SettingsGeneral';
@@ -27,8 +27,8 @@ afterEach(() => {
   delete (window as unknown as Record<string, unknown>).__TAURI__;
 });
 
-describe('About — browser lokal (tidak berubah)', () => {
-  it('versi lakard, channel stable, daemon, data folder; deskripsi lokal; tanpa section Account', async () => {
+describe('About — local browser (unchanged)', () => {
+  it('lakard version, stable channel, daemon, data folder; local description; no Account section', async () => {
     statusIs(LOCAL_STATUS);
     renderUi(<SettingsGeneral />);
     await aboutLoaded();
@@ -41,7 +41,7 @@ describe('About — browser lokal (tidak berubah)', () => {
 });
 
 describe('About — workspace cloud', () => {
-  it('dengan build: Version "<build.version> · <commit 7>", tanpa Channel/Daemon/Data folder; deskripsi cloud', async () => {
+  it('with a build: Version "<build.version> · <commit 7>", without Channel/Daemon/Data folder; cloud description', async () => {
     statusIs({ ...CLOUD_STATUS, build: { version: '0.1.9-nightly.202612310100', commit: 'abc1234def' } });
     authIs({ signedIn: true, configured: true, user: USER });
     renderUi(<SettingsGeneral />);
@@ -51,7 +51,7 @@ describe('About — workspace cloud', () => {
     expect(document.body.textContent).not.toContain('/data');
   });
 
-  it('tanpa build: Version = versi lakard', async () => {
+  it('without a build: Version = lakard version', async () => {
     statusIs(CLOUD_STATUS);
     authIs({ signedIn: true, configured: true, user: USER });
     renderUi(<SettingsGeneral />);
@@ -59,7 +59,7 @@ describe('About — workspace cloud', () => {
     expect(aboutRows()).toEqual({ Version: '0.1.0' });
   });
 
-  it('/status gagal sesudah cloud diketahui → hanya baris Version (Unavailable), tanpa baris desktop', async () => {
+  it('/status fails after cloud is known → only the Version row (Unavailable), no desktop rows', async () => {
     statusIs(CLOUD_STATUS);
     authIs({ signedIn: true, configured: true, user: USER });
     const first = renderUi(<SettingsGeneral />);
@@ -71,12 +71,12 @@ describe('About — workspace cloud', () => {
     renderUi(<SettingsGeneral />);
     await aboutLoaded();
     expect(aboutRows()).toEqual({ Version: 'Unavailable' });
-    // Status cloud terakhir menang: halaman tetap cloud (deskripsi cloud + section Account), bukan setengah desktop.
+    // The last cloud status wins: the page stays cloud (cloud description + Account section), not half desktop.
     await waitFor(() => expect(aboutDescription()).toBe('Lakar Cloud workspace. Your files are stored in your Lakar workspace and sync live across browsers and connected agents.'));
     expect(sectionTitles()).toEqual(['Account', 'Appearance', 'About']);
   });
 
-  it('Copy build info varian cloud: tanpa channel/data folder, daemon tetap', async () => {
+  it('Copy build info, cloud variant: without channel/data folder, daemon stays', async () => {
     statusIs({ ...CLOUD_STATUS, build: { version: '0.1.9', commit: 'abc1234def' } });
     authIs({ signedIn: true, configured: true, user: USER });
     const { user, getByText } = renderUi(<SettingsGeneral />);
@@ -88,7 +88,7 @@ describe('About — workspace cloud', () => {
 });
 
 describe('Account — workspace cloud', () => {
-  it('signed in: section Account di atas Appearance; inisial, nama, email; Sign out = form POST /auth/signout', async () => {
+  it('signed in: Account section above Appearance; initials, name, email; Sign out = POST /auth/signout form', async () => {
     statusIs(CLOUD_STATUS);
     authIs({ signedIn: true, configured: true, user: USER });
     renderUi(<SettingsGeneral />);
@@ -107,7 +107,7 @@ describe('Account — workspace cloud', () => {
     expect(button.textContent).toBe('Sign out');
   });
 
-  it('signed out: "Not signed in" + link Sign in /auth/signin, tanpa form', async () => {
+  it('signed out: "Not signed in" + Sign in link /auth/signin, no form', async () => {
     statusIs(CLOUD_STATUS);
     authIs({ signedIn: false, configured: true });
     renderUi(<SettingsGeneral />);
@@ -120,7 +120,7 @@ describe('Account — workspace cloud', () => {
     expect(account.querySelector('form')).toBeNull();
   });
 
-  it('status auth gagal → error + Try again', async () => {
+  it('auth status fails → error + Try again', async () => {
     statusIs(CLOUD_STATUS);
     dom().daemon.on('GET', '/viewer/auth/status', () => {
       throw fail('INTERNAL', 500, 'boom');
@@ -130,8 +130,8 @@ describe('Account — workspace cloud', () => {
   });
 });
 
-describe('About — aplikasi desktop (Tauri)', () => {
-  /** Pasang __TAURI__.core di window jsdom; `responses` = cmd → nilai (Error = invoke menolak). */
+describe('About — desktop app (Tauri)', () => {
+  /** Install __TAURI__.core on the jsdom window; `responses` = cmd → value (Error = invoke rejects). */
   function setTauri(responses: Record<string, unknown>) {
     (window as unknown as Record<string, unknown>).__TAURI__ = {
       core: {
@@ -143,7 +143,7 @@ describe('About — aplikasi desktop (Tauri)', () => {
     };
   }
 
-  /** Modul segar (state updater singleton bersih) + initUpdates sampai versi/channel termuat. */
+  /** Fresh module (clean updater singleton state) + initUpdates until version/channel are loaded. */
   async function setup() {
     vi.resetModules();
     const u = await import('./updates');
@@ -155,7 +155,7 @@ describe('About — aplikasi desktop (Tauri)', () => {
     return { u, SettingsGeneral: mod.SettingsGeneral };
   }
 
-  it('Version = versi aplikasi, Channel dari updater; Daemon + Data folder tetap; deskripsi lokal', async () => {
+  it('Version = app version, Channel from the updater; Daemon + Data folder stay; local description', async () => {
     setTauri({ app_version: '0.1.8', update_channel: { channel: 'nightly', saved: true }, check_update: null });
     statusIs(LOCAL_STATUS);
     const { SettingsGeneral: Fresh } = await setup();
@@ -167,7 +167,7 @@ describe('About — aplikasi desktop (Tauri)', () => {
     expect(sectionTitles()).toEqual(['Appearance', 'About']);
   });
 
-  it('channel updater tidak ada → fallback dari versi (nightly)', async () => {
+  it('updater channel missing → fallback from the version (nightly)', async () => {
     setTauri({ app_version: '0.1.9-nightly.202612310100', update_channel: new Error('unknown command'), check_update: null });
     statusIs(LOCAL_STATUS);
     const { SettingsGeneral: Fresh } = await setup();
@@ -176,8 +176,8 @@ describe('About — aplikasi desktop (Tauri)', () => {
     expect(aboutRows()).toMatchObject({ Version: '0.1.9-nightly.202612310100', Channel: 'nightly' });
   });
 
-  it('versi aplikasi belum ada → versi lakard, channel stable', async () => {
-    setTauri({ app_version: new Error('belum'), update_channel: new Error('unknown command'), check_update: null });
+  it('no app version yet → lakard version, stable channel', async () => {
+    setTauri({ app_version: new Error('not yet'), update_channel: new Error('unknown command'), check_update: null });
     statusIs(LOCAL_STATUS);
     const { SettingsGeneral: Fresh } = await setup();
     renderUi(<Fresh />);

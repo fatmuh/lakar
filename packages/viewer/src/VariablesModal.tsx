@@ -1,7 +1,7 @@
-// Manajer Variables (paritas Figma "Local variables"): Collections + Groups di kiri, tabel variabel per group dengan
-// kolom per mode di kanan, "Create variable" di bawah, Import JSON (DTCG / Tokens Studio / JSON biasa) di atas.
-// Collection/group diturunkan dari nama token bertitik (variablesModel.ts); setiap edit = satu commit lewat antrean
-// yang sama dengan seksi Theme (undo/History per jendela).
+// Variables manager (Figma "Local variables" parity): Collections + Groups on the left, variable table per group with
+// one column per mode on the right, "Create variable" at the bottom, Import JSON (DTCG / Tokens Studio / plain JSON) at the top.
+// Collections/groups are derived from dotted token names (variablesModel.ts); each edit = one commit through the same
+// queue as the Theme section (per window undo/History).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { TOKEN_TYPES, type DocOp, type LakarDocument, type TokenType } from '@lakar/schema';
@@ -43,7 +43,7 @@ export function VariablesModal({
   const tokens = theme.tokens ?? {};
   const modes = theme.tokenModes ?? [];
   const run = useCommitQueue(theme, rev, editable, onCommit);
-  /** Collection kosong buatan pengguna (belum punya variabel; hilang bila modal ditutup tanpa diisi). */
+  /** Empty collections made by the user (no variables yet; gone if the modal closes without filling them). */
   const [extra, setExtra] = useState<string[]>([]);
   const cols = useMemo(() => collections(tokens, extra), [tokens, extra]);
   const [collection, setCollection] = useState<string>(() => cols[0]?.key ?? '');
@@ -58,7 +58,7 @@ export function VariablesModal({
   const [importMenu, setImportMenu] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
-  // Fokus awal ke dialog (sekali) agar Escape langsung berfungsi.
+  // Initial focus on the dialog (once) so Escape works right away.
   useEffect(() => dialog.current?.focus(), []);
   const importInto = useRef<'collection' | 'keep'>('keep');
   const columns: readonly (string | undefined)[] = modes.length ? modes : [undefined];
@@ -152,7 +152,7 @@ export function VariablesModal({
         tabIndex={-1}
         ref={dialog}
         onKeyDown={(e) => {
-          // Escape dari color picker (portal, tetap menggelembung lewat pohon React) hanya menutup picker.
+          // Escape from the color picker (a portal, still bubbles through the React tree) only closes the picker.
           if ((e.target as HTMLElement).closest?.('.color-picker')) return;
           if (e.key === 'Escape' && !editing && !typeMenu && !importMenu) {
             e.stopPropagation();
@@ -500,7 +500,7 @@ export function VariablesModal({
   );
 }
 
-/** Baris judul group (tanpa judul untuk variabel langsung di collection) + baris variabelnya. */
+/** Group title row (no title for variables directly in the collection) + its variable rows. */
 function GroupRows({ label, span, children }: { label: string | undefined; span: number; children: ReactNode }) {
   return (
     <>

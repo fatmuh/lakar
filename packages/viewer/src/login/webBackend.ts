@@ -1,6 +1,6 @@
-// Backend sign-in bundle login web (AD-C10): endpoint JSON api cloud same-origin, envelope `{ok,data}` /
-// `{ok:false,error:{code,message,hint,…extra}}` seperti lakard. OAuth dan OTP sukses berpindah di tab yang
-// sama (tanpa pop-up, tanpa layar waiting). Navigasi diinjeksi (`navigate`) sehingga tes tidak menyentuh
+// Web login bundle sign-in backend (AD-C10): same-origin cloud api JSON endpoints, `{ok,data}` /
+// `{ok:false,error:{code,message,hint,…extra}}` envelope like lakard. OAuth and successful OTP navigate in the same
+// tab (no popup, no waiting screen). Navigation is injected (`navigate`) so tests do not touch
 // `location`.
 import { ApiError, OfflineError } from '../apiError';
 import type { OAuthStartOutcome, SignInBackend } from '../signin/backend';
@@ -14,8 +14,8 @@ export type WebSignInBackendOptions = {
 };
 
 /**
- * Redirect OTP hanya boleh path same-origin (`/oauth/resume?…`), bukan `//host` atau URL absolut. Tab/CR/LF
- * ditolak: parser URL membuangnya, jadi `/\t/evil.dev` akan menjadi `//evil.dev` (origin lain).
+ * The OTP redirect may only be a same-origin path (`/oauth/resume?…`), not `//host` or an absolute URL. Tab/CR/LF
+ * are rejected: the URL parser drops them, so `/\t/evil.dev` would become `//evil.dev` (another origin).
  */
 export function isSameOriginPath(v: unknown): v is string {
   return typeof v === 'string' && v.startsWith('/') && !v.startsWith('//') && !v.startsWith('/\\') && !/[\t\n\r]/.test(v);

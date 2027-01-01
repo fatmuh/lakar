@@ -1,33 +1,33 @@
-// Viewer (desain bagian 03): Layers kiri dari JSON dokumen, canvas PNG per board, panel kanan
-// Activity/Inspect/Checks/History. Seleksi dari layer, board, atau temuan check disorot di canvas. Stream
-// aktivitas (`/viewer/events`) memuat ulang dokumen dan PNG board tersentuh saat rev berubah.
-// History (aplikasi 3): klik entri → pratinjau versi lama (snapshot) di kanvas baca-saja dengan banner; Restore
-// (dari banner atau entri) meminta konfirmasi lalu meng-commit versi itu sebagai rev baru.
-// Layer manual (aplikasi 4): tool sisip di kanvas dan menu "+" di header Layers menjalankan `execute` dari sesi
-// viewer dengan kode codegen.ts. Sesudahnya dokumen dimuat ulang (event sesi viewer tidak dipancarkan daemon) dan
-// node baru dipilih. Gagal → toast, dokumen tidak berubah.
-// Aksi edit (editor-canvas story 6): hapus, group/ungroup, duplikat, urutan z, align/distribute, nudge, dan pilih
-// semua lewat shortcut, menu konteks (canvas + Layers), dan panel Design; satu permintaan route ops per aksi dengan
-// undo/redo dari op invers per jendela (editActions.ts, EditMenu.tsx).
-// Komponen (epic komponen story 4, desain bagian 08): Create component/Detach (menu konteks + shortcut), daftar komponen
-// di Assets (+ sisip, drag ke canvas), ikon master/instance di Layers (pohon dari dokumen ter-resolve sehingga isi
-// instance beralamat komposit bisa dipilih), dan panel Design untuk instance/isi instance (override + Reset), semuanya
-// lewat route ops dengan undo per jendela (componentModel.ts).
-// Kehadiran agen (aplikasi 5): `agentPresence` (presence.ts) dari stream → kursor + outline di Canvas dan state
-// baris Layers (agent / created / changed); disembunyikan saat pratinjau versi.
-// Kelola halaman (aplikasi 8): section Pages (PagesPanel.tsx) menambah/rename/mengurutkan/menghapus halaman lewat
-// route `/viewer/docs/:slug/pages…`. Halaman aktif dilacak per ID; board baru dari viewer masuk ke halaman aktif.
-// Responsif (aplikasi 9): tablet (≤1100px) → panel kiri jadi laci di atas kanvas (tombol "Layers" + scrim); mobile
-// (<768px) → top bar viewer (back, nama file + halaman yang membuka laci, History) dan panel kanan jadi bottom sheet
-// (BottomSheet.tsx). Di desktop elemen tambahan disembunyikan CSS; hanya state tata letak yang ditambah di sini.
-// Sidebar yang bisa dilipat (spec-viewer-collapsible-panels): tombol di kanvas (kiri atas; kanan atas sebelum
-// Theme/Export), Ctrl/⌘+\ = keduanya, Ctrl/⌘+Alt+[ / ] = satu sisi; state dan gerak di SidebarToggle.tsx.
-// Paritas desain: header file (nama + chevron menu file, keterangan "Updated … by …" dari History), tab
-// Layers/Assets, toast rollback saat execute agen gagal, pill "Last synced …" saat offline, chip "Following agent"
-// di mobile, dan bagian "Parent layout" di Inspect (properti induk dari dokumen).
-// Sinkron antar jendela: stream dibagi lewat `activityHub`; layer manual dari jendela lain (`change` `edit`) memuat
-// ulang dokumen, dan dokumen yang diarsip/dihapus di jendela lain menampilkan pesan dengan jalan kembali ke
-// Dashboard/Archive (`requestCloseTab`), bukan 404 mentah. Rename di jendela lain ditangani App (tab ikut pindah).
+// Viewer (design section 03): Layers on the left from the document JSON, a PNG canvas per board, and the right panel
+// Activity/Inspect/Checks/History. A selection from a layer, board or check finding is highlighted on the canvas. The
+// activity stream (`/viewer/events`) reloads the document and the touched boards' PNGs when the rev changes.
+// History (app 3): clicking an entry → a read-only preview of the old version (snapshot) on the canvas with a banner; Restore
+// (from the banner or the entry) asks for confirmation, then commits that version as a new rev.
+// Manual layers (app 4): the insert tool on the canvas and the "+" menu in the Layers header run `execute` from the
+// viewer session with codegen.ts code. The document is then reloaded (the daemon does not emit viewer session events) and
+// the new node is selected. On failure → toast, the document is unchanged.
+// Edit actions (editor-canvas story 6): delete, group/ungroup, duplicate, z-order, align/distribute, nudge and select
+// all through shortcuts, the context menu (canvas + Layers) and the Design panel; one ops route request per action with
+// per-window undo/redo from the inverse ops (editActions.ts, EditMenu.tsx).
+// Components (components epic story 4, design section 08): Create component/Detach (context menu + shortcut), the component list
+// in Assets (+ insert, drag to canvas), master/instance icons in Layers (the tree comes from the resolved document so
+// instance content with composite addresses can be selected), and the Design panel for instances/instance content (override + Reset), all
+// through the ops route with per-window undo (componentModel.ts).
+// Agent presence (app 5): `agentPresence` (presence.ts) from the stream → cursor + outline in Canvas and the Layers
+// row state (agent / created / changed); hidden during a version preview.
+// Page management (app 8): the Pages section (PagesPanel.tsx) adds/renames/reorders/deletes pages through the
+// `/viewer/docs/:slug/pages…` routes. The active page is tracked by ID; new boards from the viewer go to the active page.
+// Responsive (app 9): tablet (≤1100px) → the left panel becomes a drawer over the canvas ("Layers" button + scrim); mobile
+// (<768px) → the viewer top bar (back, file name + page which opens the drawer, History) and the right panel becomes a bottom sheet
+// (BottomSheet.tsx). On desktop CSS hides the extra elements; only layout state is added here.
+// Collapsible sidebars (spec-viewer-collapsible-panels): buttons on the canvas (top left; top right before
+// Theme/Export), Ctrl/⌘+\ = both, Ctrl/⌘+Alt+[ / ] = one side; state and motion live in SidebarToggle.tsx.
+// Design parity: file header (name + file menu chevron, "Updated … by …" caption from History), the
+// Layers/Assets tabs, a rollback toast when an agent execute fails, the "Last synced …" pill when offline, the "Following agent" chip
+// on mobile, and the "Parent layout" section in Inspect (parent properties from the document).
+// Sync between windows: the stream is shared through `activityHub`; manual layers from another window (`change` `edit`) reload
+// the document, and a document archived/deleted in another window shows a message with a way back to the
+// Dashboard/Archive (`requestCloseTab`), not a raw 404. A rename in another window is handled by App (the tab moves along).
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { COMMENT_TEXT_MAX, resolveDocument, type CodePrototype, type CommentPrototype, type DocOp, type LakarDocument } from '@lakar/schema';
 import {
@@ -149,24 +149,24 @@ import { newId } from './newId';
 import { CommentsPanel, fixPromptText, type CanvasComments } from './comments';
 import type { CommentThread } from './api';
 
-/** Interval minimum siaran presence room (collab story 5): kursor+seleksi ≈ 20 Hz dengan trailing send. */
+/** Minimum interval for broadcasting room presence (collab story 5): cursor+selection ≈ 20 Hz with a trailing send. */
 const PRESENCE_THROTTLE_MS = 50;
-/** `detailCode` daemon untuk ops yang ditolak karena node sedang di-lock peer room (NODE_LOCKED_DETAIL di room-client). */
+/** Daemon `detailCode` for ops rejected because a room peer has the node locked (NODE_LOCKED_DETAIL in room-client). */
 const NODE_LOCKED = 'NODE_LOCKED';
 const isNodeLocked = (e: unknown): boolean => e instanceof ApiError && e.code === 'CONFLICT' && e.extra.detailCode === NODE_LOCKED;
-/** Lama cursor chat tetap tampil di peer sesudah Enter. */
+/** How long the cursor chat stays visible to peers after Enter. */
 const CHAT_LINGER_MS = 4000;
-/** Maks. chip peer di topbar sebelum sisanya digulung menjadi "+N". */
+/** Max peer chips in the top bar before the rest collapse into "+N". */
 const PEER_CHIPS_MAX = 3;
-/** Inisial nama peer (maks. 2 huruf) untuk chip topbar. */
+/** Peer name initials (max 2 letters) for the top bar chip. */
 function peerInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return (parts.length > 1 ? parts[0]![0]! + parts[1]![0]! : (parts[0] ?? '?').slice(0, 2)).toUpperCase();
 }
 
 /**
- * Daftar semua peer room (klik "+N"): inisial warna peer, nama, halaman tempat peer berada, penanda "Following you",
- * dan tombol Follow. Escape atau klik di luar menutupnya.
+ * List of all room peers (click "+N"): initials in the peer color, name, the page the peer is on, a "Following you" marker
+ * and a Follow button. Escape or a click outside closes it.
  */
 function PeerList({
   peers,
@@ -192,8 +192,8 @@ function PeerList({
   useEffect(() => {
     const down = (e: PointerEvent) => {
       const t = e.target as Element | null;
-      // Tombol "+N" sendiri men-toggle; klik di luar popover dan tombol itu menutup. Chip dirender di topbar
-      // (mobile) dan pojok canvas (desktop), jadi popover bisa ada dua: klik di salah satunya bukan "di luar".
+      // The "+N" button toggles it itself; a click outside the popover and that button closes it. Chips render in the top bar
+      // (mobile) and the canvas corner (desktop), so there can be two popovers: a click in either one is not "outside".
       if (t && !t.closest('.peer-list, .peer-chip.more')) onCloseRef.current();
     };
     const key = (e: KeyboardEvent) => {
@@ -255,11 +255,11 @@ function writeFollow(v: boolean) {
   try {
     localStorage.setItem(FOLLOW_KEY, v ? 'on' : 'off');
   } catch {
-    // penyimpanan tidak tersedia
+    // storage unavailable
   }
 }
 
-/** Preferensi "Show resolved" panel/pin komentar; dibagi semua dokumen di jendela ini. */
+/** "Show resolved" preference of the comment panel/pins; shared by all documents in this window. */
 const SHOW_RESOLVED_KEY = 'lakar.viewer.showResolvedComments';
 function readShowResolved(): boolean {
   try {
@@ -272,11 +272,11 @@ function writeShowResolved(v: boolean) {
   try {
     localStorage.setItem(SHOW_RESOLVED_KEY, v ? '1' : '0');
   } catch {
-    // penyimpanan tidak tersedia
+    // storage unavailable
   }
 }
 
-/** Media query tata letak tablet (laci Layers); sama dengan app.css. */
+/** Media query for the tablet layout (Layers drawer); same as app.css. */
 const DRAWER_QUERY = '(max-width: 1100px)';
 
 type Tab = PanelTab;
@@ -288,17 +288,17 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'comments', label: 'Comments' },
 ];
 /**
- * Tab panel kanan (paritas Figma): Design | Prototype. Activity, Version history, dan Comments dibuka dari menu panah
- * judul file / tombol C dan menjadi panel fokus: hanya tab itu yang tampil (Design/Prototype disembunyikan), tutup
- * lewat × atau Esc.
+ * Right panel tabs (Figma parity): Design | Prototype. Activity, Version history and Comments open from the arrow menu
+ * of the file title / the C key and become a focus panel: only that tab shows (Design/Prototype are hidden), close
+ * with × or Esc.
  */
 const MENU_PANELS: ReadonlySet<Tab> = new Set(['activity', 'history', 'comments']);
 const panelTabs = (active: Tab) => (MENU_PANELS.has(active) ? TABS.filter((t) => t.id === active) : TABS.filter((t) => !MENU_PANELS.has(t.id)));
 
 
 /**
- * Fokus di kolom ketik (input, textarea, select, contentEditable): Delete/Backspace milik kolom itu. Event dari
- * shadow root (teks yang diedit inline di board live) dicek pada target aslinya (`composedPath()[0]`).
+ * Focus in a typing field (input, textarea, select, contentEditable): Delete/Backspace belong to that field. Events from
+ * a shadow root (text edited inline on a live board) are checked on their real target (`composedPath()[0]`).
  */
 const typingTarget = (e: Event) => {
   const t = e.composedPath()[0] ?? e.target;
@@ -307,7 +307,7 @@ const typingTarget = (e: Event) => {
 
 const NO_ACTIONS = Object.fromEntries(EDIT_ACTIONS.map((a) => [a, false])) as Record<EditAction, boolean>;
 
-/** Pesan Restore gagal; CONFLICT = versi usang (ada perubahan lebih baru) atau versi terkini. */
+/** Message for a failed Restore; CONFLICT = stale version (there are newer changes) or the current version. */
 const restoreErrorText = (e: unknown) =>
   e instanceof ApiError && e.code === 'CONFLICT' ? `Newer changes arrived since you opened this version. Check History and try again. (${e.message})` : errorText(e);
 
@@ -315,7 +315,7 @@ type Loaded<T> = { state: 'loading' } | { state: 'ok'; value: T } | { state: 'er
 
 type RawNode = Record<string, unknown> & { id: string; name: string; type: string; children?: RawNode[] };
 
-/** Node mentah dokumen berdasarkan id (untuk properti induk di Inspect), termasuk isi slot instance (AD-12). */
+/** Raw document node by id (for the parent properties in Inspect), including instance slot content (AD-12). */
 function findNode(doc: LakarDocument, id: string): RawNode | undefined {
   const walk = (nodes: readonly RawNode[]): RawNode | undefined => {
     for (const n of nodes) {
@@ -338,7 +338,7 @@ function findNode(doc: LakarDocument, id: string): RawNode | undefined {
   return undefined;
 }
 
-/** `resolveDocument` (AD-10) sebagai dokumen mentah; gagal → undefined (pemanggil memakai dokumen tersimpan). */
+/** `resolveDocument` (AD-10) as a raw document; on failure → undefined (the caller uses the stored document). */
 function tryResolve(doc: LakarDocument): LakarDocument | undefined {
   try {
     return resolveDocument(doc) as unknown as LakarDocument;
@@ -348,8 +348,8 @@ function tryResolve(doc: LakarDocument): LakarDocument | undefined {
 }
 
 /**
- * Kotak node relatif board dari geometri canvas live (isi instance tidak bisa diukur lewat /inspect): highlight node,
- * bukan board, sehingga board tidak tampil terpilih.
+ * Node box relative to the board from the live canvas geometry (instance content cannot be measured through /inspect): highlights the node,
+ * not the board, so the board does not look selected.
  */
 function sceneBounds(scene: readonly GeoNode[], id: string, boards: readonly { id: string; x: number; y: number }[]): [number, number, number, number] | undefined {
   const idx = indexGeo(scene);
@@ -361,7 +361,7 @@ function sceneBounds(scene: readonly GeoNode[], id: string, boards: readonly { i
   return b ? [n.box.x - b.x, n.box.y - b.y, n.box.w, n.box.h] : undefined;
 }
 
-/** Info komponen node primer untuk header/grup Instance panel Design. */
+/** Component info of the primary node for the Instance header/group in the Design panel. */
 function panelInfo(
   info: ComponentInfo,
   id: string,
@@ -377,7 +377,7 @@ function panelInfo(
   const kind = info.kinds.get(id);
   if (kind === 'master') return { kind: 'master', instances: info.masterById.get(id)?.instances.length ?? 0, model: masterModel(doc, id), onSelectInstances: () => act.selectInstances([id]) };
   if (kind !== 'instance') {
-    // Frame di dalam master (story 5): grup Slot.
+    // A frame inside a master (story 5): the Slot group.
     const sf = slotFrameInfo(doc, info, id);
     return sf ? { kind: 'slotFrame', frameId: id, ...sf } : undefined;
   }
@@ -397,10 +397,10 @@ function panelInfo(
   };
 }
 
-/** Node rect dengan fill gambar: ikon Image di Layers/Assets (desain "Visual"). */
+/** Rect node with an image fill: the Image icon in Layers/Assets ("Visual" design). */
 const isImageNode = (n: { type: string; fills?: unknown }) => n.type === 'rect' && Array.isArray(n.fills) && n.fills.some((f) => (f as { type?: unknown })?.type === 'image');
 
-/** Aset dokumen untuk tab Assets: gambar terunggah dan ikon, urut dokumen. */
+/** Document assets for the Assets tab: uploaded images and icons, in document order. */
 type AssetItem = { id: string; name: string; kind: 'image' | 'icon'; where: string };
 function collectAssets(doc: LakarDocument): AssetItem[] {
   const out: AssetItem[] = [];
@@ -417,28 +417,28 @@ function collectAssets(doc: LakarDocument): AssetItem[] {
   return out;
 }
 
-/** Durasi toast rollback di atas kanvas (desain "Viewer — Desktop — Error"). */
+/** Duration of the rollback toast over the canvas ("Viewer — Desktop — Error" design). */
 const ROLLBACK_MS = 6000;
-/** Batas undo/redo keyboard yang diantrekan selama langkah sebelumnya masih dikirim (spec-shortcut-latency). */
+/** Limit of keyboard undo/redo queued while the previous step is still being sent (spec-shortcut-latency). */
 const MAX_PENDING_STEPS = 20;
 
 export function Viewer({ slug }: { slug: string }) {
   const [doc, setDoc] = useState<Loaded<{ doc: LakarDocument; loadedAt: number }>>({ state: 'loading' });
-  // State tampilan dipulihkan dari kunjungan tab sebelumnya (viewState.ts, memori sesi) dan disimpan tiap berubah.
+  // View state is restored from the previous visit of the tab (viewState.ts, session memory) and saved on every change.
   const [saved] = useState(() => getViewState(slug));
-  /** Halaman aktif per ID (undefined = belum ditentukan: indeks tersimpan viewState dipakai). */
+  /** Active page by ID (undefined = not decided yet: the stored viewState index is used). */
   const [pageId, setPageId] = useState<string | undefined>(undefined);
-  /** Halaman aktif untuk callback async (sisip node bebas dari paste/drop gambar). */
+  /** Active page for async callbacks (inserting a free node from an image paste/drop). */
   const pageIdRef = useRef<string | undefined>(undefined);
   pageIdRef.current = pageId;
-  /** Indeks halaman aktif pada dokumen terkini terakhir: tetangga saat halaman aktif dihapus. */
+  /** Active page index in the last current document: the neighbour to use when the active page is deleted. */
   const lastPageIndex = useRef(saved?.pageIndex ?? 0);
-  /** Halaman baru dari "+" yang belum ada di dokumen termuat (jangan dianggap terhapus). */
+  /** A new page from "+" that is not in the loaded document yet (don't treat it as deleted). */
   const pendingPage = useRef<string | undefined>(undefined);
-  /** Seleksi (urutan pilih; terakhir = primer untuk Inspect/viewState). Canvas live dan Layers berbagi state ini. */
+  /** Selection (in selection order; last = primary for Inspect/viewState). The live canvas and Layers share this state. */
   const [selection, setSelection] = useState<string[]>(() => (saved?.selectedId ? [saved.selectedId] : []));
   const selectedId = selection[selection.length - 1];
-  /** Ganti seleksi dengan satu node (atau kosong); bentuk fungsi menerima primer saat ini, hasil sama = tidak berubah. */
+  /** Replace the selection with one node (or empty); the function form receives the current primary, same result = no change. */
   const setSelectedId = useCallback((v: string | undefined | ((cur: string | undefined) => string | undefined)) => {
     setSelection((prev) => {
       const cur = prev[prev.length - 1];
@@ -448,35 +448,35 @@ export function Viewer({ slug }: { slug: string }) {
     });
   }, []);
   const [inspect, setInspect] = useState<Loaded<InspectResult> | undefined>(undefined);
-  // Tab Comments hanya hidup selama mode komentar (tool C) — tidak dipulihkan dari state tersimpan.
+  // The Comments tab only lives during comment mode (tool C) — it is not restored from saved state.
   const [tab, setTab] = useState<Tab>(saved?.panel && saved.panel !== 'comments' ? saved.panel : 'design');
   const [attempt, setAttempt] = useState(0);
   const activity = useSyncExternalStore(activityHub.subscribeState, activityHub.getState);
-  /** Dokumen diarsip/dihapus di jendela lain selagi terbuka. */
+  /** The document was archived/deleted in another window while open. */
   const [gone, setGone] = useState<'archived' | 'deleted' | undefined>(undefined);
-  /** Dokumen tidak ditemukan tetapi ada di arsip (pesan + tombol Open Archive). */
+  /** Document not found but present in the archive (message + Open Archive button). */
   const [inArchive, setInArchive] = useState(false);
   const [follow, setFollowState] = useState(readFollow);
   const [focus, setFocus] = useState<Focus | undefined>(undefined);
-  /** Rev dasar semua board (muat penuh) dan rev terakhir per board tersentuh menurut event execute. */
+  /** Base rev of all boards (full load) and the last rev per board touched according to execute events. */
   const [baseRev, setBaseRev] = useState(-1);
   const [touched, setTouched] = useState<Record<string, number>>({});
-  /** Pratinjau versi lama (History) dan dokumennya dari snapshot. */
+  /** Old version preview (History) and its document from the snapshot. */
   const [preview, setPreview] = useState<{ entry: HistoryEntry; doc: Loaded<LakarDocument> } | undefined>(undefined);
-  /** Entri yang menunggu konfirmasi Restore. */
+  /** The entry waiting for Restore confirmation. */
   const [restoreAsk, setRestoreAsk] = useState<HistoryEntry | undefined>(undefined);
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | undefined>(undefined);
-  /** Dialog Export code (epic kode story 5): id node sumber + target awal dari seksi Code; ditutup saat pratinjau versi. */
+  /** Export code dialog (code epic story 5): source node id + initial target from the Code section; closed during a version preview. */
   const [codeExport, setCodeExport] = useState<{ id: string; target?: CodegenTarget } | undefined>(undefined);
-  /** Id prototype yang dialog ekspor React-nya terbuka. */
+  /** Id of the prototype whose React export dialog is open. */
   const [prototypeExport, setPrototypeExport] = useState<string | undefined>(undefined);
   const openCodeExport = (id: string, target?: CodegenTarget) => setCodeExport({ id, target });
-  /** Dialog Share link (plan-share-link-ui): tombol di topbar; ditutup saat pratinjau versi. */
+  /** Share link dialog (plan-share-link-ui): button in the top bar; closed during a version preview. */
   const [shareTab, setShareTab] = useState<ShareTab | undefined>(undefined);
-  /** Akses link awal dialog Share (dibawa dari file lokal yang baru dipindah ke room). */
+  /** Initial link access for the Share dialog (carried over from a local file just moved into a room). */
   const [shareAccess, setShareAccess] = useState<LinkAccess>('edit');
-  // File baru saja dipindah ke room (CollabShareDialog → slug room): buka lagi dialog Share di room itu.
+  // A file was just moved into a room (CollabShareDialog → room slug): reopen the Share dialog in that room.
   useEffect(() => {
     let raw: string | null = null;
     try {
@@ -489,15 +489,15 @@ export function Viewer({ slug }: { slug: string }) {
     try {
       sessionStorage.removeItem(REOPEN_SHARE_KEY);
     } catch {
-      // abaikan
+      // ignore
     }
     setShareAccess(acc === 'view' ? 'view' : 'edit');
     setShareTab('collab');
   }, [slug]);
-  /** Dialog Import (panel Theme): CSS variables (epic kode story 5) dan DTCG tokens (story 9). */
+  /** Import dialog (Theme panel): CSS variables (code epic story 5) and DTCG tokens (story 9). */
   const [cssImportOpen, setCssImportOpen] = useState(false);
   const [dtcgImportOpen, setDtcgImportOpen] = useState(false);
-  // Pratinjau versi menutup dialog-dialog ini (bukan hanya menyembunyikan), supaya tidak muncul lagi sesudah pratinjau.
+  // A version preview closes these dialogs (not just hides them), so they don't reappear after the preview.
   useEffect(() => {
     if (!preview) return;
     setCodeExport(undefined);
@@ -509,11 +509,11 @@ export function Viewer({ slug }: { slug: string }) {
     setAppDialog(undefined);
   }, [preview]);
   const offline = useOffline();
-  /** Toast sisip/hapus/unggah: gagal, "Deleted …" + Undo, atau "Uploading image…". */
+  /** Insert/delete/upload toast: failure, "Deleted …" + Undo, or "Uploading image…". */
   const [toast, setToastState] = useState<ToastState | undefined>(undefined);
   const setToast = useCallback((message: string) => setToastState({ message, kind: 'error' }), []);
   const closeToast = useCallback(() => setToastState(undefined), []);
-  /** Toast beraksi dari panel (Theme: Copy tokens as CSS): aksi menutup toast dulu, lalu dijalankan. */
+  /** Toast with an action from a panel (Theme: Copy tokens as CSS): the action closes the toast first, then runs. */
   const showActionToast = useCallback(
     (t: ToastState) =>
       setToastState(
@@ -532,35 +532,35 @@ export function Viewer({ slug }: { slug: string }) {
       ),
     [],
   );
-  /** CSS awal dialog Import CSS variables (aksi Details toast impor membuka ringkasan yang sama). */
+  /** Initial CSS of the Import CSS variables dialog (the Details action of the import toast opens the same summary). */
   const [cssImportCss, setCssImportCss] = useState('');
-  /** Sisipan Icon menunggu pilihan di pemilih ikon. */
+  /** An Icon insert waiting for a choice in the icon picker. */
   const [iconAsk, setIconAsk] = useState<InsertTarget | undefined>(undefined);
-  /** Sisipan Image menunggu file dari pemilih file. */
+  /** An Image insert waiting for a file from the file picker. */
   const imageTarget = useRef<InsertTarget | undefined>(undefined);
   const fileInput = useRef<HTMLInputElement>(null);
-  /** Node baru yang dipilih begitu dokumen termuat ulang (halaman ikut pindah). */
+  /** A new node to select once the document has reloaded (the page moves along). */
   const pendingSelect = useRef<string | undefined>(undefined);
-  /** Semua node hasil paste: begitu tampil, akar-akarnya terpilih bersama (Figma memilih seluruh hasil paste). */
+  /** All nodes from a paste: once shown, their roots are selected together (Figma selects the whole paste result). */
   const pendingSelectAll = useRef<string[] | undefined>(undefined);
-  /** Tool Frame aktif di kanvas: sidebar kanan menampilkan panel preset ukuran (paritas Figma). */
+  /** The Frame tool is active on the canvas: the right sidebar shows the size preset panel (Figma parity). */
   const [frameTool, setFrameTool] = useState(false);
-  // Mode komentar (tool C / toolbar / klik kanan "Add comment"): daftar komentar tampil di panel kanan (paritas Figma);
-  // keluar dari mode komentar mengembalikan tab sebelumnya.
+  // Comment mode (tool C / toolbar / right-click "Add comment"): the comment list shows in the right panel (Figma parity);
+  // leaving comment mode restores the previous tab.
   const [commentMode, setCommentMode] = useState(false);
   const [exitComment, setExitComment] = useState<number | undefined>(undefined);
-  // Nama tampilan file (case-sensitive); slug bila belum ada nama tersimpan.
+  // Display name of the file (case-sensitive); the slug when no name is stored yet.
   const fileName = useDocName(slug);
   const fileTeam = useDocTeam(slug);
-  // ⌥⌘S (paritas Figma "Save to version history"): buka tab History lalu dialog Save version.
+  // ⌥⌘S (Figma parity "Save to version history"): open the History tab, then the Save version dialog.
   const [saveVersionRequest, setSaveVersionRequest] = useState<number | undefined>(undefined);
-  // `useRoomPeers` dideklarasikan lebih bawah; ref membuat handler keyboard tetap membaca status room terkini.
+  // `useRoomPeers` is declared further down; the ref lets the keyboard handler always read the latest room status.
   const roomJoinedRef = useRef(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || !e.altKey || e.shiftKey || e.code !== 'KeyS') return;
-      // Simpan versi hanya ada untuk file lokal online; jangan menelan shortcut saat mengetik atau saat
-      // menu/layer modal lain sedang terbuka.
+      // Saving a version only exists for local files that are online; don't swallow the shortcut while typing or while
+      // another menu/modal layer is open.
       if (typingTarget(e) || preview || offline || roomJoinedRef.current || document.querySelector('.modal-scrim, .menu-layer')) return;
       e.preventDefault();
       setTab('history');
@@ -580,32 +580,32 @@ export function Viewer({ slug }: { slug: string }) {
       setSheet((s) => (s === 'collapsed' ? 'half' : s));
     } else setTab((t) => (t === 'comments' ? tabBeforeComments.current : t));
   }, [commentMode]);
-  /** Klik kanan → Add comment: komposer komentar dibuka di titik klik (koordinat layar). */
+  /** Right-click → Add comment: the comment composer opens at the click point (screen coordinates). */
   const [commentRequest, setCommentRequest] = useState<{ x: number; y: number; n: number } | undefined>(undefined);
   const canvasTool = useRef<((tool: CanvasTool) => void) | undefined>(undefined);
-  /** Teks baru dari alat Text yang menunggu mount untuk langsung diedit inline. */
+  /** New text from the Text tool waiting to mount so it can be edited inline right away. */
   const [editText, setEditText] = useState<string | undefined>(undefined);
   const clearEditText = useCallback(() => setEditText(undefined), []);
-  // Seleksi pindah ke layer lain sebelum teks baru ter-mount: permintaan edit dibatalkan.
+  // The selection moved to another layer before the new text mounted: the edit request is cancelled.
   useEffect(() => {
     if (editText && !selection.includes(editText)) setEditText(undefined);
   }, [selection, editText]);
-  /** Execute dari viewer yang sedang berjalan (Delete berulang tidak dikirim dua kali). */
+  /** An execute from the viewer is in progress (repeated Delete is not sent twice). */
   const editing = useRef(0);
-  /** Tata letak tablet/mobile: laci Layers/Pages terbuka, state bottom sheet (mobile). */
+  /** Tablet/mobile layout: Layers/Pages drawer open, bottom sheet state (mobile). */
   const [layersOpen, setLayersOpen] = useState(false);
   const [sheet, setSheet] = useState<SheetState>('half');
-  /** Sidebar dilipat (spec-viewer-collapsible-panels): desktop kiri + kanan, tablet kanan (kiri = laci). */
+  /** Collapsed sidebars (spec-viewer-collapsible-panels): desktop left + right, tablet right (left = drawer). */
   const viewerRef = useRef<HTMLDivElement>(null);
   const sidebars = useSidebars(viewerRef);
   const toggleSidebar = sidebars.toggle;
-  // Ctrl/⌘+\ = keduanya, Ctrl/⌘+Alt+[ / ] = kiri / kanan; instan (aksi keyboard tidak dianimasikan). Tidak saat
-  // mengetik atau dialog/menu terbuka. Mobile: panel kanan adalah bottom sheet, jadi tidak berlaku. Tablet: kiri = laci.
+  // Ctrl/⌘+\ = both, Ctrl/⌘+Alt+[ / ] = left / right; instant (keyboard actions are not animated). Not while
+  // typing or while a dialog/menu is open. Mobile: the right panel is a bottom sheet, so this does not apply. Tablet: left = drawer.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = sidebarShortcut(e);
       if (!s || typingTarget(e) || document.querySelector('.modal-scrim, .menu-layer') || matchMedia(MOBILE_QUERY).matches) return;
-      // Ada seleksi: Ctrl/⌘+Alt+[ / ] milik urutan z (paling belakang/depan, paritas Figma), bukan sidebar.
+      // With a selection: Ctrl/⌘+Alt+[ / ] belongs to z-order (to back/front, Figma parity), not the sidebars.
       if (s !== 'both' && selectionRef.current.length > 0) return;
       e.preventDefault();
       if (e.repeat) return;
@@ -615,9 +615,9 @@ export function Viewer({ slug }: { slug: string }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [toggleSidebar]);
-  /** Tab panel kiri (desain "Panel Tabs": Layers | Assets | Comments). */
+  /** Left panel tabs ("Panel Tabs" design: Layers | Assets | Comments). */
   const [leftTab, setLeftTab] = useState<'layers' | 'assets'>('layers');
-  /** Komentar (story 9.4): draft pin baru di kanvas, thread yang popover-nya terbuka, dan toggle Show resolved. */
+  /** Comments (story 9.4): draft of a new pin on the canvas, the thread whose popover is open, and the Show resolved toggle. */
   const [commentDraft, setCommentDraft] = useState<{ x: number; y: number; nodeId?: string; prototype?: CommentPrototype; pageId?: string } | undefined>(undefined);
   const [openThreadId, setOpenThreadId] = useState<string | undefined>(undefined);
   const [commentBusy, setCommentBusy] = useState(false);
@@ -626,24 +626,24 @@ export function Viewer({ slug }: { slug: string }) {
     writeShowResolved(v);
     setShowResolvedState(v);
   }, []);
-  /** Paritas Figma (spec-canvas-shortcuts): pin komentar + kursor agen bisa disembunyikan, outline mode, panel shortcut. */
+  /** Figma parity (spec-canvas-shortcuts): comment pins + agent cursor can be hidden, outline mode, shortcuts panel. */
   const [commentsHidden, setCommentsHidden] = useState(false);
   const [cursorsHidden, setCursorsHidden] = useState(false);
   const [outline, setOutline] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
-  /** ID layer yang sedang di-rename inline di pohon Layers (Ctrl/⌘+R). */
+  /** ID of the layer being renamed inline in the Layers tree (Ctrl/⌘+R). */
   const [renaming, setRenaming] = useState<string | undefined>(undefined);
-  /** Baris Layers di bawah pointer: layer itu disorot di canvas (paritas Figma). */
+  /** The Layers row under the pointer: that layer is highlighted on the canvas (Figma parity). */
   const [layerHover, setLayerHover] = useState<string | undefined>(undefined);
-  /** Pencarian komponen di tab Assets (desain C2xbUQ "Search components"). */
+  /** Component search in the Assets tab (design C2xbUQ "Search components"). */
   const [assetQuery, setAssetQuery] = useState('');
-  /** Menu file dari chevron di header file. */
+  /** File menu from the chevron in the file header. */
   const [fileMenu, setFileMenu] = useState<{ x: number; y: number } | undefined>(undefined);
-  /** Nama baru yang sedang diketik di judul file (undefined = tidak sedang rename). */
+  /** New name being typed in the file title (undefined = not renaming). */
   const [titleEdit, setTitleEdit] = useState<string | undefined>(undefined);
   const [titleBusy, setTitleBusy] = useState(false);
-  // Nama project file ini (folder; tanpa folder = Drafts). Dimuat ulang saat file/folder berubah.
+  // Project name of this file (folder; no folder = Drafts). Reloaded when files/folders change.
   const [projectName, setProjectName] = useState('Drafts');
   useEffect(() => {
     if (slug.startsWith(ROOM_PREFIX)) return;
@@ -664,14 +664,14 @@ export function Viewer({ slug }: { slug: string }) {
       off();
     };
   }, [slug]);
-  /** Ringkasan History untuk keterangan header file. */
+  /** History summary for the file header caption. */
   const [histInfo, setHistInfo] = useState<{ count: number; top?: HistoryEntry } | undefined>(undefined);
-  /** Toast rollback: execute agen pada dokumen ini gagal (perubahan tidak diterapkan). */
+  /** Rollback toast: the agent's execute on this document failed (the change was not applied). */
   const [rollback, setRollback] = useState<{ text: string; key: number } | undefined>(undefined);
-  /** Tinggi terukur board `height:'hug'` (canvas live/PNG; spec-board-hug-height). */
+  /** Measured height of `height:'hug'` boards (live canvas/PNG; spec-board-hug-height). */
   const [hugHeights, setHugHeights] = useState<ReadonlyMap<string, number>>(() => new Map());
   const onHugHeight = useCallback((id: string, h: number) => setHugHeights((m) => withHeight(m, id, h)), []);
-  /** Ukuran terukur node bebas (v20) di canvas: kotak item kanvasnya (lebar dan tinggi mengikuti isi). */
+  /** Measured size of free nodes (v20) on the canvas: the box of their canvas item (width and height follow the content). */
   const [rootSizes, setRootSizes] = useState<ReadonlyMap<string, { w: number; h: number }>>(() => new Map());
   const onRootSize = useCallback(
     (id: string, w: number, h: number) =>
@@ -684,10 +684,10 @@ export function Viewer({ slug }: { slug: string }) {
       }),
     [],
   );
-  /** Waktu kontak terakhir dengan lakard (muat dokumen / event): pill "Last synced …" saat offline. */
+  /** Time of the last contact with lakard (document load / event): the "Last synced …" pill when offline. */
   const lastSync = useRef(Date.now());
-  // Laci hanya ada di ≤1100px (sama dengan app.css): Escape menutupnya lebih dulu (fase capture) dan tidak diteruskan
-  // ke shortcut kanvas (Escape kanvas menghapus seleksi). Layar melebar melewati 1100px → laci ditutup.
+  // The drawer only exists at ≤1100px (same as app.css): Escape closes it first (capture phase) and is not passed on
+  // to the canvas shortcuts (canvas Escape clears the selection). Screen widens past 1100px → the drawer closes.
   useEffect(() => {
     if (!layersOpen) return;
     const mq = matchMedia(DRAWER_QUERY);
@@ -706,11 +706,11 @@ export function Viewer({ slug }: { slug: string }) {
   }, [layersOpen]);
 
   const docRef = useRef<LakarDocument | undefined>(undefined);
-  /** Penunggu rev dokumen termuat (antrean aksi komponen story 5). */
+  /** Waiters for the loaded document rev (component action queue, story 5). */
   const revWaiters = useRef<{ rev: number; resolve: () => void }[]>([]);
   /**
-   * Muat dokumen. `onlyIfChanged`: abaikan hasil bila id dan rev sama (refresh diam). `full`: semua board
-   * dianggap berubah (PNG dimuat ulang); event execute memakai `full=false` sehingga hanya board tersentuh dirender.
+   * Load the document. `onlyIfChanged`: ignore the result when id and rev are the same (silent refresh). `full`: all boards
+   * are treated as changed (PNGs reload); execute events use `full=false` so only touched boards are rendered.
    */
   const loadDoc = useCallback(
     (onlyIfChanged = false, full = true) => {
@@ -719,18 +719,18 @@ export function Viewer({ slug }: { slug: string }) {
           const prev = docRef.current;
           const changed = !prev || prev.id !== d.id || prev.rev !== d.rev;
           if (onlyIfChanged && !changed) return;
-          // Respons lama yang tiba belakangan (getDoc tumpang tindih) tidak boleh memundurkan rev yang tampil.
+          // A late old response (overlapping getDoc) must not roll back the rev on screen.
           if (prev && prev.id === d.id && d.rev < prev.rev) return;
           docRef.current = d;
           lastSync.current = Date.now();
           if (full || !prev || prev.id !== d.id) {
             setBaseRev(d.rev);
-            // Board yang tersentuh di rev lebih baru dari dokumen ini tetap ditandai (event tiba sebelum muatan ini).
+            // Boards touched at a rev newer than this document stay marked (the event arrived before this load).
             setTouched((t) => Object.fromEntries(Object.entries(t).filter(([, r]) => r > d.rev)));
           }
           setDoc({ state: 'ok', value: { doc: d, loadedAt: Date.now() } });
           if (prev && changed) setAttempt((a) => a + 1);
-          // Aksi komponen berikutnya menunggu rev aksi sebelumnya dimuat (componentEdit).
+          // The next component action waits for the previous action's rev to load (componentEdit).
           revWaiters.current = revWaiters.current.filter((w) => (w.rev <= d.rev ? (w.resolve(), false) : true));
         },
         (e) => {
@@ -746,7 +746,7 @@ export function Viewer({ slug }: { slug: string }) {
     [slug],
   );
   useEffect(() => loadDoc(), [loadDoc]);
-  // Perubahan agen terlihat saat tab kembali aktif (pola sama dengan Dashboard).
+  // Agent changes show up when the tab becomes active again (same pattern as the Dashboard).
   useEffect(() => {
     const onVisible = () => document.visibilityState === 'visible' && loadDoc(true);
     document.addEventListener('visibilitychange', onVisible);
@@ -771,21 +771,21 @@ export function Viewer({ slug }: { slug: string }) {
     const t = setTimeout(() => setRollback(undefined), ROLLBACK_MS);
     return () => clearTimeout(t);
   }, [rollback]);
-  /** Dokumen yang tampil: versi pratinjau bila sudah termuat, selain itu terkini. */
+  /** The document on screen: the preview version once loaded, otherwise the current one. */
   const previewDoc = preview?.doc.state === 'ok' ? preview.doc.value : undefined;
   const shown = previewDoc ?? current;
-  /** Dokumen tampil ter-resolve (AD-10): nilai token untuk panel Design (swatch, detach). Resolve gagal → nilai tersimpan. */
+  /** Resolved document on screen (AD-10): token values for the Design panel (swatches, detach). Resolve failed → stored values. */
   const resolvedShown = useMemo(() => (shown ? tryResolve(shown) : undefined), [shown]);
   const resolvedCurrent = useMemo(() => (current ? (current === shown ? resolvedShown : tryResolve(current)) : undefined), [current, shown, resolvedShown]);
-  // Indeks dari dokumen ter-resolve (epic komponen story 4): isi instance (alamat komposit) dan isi slot dikenal
-  // seleksi, Layers, dan halaman. Resolve gagal → dokumen tersimpan.
+  // Index from the resolved document (components epic story 4): instance content (composite addresses) and slot content are known to
+  // selection, Layers and pages. Resolve failed → the stored document.
   const index = useMemo(() => (shown ? indexDocument(resolvedShown ?? shown) : new Map<string, NodeInfo>()), [shown, resolvedShown]);
-  /** Indeks dokumen terkini (bukan pratinjau): pembersihan seleksi dan target undo (story 3). */
+  /** Index of the current document (not the preview): selection cleanup and undo targets (story 3). */
   const latestIndex = useMemo(() => (current ? (shown === current ? index : indexDocument(resolvedCurrent ?? current)) : undefined), [current, shown, index, resolvedCurrent]);
-  /** Master/instance dokumen tampil (Layers, Assets, panel Design) dan terkini (penanda canvas live). */
+  /** Masters/instances of the document on screen (Layers, Assets, Design panel) and of the current one (live canvas markers). */
   const components = useMemo(() => (shown ? componentInfo(shown) : undefined), [shown]);
   const latestComponents = useMemo(() => (current ? (current === shown ? components : componentInfo(current)) : undefined), [current, shown, components]);
-  /** Instance tersimpan yang `componentId`-nya tak punya master (resolve gagal → pohon tersimpan): ikon putus-putus --danger (spec-layer-type-icons). */
+  /** Stored instances whose `componentId` has no master (resolve failed → stored tree): dashed --danger icon (spec-layer-type-icons). */
   const missingMasters = useMemo(() => {
     if (!components) return undefined;
     const s = new Set<string>();
@@ -794,21 +794,21 @@ export function Viewer({ slug }: { slug: string }) {
   }, [components]);
   const latestIndexRef = useRef(latestIndex);
   latestIndexRef.current = latestIndex;
-  /** Nama node yang pernah terlihat jendela ini (nama node yang sudah dihapus agen untuk toast Undo skipped). */
+  /** Node names this window has ever seen (names of nodes the agent has deleted, for the Undo skipped toast). */
   const knownNames = useRef(new Map<string, string>());
   const prevLatest = useRef<Map<string, NodeInfo> | undefined>(undefined);
-  // Dokumen terkini berganti: node yang hilang (dihapus agen/jendela lain) keluar dari seleksi (dan laporan get_selection).
+  // The current document changed: nodes that are gone (deleted by the agent/another window) leave the selection (and the get_selection report).
   useEffect(() => {
     if (!latestIndex) return;
     for (const [id, n] of latestIndex) knownNames.current.set(id, n.name);
-    // Pratinjau versi: tidak dipangkas; dokumen pembanding tetap, jadi node yang dihapus selama pratinjau dibuang sesudahnya.
+    // Version preview: not trimmed; the reference document stays, so nodes deleted during the preview are dropped afterwards.
     if (previewDoc) return;
     const prev = prevLatest.current;
     prevLatest.current = latestIndex;
     if (!prev || prev === latestIndex) return;
     setSelection((sel) => pruneSelection(sel, (id) => prev.has(id), (id) => latestIndex.has(id)) as string[]);
   }, [latestIndex, previewDoc]);
-  /** Font terpasang di lakard untuk Typography (GET /viewer/fonts); dimuat saat tab Design dibuka, dicoba lagi saat Retry/koneksi pulih (`attempt`). */
+  /** Fonts installed in lakard for Typography (GET /viewer/fonts); loaded when the Design tab opens, retried on Retry/reconnect (`attempt`). */
   const [fonts, setFonts] = useState<FontFamily[]>([]);
   const needFonts = tab === 'design' && fonts.length === 0;
   useEffect(() => {
@@ -822,12 +822,12 @@ export function Viewer({ slug }: { slug: string }) {
       live = false;
     };
   }, [needFonts, attempt]);
-  // Halaman aktif per ID. Tidak ada di dokumen: pratinjau versi lama atau halaman baru yang belum termuat → indeks
-  // terakhir; selain itu halaman sudah dihapus → tetangga (resolvePageIndex).
+  // Active page by ID. Not in the document: an old version preview or a new page not loaded yet → the last
+  // index; otherwise the page was deleted → a neighbour (resolvePageIndex).
   const pageFound = pageId !== undefined && !!shown?.pages.some((p) => p.id === pageId);
   const pageWaiting = !pageFound && (previewDoc !== undefined || (pageId !== undefined && pageId === pendingPage.current));
   const pageIndex = shown ? resolvePageIndex(shown.pages, pageWaiting ? undefined : pageId, lastPageIndex.current) : lastPageIndex.current;
-  // Sinkronkan ID dan indeks terakhir dengan dokumen terkini (bukan pratinjau).
+  // Sync the ID and last index with the current document (not the preview).
   useEffect(() => {
     if (previewDoc || !current || pageWaiting) return;
     const p = current.pages[pageIndex];
@@ -837,7 +837,7 @@ export function Viewer({ slug }: { slug: string }) {
     if (p.id !== pageId) setPageId(p.id);
   }, [current, previewDoc, pageIndex, pageId, pageWaiting]);
   useEffect(() => saveViewState(slug, { pageIndex, selectedId, panel: tab }), [slug, pageIndex, selectedId, tab]);
-  /** Pindah ke halaman indeks `i` dokumen yang tampil. */
+  /** Go to page index `i` of the document on screen. */
   const goPage = useCallback(
     (i: number) => {
       const id = shown?.pages[i]?.id;
@@ -845,8 +845,8 @@ export function Viewer({ slug }: { slug: string }) {
     },
     [shown],
   );
-  // Seleksi yang dipulihkan dari viewState bisa menunjuk node yang sudah tidak ada: dicek sekali saat dokumen
-  // pertama termuat. Seleksi langsung oleh pengguna tidak disentuh.
+  // A selection restored from viewState may point at a node that no longer exists: checked once when the
+  // first document loads. A selection made directly by the user is left alone.
   const restoredSelection = useRef(saved?.selectedId);
   useEffect(() => {
     const id = restoredSelection.current;
@@ -855,7 +855,7 @@ export function Viewer({ slug }: { slug: string }) {
     if (selectedId === id && !index.has(id)) setSelectedId(undefined);
   }, [current, index, selectedId]);
 
-  // Pratinjau versi: muat dokumen snapshot; ganti slug → keluar dari pratinjau.
+  // Version preview: load the snapshot document; a slug change → leave the preview.
   const startPreview = useCallback(
     (entry: HistoryEntry | undefined) => {
       if (!entry) {
@@ -876,13 +876,13 @@ export function Viewer({ slug }: { slug: string }) {
     (entry: HistoryEntry) => {
       setRestoring(true);
       setRestoreError(undefined);
-      // baseRev = rev terkini yang diketahui viewer: daemon menolak bila agen sudah menulis sesudahnya.
+      // baseRev = the latest rev the viewer knows: the daemon rejects it if the agent has written since.
       api.restore(slug, entry.rev, docRef.current?.rev).then(
         () => {
           setRestoring(false);
           setRestoreAsk(undefined);
           setPreview(undefined);
-          // Versi lama dipulihkan: invers gestur sebelumnya tidak lagi bermakna terhadap dokumen ini.
+          // An old version was restored: the inverses of earlier gestures no longer mean anything for this document.
           setStacks(EMPTY_STACKS);
           loadDoc();
         },
@@ -896,15 +896,15 @@ export function Viewer({ slug }: { slug: string }) {
     [slug, loadDoc],
   );
 
-  // Stream aktivitas: execute pada dokumen ini → muat ulang dokumen (rev lebih baru) dan PNG board tersentuh;
-  // Follow agent → pindah halaman dan geser kamera ke board yang berubah. Reconnect → muat ulang penuh.
+  // Activity stream: an execute on this document → reload the document (newer rev) and the touched boards' PNGs;
+  // Follow agent → switch page and pan the camera to the changed board. Reconnect → full reload.
   const followRef = useRef(follow);
   followRef.current = follow;
   const onEvent = useRef<(e: StreamEvent) => void>(() => {});
   onEvent.current = (e) => {
     lastSync.current = Date.now();
     if (e.type === 'change') {
-      // Perubahan dari jendela lain; gema jendela ini disaring helper (origin sama).
+      // Changes from another window; this window's own echo is filtered by a helper (same origin).
       const reason = goneReason(e, slug, api.origin);
       if (reason) {
         setGone(reason);
@@ -935,11 +935,11 @@ export function Viewer({ slug }: { slug: string }) {
     }
     if (e.type !== 'call') return;
     const c = e.call;
-    // Execute agen gagal pada dokumen ini → toast "…: execute failed, change rolled back" (snippet atomik).
+    // The agent's execute on this document failed → toast "…: execute failed, change rolled back" (atomic snippet).
     if (c.slug === slug && c.tool === 'execute' && c.status === 'error' && c.client !== 'lakar-viewer') {
       setRollback({ text: `${harnessLabel(whoOf(c))}: execute failed, change rolled back`, key: e.seq });
     }
-    // Klien viewer sendiri disaring oleh `revChange` (satu-satunya gerbang aturan itu).
+    // The viewer's own client is filtered by `revChange` (the only gate for that rule).
     if (c.slug !== slug || c.status === 'running' || c.status === 'error') return;
     const boardsTouched = c.tool === 'execute' ? (c.boards ?? []) : [];
     if (typeof c.rev === 'number' && boardsTouched.length) {
@@ -953,7 +953,7 @@ export function Viewer({ slug }: { slug: string }) {
     const shown = docRef.current;
     const ch = shown ? revChange(e, slug, shown.rev) : undefined;
     if (ch) loadDoc(true, ch.boards === undefined);
-    // Follow → seksi baru execute itu (spec-progressive-live-build); tanpa node baru → board.
+    // Follow → the new section of that execute (spec-progressive-live-build); no new node → the board.
     if (followRef.current && boardsTouched.length) {
       const rect = c.tool === 'execute' ? followRect(c) : undefined;
       setFocus({ boardId: boardsTouched[0]!, nonce: e.seq, agent: true, ...(rect ? { rect } : {}) });
@@ -969,8 +969,8 @@ export function Viewer({ slug }: { slug: string }) {
       }),
     [],
   );
-  // Seleksi canvas dilaporkan ke daemon (AD-9, debounce) supaya agen membacanya lewat get_selection; dikirim ulang
-  // saat stream tersambung lagi (daemon mungkin restart) dan dikosongkan saat Viewer ditutup.
+  // The canvas selection is reported to the daemon (AD-9, debounced) so agents can read it through get_selection; resent
+  // when the stream reconnects (the daemon may have restarted) and cleared when the Viewer closes.
   const reporter = useRef<ReturnType<typeof attachSelectionReporter> | undefined>(undefined);
   useEffect(() => {
     const r = attachSelectionReporter(slug, selectionRef.current, (s, addresses) => api.putSelection(s, addresses), (l) => activityHub.listen(l));
@@ -983,7 +983,7 @@ export function Viewer({ slug }: { slug: string }) {
   useEffect(() => {
     reporter.current?.update(selection);
   }, [selection]);
-  // Tidak ditemukan: cek arsip supaya pesan bisa menunjuk ke Archive.
+  // Not found: check the archive so the message can point to Archive.
   const notFound = doc.state === 'error' && doc.notFound === true;
   useEffect(() => {
     setInArchive(false);
@@ -997,8 +997,8 @@ export function Viewer({ slug }: { slug: string }) {
       live = false;
     };
   }, [notFound, slug]);
-  // Stream aktivitas terputus → probe lakard lewat GET dokumen (tiap 5 dtk selama terputus) supaya status offline
-  // (banner, pill "Last synced …", badge Disconnected) muncul tanpa menunggu aksi pengguna.
+  // Activity stream dropped → probe lakard with a document GET (every 5 s while disconnected) so the offline state
+  // (banner, "Last synced …" pill, Disconnected badge) shows without waiting for a user action.
   const streamDown = !activity.connected;
   useEffect(() => {
     if (!streamDown) return;
@@ -1015,7 +1015,7 @@ export function Viewer({ slug }: { slug: string }) {
     writeFollow(v);
     if (!v) setFocus(undefined);
   }, []);
-  // Board fokus di halaman lain → pindah halaman (Canvas halaman baru lalu menggeser kamera).
+  // The focused board is on another page → switch page (the new page's Canvas then pans the camera).
   useEffect(() => {
     const info = focus ? index.get(focus.boardId) : undefined;
     if (info && info.pageIndex !== pageIndex) goPage(info.pageIndex);
@@ -1027,13 +1027,13 @@ export function Viewer({ slug }: { slug: string }) {
   const viewsRef = useRef(views);
   viewsRef.current = views;
   /**
-   * Kehadiran agen (kursor, outline, baris Layers) tiap sesi Live pada dokumen ini. `now` (5 dtk) cukup untuk
-   * jendela sorotan 10 dtk: pudarnya sendiri berjalan di CSS (`forwards`).
+   * Agent presence (cursor, outline, Layers row) for every Live session on this document. `now` (5 s) is enough for the
+   * 10 s highlight window: the fade itself runs in CSS (`forwards`).
    */
   const presence = useMemo(() => agentPresence(views, index, now), [views, index, now]);
   const marks = useMemo(() => layerMarks(presence), [presence]);
-  // Penanda working berbasis commit agen. Date.now dibaca saat event/muat dokumen memicu render; timer di bawah
-  // me-render ulang tepat pada deadline terdekat, jadi tidak ada interval permanen.
+  // Working marker based on agent commits. Date.now is read when an event/document load triggers a render; the timer below
+  // re-renders exactly at the nearest deadline, so there is no permanent interval.
   const [workingTick, setWorkingTick] = useState(0);
   const working = useMemo(() => workingMarks(views, index, Date.now()), [views, index, workingTick]);
   const workingExpiry = nextWorkingExpiry(working);
@@ -1043,7 +1043,7 @@ export function Viewer({ slug }: { slug: string }) {
     return () => clearTimeout(t);
   }, [workingExpiry]);
 
-  // Peer room `@lakar/sync` (collab story 5): `joined` = dokumen ini memang room (slug `room-*` lokal → false).
+  // `@lakar/sync` room peers (collab story 5): `joined` = this document really is a room (a local `room-*` slug → false).
   const room = useRoomPeers(slug);
   const unshared = room.unshared;
   useEffect(() => {
@@ -1051,9 +1051,9 @@ export function Viewer({ slug }: { slug: string }) {
   }, [unshared, setToast]);
   roomJoinedRef.current = room.joined;
   const roomPeers = useMemo(() => peerViews(room), [room]);
-  /** Akses kita di room ini (undefined = bukan room). */
+  /** Our access in this room (undefined = not a room). */
   const selfAccess = room.joined ? room.peers.find((p) => p.peerId === room.self)?.access : undefined;
-  /** Daftar "People in this file" di dialog Share: kita dulu, lalu peer. */
+  /** The "People in this file" list in the Share dialog: us first, then the peers. */
   const sharePeople = useMemo<SharePerson[]>(
     () =>
       room.joined
@@ -1064,27 +1064,27 @@ export function Viewer({ slug }: { slug: string }) {
         : [],
     [room.joined, roomPeers, selfAccess],
   );
-  // Presence peer datang dari jaringan: selalu disanitasi (`parsePresence`) sebelum dipakai UI.
+  // Peer presence comes from the network: always sanitised (`parsePresence`) before the UI uses it.
   const peerPresence = useMemo(() => new Map(roomPeers.map((p) => [p.peerId, parsePresence(room.presence[p.peerId])])), [roomPeers, room.presence]);
-  // Kursor, seleksi, dan chat peer hanya tampil bila peer melihat halaman yang sama dengan kita.
+  // A peer's cursor, selection and chat only show when the peer is looking at the same page as us.
   const canvasPeers = useMemo<CanvasPeer[]>(
     () =>
       roomPeers.flatMap((p) => {
         const pr = peerPresence.get(p.peerId) ?? {};
         const base = { peerId: p.peerId, name: p.name, kind: p.kind, color: p.color, ...(p.locks?.length ? { locks: p.locks } : {}) };
-        // Peer di halaman lain: hanya lock-nya (agen bisa mengedit node di halaman ini tanpa melihatnya).
+        // Peers on other pages: only their locks (an agent can edit a node on this page without looking at it).
         if (!onPage(pr, pageId)) return p.locks?.length ? [base] : [];
         return [{ ...base, ...(pr.cursor ? { cursor: pr.cursor } : {}), ...(pr.selection?.length ? { selection: pr.selection } : {}), ...(pr.chat ? { chat: pr.chat } : {}) }];
       }),
     [roomPeers, peerPresence, pageId],
   );
-  // Lock node milik peer (sync server): edit lokal pada node itu ditahan sebelum dikirim, dengan toast nama editornya.
-  // Titik peer di panel Layers: node yang dipilih/diedit peer di halaman ini (lock lintas halaman ikut).
+  // Node locks held by peers (sync server): local edits to those nodes are held back before sending, with a toast naming the editor.
+  // Peer dots in the Layers panel: nodes selected/edited by peers on this page (cross-page locks included).
   const peerLayers = useMemo(() => layerPeers(canvasPeers), [canvasPeers]);
   const lockOwnersRef = useRef<ReadonlyMap<string, LockOwner>>(new Map());
   lockOwnersRef.current = useMemo(() => lockOwners(roomPeers), [roomPeers]);
-  // Presence lokal (kursor, seleksi, halaman, area tampil, chat, spotlight) disiarkan maks. ~20 Hz; timer
-  // trailing menjamin keadaan terakhir terkirim. `push` menggabungkan patch ke keadaan terakhir.
+  // Local presence (cursor, selection, page, visible area, chat, spotlight) is broadcast at most ~20 Hz; a trailing
+  // timer guarantees the last state is sent. `push` merges a patch into the last state.
   type LocalPresence = { cursor: { x: number; y: number } | undefined; view: ViewRect | undefined; chat: string | undefined; spotlight: boolean; following: string | undefined };
   const presenceRef = useRef<{ t: number; timer: ReturnType<typeof setTimeout> | undefined; state: LocalPresence }>({ t: 0, timer: undefined, state: { cursor: undefined, view: undefined, chat: undefined, spotlight: false, following: undefined } });
   const selRef = useRef<readonly string[]>(selection);
@@ -1129,11 +1129,11 @@ export function Viewer({ slug }: { slug: string }) {
   );
   const publishPresence = useCallback((at: { x: number; y: number } | undefined) => pushPresence({ cursor: at }), [pushPresence]);
   const publishView = useCallback((view: ViewRect) => pushPresence({ view }), [pushPresence]);
-  // Seleksi/halaman berubah tanpa gerak kursor tetap disiarkan.
+  // Selection/page changes without cursor movement are still broadcast.
   useEffect(() => {
     if (room.joined) pushPresence({});
   }, [selection, pageId, room.joined, pushPresence]);
-  // Keluar viewer/lepas room: bersihkan kursor agar tidak tertinggal di peer lain.
+  // Leaving the viewer/room: clear the cursor so it does not linger on other peers.
   useEffect(() => {
     if (!room.joined) return;
     return () => {
@@ -1141,7 +1141,7 @@ export function Viewer({ slug }: { slug: string }) {
     };
   }, [slug, room.joined]);
 
-  // Cursor chat: teks live selama diketik; sesudah Enter pesan bertahan CHAT_LINGER_MS lalu hilang.
+  // Cursor chat: the text is live while typing; after Enter the message stays for CHAT_LINGER_MS, then disappears.
   const chatTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const onCursorChat = useCallback(
     (text: string | null, done?: boolean) => {
@@ -1153,7 +1153,7 @@ export function Viewer({ slug }: { slug: string }) {
   );
   useEffect(() => () => clearTimeout(chatTimer.current), []);
 
-  // Spotlight: kita meminta semua peer mengikuti layar kita (presence `spotlight`). Lepas room → mati.
+  // Spotlight: we ask all peers to follow our screen (presence `spotlight`). Leaving the room → off.
   const [spotlighting, setSpotlighting] = useState(false);
   useEffect(() => {
     if (!room.joined) setSpotlighting(false);
@@ -1162,12 +1162,12 @@ export function Viewer({ slug }: { slug: string }) {
     if (room.joined) pushPresence({ spotlight: spotlighting });
   }, [spotlighting, room.joined, pushPresence]);
 
-  // Follow peer (klik chip) atau Spotlight dari peer lain: kamera membingkai area yang dilihat peer itu.
-  // Kamera digerakkan sendiri → berhenti; spotlight yang dihentikan tidak menarik lagi sampai peer itu mematikannya.
+  // Follow a peer (click the chip) or another peer's Spotlight: the camera frames the area that peer sees.
+  // Moving the camera yourself → stop; a stopped spotlight does not pull again until that peer turns it off.
   const [following, setFollowing] = useState<{ peerId: string; spotlight: boolean } | undefined>(undefined);
   const dismissedSpot = useRef<string | undefined>(undefined);
-  // Pertahanan klien: peer yang diiklankan view-only tidak boleh memulai Spotlight untuk editor
-  // (filter otoritatif di sisi server adalah pekerjaan cloud paralel). Akses tak dikenal → perilaku lama.
+  // Client-side defence: a peer advertised as view-only must not start a Spotlight for editors
+  // (the authoritative server-side filter is parallel cloud work). Unknown access → old behaviour.
   const spot = room.joined && !spotlighting ? spotlightPeer(roomPeers.map((p) => p.peerId), room.presence, room.self, Object.fromEntries(roomPeers.map((p) => [p.peerId, p.access]))) : undefined;
   useEffect(() => {
     if (!spot) {
@@ -1177,7 +1177,7 @@ export function Viewer({ slug }: { slug: string }) {
     }
     if (dismissedSpot.current !== spot) setFollowing({ peerId: spot, spotlight: true });
   }, [spot]);
-  // Peer yang diikuti keluar room, atau kita sendiri mulai spotlight → berhenti mengikuti.
+  // The followed peer left the room, or we started a spotlight ourselves → stop following.
   useEffect(() => {
     if (following && (spotlighting || !roomPeers.some((p) => p.peerId === following.peerId))) setFollowing(undefined);
   }, [following, roomPeers, spotlighting]);
@@ -1189,22 +1189,22 @@ export function Viewer({ slug }: { slug: string }) {
     if (f.spotlight) dismissedSpot.current = f.peerId;
     setFollowing(undefined);
   }, []);
-  // Siarkan siapa yang kita ikuti (presence `following`) supaya peer itu tahu sedang diikuti.
+  // Broadcast who we follow (presence `following`) so that peer knows it is being followed.
   const followingId = following?.peerId;
   useEffect(() => {
     if (room.joined) pushPresence({ following: followingId });
   }, [followingId, room.joined, pushPresence]);
-  /** Peer yang sedang mengikuti kita (Follow atau Spotlight). */
+  /** Peers currently following us (Follow or Spotlight). */
   const followers = useMemo(() => followersOf(roomPeers, peerPresence, room.self), [roomPeers, peerPresence, room.self]);
   const followersNote = followersText(followers.map((p) => p.name));
-  // Daftar peer (klik "+N"): semua peer room beserta halamannya, Follow, dan penanda "Following you".
+  // Peer list (click "+N"): all room peers with their page, Follow, and a "Following you" marker.
   const [peerListOpen, setPeerListOpen] = useState(false);
   useEffect(() => {
     if (roomPeers.length === 0) setPeerListOpen(false);
   }, [roomPeers.length]);
   const followedPeer = following ? roomPeers.find((p) => p.peerId === following.peerId) : undefined;
   const followed = following ? peerPresence.get(following.peerId) : undefined;
-  // Peer pindah halaman → kita ikut (bila halaman itu ada di dokumen kita).
+  // The peer switched pages → we follow (if that page exists in our document).
   const followPage = followed?.page;
   useEffect(() => {
     if (followPage && followPage !== pageRef.current && current?.pages.some((p) => p.id === followPage)) setPageId(followPage);
@@ -1212,11 +1212,11 @@ export function Viewer({ slug }: { slug: string }) {
   const fv = followed && onPage(followed, pageId) ? followed.view : undefined;
   const followView = useMemo(() => (fv ? { x: fv.x, y: fv.y, w: fv.w, h: fv.h } : undefined), [fv?.x, fv?.y, fv?.w, fv?.h]);
 
-  // Execute pertama sesi (board belum diketahui): label Generating tingkat dokumen (spec-progressive-live-build).
+  // First execute of a session (board not known yet): a document-level Generating label (spec-progressive-live-build).
   const pending = useMemo(() => pendingAgents(views, index), [views, index]);
-  // Rencana fade-in node baru dari execute agen (spec-canvas-agent-effects); Canvas menyaring yang lama.
+  // Fade-in plan for new nodes from an agent execute (spec-canvas-agent-effects); Canvas filters out old ones.
   const fades = useMemo(() => fadePlans(views), [views]);
-  // Setiap sambung (ulang) stream menaikkan epoch: snapshot `hello` tidak memutar fade (Canvas hanya mencatatnya).
+  // Every (re)connect of the stream raises the epoch: the `hello` snapshot does not play the fade (Canvas only records it).
   const fadeEpochRef = useRef({ connected: activity.connected, epoch: 0 });
   if (activity.connected !== fadeEpochRef.current.connected) {
     fadeEpochRef.current = { connected: activity.connected, epoch: fadeEpochRef.current.epoch + (activity.connected ? 1 : 0) };
@@ -1225,18 +1225,18 @@ export function Viewer({ slug }: { slug: string }) {
   const nameOf = useCallback((id: string) => index.get(id)?.name, [index]);
 
 
-  // Isi slot instance (story 5): POST /inspect (route lama) tidak menelusuri slot.
+  // Instance slot content (story 5): POST /inspect (old route) does not walk slots.
   const selectedInSlot = !!selectedId && !!components && inSlotContent(components, selectedId);
-  // Inspect node terpilih: properti tersimpan + bounds terukur (POST /inspect).
+  // Inspect the selected node: stored properties + measured bounds (POST /inspect).
   useEffect(() => {
-    // Pratinjau: properti terukur hanya ada untuk versi terkini, jadi Inspect menampilkan data JSON versi itu saja.
-    // Isi instance (alamat komposit): POST /inspect hanya menerima ID tersimpan (route lama, AD-4).
+    // Preview: measured properties only exist for the current version, so Inspect shows only that version's JSON data.
+    // Instance content (composite addresses): POST /inspect only accepts stored IDs (old route, AD-4).
     if (!selectedId || preview || isComposite(selectedId) || selectedInSlot) {
       setInspect(undefined);
       return;
     }
     let live = true;
-    // Node sama (rev baru): data lama tetap tampil sampai hasil baru tiba (tanpa kedip highlight).
+    // Same node (new rev): the old data stays until the new result arrives (no highlight flicker).
     setInspect((p) => (p?.state === 'ok' && p.value.node.id === selectedId ? p : { state: 'loading' }));
     api.inspect(slug, selectedId, 0).then(
       (r) => live && setInspect({ state: 'ok', value: r }),
@@ -1245,7 +1245,7 @@ export function Viewer({ slug }: { slug: string }) {
     return () => {
       live = false;
     };
-    // Panel Design: diukur ulang tiap rev (Copy as dan posisi terukur mengikuti edit); tab lain hanya saat seleksi berubah.
+    // Design panel: re-measured on every rev (Copy as and measured position follow edits); other tabs only when the selection changes.
   }, [slug, selectedId, selectedInSlot, attempt, preview, tab === 'design' ? currentRev : undefined]);
 
   useRetry(() => {
@@ -1262,7 +1262,7 @@ export function Viewer({ slug }: { slug: string }) {
     [index, pageIndex, goPage],
   );
 
-  // Node baru (sisipan) terpilih begitu ada di dokumen yang tampil; halaman ikut pindah.
+  // A new (inserted) node is selected as soon as it is in the document on screen; the page moves along.
   useEffect(() => {
     const id = pendingSelect.current;
     if (id && index.has(id)) {
@@ -1272,18 +1272,18 @@ export function Viewer({ slug }: { slug: string }) {
       pendingSelectAll.current = undefined;
       if (all && all.length > 1) {
         const set = new Set(all.filter((x) => index.has(x)));
-        // Akar = node hasil paste yang induknya bukan hasil paste; primer (id) di akhir.
+        // Roots = pasted nodes whose parent was not pasted; the primary (id) goes last.
         const roots = [...set].filter((x) => { const p = index.get(x)?.parentId; return !p || !set.has(p); });
         if (roots.length > 1 && roots.includes(id)) setSelection([...roots.filter((x) => x !== id), id]);
       }
     }
   }, [index, select]);
 
-  // Peserta room lewat link view: tidak ada edit sama sekali (server menolak commit dari viewToken).
+  // A room participant through a view link: no edits at all (the server rejects commits from a viewToken).
   const viewOnly = selfAccess === 'view';
   const editable = doc.state === 'ok' && !preview && !offline && !viewOnly;
 
-  /** Jalankan snippet viewer; sukses → muat ulang (board tersentuh saja) dan pilih node baru. */
+  /** Run a viewer snippet; success → reload (touched boards only) and select the new node. */
   const runEdit = useCallback(
     (code: string, description: string, after?: (created: string | undefined, rev: number) => void) => {
       editing.current++;
@@ -1311,17 +1311,17 @@ export function Viewer({ slug }: { slug: string }) {
     [slug, loadDoc],
   );
 
-  // Gestur canvas (story 4): satu gestur = satu permintaan ops (AD-7). Tumpukan undo/redo per jendela berisi op
-  // invers dari respons route (AD-8); undo/redo dijalankan sebagai commit baru. Invers gagal (mis. node sudah dihapus
-  // agen) → entri dibuang + toast, tanpa undo sebagian. Undo hapus (Delete + toast) tetap memakai restore (story 6).
-  // Transisi tumpukan murni di undoHistory.ts; ref = nilai terkini untuk callback async, state = render tombol.
+  // Canvas gestures (story 4): one gesture = one ops request (AD-7). The per-window undo/redo stacks hold the inverse
+  // ops from the route responses (AD-8); undo/redo run as new commits. An inverse fails (e.g. the agent already deleted
+  // the node) → the entry is dropped + toast, no partial undo. Undo delete (Delete + toast) still uses restore (story 6).
+  // Pure stack transitions live in undoHistory.ts; ref = current value for async callbacks, state = button rendering.
   const stacks = useRef<UndoStacks>(EMPTY_STACKS);
   const [undoDepth, setUndoDepth] = useState({ undo: 0, redo: 0 });
   const setStacks = useCallback((s: UndoStacks) => {
     stacks.current = s;
     setUndoDepth({ undo: s.undo.length, redo: s.redo.length });
   }, []);
-  /** Satu permintaan ops (AD-7): sukses → invers ke tumpukan undo, dokumen dimuat ulang; gagal → toast, undefined. */
+  /** One ops request (AD-7): success → inverse onto the undo stack, document reloaded; failure → toast, undefined. */
   const applyEdit = useCallback(
     (ops: DocOp[], description: string, onError?: (error: unknown) => void) => {
       const owner = lockConflict(ops, lockOwnersRef.current);
@@ -1329,7 +1329,7 @@ export function Viewer({ slug }: { slug: string }) {
         const e = new ApiError('CONFLICT', lockedText(owner.name), '', 409, { detailCode: NODE_LOCKED });
         onError?.(e);
         setToast(e.message);
-        // Pratinjau gestur dikembalikan ke dokumen terakhir.
+        // The gesture preview is put back to the last document.
         loadDoc(true);
         return Promise.resolve(undefined);
       }
@@ -1360,9 +1360,9 @@ export function Viewer({ slug }: { slug: string }) {
       }),
     [applyEdit],
   );
-  /** Commit gestur canvas: rev commit (pratinjau ditahan sampai board di-mount dari rev itu), undefined bila gagal. */
+  /** Commit a canvas gesture: the commit rev (the preview is held until the board is mounted from that rev), undefined on failure. */
   const commitGesture = useCallback((ops: DocOp[], description: string): Promise<number | undefined> => applyEdit(ops, description).then((r) => r?.rev), [applyEdit]);
-  /** Commit yang membuat node (Pen tool, paste-vektor story 5): node baru terpilih begitu ada di dokumen. */
+  /** A commit that creates a node (Pen tool, vector paste story 5): the new node is selected once it is in the document. */
   const commitCreate = useCallback(
     (ops: DocOp[], description: string): Promise<string | undefined> =>
       applyEdit(ops, description).then((r) => {
@@ -1372,7 +1372,7 @@ export function Viewer({ slug }: { slug: string }) {
       }),
     [applyEdit],
   );
-  /** Commit Alt+drag duplikat: salinan (`refs` dup0, dup1, …) jadi seleksi seperti Figma. */
+  /** Commit an Alt+drag duplicate: the copies (`refs` dup0, dup1, …) become the selection, as in Figma. */
   const commitDuplicate = useCallback(
     (ops: DocOp[], description: string): Promise<number | undefined> =>
       applyEdit(ops, description).then((r) => {
@@ -1383,25 +1383,25 @@ export function Viewer({ slug }: { slug: string }) {
       }),
     [applyEdit],
   );
-  /** Mode edit titik path di canvas (grup Point panel Design, desain J7AmQi). */
+  /** Path point edit mode on the canvas (Point group of the Design panel, design J7AmQi). */
   const [pathEdit, setPathEdit] = useState<PathEditPanel | undefined>(undefined);
-  /** Toast "Undo skipped" (desain r69qO): entri undo/redo dibuang karena target sudah diubah/dihapus perubahan lain. */
+  /** "Undo skipped" toast (design r69qO): an undo/redo entry was dropped because its target was changed/deleted by another change. */
   const [undoSkipped, setUndoSkipped] = useState<UndoSkipped | undefined>(undefined);
   const closeUndoSkipped = useCallback(() => setUndoSkipped(undefined), []);
   /**
-   * Langkah undo/redo yang ditekan selama langkah sebelumnya masih dikirim (spec-shortcut-latency): Ctrl/⌘+Z beruntun
-   * diantrekan lalu dikirim satu per satu, bukan dibuang. Hanya terisi saat yang berjalan adalah langkah undo/redo
-   * (`stepping`); tulis lain yang berjalan tetap menolak shortcut seperti sebelumnya.
+   * Undo/redo steps pressed while the previous step is still being sent (spec-shortcut-latency): repeated Ctrl/⌘+Z are
+   * queued and sent one by one instead of being dropped. Only filled while the running write is an undo/redo step
+   * (`stepping`); other running writes still reject the shortcut as before.
    */
   const pendingSteps = useRef<('undo' | 'redo')[]>([]);
   const stepping = useRef(false);
   useEffect(() => {
     pendingSteps.current = [];
   }, [slug]);
-  /** Undo atau redo: kirim op invers teratas; sukses → invers respons masuk tumpukan seberang, gagal → entri dibuang. */
+  /** Undo or redo: send the top inverse op; success → the response inverse goes onto the other stack, failure → the entry is dropped. */
   const stepHistory = useCallback(
     (dir: 'undo' | 'redo') => {
-      // Satu permintaan tulis viewer sekaligus (klik toolbar beruntun, gestur yang masih dikirim).
+      // One viewer write request at a time (rapid toolbar clicks, a gesture still being sent).
       if (editing.current > 0) return;
       const { entry, stacks: rest } = takeStep(stacks.current, dir);
       if (!entry) {
@@ -1417,20 +1417,20 @@ export function Viewer({ slug }: { slug: string }) {
           stepping.current = false;
           setStacks(settleStep(stacks.current, dir, entry, { ok: true, inverse: r.inverse, at: Date.now() }));
           loadDoc(true);
-          // Langkah antrean berikutnya langsung dikirim (tanpa menunggu dokumen termuat: op invers tidak bergantung padanya).
+          // The next queued step is sent right away (without waiting for the document to load: inverse ops don't depend on it).
           const next = pendingSteps.current.shift();
           if (next) stepHistory(next);
         },
         (e) => {
           editing.current--;
           stepping.current = false;
-          // Langkah gagal: sisa antrean dibuang supaya undo tidak berlanjut melewati entri yang dibuang/dikembalikan.
+          // The step failed: the rest of the queue is dropped so undo does not continue past a dropped/returned entry.
           pendingSteps.current = [];
-          // Invers ditolak daemon (4xx, mis. NOT_FOUND) → entri dibuang; offline/5xx atau node sedang di-lock peer
-          // (sementara) → entri dikembalikan.
+          // Inverse rejected by the daemon (4xx, e.g. NOT_FOUND) → the entry is dropped; offline/5xx or the node is locked by a peer
+          // (temporary) → the entry is put back.
           const transient = !(e instanceof ApiError) || e.status >= 500 || isNodeLocked(e);
           setStacks(settleStep(stacks.current, dir, entry, { ok: false, transient }));
-          // Ditolak permanen (4xx, mis. agen menghapus target, AD-8): toast desain "Undo skipped" (liveChanges.ts).
+          // Rejected for good (4xx, e.g. the agent deleted the target, AD-8): the "Undo skipped" design toast (liveChanges.ts).
           const skipped = undoSkippedFor(
             dir,
             entry.ops,
@@ -1449,7 +1449,7 @@ export function Viewer({ slug }: { slug: string }) {
   );
   const undo = useCallback(() => stepHistory('undo'), [stepHistory]);
   const redo = useCallback(() => stepHistory('redo'), [stepHistory]);
-  // Ctrl/⌘+Z = undo, Ctrl/⌘+Shift+Z atau Ctrl+Y = redo; bukan saat mengetik atau dialog/menu terbuka.
+  // Ctrl/⌘+Z = undo, Ctrl/⌘+Shift+Z or Ctrl+Y = redo; not while typing or while a dialog/menu is open.
   useEffect(() => {
     if (!editable) return;
     const onKey = (e: KeyboardEvent) => {
@@ -1462,7 +1462,7 @@ export function Viewer({ slug }: { slug: string }) {
       e.preventDefault();
       if (e.repeat) return;
       if (editing.current > 0) {
-        // Langkah sebelumnya masih dikirim: antrekan (maks. MAX_PENDING_STEPS) alih-alih membuang tekanan tombol.
+        // The previous step is still being sent: queue it (max MAX_PENDING_STEPS) instead of dropping the key press.
         if (stepping.current && pendingSteps.current.length < MAX_PENDING_STEPS) pendingSteps.current.push(isUndo ? 'undo' : 'redo');
         return;
       }
@@ -1474,7 +1474,7 @@ export function Viewer({ slug }: { slug: string }) {
   const selectIds = useCallback((ids: string[]) => setSelection(ids), []);
   const toggleSelect = useCallback((id: string) => setSelection((prev) => toggleSelection(prev, id)), []);
 
-  /** Nama bawaan unik bergaya Figma ("Rectangle 2"); teks dinamai dari isinya, gambar/ikon dari sumbernya. */
+  /** Unique default name, Figma style ("Rectangle 2"); text is named after its content, images/icons after their source. */
   const defaultName = (kind: InsertKind): string | undefined => {
     const base = kind === 'rect' ? 'Rectangle' : kind === 'ellipse' ? 'Ellipse' : kind === 'frame' ? 'Frame' : undefined;
     return base ? nextLayerName(docRef.current, base) : undefined;
@@ -1492,25 +1492,25 @@ export function Viewer({ slug }: { slug: string }) {
         if (!id) return;
         pendingSelect.current = id;
         setSelectedId(id);
-        // Alat Text (paritas Figma): teks baru langsung masuk mode ketik, isi bawaan terseleksi untuk ditimpa.
+        // Text tool (Figma parity): new text goes straight into typing mode, with the default content selected to be overwritten.
         if (t.kind === 'text') setEditText(id);
       });
     },
     [runEdit],
   );
 
-  // ---- Paste SVG/HTML/raster (epic paste-vektor story 3–4 + spec-paste-raster-image) ----
-  // Ctrl+V → importer daemon (AD-15) lewat route paste: satu commit, invers ke tumpukan undo jendela ini (AD-8), node
-  // baru dipilih. Paste eksternal memakai kursor canvas sebagai titik "paste here" bila ada; clipboard internal Lakar
-  // dan paste-over/replace memakai semantik target lama. Toast r69qO/Paste Report hanya untuk laporan yang informatif.
+  // ---- Paste SVG/HTML/raster (vector paste epic stories 3–4 + spec-paste-raster-image) ----
+  // Ctrl+V → daemon importer (AD-15) through the paste route: one commit, inverse onto this window's undo stack (AD-8), the new
+  // node is selected. An external paste uses the canvas cursor as the "paste here" point when there is one; the Lakar internal
+  // clipboard and paste-over/replace use the old target semantics. The r69qO/Paste Report toast only for informative reports.
   const [pasteToast, setPasteToast] = useState<PasteToastState | undefined>(undefined);
   const closePasteToast = useCallback(() => setPasteToast(undefined), []);
-  /** Entri undo milik paste yang toast-nya tampil ("Undo paste" hanya bila entri ini masih teratas). */
+  /** The undo entry of the paste whose toast is showing ("Undo paste" only while this entry is still on top). */
   const pasteEntry = useRef<unknown>(undefined);
   /**
-   * Gambar raster dari paste/drop (paritas Figma): diunggah sebagai aset lalu disisip sebagai layer gambar. `at` =
-   * titik drop (koordinat halaman) → kontainer terdalam di titik itu, gambar berpusat di sana; tanpa `at` (paste) →
-   * kontainer seleksi, atau kontainer di pusat viewport, gambar di tengahnya. Beberapa file: bertumpuk bergeser 20px.
+   * Raster image from paste/drop (Figma parity): uploaded as an asset, then inserted as an image layer. `at` =
+   * the drop point (page coordinates) → the deepest container at that point, image centred there; without `at` (paste) →
+   * the selection's container, or the container at the viewport centre, image in its middle. Several files: stacked with a 20px offset.
    */
   const placeImages = useCallback(
     (files: readonly File[], at?: { x: number; y: number }) => {
@@ -1525,7 +1525,7 @@ export function Viewer({ slug }: { slug: string }) {
       const view = viewRef.current?.();
       const center = view?.cam.z && view.w > 0 && view.h > 0 ? { x: (view.w / 2 - view.cam.x) / view.cam.z, y: (view.h / 2 - view.cam.y) / view.cam.z } : { x: 0, y: 0 };
       const sel = selectionRef.current;
-      // Kontainer board/frame di titik itu; titik di luar semua kontainer (tujuan = halaman) → undefined.
+      // Board/frame container at that point; a point outside all containers (target = page) → undefined.
       const pageNow = pageIdRef.current ?? d.pages[0]?.id ?? '';
       const containerAt = (p: { x: number; y: number }) => {
         const t = canvasPasteTarget(scene, p, pageNow);
@@ -1533,8 +1533,8 @@ export function Viewer({ slug }: { slug: string }) {
       };
       let target: { parentId: string; x?: number; y?: number } | { error: string } | undefined = at ? containerAt(at) : pasteTarget(d, sel);
       if (target && 'error' in target && !at && sel.length === 0) target = containerAt(center);
-      // Titik tanpa kontainer (drop di kanvas kosong, atau paste tanpa seleksi di luar board): gambar jadi node bebas
-      // di titik itu (v20, paritas Figma) — bukan ke board terdekat.
+      // A point without a container (drop on empty canvas, or paste without a selection outside a board): the image becomes a free
+      // node at that point (v20, Figma parity) — not in the nearest board.
       const freePoint = at ?? (sel.length === 0 ? center : undefined);
       const free = freePoint !== undefined && (!target || 'error' in target || target.x === undefined);
       if (!free && (!target || 'error' in target)) {
@@ -1581,7 +1581,7 @@ export function Viewer({ slug }: { slug: string }) {
     (content: string, kind: 'svg' | 'html' | 'figma' | 'pen' | 'lakar' | 'image' | 'capture', name?: string, at?: { parentId: string; x?: number; y?: number; center?: boolean }, after?: () => void, extraDropped?: PasteDrop[], cursor?: Point) => {
       const d = docRef.current;
       if (!editableRef.current || !d) return;
-      // Satu tulis viewer sekaligus: paste tidak dibuang diam-diam (preventDefault sudah dipanggil).
+      // One viewer write at a time: a paste is not dropped silently (preventDefault has already been called).
       if (editing.current > 0) {
         setToast('Another edit is still saving. Paste again in a moment.');
         return;
@@ -1592,14 +1592,14 @@ export function Viewer({ slug }: { slug: string }) {
       const noSelection = selectionRef.current.length === 0;
       const scene = () => sceneRef.current?.() ?? [];
       if (!at && (kind !== 'lakar' || noSelection) && page) {
-        // Kursor = "paste here": kontainer di bawahnya menang; di luar semua kontainer, halaman menjadi tujuan
-        // (board baru di titik itu). Dengan seleksi, clipboard internal tetap memakai target seleksi lama.
+        // Cursor = "paste here": the container under it wins; outside all containers the page is the target
+        // (a new board at that point). With a selection, the internal clipboard still uses the old selection target.
         const point = cursor ?? viewRef.current?.().cursor;
         const hit = point ? canvasPasteTarget(scene(), point, page.id, { boards }) : undefined;
         if (hit && (noSelection || hit.parentId !== page.id)) target = hit;
       }
       if ('error' in target && noSelection && page) {
-        // Tanpa seleksi dan tanpa kursor: pusat viewport. Di luar kontainer/halaman kosong → parent halaman.
+        // No selection and no cursor: the viewport centre. Outside containers/empty page → the page parent.
         const view = viewRef.current?.();
         const point = view?.cam.z && view.w > 0 && view.h > 0 ? { x: (view.w / 2 - view.cam.x) / view.cam.z, y: (view.h / 2 - view.cam.y) / view.cam.z } : { x: 0, y: 0 };
         const hit = canvasPasteTarget(scene(), point, page.id, { boards });
@@ -1610,9 +1610,9 @@ export function Viewer({ slug }: { slug: string }) {
         return;
       }
       editing.current++;
-      // Halaman besar butuh beberapa detik (diukur ulang di daemon).
+      // A large page takes a few seconds (re-measured in the daemon).
       if (kind === 'capture') setToastState({ message: 'Adding the captured page…', kind: 'busy' });
-      // Salinan bernama bawaan dinomori ulang (Figma: paste "Frame 1" = "Frame 2"); nama manual tetap.
+      // Copies with default names are renumbered (Figma: pasting "Frame 1" = "Frame 2"); manual names stay.
       if (kind === 'lakar') content = renameEnvelope(content, layerNamer(d));
       api.paste(slug, { content, parentId: target.parentId, ...(kind !== 'svg' ? { kind } : {}), ...(name ? { name } : {}), ...(target.x !== undefined ? { x: target.x } : {}), ...(target.y !== undefined ? { y: target.y } : {}), ...(target.center ? { center: true } : {}) }).then(
         (r) => {
@@ -1624,9 +1624,9 @@ export function Viewer({ slug }: { slug: string }) {
           pendingSelectAll.current = r.created.map((c) => c.id);
           setSelectedId(r.nodeId);
           loadDoc(true);
-          // Paste layer Lakar sendiri/raster bersih tanpa yang dibuang = senyap: hasilnya sudah tampil dan terpilih,
-          // undo lewat Ctrl/⌘+Z. Toast lama ditutup supaya "Undo paste"-nya tidak menunjuk paste ini. Impor lintas alat
-          // (SVG/HTML/Figma/Pencil) atau ada yang dibuang → toast + laporan tetap (informatif).
+          // Pasting Lakar's own layers/a clean raster with nothing dropped = silent: the result is already visible and selected,
+          // undo with Ctrl/⌘+Z. An old toast is closed so its "Undo paste" does not point at this paste. Cross-tool imports
+          // (SVG/HTML/Figma/Pencil) or something dropped → toast + report as before (informative).
           const report = extraDropped?.length ? { ...r.report, dropped: [...r.report.dropped, ...extraDropped] } : r.report;
           if (silentPaste(report)) setPasteToast(undefined);
           else setPasteToast({ key: Date.now(), report, layer: r.created.find((c) => c.id === r.nodeId)?.name ?? name ?? r.page?.title ?? (kind === 'html' ? 'HTML' : kind === 'svg' ? 'SVG' : kind === 'image' ? 'image' : 'layers'), nodeId: r.nodeId });
@@ -1640,7 +1640,7 @@ export function Viewer({ slug }: { slug: string }) {
     },
     [slug, pageId, loadDoc, setToast, setStacks, setSelectedId],
   );
-  /** Tempel isi clipboard berupa teks. Halaman penuh dari ekstensi browser selalu menjadi board baru di kanan board terakhir. */
+  /** Paste text clipboard content. A full page from the browser extension always becomes a new board to the right of the last board. */
   const pastePick = useCallback(
     (pick: Parameters<typeof pickPaste>[0]) => {
       const { content, kind, page } = pickPaste(pick);
@@ -1656,15 +1656,15 @@ export function Viewer({ slug }: { slug: string }) {
     else setToast("Couldn't undo this paste: it was already undone or newer edits were made.");
   }, [stepHistory, setToast]);
 
-  // ---- Impor halaman dari URL (epic adopsi open-pencil story 8, desain section 11) ----
-  // Menu "+" → "Import page from URL…" membuka ImportUrlDialog; sukses = satu commit (board baru + isi),
-  // invers ke tumpukan undo jendela ini, board dipilih, toast "Imported N layers from host" + Paste Report.
+  // ---- Import a page from a URL (open-pencil adoption epic story 8, design section 11) ----
+  // "+" menu → "Import page from URL…" opens ImportUrlDialog; success = one commit (new board + content),
+  // inverse onto this window's undo stack, board selected, toast "Imported N layers from host" + Paste Report.
   const [importUrlOpen, setImportUrlOpen] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [importingUrl, setImportingUrl] = useState(false);
-  /** Dialog alamat aplikasi berjalan (spec-app-preview): tambah, atau ganti alamat prototype `edit`. */
+  /** Running app address dialog (spec-app-preview): add, or change the address of prototype `edit`. */
   const [appDialog, setAppDialog] = useState<{ edit?: CodePrototype } | undefined>(undefined);
-  /** Alamat aplikasi yang petunjuk sambungannya terbuka (spec-app-bridge). */
+  /** The app address whose connection instructions are open (spec-app-bridge). */
   const [connectApp, setConnectApp] = useState<string | undefined>(undefined);
   const [revealPrototype, setRevealPrototype] = useState<string | undefined>(undefined);
   const cloudWorkspace = useCloudWorkspace();
@@ -1689,23 +1689,23 @@ export function Viewer({ slug }: { slug: string }) {
     },
     [slug, pageId, loadDoc, setStacks, setSelectedId],
   );
-  // Event `paste` (Ctrl/⌘+V): file SVG, teks yang diawali <svg/<?xml, lalu text/html; bukan saat mengetik atau dialog terbuka.
+  // The `paste` event (Ctrl/⌘+V): SVG files, text starting with <svg/<?xml, then text/html; not while typing or while a dialog is open.
   useEffect(() => {
     if (!editable) return;
     const onPaste = (e: ClipboardEvent) => {
       if (typingTarget(e) || document.querySelector('.modal-scrim, .menu-layer')) return;
       const dt = e.clipboardData;
       if (!dt) return;
-      // OpenPencil menulis buffer Kiwi di MIME kustom `application/x-figma-design` (getData → string mentah).
+      // OpenPencil writes its Kiwi buffer under the custom MIME `application/x-figma-design` (getData → raw string).
       const tool = dt.types?.includes?.('application/x-figma-design') ? dt.getData('application/x-figma-design') : undefined;
       const pick = clipboardPaste({ files: [...dt.files], text: dt.getData('text/plain'), html: dt.getData('text/html'), toolBuffer: tool || undefined });
       if (!pick) {
-        // Cadangan clipboard internal: OS clipboard menolak tulis saat copy — paste tetap jalan di jendela ini.
+        // Internal clipboard fallback: the OS clipboard refused the write on copy — paste still works in this window.
         if (internalClip.current) {
           e.preventDefault();
           pasteContent(internalClip.current, 'lakar');
         }
-        // Gambar raster ditangani `clipboardPaste` (pilihan `images` → paste daemon kind image).
+        // Raster images are handled by `clipboardPaste` (choice `images` → daemon paste with kind image).
         return;
       }
       internalClip.current = undefined;
@@ -1750,7 +1750,7 @@ export function Viewer({ slug }: { slug: string }) {
     return () => window.removeEventListener('paste', onPaste);
   }, [editable, pasteContent, pastePick, setToast]);
 
-  /** Tujuan sudah diketahui: Image → pemilih file, Icon → pemilih ikon, lainnya langsung disisipkan. */
+  /** The target is known: Image → file picker, Icon → icon picker, anything else is inserted directly. */
   const beginInsert = useCallback(
     (t: InsertTarget) => {
       if (t.kind === 'image') {
@@ -1766,7 +1766,7 @@ export function Viewer({ slug }: { slug: string }) {
     [insert],
   );
 
-  /** Status edit terkini untuk callback async (unggahan selesai sesudah pratinjau dibuka/offline). */
+  /** Current edit status for async callbacks (an upload finishing after a preview was opened/offline). */
   const editableRef = useRef(false);
   editableRef.current = editable;
   const onImageFile = useCallback(
@@ -1795,7 +1795,7 @@ export function Viewer({ slug }: { slug: string }) {
     [insert, setToast],
   );
 
-  /** Operasi halaman: sukses → muat ulang dokumen; gagal → toast (dokumen dimuat ulang bila sudah usang). */
+  /** Page operation: success → reload the document; failure → toast (the document is reloaded if it is stale). */
   const pageWrite = useCallback(
     (op: Promise<{ pageId: string }>, after?: (pageId: string) => void): Promise<void> =>
       op.then(
@@ -1821,8 +1821,8 @@ export function Viewer({ slug }: { slug: string }) {
   const renamePage = useCallback((id: string, name: string) => void pageWrite(api.renamePage(slug, id, name)), [slug, pageWrite]);
   const movePage = useCallback((id: string, to: number) => void pageWrite(api.movePage(slug, id, to)), [slug, pageWrite]);
   const deletePage = useCallback((id: string) => pageWrite(api.deletePage(slug, id)), [slug, pageWrite]);
-  /** Rename inline layer (Ctrl/⌘+R di pohon Layers): satu op `update` nama; nama sama/kosong → tanpa tulis. */
-  /** Tombol mata/gembok baris Layers: toggle hidden/locked satu node tersimpan (false = kunci dihapus). */
+  /** Inline layer rename (Ctrl/⌘+R in the Layers tree): one `update` name op; same/empty name → no write. */
+  /** Eye/lock button of a Layers row: toggle hidden/locked on one stored node (false = the key is removed). */
   const toggleLayerState = useCallback(
     (id: string, kind: 'hide' | 'lock') => {
       const d = docRef.current;
@@ -1845,7 +1845,7 @@ export function Viewer({ slug }: { slug: string }) {
     },
     [applyEdit],
   );
-  /** Drag baris Layers dilepas (paritas Figma): op dari geometri canvas, satu commit + satu langkah undo. */
+  /** A dragged Layers row was dropped (Figma parity): ops from canvas geometry, one commit + one undo step. */
   const dropLayer = useCallback(
     (dragId: string, targetId: string, zone: LayerDropZone) => {
       const scene = sceneRef.current?.();
@@ -1857,8 +1857,8 @@ export function Viewer({ slug }: { slug: string }) {
     },
     [applyEdit],
   );
-  /** F6 (paritas Figma): siklus fokus antar region — sidebar kiri, canvas, panel kanan. Kontainer region
-   * fokusable (`tabIndex={-1}`): F6 memindahkan fokus ke region, Tab/Shift+Tab tetap milik elemen di dalamnya. */
+  /** F6 (Figma parity): cycle focus between regions — left sidebar, canvas, right panel. The region container is
+   * focusable (`tabIndex={-1}`): F6 moves focus to the region, Tab/Shift+Tab still belong to the elements inside. */
   const cycleFocusRegion = useCallback(() => {
     const regions = ['.layers-panel', '.canvas', '.panel-body'].map((s) => document.querySelector<HTMLElement>(s)).filter((el): el is HTMLElement => el !== null);
     const active = document.activeElement;
@@ -1866,18 +1866,18 @@ export function Viewer({ slug }: { slug: string }) {
     regions[(at + 1) % regions.length]?.focus();
   }, []);
 
-  // ---- Aksi edit (story 6): group, ungroup, duplikat, hapus, urutan z, align, distribute, nudge, pilih semua ----
-  // Plan murni dari editActions.ts atas geometri halaman (Canvas mengisi `sceneRef`), satu permintaan ops per aksi,
-  // invers ke tumpukan undo jendela ini (AD-7, AD-8). Hapus tidak lagi memakai execute + restore rev.
+  // ---- Edit actions (story 6): group, ungroup, duplicate, delete, z-order, align, distribute, nudge, select all ----
+  // Pure plans from editActions.ts over the page geometry (Canvas fills `sceneRef`), one ops request per action,
+  // inverse onto this window's undo stack (AD-7, AD-8). Delete no longer uses execute + rev restore.
   const sceneRef = useRef<(() => GeoNode[]) | null>(null);
-  /** Kamera, ukuran viewport, dan kursor canvas terkini (diisi Canvas): paste viewport/kursor. */
+  /** Current camera, viewport size and canvas cursor (filled by Canvas): viewport/cursor paste. */
   const viewRef = useRef<(() => CanvasView) | null>(null);
-  /** Render ulang saat geometri canvas berubah (ketersediaan Align & distribute di panel Design). */
+  /** Re-render when canvas geometry changes (availability of Align & distribute in the Design panel). */
   const [, setSceneTick] = useState(0);
   const onSceneChange = useCallback(() => setSceneTick((v) => v + 1), []);
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
-  /** `deleted` = hapus yang disengaja (Delete/menu): toast "Deleted …" + Undo. Cut/paste-replace mengirim false (senyap). */
+  /** `deleted` = a deliberate delete (Delete/menu): "Deleted …" toast + Undo. Cut/paste-replace passes false (silent). */
   const runPlan = useCallback(
     (plan: EditPlan, deleted: boolean) =>
       applyEdit(plan.ops, plan.label).then((r) => {
@@ -1885,10 +1885,10 @@ export function Viewer({ slug }: { slug: string }) {
         const next = selectionAfter(plan, r.refs);
         if (next) setSelection(next);
         if (!deleted) return;
-        // Toast "Deleted …" + Undo = undo tumpukan, hanya bila entri hapus ini masih teratas.
+        // "Deleted …" toast + Undo = stack undo, only while this delete entry is still on top.
         const entry = stacks.current.undo[stacks.current.undo.length - 1];
         const undoDelete = () => {
-          // Tulisan lain masih berjalan: toast tetap, pengguna bisa mengklik lagi.
+          // Another write is still running: the toast stays, the user can click again.
           if (editing.current > 0) return;
           setToastState(undefined);
           if (entry && stacks.current.undo[stacks.current.undo.length - 1] === entry) stepHistory('undo');
@@ -1899,9 +1899,9 @@ export function Viewer({ slug }: { slug: string }) {
     [applyEdit, stepHistory, setToast],
   );
   /**
-   * Toast sukses Import CSS variables (desain o5ewg kartu 5, 6 dtk): tanpa yang dilewati → Undo (undo tumpukan, hanya
-   * bila batch impor ini masih teratas: satu batch setTokenModes + setTokens = satu langkah undo); ada yang dilewati →
-   * Details membuka ringkasan dialog lagi dengan CSS yang sama.
+   * Import CSS variables success toast (design o5ewg card 5, 6 s): nothing skipped → Undo (stack undo, only
+   * while this import batch is still on top: one setTokenModes + setTokens batch = one undo step); something skipped →
+   * Details reopens the dialog summary with the same CSS.
    */
   const importToast = useCallback(
     (counts: { new: number; update: number; skipped: number }, css: string) => {
@@ -1923,9 +1923,9 @@ export function Viewer({ slug }: { slug: string }) {
     [stepHistory, setToast],
   );
   /**
-   * Copy as PNG (desain 11, layar gj8lD/BD9N7): satu node tersimpan terpilih diekspor sebagai PNG 2x lewat
-   * `/viewer/docs/:slug/export` lalu ditulis ke clipboard sebagai `ClipboardItem` `image/png`. Board → body tanpa
-   * `nodeId` (perilaku lama). Alamat komposit (isi instance `a/b`) diam saja — daemon tidak me-resolve-nya.
+   * Copy as PNG (design 11, screens gj8lD/BD9N7): one selected stored node is exported as a 2x PNG through
+   * `/viewer/docs/:slug/export`, then written to the clipboard as an `image/png` `ClipboardItem`. Board → body without
+   * `nodeId` (old behaviour). A composite address (instance content `a/b`) does nothing — the daemon does not resolve it.
    */
   const copyPng = useCallback(
     (ids: string[]) => {
@@ -1946,7 +1946,7 @@ export function Viewer({ slug }: { slug: string }) {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
           setToastState({ message: 'Copied as PNG', kind: 'info' });
         } catch (e) {
-          // Detail mengikuti pola "Couldn't …: <detail>" toast undo; Try again mengulang langkah yang sama.
+          // The detail follows the "Couldn't …: <detail>" pattern of the undo toast; Try again repeats the same step.
           setToastState({ message: `Couldn't copy as PNG: ${errorText(e)}`, kind: 'error', action: { label: 'Try again', run: () => void run() } });
         }
       };
@@ -1955,8 +1955,8 @@ export function Viewer({ slug }: { slug: string }) {
     [slug],
   );
   /**
-   * Copy as SVG / CSS (paritas Figma "Copy as"): SVG dari route export-download (satu baris svg, node di board-nya);
-   * CSS = deklarasi inline elemen live node (render menulis semua gaya node sebagai style inline).
+   * Copy as SVG / CSS (Figma "Copy as" parity): SVG from the export-download route (a single svg row, the node in its board);
+   * CSS = the inline declarations of the node's live element (render writes all node styles as inline styles).
    */
   const copyAs = useCallback(
     (kind: 'svg' | 'css', ids: string[]) => {
@@ -1991,11 +1991,11 @@ export function Viewer({ slug }: { slug: string }) {
     },
     [slug],
   );
-  /** Clipboard internal saat navigator.clipboard menolak tulis (fokus/izin) — dipakai event paste sebagai cadangan. */
+  /** Internal clipboard for when navigator.clipboard refuses a write (focus/permission) — used by the paste event as a fallback. */
   const internalClip = useRef<string | undefined>(undefined);
   /**
-   * Nomor copy terakhir di jendela ini (Ctrl/⌘+C/X kanvas dan copy/cut asli di kolom teks). Tulis PNG susulan copy
-   * hanya dijalankan bila nomornya masih yang terakhir, jadi tidak menimpa isi clipboard yang disalin sesudahnya.
+   * Number of the last copy in this window (canvas Ctrl/⌘+C/X and native copy/cut in text fields). The follow-up PNG write of a copy
+   * only runs if its number is still the last one, so it does not overwrite clipboard content copied afterwards.
    */
   const copySeq = useRef(0);
   useEffect(() => {
@@ -2010,13 +2010,13 @@ export function Viewer({ slug }: { slug: string }) {
     };
   }, []);
   /**
-   * Ctrl/⌘+C / Ctrl/⌘+X (spec-clipboard-internal): pohon node terseleksi → envelope `{"$lakar":1,"nodes":[…]}`
-   * di text/plain, plus image/png untuk seleksi tunggal (aplikasi lain menerima gambarnya). Cut = copy + delete.
+   * Ctrl/⌘+C / Ctrl/⌘+X (spec-clipboard-internal): the selected node trees → envelope `{"$lakar":1,"nodes":[…]}`
+   * in text/plain, plus image/png for a single selection (other apps receive its image). Cut = copy + delete.
    *
-   * spec-shortcut-latency: dulu text/plain baru ditulis sesudah ekspor PNG 2x daemon selesai (terukur ±0,8–1 dtk),
-   * jadi Ctrl+V cepat sesudah Ctrl+C menempel isi clipboard lama dan cut baru menghapus sesudah ekspor. Sekarang dua
-   * tahap: (1) text/plain langsung ditulis, (2) PNG diekspor di latar lalu ditulis ulang bersama teks yang sama.
-   * Cut menghapus segera dan tidak membawa PNG (node sudah dihapus sebelum ekspor selesai). Sukses senyap (tanpa toast).
+   * spec-shortcut-latency: text/plain used to be written only after the daemon's 2x PNG export finished (measured ±0.8–1 s),
+   * so a quick Ctrl+V after Ctrl+C pasted the old clipboard content and cut only deleted after the export. Now there are two
+   * stages: (1) text/plain is written at once, (2) the PNG is exported in the background and rewritten with the same text.
+   * Cut deletes at once and carries no PNG (the node is gone before the export finishes). Success is silent (no toast).
    */
   const copySelection = useCallback(
     (cut: boolean) => {
@@ -2028,7 +2028,7 @@ export function Viewer({ slug }: { slug: string }) {
       const text = lakarEnvelope(nodes, keyframesForNodes(nodes, d.keyframes as Record<string, unknown> | undefined), iconsForNodes(nodes, d.icons), fontsForNodes(nodes, d.fonts));
       const seq = ++copySeq.current;
       const textItem = () => ({ 'text/plain': new Blob([text], { type: 'text/plain' }) });
-      // Target PNG dihitung sekarang (geometri kanvas saat copy), hanya untuk satu node terpilih (aturan Copy as PNG).
+      // The PNG target is computed now (canvas geometry at copy time), only for a single selected node (the Copy as PNG rule).
       let png: { board: string; node?: string } | undefined;
       if (!cut && ids.length === 1 && !ids[0]!.includes('/')) {
         const index = indexGeo(sceneRef.current?.() ?? []);
@@ -2043,7 +2043,7 @@ export function Viewer({ slug }: { slug: string }) {
           png = { board: board.id, ...(node.id === board.id ? {} : { node: node.id }) };
         }
       }
-      /** Tahap 1: text/plain segera; true bila clipboard OS menerimanya (cadangan internal bila ditolak). */
+      /** Stage 1: text/plain at once; true when the OS clipboard accepts it (internal fallback when refused). */
       const writeText = async (): Promise<boolean> => {
         try {
           await navigator.clipboard.write([new ClipboardItem(textItem())]);
@@ -2064,26 +2064,26 @@ export function Viewer({ slug }: { slug: string }) {
         if (!ok || !png) return;
         try {
           const { blob } = await api.exportPng(slug, png.board, 2, png.node);
-          // Sudah ada copy lain, atau jendela tidak lagi fokus (tulis clipboard ditolak): biarkan teks tahap 1.
+          // There is another copy already, or the window lost focus (clipboard write refused): keep the stage 1 text.
           if (seq !== copySeq.current || !document.hasFocus()) return;
           await navigator.clipboard.write([new ClipboardItem({ ...textItem(), 'image/png': blob })]);
         } catch {
-          // PNG opsional — gagal ekspor/tulis tidak membatalkan copy (teks tahap 1 tetap di clipboard).
+          // The PNG is optional — a failed export/write does not cancel the copy (the stage 1 text stays on the clipboard).
         }
       });
       if (cut) {
-        // Isi sudah ditangkap di `text`: hapus tidak perlu menunggu tulis clipboard. Tanpa toast "Deleted …" (undo: Ctrl/⌘+Z).
+        // The content is already captured in `text`: the delete need not wait for the clipboard write. No "Deleted …" toast (undo: Ctrl/⌘+Z).
         const plan = planAction('delete', sceneRef.current?.() ?? [], ids);
         if (plan && !('error' in plan)) void runPlan(plan, false);
       }
     },
     [slug, runPlan],
   );
-  /** Cadangan properti saat clipboard OS menolak tulis (hanya dipakai pasteProps). */
+  /** Property fallback for when the OS clipboard refuses a write (only used by pasteProps). */
   const internalPropsClip = useRef<string | undefined>(undefined);
-  /** Properti yang dibawa copy/paste properties (Ctrl/⌘+Alt+C/V, paritas Figma: tampilan, bukan layout/ukuran). */
+  /** Properties carried by copy/paste properties (Ctrl/⌘+Alt+C/V, Figma parity: appearance, not layout/size). */
   const PROP_KEYS = ['fills', 'stroke', 'shadows', 'blur', 'backdropBlur', 'opacity', 'radius'] as const;
-  /** Ctrl/⌘+Alt+C: salin properti tampilan node primer → envelope $lakarProps di text/plain. */
+  /** Ctrl/⌘+Alt+C: copy the primary node's appearance properties → $lakarProps envelope in text/plain. */
   const copyProps = useCallback(() => {
     const d = docRef.current;
     const id = selectionRef.current[selectionRef.current.length - 1];
@@ -2095,7 +2095,7 @@ export function Viewer({ slug }: { slug: string }) {
     void navigator.clipboard
       .write([new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }) })])
       .then(() => {
-        // Sukses senyap (spec-shortcut-latency); hanya cadangan internal yang diberi tahu (aplikasi lain tak melihatnya).
+        // Silent success (spec-shortcut-latency); only the internal fallback is announced (other apps don't see it).
         internalPropsClip.current = undefined;
       })
       .catch(() =>
@@ -2110,17 +2110,17 @@ export function Viewer({ slug }: { slug: string }) {
         ),
       );
   }, []);
-  /** Baca teks clipboard (cadangan internal lebih dulu; readText bisa ditolak izinnya). */
+  /** Read the clipboard text (internal fallback first; readText permission may be refused). */
   const readClipboardText = useCallback(async (): Promise<string | undefined> => {
     try {
       const t = await navigator.clipboard.readText();
       if (t) return t;
     } catch {
-      // Izin baca clipboard ditolak — coba cadangan internal.
+      // Clipboard read permission refused — try the internal fallback.
     }
     return internalPropsClip.current ?? internalClip.current;
   }, []);
-  /** Ctrl/⌘+Alt+V: tempel properti tampilan sebagai op `update` pada tiap node terseleksi. */
+  /** Ctrl/⌘+Alt+V: paste the appearance properties as an `update` op on every selected node. */
   const pasteProps = useCallback(async () => {
     const text = await readClipboardText();
     const props = isLakarPropsJson(text);
@@ -2132,7 +2132,7 @@ export function Viewer({ slug }: { slug: string }) {
     if (!ops.length) return;
     void runPlan({ ops, label: 'Paste properties' }, false);
   }, [runPlan, setToast]);
-  /** Baca clipboard OS sebagai pick paste (event paste tidak ada untuk Ctrl/⌘+Shift+V/R). */
+  /** Read the OS clipboard as a paste pick (there is no paste event for Ctrl/⌘+Shift+V/R). */
   const readClipboardPick = useCallback(async (): Promise<Exclude<ReturnType<typeof clipboardPaste>, { file: unknown } | { images: unknown }> | undefined> => {
     if (internalClip.current) return { lakar: internalClip.current };
     try {
@@ -2144,17 +2144,17 @@ export function Viewer({ slug }: { slug: string }) {
         if (pick && !('file' in pick) && !('images' in pick)) return pick;
       }
     } catch {
-      // navigator.clipboard.read tidak tersedia/ditolak — coba readText.
+      // navigator.clipboard.read unavailable/refused — try readText.
     }
     try {
       const pick = clipboardPaste({ files: [], text: await navigator.clipboard.readText(), html: undefined });
       if (pick && !('file' in pick) && !('images' in pick)) return pick;
     } catch {
-      // Ditolak.
+      // Refused.
     }
     return undefined;
   }, []);
-  /** Paste dari menu klik kanan: clipboard OS dibaca lalu ditempel seperti Ctrl/⌘+V. */
+  /** Paste from the right-click menu: the OS clipboard is read, then pasted like Ctrl/⌘+V. */
   const pasteFromMenu = useCallback(async () => {
     const pick = await readClipboardPick();
     if (!pick) {
@@ -2164,10 +2164,10 @@ export function Viewer({ slug }: { slug: string }) {
     pastePick(pick);
   }, [readClipboardPick, pastePick, setToast]);
   /**
-   * Ctrl/⌘+Shift+V (paste over) dan Ctrl/⌘+Shift+R (paste to replace), paritas Figma:
-   * - over: isi clipboard ditempel di parent seleksi primer, dipusatkan pada bbox seleksi
-   *   (ukuran akar hanya diketahui dari envelope lakar; selain itu pojok kiri atas seleksi).
-   * - replace: tempel di posisi seleksi primer, lalu hapus seleksi lama (paste dulu — bila gagal, seleksi utuh).
+   * Ctrl/⌘+Shift+V (paste over) and Ctrl/⌘+Shift+R (paste to replace), Figma parity:
+   * - over: the clipboard content is pasted in the primary selection's parent, centred on the selection bbox
+   * (the root size is only known from a lakar envelope; otherwise the selection's top left corner).
+   * - replace: paste at the primary selection's position, then delete the old selection (paste first — on failure the selection is intact).
    */
   const pasteAt = useCallback(
     async (mode: 'over' | 'replace') => {
@@ -2181,13 +2181,13 @@ export function Viewer({ slug }: { slug: string }) {
       const members = topMost(index, selectionRef.current);
       const primary = members[members.length - 1];
       if (!primary || primary.type === 'board' || ('capture' in pick && pick.page)) {
-        // Board / tanpa seleksi: tempel biasa (ke dalam board, terpusat).
+        // Board / no selection: a normal paste (into the board, centred).
         pastePick(pick);
         return;
       }
       const parentId = primary.parentId;
       if (!parentId) return;
-      // Ukuran akar dari envelope lakar (akar tunggal: width/height; multi: bbox akar).
+      // Root size from the lakar envelope (single root: width/height; several: bbox of the roots).
       let pw = 0;
       let ph = 0;
       if ('lakar' in pick) {
@@ -2198,7 +2198,7 @@ export function Viewer({ slug }: { slug: string }) {
             ph = Math.max(ph, (typeof n.y === 'number' ? n.y : 0) + (typeof n.height === 'number' ? n.height : 0));
           }
         } catch {
-          // Ukuran tidak diketahui → pojok kiri atas seleksi.
+          // Size unknown → the selection's top left corner.
         }
       }
       const bx = Math.min(...members.map((m) => m.x));
@@ -2210,17 +2210,17 @@ export function Viewer({ slug }: { slug: string }) {
       const { content, kind } = pickPaste(pick);
       pasteContent(content, kind, undefined, { parentId, x, y }, mode === 'replace' ? () => {
         const plan = planAction('delete', scene, members.map((m) => m.id));
-        // Bagian dari paste-replace, bukan hapus yang disengaja: tanpa toast "Deleted …".
+        // Part of paste-replace, not a deliberate delete: no "Deleted …" toast.
         if (plan && !('error' in plan)) void runPlan(plan, false);
       } : undefined);
     },
     [pasteContent, pastePick, readClipboardPick, runPlan, setToast],
   );
-  /** Jalankan aksi untuk `ids` (default seleksi): aksi tak berlaku → toast/diam; satu permintaan tulis sekaligus. */
+  /** Run an action for `ids` (default the selection): action not applicable → toast/silent; one write request at a time. */
   const runAction = useCallback(
     (kind: EditAction, ids?: string[]) => {
       if (!editableRef.current || editing.current > 0) return;
-      // Copy as PNG bukan op dokumen (ekspor + clipboard), jadi dicegat sebelum planAction.
+      // Copy as PNG is not a document op (export + clipboard), so it is intercepted before planAction.
       if (kind === 'copy-png') {
         copyPng(ids ?? selectionRef.current);
         return;
@@ -2235,8 +2235,8 @@ export function Viewer({ slug }: { slug: string }) {
     },
     [runPlan, setToast, copyPng],
   );
-  // Nudge panah: Δ menumpuk selama commit berjalan; dikirim sesudah dokumen termuat pada rev commit sebelumnya, dengan
-  // x/y dari dokumen tersimpan (geometri canvas baru diukur ulang sesudah board di-mount ulang).
+  // Arrow nudge: Δ accumulates while a commit runs; sent after the document has loaded at the previous commit rev, with
+  // x/y from the stored document (canvas geometry is only re-measured after the board is remounted).
   const nudge = useRef({ dx: 0, dy: 0, waitRev: -1 });
   const flushNudge = useCallback(() => {
     const n = nudge.current;
@@ -2251,19 +2251,19 @@ export function Viewer({ slug }: { slug: string }) {
     void applyEdit(plan.ops, plan.label).then((r) => {
       if (r) n.waitRev = r.rev;
       else {
-        // Gagal: Δ yang menumpuk selama permintaan berjalan dibuang (tidak ikut nudge berikutnya).
+        // Failed: the Δ accumulated during the request is dropped (not carried into the next nudge).
         n.dx = 0;
         n.dy = 0;
       }
     });
   }, [applyEdit]);
   useEffect(() => flushNudge(), [currentRev, flushNudge]);
-  // Seleksi berganti: Δ yang belum terkirim milik seleksi lama.
+  // Selection changed: unsent Δ belongs to the old selection.
   useEffect(() => {
     nudge.current.dx = 0;
     nudge.current.dy = 0;
   }, [selection]);
-  /** Node tersimpan yang relevan untuk rotate/gaya teks: anggota teratas seleksi + properti dari dokumen terkini. */
+  /** Stored nodes relevant for rotate/text styles: the top members of the selection + properties from the current document. */
   const styledNodes = useCallback((): StyledNode[] => {
     const d = docRef.current;
     const scene = sceneRef.current?.() ?? [];
@@ -2290,14 +2290,14 @@ export function Viewer({ slug }: { slug: string }) {
       ];
     });
   }, []);
-  // Shortcut aksi (bukan saat mengetik, termasuk teks yang diedit inline, atau dialog/menu terbuka).
+  // Action shortcuts (not while typing, including inline text editing, or while a dialog/menu is open).
   useEffect(() => {
     if (!editable) return;
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector('.modal-scrim, .menu-layer')) return;
       const s = shortcutAction(e);
       if (!s) return;
-      // Di kolom ketik hanya kombo gaya teks (B/I/U, <>) yang jalan — mem-patch properti node teks terpilih.
+      // In typing fields only the text style combos (B/I/U, <>) run — patching the selected text node's properties.
       if (typingTarget(e) && !('textStyle' in s)) return;
       if ('selectAll' in s) {
         e.preventDefault();
@@ -2329,7 +2329,7 @@ export function Viewer({ slug }: { slug: string }) {
         setSelection(selectSimilarIds(sceneRef.current?.() ?? [], selectionRef.current, (id) => similarSig(findNode(d, id))));
         return;
       }
-      // Navigasi seleksi (Figma): Enter masuk kontainer, Shift+Enter/`\' parent, Tab/Shift+Tab sibling.
+      // Selection navigation (Figma): Enter goes into a container, Shift+Enter/`\' to the parent, Tab/Shift+Tab to siblings.
       if ('enter' in s || 'parent' in s || 'sibling' in s) {
         if (e.target instanceof Element && e.target.closest('button, a, [role="menuitem"], [role="treeitem"]')) return;
         const scene = sceneRef.current?.() ?? [];
@@ -2387,7 +2387,7 @@ export function Viewer({ slug }: { slug: string }) {
         const info = latestComponentsRef.current;
         const primary = selectionRef.current[selectionRef.current.length - 1];
         const own = primary && d ? findNode(d, primary) : undefined;
-        // Master varian langsung, atau instance → set dari master anchor-nya.
+        // A direct variant master, or an instance → set from its anchor master.
         const vo = (own as { variantOf?: { set?: string } } | undefined)?.variantOf;
         const anchor = own && d ? findNode(d, String((own as { componentId?: unknown }).componentId ?? '')) : undefined;
         const setName = vo?.set ?? (anchor as { variantOf?: { set?: string } } | undefined)?.variantOf?.set;
@@ -2429,7 +2429,7 @@ export function Viewer({ slug }: { slug: string }) {
         if (!e.repeat) runAction(s.action);
         return;
       }
-      // Panah di baris Layers = navigasi pohon, bukan nudge.
+      // Arrows on a Layers row = tree navigation, not nudge.
       if (e.target instanceof HTMLElement && e.target.closest('[role="treeitem"]')) return;
       e.preventDefault();
       nudge.current.dx += s.nudge[0];
@@ -2439,18 +2439,18 @@ export function Viewer({ slug }: { slug: string }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [editable, runAction, runPlan, flushNudge, styledNodes, copySelection, copyProps, pasteProps, pasteAt]);
-  // Kunci tampilan (tetap berlaku read-only): tab, komentar/kursor, outline, panel shortcut, present, F6.
+  // View keys (still work read-only): tabs, comments/cursor, outline, shortcuts panel, present, F6.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (typingTarget(e) || document.querySelector('.modal-scrim, .menu-layer')) return;
       const v = viewShortcut(e);
       if (!v) return;
-      // Sidebar kiri hanya Page + Assets: ⌥3 (dulu Comments) tidak melakukan apa-apa.
+      // The left sidebar only has Page + Assets: ⌥3 (formerly Comments) does nothing.
       if (v.view === 'tab' && (v.tab ?? 0) > 1) return;
       e.preventDefault();
       if (v.view === 'tab') {
         setLeftTab((['layers', 'assets'] as const)[v.tab ?? 0] ?? 'layers');
-        // Sidebar kiri terlipat/drawer tertutup → buka dulu supaya tab terlihat (paritas Figma ⌥1/2/3).
+        // Left sidebar collapsed/drawer closed → open it first so the tab is visible (Figma ⌥1/2/3 parity).
         if (sidebars.collapsed.left) toggleSidebar('left', true);
         setLayersOpen(true);
       }
@@ -2466,7 +2466,7 @@ export function Viewer({ slug }: { slug: string }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [slug, sidebars.collapsed.left, toggleSidebar, cycleFocusRegion]);
-  /** Menu konteks aksi (canvas live / baris Layers) dengan seleksi saat dibuka. */
+  /** Action context menu (live canvas / Layers row) with the selection at the time it opens. */
   const [editMenu, setEditMenu] = useState<{ x: number; y: number; ids: string[] } | undefined>(undefined);
   const openLayerMenu = useCallback((id: string, x: number, y: number) => {
     const cur = selectionRef.current;
@@ -2475,10 +2475,10 @@ export function Viewer({ slug }: { slug: string }) {
     setEditMenu({ x, y, ids });
   }, []);
 
-  // ---- Komponen (epic komponen story 4): sisip instance dari Assets, Reset all, Detach dari panel Design ----
+  // ---- Components (components epic story 4): insert instance from Assets, Reset all, Detach from the Design panel ----
   const latestComponentsRef = useRef(latestComponents);
   latestComponentsRef.current = latestComponents;
-  /** Sisip instance master `masterId` (Assets `+` atau drop): satu permintaan `add`, seleksi = instance baru. */
+  /** Insert an instance of master `masterId` (Assets `+` or drop): one `add` request, selection = the new instance. */
   const insertInstance = useCallback(
     (masterId: string, target: InsertTargetResult) => {
       if (!editableRef.current || editing.current > 0) return;
@@ -2498,8 +2498,8 @@ export function Viewer({ slug }: { slug: string }) {
     [applyEdit, setToast],
   );
   /**
-   * Detach dari tombol grup Instance: op dibangun dari id tersimpan (bukan geometri canvas, yang bisa belum terukur),
-   * seleksi = node hasil detach.
+   * Detach from the Instance group button: ops are built from stored ids (not canvas geometry, which may not be measured yet),
+   * selection = the detached nodes.
    */
   const detachInstance = useCallback(
     (instanceId: string, name: string) => {
@@ -2511,7 +2511,7 @@ export function Viewer({ slug }: { slug: string }) {
     },
     [applyEdit],
   );
-  /** Reset all (grup Instance): buang seluruh override instance dalam satu permintaan. */
+  /** Reset all (Instance group): drop all instance overrides in one request. */
   const resetAllOverrides = useCallback(
     (instanceId: string, name: string) => {
       if (!editableRef.current || editing.current > 0) return;
@@ -2519,7 +2519,7 @@ export function Viewer({ slug }: { slug: string }) {
     },
     [applyEdit],
   );
-  /** Select all instances (spec-swap-instance): di halaman ini, atau halaman pertama yang punya. */
+  /** Select all instances (spec-swap-instance): on this page, or the first page that has any. */
   const selectInstances = useCallback(
     (ids: readonly string[]) => {
       const d = docRef.current;
@@ -2531,7 +2531,7 @@ export function Viewer({ slug }: { slug: string }) {
         setToastState({ message: 'No visible instances in this file.', kind: 'info' });
         return;
       }
-      // Halaman aktif tanpa id tersimpan = halaman pertama.
+      // An active page without a stored id = the first page.
       const moved = pick.pageId !== (pageIdRef.current ?? d.pages[0]?.id);
       if (moved) setPageId(pick.pageId);
       setSelection(pick.ids);
@@ -2545,8 +2545,8 @@ export function Viewer({ slug }: { slug: string }) {
     if (editableRef.current) setSwap({ ids: [...ids], anchor });
   }, []);
   /**
-   * Aksi props/slot (story 5): antrean berurutan; op dibangun dari dokumen tersimpan terbaru sesudah rev aksi
-   * sebelumnya dimuat (maks. 3 detik), satu permintaan ops per aksi. Error pembangun → toast tanpa request.
+   * Props/slot actions (story 5): a sequential queue; ops are built from the latest stored document after the previous
+   * action's rev has loaded (max 3 s), one ops request per action. Builder error → toast without a request.
    */
   const applyEditRef = useRef(applyEdit);
   applyEditRef.current = applyEdit;
@@ -2580,7 +2580,7 @@ export function Viewer({ slug }: { slug: string }) {
     }),
   );
   const componentEdit = useCallback<ComponentEdit>((label, build, select) => void enqueueComponent(label, build, select), [enqueueComponent]);
-  /** Swap component: satu permintaan ops untuk semua instance terpilih (undo satu langkah). */
+  /** Swap component: one ops request for all selected instances (a single undo step). */
   const swapInstances = useCallback(
     (ids: readonly string[], masterId: string) => {
       let lost = 0;
@@ -2592,15 +2592,15 @@ export function Viewer({ slug }: { slug: string }) {
         lost = r.lostSlots;
         return r.ops;
       }).then(() => {
-        // Isi slot tanpa tempat di komponen baru ikut terbuang: beri tahu, undo memulihkannya.
+        // Slot content with no place in the new component is dropped too: say so, undo brings it back.
         if (lost > 0 && docRef.current?.rev !== before) setToastState({ message: `${name} has no matching slot, so the content in it was removed. Undo brings it back.`, kind: 'info' });
       });
     },
     [enqueueComponent],
   );
 
-  // Esc menutup Version history / Activity (Comments: Esc ditangani kanvas, keluar dari mode komentar).
-  // Hook di atas early return; `closeMenuPanelRef` diisi sesudah closeMenuPanel didefinisikan.
+  // Esc closes Version history / Activity (Comments: Esc is handled by the canvas, leaving comment mode).
+  // This hook sits above the early return; `closeMenuPanelRef` is set after closeMenuPanel is defined.
   const closeMenuPanelRef = useRef<() => void>(() => {});
   useEffect(() => {
     if (tab !== 'history' && tab !== 'activity') return;
@@ -2686,8 +2686,8 @@ export function Viewer({ slug }: { slug: string }) {
       }
     : undefined;
   const page = d.pages[pageIndex] ?? d.pages[0];
-  // Board hug: tinggi = ukuran terukur canvas (bingkai, seleksi, ekspor), bukan `'hug'`.
-  // Anak halaman: board, dan node bebas (v20) dengan kotak terukur (`rootSizes`; sebelum terukur: ukuran tersimpan).
+  // Hug boards: height = the canvas's measured size (frame, selection, export), not `'hug'`.
+  // Page children: boards, and free nodes (v20) with measured boxes (`rootSizes`; before measuring: the stored size).
   const pageKids = (page?.children ?? []) as unknown as (TreeNode & { x: number; y: number; width: unknown; height: unknown; breakpoint?: { baseId: string } })[];
   const boards = measuredBoards(
     pageKids.map((c) => {
@@ -2698,10 +2698,10 @@ export function Viewer({ slug }: { slug: string }) {
     }),
     hugHeights,
   );
-  /** Board saja (tanpa node bebas): tujuan sisip menu, instance, section. */
+  /** Boards only (no free nodes): targets for menu insert, instances, sections. */
   const realBoards = boards.filter((b) => !(b as { free?: string }).free);
   const selectedInfo = selectedId ? index.get(selectedId) : undefined;
-  /** Inspect node terpilih sudah tiba tapi tanpa ukuran (dokumen room/web client: bounds butuh render). */
+  /** The selected node's inspect has arrived but without a size (room/web client document: bounds need a render). */
   const inspectUnmeasured = inspect?.state === 'ok' && inspect.value.node.id === selectedId && !inspect.value.node.bounds;
   const liveBounds = selectedId && inspectUnmeasured ? sceneBounds(sceneRef.current?.() ?? [], selectedId, boards) : undefined;
   const highlight: Highlight | undefined =
@@ -2710,26 +2710,26 @@ export function Viewer({ slug }: { slug: string }) {
       : selectedInfo && selectedId && (isComposite(selectedId) || selectedInSlot)
         ? { boardId: selectedInfo.boardId, bounds: sceneBounds(sceneRef.current?.() ?? [], selectedId, boards) ?? [0, 0, 0, 0] }
         : selectedInfo && liveBounds
-          ? // Tanpa ukuran inspect → geometri canvas live (node tidak terukur → highlight board seperti sebelumnya).
+          ? // No inspect size → live canvas geometry (node not measurable → highlight the board as before).
             { boardId: selectedInfo.boardId, bounds: liveBounds }
           : selectedInfo
             ? { boardId: selectedInfo.boardId }
             : undefined;
   /**
-   * Target panel Design (story 5): node tersimpan + pasangan ter-resolve + layout induk + ukuran terukur DOM live, urut
-   * seleksi (terakhir = primer). Hanya dihitung saat tab Design terbuka.
+   * Design panel targets (story 5): stored node + resolved counterpart + parent layout + measured live DOM size, in
+   * selection order (last = primary). Only computed while the Design tab is open.
    */
   const designTargets: DesignTarget[] =
     tab === 'design'
       ? selection.flatMap((id) => {
           const info = index.get(id);
-          // Instance dan isi instance (epic komponen story 4): node efektif hasil ekspansi dengan ref token utuh
-          // (`expandedNodeAt`), jadi edit panel menjadi override di core (AD-12).
+          // Instances and instance content (components epic story 4): the expanded effective node with token refs intact
+          // (`expandedNodeAt`), so panel edits become overrides in core (AD-12).
           const inInstance = isComposite(id) || components?.kinds.get(id) === 'instance';
           const ct = inInstance && components ? componentTarget(d, components, id) : undefined;
           const n = inInstance ? ct?.stored : findNode(d, id);
           if (!info || !n) return [];
-          // Parent dari dokumen ter-resolve: parent isi instance/slot adalah alamat komposit (layout tidak bertoken).
+          // Parent from the resolved document: the parent of instance/slot content is a composite address (layout without tokens).
           const parentRaw = info.parentId ? ((resolvedShown && findNode(resolvedShown, info.parentId)) ?? findNode(d, info.parentId)) : undefined;
           const parentLayout = parentLayoutOf(n.type, parentRaw);
           const r = resolvedShown ? findNode(resolvedShown, id) : undefined;
@@ -2737,7 +2737,7 @@ export function Viewer({ slug }: { slug: string }) {
           return [{ id, type: n.type, name: n.name, stored: n, resolved: r ?? n, parentLayout, measured: measureLiveSize(document, info.boardId, id), mode, overrides: ct?.overrides }];
         })
       : [];
-  /** Header dan grup Instance panel Design untuk seleksi tunggal master/instance/isi instance. */
+  /** Header and Instance group of the Design panel for a single master/instance/instance content selection. */
   const multiInstances = tab === 'design' && selection.length > 1 && components ? swappableInstances(components, selection) : [];
   const componentPanel: ComponentPanel | undefined =
     multiInstances.length > 0 && components ? {
@@ -2757,7 +2757,7 @@ export function Viewer({ slug }: { slug: string }) {
       resetAll: resetAllOverrides,
       select: (address) => setSelection([address]),
     }) : undefined;
-  /** Target seksi Export (desain viewer-panel-redesign): seleksi tunggal node tersimpan (bukan alamat komposit). */
+  /** Export section target (viewer-panel-redesign design): a single selected stored node (not a composite address). */
   const exportSel =
     selection.length === 1 && selectedId && !isComposite(selectedId)
       ? (() => {
@@ -2765,13 +2765,13 @@ export function Viewer({ slug }: { slug: string }) {
           return info ? { boardId: info.boardId, nodeId: selectedId, name: info.name } : undefined;
         })()
       : undefined;
-  // Rename file inline (klik dua kali judul di kiri atas). Room bersama tidak bisa di-rename dari sini.
+  // Inline file rename (double-click the title at top left). A shared room cannot be renamed from here.
   const canRenameFile = !room.joined && !preview && !offline;
-  // `fileName` (nama tampilan case-sensitive) dideklarasikan di atas lewat useDocName.
+  // `fileName` (case-sensitive display name) is declared above through useDocName.
   const commitTitle = async () => {
     if (titleEdit === undefined || titleBusy) return;
     const name = titleEdit.trim();
-    // Nama sama persis (termasuk huruf besar/kecil) → tidak ada yang diubah; beda huruf saja tetap disimpan.
+    // Exactly the same name (case included) → nothing changes; a case-only difference is still saved.
     if (!name || name === fileName) return setTitleEdit(undefined);
     setTitleBusy(true);
     try {
@@ -2790,12 +2790,12 @@ export function Viewer({ slug }: { slug: string }) {
   const assets = leftTab === 'assets' ? collectAssets(d) : [];
   const q = assetQuery.trim().toLowerCase();
   const masters = leftTab === 'assets' ? (components?.masters ?? []).filter((m) => !q || m.name.toLowerCase().includes(q)) : [];
-  /** Pohon Layers dari dokumen ter-resolve (isi instance bisa dibuka); resolve gagal → board tersimpan. */
+  /** Layers tree from the resolved document (instance content can be opened); resolve failed → the stored board. */
   const treeBoards = ((resolvedShown?.pages.find((p) => p.id === page?.id)?.children ?? page?.children ?? []) as unknown as TreeNode[]);
-  /** Pilih halaman dari Pages: seleksi di halaman lain dilepas (Inspect tidak menampilkan node yang tidak terlihat). */
-  /** Copy as SVG: route ekspor SVG daemon hanya menerima path, frame, dan board tersimpan. */
+  /** Pick a page from Pages: selections on other pages are released (Inspect does not show nodes that are not visible). */
+  /** Copy as SVG: the daemon SVG export route only accepts stored paths, frames and boards. */
   const svgCopyable = (id: string) => !id.includes('/') && ['path', 'frame', 'board'].includes(index.get(id)?.type ?? '');
-  /** Item Quick actions (⌘/): aksi edit (status dari seleksi saat ini), clipboard, seleksi, tampilan, halaman, layer. */
+  /** Quick actions items (⌘/): edit actions (status from the current selection), clipboard, selection, view, pages, layers. */
   const quickItems = (): QuickItem[] => {
     const scene = sceneRef.current?.() ?? [];
     const enabled = editable && !preview ? actionState(scene, selection) : NO_ACTIONS;
@@ -2850,25 +2850,25 @@ export function Viewer({ slug }: { slug: string }) {
     setSelectedId((sel) => (sel && index.get(sel)?.pageIndex !== i ? undefined : sel));
   };
   const hasLive = views.some((v) => v.live);
-  /** Locate di Agent Commit Row: pilih node lalu geser kamera ke board-nya bila belum terlihat (mekanisme Focus). */
+  /** Locate in the Agent Commit Row: select the node, then pan the camera to its board if not visible yet (Focus mechanism). */
   const locate = (id: string) => {
     const info = index.get(id);
     if (!info || preview) return;
     select(id);
     setFocus({ boardId: info.boardId, nonce: Date.now() });
   };
-  /** Badge "Selection shared with agents" (desain RIpNN): seleksi tidak kosong dan ada agen Live pada dokumen ini. */
+  /** "Selection shared with agents" badge (design RIpNN): the selection is not empty and an agent is Live on this document. */
   const shareBadge = selection.length > 0 && !preview && !offline && hasLive ? shareBadgeText(selectedId ? index.get(selectedId)?.name : undefined, selection.length) : undefined;
-  /** Rev terakhir tiap board berubah (≤ rev dokumen): PNG board lain dipakai ulang dari cache. */
+  /** Last rev at which each board changed (≤ document rev): other boards' PNGs are reused from cache. */
   const onCanvasInsert = (kind: InsertKind, at: InsertPoint) => {
-    // Alat Text: warna teks mengikuti latar di titik sisip (latar gelap → putih).
+    // Text tool: the text colour follows the background at the insert point (dark background → white).
     if (kind === 'text' && at.ink) insert(canvasInsertTarget(kind, at, boards, page), { textColor: at.ink });
     else beginInsert(canvasInsertTarget(kind, at, boards, page));
   };
-  /** Pilih preset perangkat saat tool Frame (spec-viewer-device-presets): board preset di kanan board terakhir halaman aktif. */
+  /** Pick a device preset with the Frame tool (spec-viewer-device-presets): a preset board to the right of the last board of the active page. */
   const onFramePreset = (preset: BoardPreset) => {
     if (!page) return;
-    // Paritas Figma: memilih ukuran dari panel kanan membuat frame lalu kembali ke Select (frame baru terpilih).
+    // Figma parity: choosing a size from the right panel creates the frame, then returns to Select (new frame selected).
     canvasTool.current?.('select');
     const { code, description } = insertBoardPlaced(page.id, boards, preset);
     void runEdit(code, description, (id) => {
@@ -2877,7 +2877,7 @@ export function Viewer({ slug }: { slug: string }) {
       setSelectedId(id);
     });
   };
-  /** Menu "+": board terpilih (atau board pertama halaman) di kiri atas + 40px; tanpa board → Frame jadi board baru di halaman aktif. */
+  /** "+" menu: the selected board (or the page's first board) at top left + 40px; no board → Frame becomes a new board on the active page. */
   const menuBoard = (selectedInfo && realBoards.find((b) => b.id === selectedInfo.boardId)) ?? realBoards[0];
   const onMenuInsert = (kind: InsertKind) => {
     const t = menuInsertTarget(kind, menuBoard, boards, page);
@@ -2886,14 +2886,14 @@ export function Viewer({ slug }: { slug: string }) {
   const boardRevs: Record<string, number> = {};
   for (const b of boards) boardRevs[b.id] = Math.min(d.rev, Math.max(baseRev, touched[b.id] ?? -1));
 
-  // ---- Komentar (story 9.4) ----
-  // Thread hidup di root dokumen (skema v10), jadi ikut termuat bersama dokumen: tulisan baru/event `change` dari
-  // jendela lain sudah memicu `loadDoc`, tidak perlu fetch list terpisah. Nama halaman/layer untuk panel diambil
-  // dari `index`/`d.pages` yang sudah ada; `nodeName`/`pageName` server dipakai sebagai fallback saja.
+  // ---- Comments (story 9.4) ----
+  // Threads live at the document root (schema v10), so they load with the document: new writes/`change` events from
+  // other windows already trigger `loadDoc`, no separate list fetch is needed. Page/layer names for the panel come
+  // from the existing `index`/`d.pages`; the server's `nodeName`/`pageName` are only a fallback.
   const commentThreads = (latestDoc.comments ?? []) as CommentThread[];
-  /** Satu permintaan tulis komentar: busy selama request, sukses → muat ulang (rev/event sendiri ter-filter), gagal → toast. */
+  /** One comment write request: busy during the request, success → reload (own rev/event is filtered), failure → toast. */
   const commentWrite = <T,>(fn: () => Promise<T>, after?: (r: T) => void) => {
-    if (commentBusy) return Promise.resolve(undefined as T); // satu tulis komentar per waktu (input sudah disabled).
+    if (commentBusy) return Promise.resolve(undefined as T); // one comment write at a time (the input is already disabled).
     editing.current++;
     setCommentBusy(true);
     return fn().then(
@@ -2910,17 +2910,17 @@ export function Viewer({ slug }: { slug: string }) {
       },
     );
   };
-  /** Tap tool Comment di titik halaman: buka draft (popover yang terbuka digantikan draft baru). */
+  /** Tapping the Comment tool on a page point: open a draft (an open popover is replaced by the new draft). */
   const onCommentAt = ({ x, y, nodeId, prototype }: { x: number; y: number; nodeId?: string; prototype?: CommentPrototype }) => {
-    if (commentDraft) return; // draft terbuka: jangan timpa — teks yang sedang diketik hilang.
+    if (commentDraft) return; // a draft is open: don't overwrite it — the text being typed would be lost.
     setOpenThreadId(undefined);
     setCommentDraft({ x, y, ...(nodeId !== undefined ? { nodeId } : {}), ...(prototype ? { prototype } : {}), pageId: page?.id });
   };
   const submitComment = (text: string) => {
     const draft = commentDraft;
     if (!draft) return;
-    // x/y halaman selalu dikirim (juga saat nodeId): server memakai posisi tersimpan node yang parent-relatif,
-    // dan pin jatuh di koordinat salah bila geometri live tak ada (halaman lain / render mati).
+    // Page x/y are always sent (also with nodeId): the server uses the node's stored position, which is parent-relative,
+    // and the pin lands at the wrong coordinates when there is no live geometry (other page / render off).
     const body: Parameters<typeof api.addComment>[1] = {
       text,
       x: draft.x,
@@ -2948,10 +2948,10 @@ export function Viewer({ slug }: { slug: string }) {
       () => api.resolveComment(slug, threadId, resolved),
       (r) => setOpenThreadId((id) => (id === r.threadId && r.status === 'resolved' && !showResolved ? undefined : id)),
     );
-  // Mailbox "Ask agent to fix" (spec-comment-to-fix): minta/batal lewat route fix; sukses → muat ulang seperti tulis lain.
+  // "Ask agent to fix" mailbox (spec-comment-to-fix): request/cancel through the fix route; success → reload like other writes.
   const requestFix = (threadId: string, agent?: string) => commentWrite(() => api.requestFix(slug, threadId, agent));
   const cancelFix = (threadId: string) => commentWrite(() => api.cancelFix(slug, threadId));
-  /** Error prototype → thread di prototype itu + permintaan fix; error yang sama memakai thread terbuka yang sudah ada. */
+  /** Prototype error → a thread on that prototype + a fix request; the same error reuses the open thread that already exists. */
   const askPrototypeFix = (p: CodePrototype, message: string, path?: string) => {
     const text = `${p.url !== undefined ? 'App' : 'Prototype'} error: ${message}`.slice(0, COMMENT_TEXT_MAX);
     const old = commentThreads.find((t) => t.status === 'open' && t.prototype?.id === p.id && t.messages[0]!.text === text);
@@ -2960,11 +2960,11 @@ export function Viewer({ slug }: { slug: string }) {
     void commentWrite(async () => {
       const id = old?.id ?? (await api.addComment(slug, { text, prototype: { id: p.id, ...(path !== undefined ? { path } : {}) } })).thread.id;
       setOpenThreadId(id);
-      // Thread sudah tersimpan walau permintaan fix gagal: dokumen tetap dimuat ulang supaya percobaan berikutnya memakainya.
+      // The thread is saved even if the fix request failed: the document is still reloaded so the next attempt uses it.
       if (old?.fixRequest?.status !== 'open') await api.requestFix(slug, id).catch((e) => setToast(e instanceof ApiError ? failureText(e.message, e.hint) : errorText(e)));
     });
   };
-  /** Copy prompt = fallback manual: teks yang sama dengan pesan prompt daemon, ke clipboard + toast. */
+  /** Copy prompt = manual fallback: the same text as the daemon's prompt message, to the clipboard + toast. */
   const copyFixPrompt = (t: CommentThread) => {
     navigator.clipboard
       .writeText(fixPromptText(slug, t, undefined, latestDoc.codePrototypes?.find((p) => p.id === t.prototype?.id)?.url))
@@ -2973,16 +2973,16 @@ export function Viewer({ slug }: { slug: string }) {
         () => setToast('Couldn’t copy to the clipboard. Select the text and copy it manually.'),
       );
   };
-  /** Copy prototype prompt (spec-code-prototype): prototype dibuat agen, jadi aplikasi hanya menyalin promptnya. */
+  /** Copy prototype prompt (spec-code-prototype): prototypes are made by agents, so the app only copies the prompt. */
   const copyPrototypePrompt = (board: { id: string; name: string }) => {
     void copyText(createPrototypePrompt(slug, board)).then(
       () => setToastState({ message: 'Prompt copied. Paste it to your agent.', kind: 'info' }),
       () => setToast('Couldn’t copy to the clipboard.'),
     );
   };
-  /** Aplikasi berjalan butuh lakard di komputer ini: bukan klien web, bukan workspace cloud. */
+  /** A running app needs lakard on this computer: not the web client, not a cloud workspace. */
   const readOnlyReason = preview ? 'Not available while previewing a version' : viewOnly ? 'You can only view this file' : 'lakard is offline';
-  // Impor dan paste dikerjakan lakard; web client tanpa lakard tidak memilikinya.
+  // Import and paste are done by lakard; the web client without lakard does not have them.
   const importActions = isWebHost() ? undefined : { onImportUrl: () => setImportUrlOpen(true), onCapture: () => setCaptureOpen(true) };
   const showApp = isWebHost() || cloudWorkspace !== false ? undefined : () => setAppDialog({});
   const submitApp = ({ url, width, height }: { url: string; width: number; height: number }) => {
@@ -3001,9 +3001,9 @@ export function Viewer({ slug }: { slug: string }) {
     setRevealPrototype(id);
     void commitOps([{ op: 'addCodePrototype', prototype }], `Show app ${prototype.name}`);
   };
-  /** Opsi menu "Choose agent": nama harness agen Live pada dokumen ini (unik, urut). */
+  /** "Choose agent" menu options: harness names of Live agents on this document (unique, sorted). */
   const fixAgents = [...new Set(views.filter((v) => v.live).map((v) => whoOf(v.session)).filter((n): n is string => n !== undefined))].sort();
-  /** Klik thread di panel: pindah ke halamannya, buka popover, dan fokus board pemilik pin (mekanisme Focus). */
+  /** Click a thread in the panel: go to its page, open the popover and focus the board that owns the pin (Focus mechanism). */
   const openCommentThread = (t: CommentThread) => {
     if (preview) return;
     if (!latestDoc.pages.some((p) => p.id === t.pageId)) {
@@ -3019,7 +3019,7 @@ export function Viewer({ slug }: { slug: string }) {
     const boardId = info?.boardId ?? host?.id;
     if (boardId) setFocus({ boardId, nonce: Date.now() });
   };
-  /** Props layer komentar Canvas: disembunyikan saat pratinjau versi (dokumen bukan terkini). */
+  /** Canvas comment layer props: hidden during a version preview (the document is not current). */
   const canvasComments: CanvasComments | undefined = preview
     ? undefined
     : {
@@ -3041,15 +3041,15 @@ export function Viewer({ slug }: { slug: string }) {
       };
   const pageNameOf = (id: string) => latestDoc.pages.find((p) => p.id === id)?.name;
 
-  /** Pilih tab panel; sheet mobile yang collapsed terbuka ke half. */
+  /** Pick a panel tab; a collapsed mobile sheet opens to half. */
   const openTab = (t: Tab) => {
     setTab(t);
     setSheet(sheetForTab);
   };
-  /** Tutup panel fokus (Comments/Version history/Activity) → kembali ke Design; pratinjau versi ikut berakhir. */
+  /** Close a focus panel (Comments/Version history/Activity) → back to Design; a version preview ends too. */
   const closeMenuPanel = () => {
     if (tab === 'comments') {
-      // Keluar dari mode komentar: Canvas kembali ke Select → onToolChange mengembalikan tab sebelumnya.
+      // Leave comment mode: Canvas returns to Select → onToolChange restores the previous tab.
       setExitComment(Date.now());
       setCommentMode(false);
       return;
@@ -3059,7 +3059,7 @@ export function Viewer({ slug }: { slug: string }) {
   };
   closeMenuPanelRef.current = closeMenuPanel;
 
-  // Chip peer room (collab story 5): klik = Follow; tombol Spotlight di ujung. Topbar (mobile) dan pojok canvas (desktop).
+  // Room peer chips (collab story 5): click = Follow; Spotlight button at the end. Top bar (mobile) and canvas corner (desktop).
   const peerChips =
     roomPeers.length > 0 || viewOnly ? (
           <div className="viewer-peer-chips canvas-overlay-ui" title={room.connected ? 'Room peers' : 'Reconnecting to room…'}>
@@ -3101,7 +3101,7 @@ export function Viewer({ slug }: { slug: string }) {
             {followersNote && (
               <span className="peer-followers" role="status" aria-label={followersNote} title={followersNote}>
                 <Icon name="eye" size={12} />
-                {/* Desktop: kalimat; mobile (topbar sempit): jumlah saja. */}
+                {/* Desktop: a sentence; mobile (narrow top bar): the count only. */}
                 <span className="peer-followers-text">{followers.length === 1 ? followersNote : `${followers.length} following`}</span>
                 <span className="peer-followers-count">{followers.length}</span>
               </span>
@@ -3146,7 +3146,7 @@ export function Viewer({ slug }: { slug: string }) {
           <span className="viewer-topbar-title">{fileName}</span>
           <span className="viewer-topbar-page">{previewDoc ? `Previewing rev ${d.rev}` : page?.name}</span>
         </button>
-        {/* Chip peer room (collab story 5): bulat = manusia, kotak = agen; maks. 3 lalu "+N". */}
+        {/* Room peer chips (collab story 5): round = human, square = agent; max 3, then "+N". */}
         {peerChips}
         <button type="button" className={`viewer-topbar-btn${tab === 'history' ? ' active' : ''}`} aria-label="Version history" title="Version history" onClick={() => openTab('history')}>
           <Icon name="history" size={18} />
@@ -3184,7 +3184,7 @@ export function Viewer({ slug }: { slug: string }) {
                 {fileName}
               </div>
             )}
-            {/* Web client: menu file (Open/Copy link/Leave room) milik aplikasi desktop — tidak ditampilkan. */}
+            {/* Web client: the file menu (Open/Copy link/Leave room) belongs to the desktop app — not shown. */}
             {!isWebHost() && (
             <button
               type="button"
@@ -3201,7 +3201,7 @@ export function Viewer({ slug }: { slug: string }) {
             </button>
             )}
           </div>
-          {/* Project tempat file ini berada (file tanpa project = Drafts); file tim = nama timnya. */}
+          {/* Project this file lives in (a file without a project = Drafts); a team file = the team's name. */}
           <div className="file-meta" title={previewDoc ? meta : fileTeam ? `Team: ${fileTeam.name}` : room.joined ? 'Shared room' : `Project: ${projectName}`}>
             {previewDoc ? (
               meta
@@ -3223,7 +3223,7 @@ export function Viewer({ slug }: { slug: string }) {
         </div>
         {leftTab === 'assets' ? (
           <div className="layer-tree assets">
-            {/* Komponen lokal (epic komponen story 4, desain C2xbUQ): klik = pilih master, + = sisip instance, drag = drop ke canvas. */}
+            {/* Local components (components epic story 4, design C2xbUQ): click = select the master, + = insert an instance, drag = drop onto the canvas. */}
             <div className="assets-components">
               <label className="assets-search">
                 <Icon name="search" size={13} />
@@ -3431,7 +3431,7 @@ export function Viewer({ slug }: { slug: string }) {
         followAgent={follow && hasLive}
         pageId={page?.id}
         outline={outline}
-        // Web client (app.lakar.dev): komentar belum didukung backend in-browser — tool Comment disembunyikan.
+        // Web client (app.lakar.dev): the in-browser backend does not support comments yet — the Comment tool is hidden.
         onCommentAt={isWebHost() ? undefined : onCommentAt}
         onPrototypeError={isWebHost() ? undefined : askPrototypeFix}
         onEditApp={showApp && ((p) => setAppDialog({ edit: p }))}
@@ -3547,7 +3547,7 @@ export function Viewer({ slug }: { slug: string }) {
           }}
         />
       )}
-      {/* Pita track grid di canvas saat daftar track tampil di panel Design (spec-design-batch item 2). */}
+      {/* Grid track bands on the canvas while the track list shows in the Design panel (spec-design-batch item 2). */}
       {!preview && <GridTrackOverlay />}
       {toast && <Toast toast={toast} onClose={closeToast} />}
       {codeExport && !preview && <CodeExportDialog doc={latestDoc} nodeId={codeExport.id} initialTarget={codeExport.target} onClose={() => setCodeExport(undefined)} />}
@@ -3663,7 +3663,7 @@ export function Viewer({ slug }: { slug: string }) {
   );
 }
 
-/** Konfirmasi singkat Restore: versi dipulihkan sebagai revisi baru, riwayat tidak dihapus. */
+/** Short Restore confirmation: the version is restored as a new revision, history is not deleted. */
 function RestoreDialog({ entry, busy, error, onCancel, onConfirm }: { entry: HistoryEntry; busy: boolean; error: string | undefined; onCancel: () => void; onConfirm: () => void }) {
   return (
     <Modal label="Restore version" onClose={onCancel} className="small confirm">
@@ -3687,7 +3687,7 @@ function RestoreDialog({ entry, busy, error, onCancel, onConfirm }: { entry: His
   );
 }
 
-/** Tanda tangan "layer serupa" (⌥⌘A): tipe + fill utama + stroke + gaya teks / ikon / master instance. */
+/** "Similar layer" signature (⌥⌘A): type + main fill + stroke + text style / icon / instance master. */
 function similarSig(n: unknown): string | undefined {
   if (!n || typeof n !== 'object') return undefined;
   const o = n as { type?: string; fills?: { type?: string; color?: unknown }[]; stroke?: { color?: unknown }; size?: unknown; weight?: unknown; font?: unknown; icon?: unknown; ref?: unknown; component?: unknown };
@@ -3719,54 +3719,54 @@ function LayerTree({
   onLayerState,
   peers,
 }: {
-  /** Peer room yang memilih/mengedit tiap node (titik warna peer di ujung baris, ala Figma). */
+  /** Room peers selecting/editing each node (peer color dots at the end of the row, Figma style). */
   peers?: ReadonlyMap<string, readonly LayerPeer[]> | undefined;
-  /** Tombol mata/gembok saat hover baris (Figma): toggle hidden/locked node tersimpan. */
+  /** Eye/lock button on row hover (Figma): toggle hidden/locked on a stored node. */
   onLayerState?: ((id: string, kind: 'hide' | 'lock') => void) | undefined;
-  /** Dobel-klik nama baris (Figma): mulai rename inline baris itu. */
+  /** Double-click a row name (Figma): start inline rename of that row. */
   onStartRename?: ((id: string) => void) | undefined;
-  /** Pointer masuk/keluar baris: layer itu disorot di canvas (undefined = tidak ada). */
+  /** Pointer enters/leaves a row: that layer is highlighted on the canvas (undefined = none). */
   onHover?: ((id: string | undefined) => void) | undefined;
-  /** Drag baris dilepas pada baris lain (Figma): urutan/parent baru; undefined = drag nonaktif. */
+  /** A row dragged and dropped on another row (Figma): new order/parent; undefined = drag disabled. */
   onDropLayer?: ((dragId: string, targetId: string, zone: LayerDropZone) => void) | undefined;
-  /** Master/instance tersimpan (epic komponen story 4): ikon component/diamond ungu. */
+  /** Stored master/instance (epic komponen story 4): purple component/diamond icon. */
   kinds?: ReadonlyMap<string, 'master' | 'instance'> | undefined;
-  /** Id instance yang masternya hilang (spec-layer-type-icons): ikon diamond putus-putus --danger. */
+  /** Ids of instances whose master is missing (spec-layer-type-icons): dashed --danger diamond icon. */
   missing?: ReadonlySet<string> | undefined;
-  /** Klik kanan baris: menu aksi edit (story 6) di (x, y). */
+  /** Right-click a row: the edit action menu (story 6) at (x, y). */
   onMenu?: (id: string, x: number, y: number) => void;
   nodes: TreeNode[];
   selectedId: string | undefined;
-  /** Semua node terpilih (seleksi banyak dari canvas); tanpa ini hanya `selectedId`. */
+  /** All selected nodes (multi-selection from the canvas); without it only `selectedId`. */
   selectedIds?: readonly string[];
-  /** Shift-klik baris: tambah/kurangi seleksi. */
+  /** Shift-click a row: add/remove from the selection. */
   onToggle?: (id: string) => void;
   selectedPath: NodeInfo | undefined;
   index: Map<string, NodeInfo>;
   onSelect: (id: string) => void;
-  /** State agen per baris (aplikasi 5): agent (working), created (slide-in), changed (titik memudar). */
+  /** Agent state per row (app 5): agent (working), created (slide-in), changed (fading dot). */
   marks?: ReadonlyMap<string, LayerMarkInfo> | undefined;
-  /** Baris yang sedang di-rename inline (Ctrl/⌘+R); labelnya menjadi input. */
+  /** The row being renamed inline (Ctrl/⌘+R); its label becomes an input. */
   renaming?: string | undefined;
-  /** Commit rename: dipanggil dengan (id, nama baru); nama sama/kosong → tanpa tulis di pemanggil. */
+  /** Commit rename: called with (id, new name); same/empty name → no write by the caller. */
   onRename?: ((id: string, name: string) => void) | undefined;
-  /** Tutup input rename (sesudah commit atau Escape/blur batal). */
+  /** Close the rename input (after commit or Escape/blur cancel). */
   onRenameEnd?: (() => void) | undefined;
 }) {
-  // Baris section virtual (board.section, spec-layer-type-icons): pengelompokan visual; state lipat lokal.
+  // Virtual section rows (board.section, spec-layer-type-icons): visual grouping; local fold state.
   const top = useMemo(() => groupTopLevel(nodes), [nodes]);
   const [open, setOpen] = useState<Set<string>>(() => new Set([...nodes.map((n) => n.id), ...top.filter((t): t is Extract<TopLevel, { kind: 'section' }> => t.kind === 'section').map((t) => sectionKey(t.name))]));
-  // Buka leluhur node terpilih (mis. dipilih dari Checks) supaya barisnya terlihat.
+  // Open the ancestors of the selected node (e.g. picked from Checks) so its row is visible.
   useEffect(() => {
     if (!selectedPath) return;
     const anc: string[] = [];
     for (let p = selectedPath.parentId; p; p = index.get(p)?.parentId) anc.push(p);
-    // Baris section pembungkus board terpilih ikut dibuka bila terlipat.
+    // The section row wrapping the selected board is opened too if folded.
     for (const t of top) if (t.kind === 'section' && t.boards.some((b) => b.id === selectedPath.boardId)) anc.push(sectionKey(t.name));
     if (anc.some((id) => !open.has(id))) setOpen((prev) => new Set([...prev, ...anc]));
   }, [selectedPath]);
-  // Gulir ke baris terpilih begitu barisnya ADA: node hasil paste/sisip baru muncul sesudah dokumen dimuat ulang, jadi
-  // permintaan reveal disimpan sampai barisnya dirender (bukan hanya saat id berubah).
+  // Scroll to the selected row as soon as the row EXISTS: pasted/inserted nodes only appear after the document reloads, so
+  // the reveal request is kept until the row is rendered (not only when the id changes).
   const reveal = useRef<string | undefined>(undefined);
   useEffect(() => {
     reveal.current = selectedId;
@@ -3787,7 +3787,7 @@ function LayerTree({
       else next.add(id);
       return next;
     });
-  /** Alt+klik panah (Figma): buka/tutup node beserta seluruh turunannya. */
+  /** Alt+click the arrow (Figma): open/close the node and all its descendants. */
   const toggleDeep = (n: TreeNode) =>
     setOpen((prev) => {
       const next = new Set(prev);
@@ -3804,7 +3804,7 @@ function LayerTree({
       }
       return next;
     });
-  // Drag baris (Figma): baris yang di-drag dan zona lepas di baris tujuan (garis atas/bawah atau sorot kontainer).
+  // Row drag (Figma): the dragged row and the drop zone on the target row (line above/below or container highlight).
   const [dragging, setDragging] = useState<{ id: string; board: boolean } | undefined>(undefined);
   const [dropAt, setDropAt] = useState<{ id: string; zone: LayerDropZone } | undefined>(undefined);
   const endDrag = () => {
@@ -3847,7 +3847,7 @@ function LayerTree({
         }}
         onDragOver={(e) => {
           if (!dragging || dragging.id === n.id || !draggableLayer(n.id)) return;
-          // Board hanya diurutkan di antara board; node biasa yang dilepas di board selalu masuk ke dalamnya.
+          // Boards are only reordered among boards; a normal node dropped on a board always goes inside it.
           if (dragging.board && n.type !== 'board') return;
           const r = e.currentTarget.getBoundingClientRect();
           const ratio = r.height > 0 && Number.isFinite(e.clientY) ? (e.clientY - r.top) / r.height : 0.5;
@@ -3894,7 +3894,7 @@ function LayerTree({
         >
           {kids.length > 0 && <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={12} />}
         </span>
-        {/* Instance bersarang di dalam instance tampil beralamat komposit `I/J`: segmen terakhir = id tersimpan J. */}
+        {/* Instances nested inside an instance show with composite address `I/J`: the last segment = stored id J. */}
         <LayerIcon name={iconName} size={16} className={iconClass} />
         {renaming === n.id ? (
           <input
@@ -3924,9 +3924,9 @@ function LayerTree({
             {n.name}
           </span>
         )}
-        {/* Tag semantik (v7, frame/text): chip mono `<tag>` di ujung baris — metadata ekspor, bukan geometri. */}
+        {/* Semantic tag (v7, frame/text): a `<tag>` mono chip at the end of the row — export metadata, not geometry. */}
         {typeof tag === 'string' && tag !== '' && <span className="layer-tag">{`<${tag}>`}</span>}
-        {/* Kunci per execute: execute berikutnya pada node yang sama memutar ulang pudar titik. */}
+        {/* Key per execute: the next execute on the same node replays the dot fade. */}
         {(mark === 'agent' || mark === 'changed') && <i key={m?.key ?? mark} className="layer-agent-dot" aria-hidden="true" />}
         {(() => {
           const here = peers?.get(n.id);
@@ -3958,7 +3958,7 @@ function LayerTree({
     if (item.kind === 'section') {
       const key = sectionKey(item.name);
       const isOpen = open.has(key);
-      // Baris section virtual: bukan node — klik/keyboard hanya lipat/buka, tak bisa dipilih/rename/menu.
+      // Virtual section row: not a node — click/keyboard only folds/unfolds, it cannot be selected/renamed/have a menu.
       rows.push(
         <div
           key={key}

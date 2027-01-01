@@ -1,24 +1,24 @@
-// Laporan dokumen yang tampil di jendela ini ke daemon (spec-agent-open-doc): `open_doc` tanpa slug memakai dokumen
-// yang terakhir difokuskan pengguna. Jendela melapor saat dokumen yang tampil berubah (null = Dashboard), saat jendela
-// kembali difokuskan atau terlihat (jendela ini menjadi fokus terbaru), dan saat stream `/viewer/events` tersambung
-// lagi (daemon mungkin restart dan fokusnya kosong). Jendela ditutup → null. Gagal kirim ditelan: fokus bukan data
-// dokumen.
+// Reports the document shown in this window to the daemon (spec-agent-open-doc): `open_doc` without a slug uses the
+// document the user last focused. A window reports when the shown document changes (null = Dashboard), when the window
+// is focused or visible again (it becomes the latest focus), and when the `/viewer/events` stream reconnects
+// (the daemon may have restarted with no focus). Window closed → null. Send failures are swallowed: focus is not document
+// data.
 
 export type FocusSend = (slug: string | null, opts?: { keepalive?: boolean }) => Promise<unknown>;
 
 /**
- * Laporan diserialkan: satu PUT dalam perjalanan. Nilai yang datang selama itu menunggu (hanya yang terbaru); saat
- * PUT selesai, nilai tunggu dikirim bila berbeda dari kiriman terakhir. Jadi `refresh` lama dan `update` baru tidak
- * bisa tiba terbalik di daemon.
+ * Reports are serialized: one PUT in flight. Values arriving meanwhile wait (latest only); when the
+ * PUT finishes, the waiting value is sent if it differs from the last sent. So an old `refresh` and a new `update` cannot
+ * reach the daemon out of order.
  */
 export class FocusReporter {
   readonly #send: FocusSend;
-  /** Dokumen yang tampil sekarang (null = tidak ada). */
+  /** Document shown now (null = none). */
   #current: string | null;
-  /** Nilai terakhir yang dikirim atau sedang dikirim (undefined = belum pernah). */
+  /** Last value sent or being sent (undefined = never). */
   #sent: string | null | undefined;
   #inflight = false;
-  /** Nilai terbaru yang menunggu PUT sebelumnya selesai. */
+  /** Latest value waiting for the previous PUT to finish. */
   #pending: { slug: string | null } | undefined;
   #disposed = false;
 
@@ -27,7 +27,7 @@ export class FocusReporter {
     this.#current = initial;
   }
 
-  /** Dokumen yang tampil berubah: kirim bila berbeda dari kiriman terakhir (atau yang menunggu). */
+  /** The shown document changed: send if it differs from the last sent (or the waiting one). */
   update(slug: string | null): void {
     if (this.#disposed) return;
     this.#current = slug;
@@ -35,13 +35,13 @@ export class FocusReporter {
     if (slug !== latest) this.#push(slug);
   }
 
-  /** Jendela difokuskan/terlihat lagi, atau stream tersambung ulang: kirim ulang nilai sekarang apa pun isinya. */
+  /** The window is focused/visible again, or the stream reconnected: resend the current value whatever it is. */
   refresh(): void {
     if (this.#disposed) return;
     this.#push(this.#current);
   }
 
-  /** Halaman ditutup/masuk bfcache: lepas dokumen sekarang juga dengan `keepalive`, di luar antrean. */
+  /** Page closed/entering bfcache: release the document right now with `keepalive`, outside the queue. */
   hide(): void {
     if (this.#disposed) return;
     this.#current = null;
@@ -50,7 +50,7 @@ export class FocusReporter {
     this.#send(null, { keepalive: true }).catch(() => {});
   }
 
-  /** Jendela ditutup: dokumen yang pernah dilaporkan dilepas. */
+  /** Window closed: a previously reported document is released. */
   dispose(): void {
     if (this.#disposed) return;
     const latest = this.#pending ? this.#pending.slug : this.#sent;
@@ -67,7 +67,7 @@ export class FocusReporter {
     this.#sent = slug;
     this.#inflight = true;
     const settle = (ok: boolean) => {
-      // Gagal (offline / dokumen tidak ada): belum sampai → boleh dikirim lagi pada perubahan berikutnya.
+      // Failed (offline / document missing): not delivered → may be sent again on the next change.
       if (!ok && this.#sent === slug) this.#sent = before;
       this.#inflight = false;
       const next = this.#pending;
@@ -81,10 +81,10 @@ export class FocusReporter {
   }
 }
 
-/** Sumber "jendela aktif lagi" (focus jendela, visibilitychange → visible); kembalikan pelepas. */
+/** Source of "window active again" (window focus, visibilitychange → visible); returns the remover. */
 export type ActivateSource = (fn: () => void) => () => void;
 
-/** Sumber bawaan browser: `focus` jendela dan `visibilitychange` ke terlihat. */
+/** Browser default source: window `focus` and `visibilitychange` to visible. */
 export const windowActivate: ActivateSource = (fn) => {
   const onVisible = () => {
     if (document.visibilityState === 'visible') fn();
@@ -98,8 +98,8 @@ export const windowActivate: ActivateSource = (fn) => {
 };
 
 /**
- * Pasang reporter untuk jendela ini: nilai awal dikirim langsung, jendela aktif lagi atau stream tersambung ulang →
- * kirim ulang. `listen` = `activityHub.listen`. Kembalikan `update` (dokumen tampil berubah), `hide` (pagehide), dan `dispose`.
+ * Install the reporter for this window: the initial value is sent right away, window active again or stream reconnected →
+ * resend. `listen` = `activityHub.listen`. Returns `update` (shown document changed), `hide` (pagehide), and `dispose`.
  */
 export function attachFocusReporter(
   initial: string | null,

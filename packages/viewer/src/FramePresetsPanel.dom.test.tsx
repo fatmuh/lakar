@@ -1,12 +1,12 @@
-// Panel preset Frame di sidebar kanan (paritas Figma; dulu popover di kanvas, spec-viewer-device-presets +
-// spec-design-batch item 5): klik preset → onPick; grup bisa dilipat; Custom… membuka dialog inline.
+// Frame preset panel in the right sidebar (Figma parity; formerly a canvas popover, spec-viewer-device-presets +
+// spec-design-batch item 5): click preset → onPick; groups fold; Custom… opens an inline dialog.
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { FramePresetsPanel } from './FramePresetsPanel';
 import { renderUi } from './test/dom';
 
 describe('FramePresetsPanel', () => {
-  it('klik preset memanggil onPick dengan nama+ukuran+screen; grup bisa dilipat', async () => {
+  it('clicking a preset calls onPick with name+size+screen; groups fold', async () => {
     const onPick = vi.fn();
     const t = renderUi(<FramePresetsPanel onPick={onPick} />);
     const group = screen.getByRole('group', { name: 'Frame presets' });
@@ -23,7 +23,7 @@ describe('FramePresetsPanel', () => {
     expect(within(group).queryByRole('button', { name: /^iPhone 18 Pro/ })).toBeNull();
   });
 
-  it('Custom…: dialog W/H; Add frame memanggil onPick + menyimpan (W < 600 = mobile); × menghapus dengan toast Undo', async () => {
+  it('Custom…: W/H dialog; Add frame calls onPick + saves (W < 600 = mobile); × removes with an Undo toast', async () => {
     localStorage.removeItem('lakar.devicePresets.custom');
     const onToast = vi.fn();
     const onPick = vi.fn();

@@ -1,12 +1,12 @@
-// Mark merek monokrom per harness untuk tile agen berwarna (Settings → Connections "Connected agents" dan panel
-// Activity; spec-viewer-cloud-parity). Tile memakai warna agen (sama dengan kursor dan badge Live) dengan foreground
-// putih, jadi mark dirender `currentColor` — bukan logo berwarna `harnessLogos.ts` yang dipakai "Install in an agent".
-// Sumber path (atribut `d` disalin, warna diabaikan, viewBox dan fill-rule evenodd dipertahankan):
-// `assets/harness-logos/*` (varian `-dark` untuk mark monokrom; Kiro hanya path hantu), simple-icons `googlegemini` /
-// `githubcopilot` (`packages/web/generated/icons`), dan path simple-icons lama `visualstudiocode` (ditulis tangan).
-// Penggunaan nominatif: mark hanya menandai harness yang namanya tertulis di sebelahnya.
+// Monochrome brand marks per harness for colored agent tiles (Settings → Connections "Connected agents" and the
+// Activity panel; spec-viewer-cloud-parity). A tile uses the agent color (same as cursor and Live badge) with a white
+// foreground, so the mark renders `currentColor` — not the colored logos of `harnessLogos.ts` used by "Install in an agent".
+// Path sources (`d` attributes copied, colors ignored, viewBox and evenodd fill-rule kept):
+// `assets/harness-logos/*` (`-dark` variant for monochrome marks; Kiro only the ghost path), simple-icons `googlegemini` /
+// `githubcopilot` (`packages/web/generated/icons`), and the old simple-icons path `visualstudiocode` (hand written).
+// Nominative use: a mark only labels the harness whose name is written next to it.
 
-/** Data satu mark: viewBox asli, path (semua `currentColor`), dan fill-rule evenodd bila sumbernya memakainya. */
+/** One mark's data: original viewBox, paths (all `currentColor`), and evenodd fill-rule if the source uses it. */
 export type HarnessMarkData = { viewBox: string; evenodd?: boolean; paths: readonly string[] };
 
 export const HARNESS_MARKS = {
@@ -128,16 +128,16 @@ export const HARNESS_MARKS = {
 
 export type HarnessMarkName = keyof typeof HARNESS_MARKS;
 
-/** Kata pendek (`amp`, `pi`): hanya cocok persis atau sebagai prefix `amp-`/`pi-` (bukan `example`, `pipeline`). */
+/** Short words (`amp`, `pi`): match only exactly or as the prefix `amp-`/`pi-` (not `example`, `pipeline`). */
 const shortWord = (c: string, w: string): boolean => c === w || c.startsWith(`${w}-`);
-/** Kata utuh (`zed`, `cline`): tidak cocok di tengah kata lain (`customized`, `incline`). */
+/** Whole words (`zed`, `cline`): no match in the middle of another word (`customized`, `incline`). */
 const wholeWord = (c: string, w: string): boolean => new RegExp(`(^|[^a-z])${w}([^a-z]|$)`).test(c);
 
 /**
- * Mark untuk client/agent MCP (`whoOf(session)`, mis. `claude-code`, `claude-ai`, `codex-mcp-client`, `Visual Studio
- * Code`); undefined bila tidak dikenal (`lakar-mcp`, `foo`, undefined) → pemanggil memakai ikon terminal. Pencocokan
- * lowercase dan berurutan: Cursor dicek sebelum VS Code (`cursor-vscode`), Grok Build memakai mark Cursor (preseden
- * Connect to AI).
+ * Mark for an MCP client/agent (`whoOf(session)`, e.g. `claude-code`, `claude-ai`, `codex-mcp-client`, `Visual Studio
+ * Code`); undefined when unknown (`lakar-mcp`, `foo`, undefined) → the caller uses the terminal icon. Matching is
+ * lowercase and ordered: Cursor is checked before VS Code (`cursor-vscode`), Grok Build uses the Cursor mark (Connect
+ * to AI precedent).
  */
 export function harnessMarkOf(client: string | undefined): HarnessMarkName | undefined {
   if (!client) return undefined;

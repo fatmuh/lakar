@@ -1,5 +1,5 @@
-// Dialog Join room satu kolom: tempel link undangan (atau token polos) → server/token/judul diambil dari link,
-// tanpa kolom Server dan Your name (nama peserta = akun cloud, diisi lakard).
+// Single column Join room dialog: paste an invite link (or a bare token) → server/token/title come from the link,
+// without Server and Your name fields (participant name = cloud account, filled by lakard).
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JoinRoomDialog } from './JoinRoomDialog';

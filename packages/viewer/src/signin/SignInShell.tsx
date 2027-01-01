@@ -1,9 +1,9 @@
-// Shell dua panel layar sign-in (gate desktop + halaman login web AD-C10): kolom kiri brand + konten,
-// panel kanan vinyet kanvas + caption/benefit. Markup & kelas CSS identik dengan gate desktop lama.
+// Two-panel shell of the sign-in screens (desktop gate + web login page AD-C10): left column brand + content,
+// right panel canvas vignette + caption/benefit. Markup and CSS classes identical to the old desktop gate.
 import type { ReactElement, ReactNode } from 'react';
 import { Icon, LakarMark } from '../icons';
 
-/** `className` opsional ditambahkan ke `<main class="onboarding">` (mis. halaman MCP dengan kolom lebih lebar). */
+/** Optional `className` added to `<main class="onboarding">` (e.g. the MCP page with a wider column). */
 export function SignInShell({ children, pane, className }: { children: ReactNode; pane: ReactElement | string; className?: string }): ReactElement {
   return (
     <main className={className ? `onboarding ${className}` : 'onboarding'} aria-labelledby="onboarding-title">
@@ -18,7 +18,7 @@ export function SignInShell({ children, pane, className }: { children: ReactNode
           <div className="onboarding-content">{children}</div>
         </div>
         <div className="onboarding-pane">
-          {/* Vinyet kanvas dekoratif: frame terpilih + kursor agen (bukan konten). */}
+          {/* Decorative canvas vignette: a selected frame + agent cursor (not content). */}
           <div className="onboarding-vignette" aria-hidden="true">
             <div className="onboarding-vignette-art">
               <div className="onboarding-mock">

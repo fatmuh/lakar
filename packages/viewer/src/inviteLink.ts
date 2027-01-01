@@ -1,25 +1,25 @@
-// Link undangan room (spec-web-client): bentuk publik `https://app.lakar.dev/r/<nama>#t=<token>[&s=<server>]`
-// untuk room di sync server Lakar Cloud, deep link `lakar://join?server=…&token=…` untuk aplikasi desktop, dan
-// parser yang menerima link web, link `/app/#/join?…` lama, maupun deep link (tempel di dialog Join room).
-// Token adalah capability: selalu di fragment `#` (tidak ikut request HTTP, tidak masuk log server/CDN).
-// Modul murni tanpa DOM — dipakai viewer (dialog Share/Join) dan packages/web (halaman /r/).
+// Room invite links (spec-web-client): public form `https://app.lakar.dev/r/<name>#t=<token>[&s=<server>]`
+// for rooms on the Lakar Cloud sync server, deep link `lakar://join?server=…&token=…` for the desktop app, and
+// a parser accepting web links, old `/app/#/join?…` links, and deep links (pasted into the Join room dialog).
+// The token is a capability: always in the `#` fragment (not sent with HTTP requests, never in server/CDN logs).
+// Pure module without DOM — used by the viewer (Share/Join dialogs) and packages/web (/r/ page).
 
-/** Origin web client resmi. */
+/** Origin of the official web client. */
 export const WEB_APP_ORIGIN = 'https://app.lakar.dev';
-/** Sync server bawaan web client (room tanpa `s=` di link). */
+/** The web client's default sync server (rooms without `s=` in the link). */
 export const DEFAULT_SYNC_SERVER = 'wss://sync.lakar.dev';
-/** Host sync server yang dilayani web client resmi; server lain (self-host) memakai link `/app/#/join` lama. */
+/** Sync server host served by the official web client; other servers (self-hosted) use the old `/app/#/join` link. */
 const WEB_SYNC_HOSTS = new Set(['sync.lakar.dev']);
 
-/** Batas nama di path link (kosmetik, seperti Figma; server mengabaikannya). */
+/** Limit of the name in the link path (cosmetic, like Figma; the server ignores it). */
 const NAME_SLUG_MAX = 60;
 
 export type Invite = { server: string; token: string; name?: string };
 
-/** Token capability yang wajar: karakter URL-safe, 1–200. */
+/** A reasonable capability token: URL-safe characters, 1–200. */
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{1,200}$/;
 
-/** Nama tampilan → segmen path kosmetik (`My Landing Page` → `My-Landing-Page`). Kosong → undefined. */
+/** Display name → cosmetic path segment (`My Landing Page` → `My-Landing-Page`). Empty → undefined. */
 export function nameSlug(name: string | undefined): string | undefined {
   if (!name) return undefined;
   const s = name
@@ -32,7 +32,7 @@ export function nameSlug(name: string | undefined): string | undefined {
   return s || undefined;
 }
 
-/** Host server (`wss://sync.lakar.dev` → `sync.lakar.dev`); URL tidak valid → undefined. */
+/** Server host (`wss://sync.lakar.dev` → `sync.lakar.dev`); invalid URL → undefined. */
 function hostOf(server: string): string | undefined {
   try {
     return new URL(server).host;
@@ -41,18 +41,18 @@ function hostOf(server: string): string | undefined {
   }
 }
 
-/** Server room dilayani web client resmi (Lakar Cloud), terlepas dari skema http(s)/ws(s). */
+/** The room server is served by the official web client (Lakar Cloud), whatever the http(s)/ws(s) scheme. */
 export const servedByWebApp = (server: string): boolean => {
   const h = hostOf(server);
   return h !== undefined && WEB_SYNC_HOSTS.has(h);
 };
 
-/** Sama dengan server bawaan web client (link tidak perlu `s=`). */
+/** Same as the web client's default server (the link needs no `s=`). */
 const isDefaultServer = (server: string): boolean => hostOf(server) === hostOf(DEFAULT_SYNC_SERVER);
 
 /**
- * Link web `https://app.lakar.dev/r/<nama>#t=<token>`; undefined bila server bukan Lakar Cloud (self-host tidak
- * punya web client — pemanggil jatuh ke link `/app/#/join` lama).
+ * Web link `https://app.lakar.dev/r/<name>#t=<token>`; undefined when the server is not Lakar Cloud (self-hosted has no
+ * web client — the caller falls back to the old `/app/#/join` link).
  */
 export function webJoinLink(server: string, token: string, name?: string, origin = WEB_APP_ORIGIN): string | undefined {
   if (!servedByWebApp(server)) return undefined;
@@ -63,17 +63,17 @@ export function webJoinLink(server: string, token: string, name?: string, origin
 }
 
 /**
- * Undangan tim (spec-teams) memakai bentuk link yang sama dengan undangan file; tokennya berprefiks ini. Jadi link web,
- * deep link `lakar://join`, dan kolom Join mengenalinya tanpa jalur baru, dan `server` tetap ikut terbawa.
+ * A team invite (spec-teams) uses the same link form as a file invite; its token has this prefix. So web links,
+ * `lakar://join` deep links, and the Join field recognize it with no new path, and `server` still comes along.
  */
 const TEAM_PREFIX = 'team-invite_';
 export const teamInviteToken = (token: string): string => `${TEAM_PREFIX}${token}`;
-/** Token undangan tim dari sebuah undangan; undefined = undangan file biasa. */
+/** Team invite token of an invite; undefined = ordinary file invite. */
 export const teamTokenOf = (invite: Pick<Invite, 'token'>): string | undefined => (invite.token.startsWith(TEAM_PREFIX) && invite.token.length > TEAM_PREFIX.length ? invite.token.slice(TEAM_PREFIX.length) : undefined);
 
 /**
- * Deep link aplikasi desktop (`tauri-plugin-deep-link`, skema `lakar`): dialog Join room terisi, user tetap klik Join.
- * `name` (opsional, kosmetik) menjadi judul room di aplikasi — protokol sync belum membawa judul untuk joiner.
+ * Desktop app deep link (`tauri-plugin-deep-link`, `lakar` scheme): the Join room dialog is filled, the user still clicks Join.
+ * `name` (optional, cosmetic) becomes the room title in the app — the sync protocol does not carry a title to joiners yet.
  */
 export const appDeepLink = (server: string, token: string, name?: string): string => {
   const q = new URLSearchParams({ server, token });
@@ -82,17 +82,17 @@ export const appDeepLink = (server: string, token: string, name?: string): strin
   return `lakar://join?${q.toString()}`;
 };
 
-/** Batas panjang nama file di deep link (selaras `MAX_NAME_CHARS` di deeplink.rs). */
+/** File name length limit in the deep link (matches `MAX_NAME_CHARS` in deeplink.rs). */
 const NAME_MAX = 120;
 
-/** Nama kosmetik dari parameter query: dipangkas, tanpa karakter kontrol; kosong → undefined. */
+/** Cosmetic name from the query parameter: trimmed, without control characters; empty → undefined. */
 function cleanName(raw: string | null): string | undefined {
   // eslint-disable-next-line no-control-regex
   const n = raw?.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, NAME_MAX).trim();
   return n || undefined;
 }
 
-/** Server undangan valid: http(s)/ws(s) tanpa path dan tanpa kredensial. */
+/** Valid invite server: http(s)/ws(s) without path and without credentials. */
 function validServer(raw: string | null | undefined): string | undefined {
   if (!raw) return undefined;
   try {
@@ -104,7 +104,7 @@ function validServer(raw: string | null | undefined): string | undefined {
   }
 }
 
-/** Nama dari segmen path link web (`My-Landing-Page` → `My Landing Page`). */
+/** Name from the web link path segment (`My-Landing-Page` → `My Landing Page`). */
 function nameFromPath(seg: string | undefined): string | undefined {
   if (!seg) return undefined;
   let v: string;
@@ -118,8 +118,8 @@ function nameFromPath(seg: string | undefined): string | undefined {
 }
 
 /**
- * Undangan dari link apa pun yang dikenal: web (`…/r/<nama>#t=…&s=…`), lama (`…/app/#/join?server=…&token=…`),
- * atau deep link (`lakar://join?server=…&token=…`). Tidak dikenal/tidak valid → undefined.
+ * Invite from any known link: web (`…/r/<name>#t=…&s=…`), old (`…/app/#/join?server=…&token=…`),
+ * or deep link (`lakar://join?server=…&token=…`). Unknown/invalid → undefined.
  */
 export function parseInvite(link: string): Invite | undefined {
   const text = link.trim();
@@ -130,7 +130,7 @@ export function parseInvite(link: string): Invite | undefined {
     return undefined;
   }
   if (u.protocol === 'lakar:') {
-    // `lakar://join?…` → host `join`; beberapa platform menormalkan ke path `//join`.
+    // `lakar://join?…` → host `join`; some platforms normalize to path `//join`.
     const target = (u.host || u.pathname.replace(/^\/+/, '')).replace(/\/+$/, '');
     if (target !== 'join') return undefined;
     const server = validServer(u.searchParams.get('server'));
@@ -160,8 +160,8 @@ export function parseInvite(link: string): Invite | undefined {
 }
 
 /**
- * Isi kolom Join: link undangan apa pun yang dikenal, atau token room polos (room di sync server default).
- * Tidak dikenal → undefined.
+ * Join field content: any known invite link, or a bare room token (room on the default sync server).
+ * Unknown → undefined.
  */
 export function parseJoinInput(text: string): Invite | undefined {
   const v = text.trim();

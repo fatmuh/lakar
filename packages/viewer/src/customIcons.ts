@@ -1,14 +1,14 @@
-// Ikon milik dokumen di viewer (v25, spec-custom-icons): impor file/teks SVG, hitung pemakaian, dan pembangun op.
-// Murni; importernya sama dengan tool agen (`@lakar/codegen/svg-import`), jadi web client tidak butuh daemon.
+// Document-owned icons in the viewer (v25, spec-custom-icons): import SVG files/text, count usage, and build ops.
+// Pure; the importer is the same as the agent tool's (`@lakar/codegen/svg-import`), so the web client needs no daemon.
 import { SvgImportError, iconNameFrom, importCustomIcon, type PasteDropped } from '@lakar/codegen/svg-import';
 import { CUSTOM_ICONS_MAX, CUSTOM_ICON_LIB, findCustomIconUses, type CustomIcon, type DocOp, type LakarDocument } from '@lakar/schema';
 import { opsFor, type DesignTarget } from './designModel';
 
 export type IconTable = Readonly<Record<string, CustomIcon>>;
-/** Satu SVG sumber: `name` = nama file, atau undefined untuk SVG yang ditempel. */
+/** One source SVG: `name` = file name, or undefined for a pasted SVG. */
 export type IconSource = { name: string | undefined; svg: string };
 export type IconFailure = { name: string; reason: string };
-export type IconImport = { icons: Record<string, CustomIcon>; /** Bagian SVG yang tidak ikut, per ikon. */ partial: { name: string; parts: string[] }[]; failed: IconFailure[] };
+export type IconImport = { icons: Record<string, CustomIcon>; /** SVG parts left out, per icon. */ partial: { name: string; parts: string[] }[]; failed: IconFailure[] };
 
 const REASON = {
   invalid: 'isn’t a valid SVG',
@@ -16,7 +16,7 @@ const REASON = {
   'too-complex': 'is too detailed for an icon',
 } as const;
 
-/** Bagian yang hilangnya tampak; `clipPath` bawaan ekspor Figma (kotak seukuran ikon) tidak dilaporkan. */
+/** Parts whose loss is visible; Figma export's built-in `clipPath` (an icon sized box) is not reported. */
 const PARTS: readonly [RegExp, string][] = [
   [/gradient|^fill$|^stroke$/i, 'gradients'],
   [/^<text|^<tspan/i, 'text'],
@@ -27,10 +27,10 @@ const PARTS: readonly [RegExp, string][] = [
 ];
 const partsOf = (dropped: readonly PasteDropped[]) => [...new Set(dropped.flatMap((d) => PARTS.find(([re]) => re.test(d.name))?.[1] ?? []))];
 
-/** Teks clipboard berisi SVG (boleh didahului deklarasi XML atau komentar). */
+/** Clipboard text containing SVG (an XML declaration or comments may come first). */
 export const isSvgText = (text: string): boolean => /^\s*(?:<\?xml[^>]*>\s*|<!DOCTYPE[^>]*>\s*|<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(text);
 
-/** Impor SVG menjadi ikon bernama unik; yang gagal dilaporkan tanpa menahan yang lain. */
+/** Import SVGs as uniquely named icons; failures are reported without holding back the others. */
 export function importIcons(sources: readonly IconSource[], existing: IconTable): IconImport {
   const out: IconImport = { icons: {}, partial: [], failed: [] };
   const room = CUSTOM_ICONS_MAX - Object.keys(existing).length;
@@ -56,7 +56,7 @@ export function importIcons(sources: readonly IconSource[], existing: IconTable)
 
 const list = (names: readonly string[]) => (names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`);
 
-/** Ringkasan satu baris sesudah impor. */
+/** One line summary after the import. */
 export function importSummary(r: IconImport): { text: string; error: boolean } {
   const names = Object.keys(r.icons);
   const text = [
@@ -68,17 +68,17 @@ export function importSummary(r: IconImport): { text: string; error: boolean } {
   return { text: text.filter(Boolean).join(' '), error: r.failed.length > 0 };
 }
 
-/** Jumlah layer yang memakai tiap ikon. */
+/** Number of layers using each icon. */
 export function iconUsage(doc: LakarDocument): Map<string, number> {
   const out = new Map<string, number>();
   for (const u of findCustomIconUses(doc)) out.set(u.name, (out.get(u.name) ?? 0) + 1);
   return out;
 }
 
-/** Ukuran isi satu permintaan ops; di bawah batas body daemon (1 MB). */
+/** Content size of one ops request; below the daemon body limit (1 MB). */
 const BATCH_BYTES = 700 * 1024;
 
-/** Op `setIcons`, dipecah supaya impor banyak file tidak melewati batas satu permintaan. */
+/** `setIcons` ops, split so that importing many files does not exceed the limit of one request. */
 export function addIconBatches(icons: Readonly<Record<string, CustomIcon>>): DocOp[][] {
   const out: DocOp[][] = [];
   let batch: Record<string, CustomIcon> = {};
@@ -100,10 +100,10 @@ export function addIconBatches(icons: Readonly<Record<string, CustomIcon>>): Doc
 
 const defaultName = (n: { lib?: unknown; icon?: unknown }) => `Icon / ${String(n.lib)} / ${String(n.icon)}`;
 
-/** Ganti ikon layer terpilih; nama layer bawaan ikut, versi pustaka lama dibuang. Isi instance (alamat `a/b`) tidak diganti namanya. */
+/** Change the icon of the selected layers; default layer names follow, the old library version is dropped. Instance contents (address `a/b`) are not renamed. */
 export const changeIcon = (targets: readonly DesignTarget[], icon: { lib: string; icon: string }): DocOp[] =>
   opsFor(targets, (t) => ({ lib: icon.lib, icon: icon.icon, version: null, ...(!t.id.includes('/') && t.name === defaultName(t.stored) ? { name: defaultName(icon) } : {}) }));
 
 export const isCustomIcon = (lib: unknown): boolean => lib === CUSTOM_ICON_LIB;
-/** Ikon multiwarna: `color` layer tidak berpengaruh. */
+/** Multicolor icon: the layer's `color` has no effect. */
 export const keepsOwnColors = (icon: CustomIcon | undefined): boolean => !!icon && !icon.paths.some((p) => p.fill === 'currentColor' || p.stroke === 'currentColor');

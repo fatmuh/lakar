@@ -22,9 +22,9 @@ import {
 import type { GeoNode } from './gesture.js';
 
 /**
- * Board Home: master Card (frame CardAAAA > teks TitleAAA, slot frame BodyAAAA), Row (RowAAAAA) berisi instance
- * InstAAAA (override akar fill + teks judul, isi slot `body` = SlotAAAA) dan instance InstBBBB. Board Other: master
- * Tag (TagAAAAA) tanpa instance.
+ * Board Home: master Card (frame CardAAAA > text TitleAAA, slot frame BodyAAAA), Row (RowAAAAA) holding instance
+ * InstAAAA (root fill + title text overrides, slot `body` content = SlotAAAA) and instance InstBBBB. Board Other: master
+ * Tag (TagAAAAA) without instances.
  */
 function doc(): LakarDocument {
   return {
@@ -79,7 +79,7 @@ function doc(): LakarDocument {
 }
 
 describe('componentInfo', () => {
-  it('master (urut dokumen) dengan instance, kind, dan isi slot dengan parent alamat slot', () => {
+  it('masters (document order) with instances, kind, and slot contents with the slot address parent', () => {
     const info = componentInfo(doc());
     expect(info.masters.map((m) => [m.id, m.boardName, m.instances])).toEqual([
       ['CardAAAA', 'Home', ['InstAAAA', 'InstBBBB']],
@@ -92,7 +92,7 @@ describe('componentInfo', () => {
     expect(info.stored.get('InstAAAA')?.parentId).toBe('RowAAAAA');
   });
 
-  it('isi slot instance dikenali (inspect dilewati), node lain tidak', () => {
+  it('instance slot contents are recognized (inspect skipped), other nodes are not', () => {
     const info = componentInfo(doc());
     expect(inSlotContent(info, 'SlotAAAA')).toBe(true);
     expect(inSlotContent(info, 'InstAAAA')).toBe(false);
@@ -101,8 +101,8 @@ describe('componentInfo', () => {
   });
 });
 
-describe('alamat dan override', () => {
-  it('komposit, akar instance, kunci override akar/komposit/bersarang', () => {
+describe('addresses and overrides', () => {
+  it('composite, instance root, root/composite/nested override keys', () => {
     expect(isComposite('InstAAAA/TitleAAA')).toBe(true);
     expect(isComposite('InstAAAA')).toBe(false);
     expect(instanceRootOf('InstAAAA/JjjjJjjj/TitleAAA')).toBe('InstAAAA');
@@ -116,7 +116,7 @@ describe('alamat dan override', () => {
     expect(overrideEntry(info, 'RowAAAAA')).toBeUndefined();
   });
 
-  it('marker per grup, label, dan op reset per target', () => {
+  it('marker per group, label, and reset op per target', () => {
     const targets = [
       { id: 'InstAAAA/TitleAAA', overrides: { content: 'X', size: 20 } },
       { id: 'InstBBBB/TitleAAA', overrides: { color: '#000000' } },
@@ -134,7 +134,7 @@ describe('alamat dan override', () => {
     expect(resetAllOps('InstAAAA')).toEqual([{ op: 'update', id: 'InstAAAA', patch: { overrides: null } }]);
   });
 
-  it('properti vektor (v6) masuk marker dan reset grup Fill/Stroke', () => {
+  it('vector properties (v6) enter the Fill/Stroke group marker and reset', () => {
     const targets = [{ id: 'InstAAAA/PathAAAA', overrides: { fillRule: 'evenodd', strokeLinecap: 'round', strokeDasharray: [4, 2], strokeLinejoin: 'bevel', strokeMiterlimit: 8, svg: { 'stroke-opacity': '0.5' } } }];
     expect(groupOverrides(targets, 'fill')).toEqual(['fillRule']);
     expect(groupOverrides(targets, 'stroke')).toEqual(['strokeLinecap', 'strokeLinejoin', 'strokeDasharray', 'strokeMiterlimit', 'svg']);
@@ -142,7 +142,7 @@ describe('alamat dan override', () => {
     expect(resetGroupOps(targets, 'fill')).toEqual([{ op: 'resetOverride', id: 'InstAAAA/PathAAAA', props: ['fillRule'] }]);
   });
 
-  it('ringkasan override: akar "Fill", node lain "<nama> text", yatim, kosong', () => {
+  it('override summary: root "Fill", other nodes "<name> text", orphaned, empty', () => {
     const info = componentInfo(doc());
     const names: Record<string, string> = { TitleAAA: 'Title' };
     expect(overrideSummary(info.instances.get('InstAAAA')!, (k) => names[k])).toEqual({ count: 2, text: '2 overrides · Fill, Title text' });
@@ -153,8 +153,8 @@ describe('alamat dan override', () => {
   });
 });
 
-describe('target panel Design dan Escape', () => {
-  it('akar instance dan isi instance → node efektif + entri override; node biasa / alamat tak ada → undefined', () => {
+describe('Design panel targets and Escape', () => {
+  it('instance root and instance contents → effective node + override entry; ordinary node / missing address → undefined', () => {
     const d = doc();
     const info = componentInfo(d);
     const root = componentTarget(d, info, 'InstAAAA');
@@ -168,7 +168,7 @@ describe('target panel Design dan Escape', () => {
     expect(componentTarget(d, info, 'InstAAAA/GoneGone')).toBeUndefined();
   });
 
-  it('Escape: alamat komposit naik ke instance terluar, node lain tetap, tanpa duplikat', () => {
+  it('Escape: composite addresses go up to the outermost instance, other nodes stay, without duplicates', () => {
     expect(exitInstanceSelection(['InstAAAA/TitleAAA'])).toEqual(['InstAAAA']);
     expect(exitInstanceSelection(['RowAAAAA', 'InstAAAA/TitleAAA', 'InstAAAA/BodyAAAA', 'InstBBBB/J/T'])).toEqual(['RowAAAAA', 'InstAAAA', 'InstBBBB']);
     expect(exitInstanceSelection(['RowAAAAA'])).toBeUndefined();
@@ -176,9 +176,9 @@ describe('target panel Design dan Escape', () => {
   });
 });
 
-describe('target sisip instance', () => {
+describe('instance insert target', () => {
   const info = componentInfo(doc());
-  it('tombol +: frame terpilih, leaf → parent, komposit → parent instance, slot → alamat slot, kosong → board pertama', () => {
+  it('+ button: selected frame, leaf → parent, composite → the instance\'s parent, slot → slot address, empty → first board', () => {
     expect(instanceTarget(info, 'TagAAAAA', 'RowAAAAA', 'HomeAAAA')).toEqual({ parentId: 'RowAAAAA' });
     expect(instanceTarget(info, 'TagAAAAA', 'InstBBBB', 'HomeAAAA')).toEqual({ parentId: 'RowAAAAA' });
     expect(instanceTarget(info, 'TagAAAAA', 'InstAAAA/TitleAAA', 'HomeAAAA')).toEqual({ parentId: 'RowAAAAA' });
@@ -188,13 +188,13 @@ describe('target sisip instance', () => {
     expect(instanceTarget(info, 'TagAAAAA', undefined, undefined)).toEqual({ error: 'Add a board first, then insert the component' });
   });
 
-  it('seleksi = master itu sendiri atau isinya (klik kartu lalu +): sisip di parent master', () => {
+  it('selection = the master itself or its contents (click a card then +): insert into the master\'s parent', () => {
     expect(instanceTarget(info, 'CardAAAA', 'CardAAAA', 'HomeAAAA')).toEqual({ parentId: 'HomeAAAA' });
     expect(instanceTarget(info, 'CardAAAA', 'BodyAAAA', 'HomeAAAA')).toEqual({ parentId: 'HomeAAAA' });
     expect(instanceTarget(info, 'CardAAAA', 'TitleAAA', 'HomeAAAA')).toEqual({ parentId: 'HomeAAAA' });
   });
 
-  it('drop: kontainer tersimpan terdalam; frame none → posisi absolut relatif; instance dilewati; luar board → error', () => {
+  it('drop: deepest stored container; \'none\' frame → relative absolute position; instances skipped; outside boards → error', () => {
     const g = (id: string, type: string, box: GeoNode['box'], o: Partial<GeoNode> = {}): GeoNode => ({ id, type, name: id, box, parentId: undefined, absolute: false, x: 0, y: 0, layout: undefined, children: [], ...o });
     const scene = [
       g('HomeAAAA', 'board', { x: 0, y: 0, w: 400, h: 400 }, {
@@ -270,7 +270,7 @@ describe('breakpoint board virtual editing', () => {
     } as unknown as LakarDocument;
   }
 
-  it('componentTarget membaca node virtual breakpoint dan override milik board breakpoint', () => {
+  it('componentTarget reads breakpoint virtual nodes and the breakpoint board\'s overrides', () => {
     const d = responsiveDoc();
     const info = componentInfo(d);
     expect(info.breakpoints.has('Bp390001')).toBe(true);

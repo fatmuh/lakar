@@ -1,4 +1,4 @@
-// Rencana impor DTCG tokens (dialog Import DTCG): baris pratinjau (path/alias/tipe/nilai/status), mode, op satu commit.
+// DTCG tokens import plan (Import DTCG dialog): preview rows (path/alias/type/value/status), modes, ops of one commit.
 import { describe, expect, it } from 'vitest';
 import type { LakarDocument } from '@lakar/schema';
 import { DTCG_IMPORT_MAX_CHARS, dtcgImportPlan } from './dtcgImport.js';
@@ -16,7 +16,7 @@ const JSON_DTCG = JSON.stringify({
 });
 
 describe('dtcgImportPlan', () => {
-  it('dokumen kosong: baris New/Unsupported dengan path+alias, op setTokenModes lalu setTokens', () => {
+  it('empty document: New/Unsupported rows with path+alias, setTokenModes then setTokens ops', () => {
     const p = dtcgImportPlan(doc(), JSON_DTCG);
     expect(p.modes).toEqual(['light', 'dark']);
     expect(p.counts).toEqual({ new: 3, update: 0, skipped: 1 });
@@ -47,7 +47,7 @@ describe('dtcgImportPlan', () => {
     expect(p.error).toBeUndefined();
   });
 
-  it('token ada → Update; mode file ⊆ mode dokumen → tanpa op setTokenModes', () => {
+  it('existing token → Update; file modes ⊆ document modes → no setTokenModes op', () => {
     const d = doc({ tokens: { 'colors.bg': { type: 'color', value: '#000000' } }, tokenModes: ['light', 'dark'] });
     const p = dtcgImportPlan(d, JSON.stringify({ colors: { bg: { $type: 'color', $value: '#111111', $extensions: { mode: { dark: '#222222' } } } } }));
     expect(p.counts).toEqual({ new: 0, update: 1, skipped: 0 });
@@ -56,7 +56,7 @@ describe('dtcgImportPlan', () => {
     expect(p.label).toBe('Import 1 variable from JSON');
   });
 
-  it('kosong → tanpa pesan; JSON rusak → pesan; tanpa token sah → pesan + tanpa op; terlalu besar → pesan ukuran', () => {
+  it('empty → no message; broken JSON → message; no valid token → message + no ops; too large → size message', () => {
     expect(dtcgImportPlan(doc(), '  ')).toMatchObject({ ops: [], rows: [] });
     expect(dtcgImportPlan(doc(), '  ').error).toBeUndefined();
     expect(dtcgImportPlan(doc(), '{oops').error).toBeTruthy();

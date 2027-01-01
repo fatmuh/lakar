@@ -1,20 +1,20 @@
-// Aturan pemilihan glyph Layers (spec-layer-type-icons; desain layer-icons.json papan 04): ikon per tipe,
-// predikat group dari properti, deteksi path garis, dan prioritas kind/masterExists.
+// Rules for picking Layers glyphs (spec-layer-type-icons; design layer-icons.json board 04): icon per type,
+// group predicate from properties, line-path detection, and kind/masterExists priority.
 import { describe, expect, it } from 'vitest';
 import { isGroupFrame, isStraightLineD, layerIconName, type LayerIconNode } from './layerIcons.js';
 
 const n = (type: string, extra: Record<string, unknown> = {}): LayerIconNode => ({ type, ...extra });
 
-describe('layerIconName — kontainer', () => {
+describe('layerIconName — containers', () => {
   it('board: screen landing/app → board; mobile → board-mobile', () => {
     expect(layerIconName(n('board', { screen: 'landing' }))).toBe('board');
     expect(layerIconName(n('board', { screen: 'app' }))).toBe('board');
     expect(layerIconName(n('board', { screen: 'mobile' }))).toBe('board-mobile');
-    // screen tidak diisi (dokumen rusak) → glyph board umum.
+    // screen not filled in (broken document) → generic board glyph.
     expect(layerIconName(n('board'))).toBe('board');
   });
 
-  it('board + image fill: leaf → image; children membuatnya tetap board/board-mobile', () => {
+  it('board + image fill: leaf → image; children keep it board/board-mobile', () => {
     const fill = { type: 'image', assetId: 'a'.repeat(64), fit: 'cover' };
     expect(layerIconName(n('board', { fills: [fill] }))).toBe('image');
     expect(layerIconName(n('board', { fills: [fill], children: [] }))).toBe('image');
@@ -24,7 +24,7 @@ describe('layerIconName — kontainer', () => {
     expect(layerIconName(n('board', { fills: [{ type: 'solid', color: '#fff' }], children: [] }))).toBe('board');
   });
 
-  it('frame: layout row/column/grid → glyph alirnya (wrap ikut row/column)', () => {
+  it('frame: layout row/column/grid → its flow glyph (wrap follows row/column)', () => {
     expect(layerIconName(n('frame', { layout: 'row' }))).toBe('frame-row');
     expect(layerIconName(n('frame', { layout: 'row', wrap: true }))).toBe('frame-row');
     expect(layerIconName(n('frame', { layout: 'column' }))).toBe('frame-column');
@@ -46,20 +46,20 @@ describe('isGroupFrame', () => {
   const bare = { type: 'frame', layout: 'none' } as const;
 
   it.each([
-    ['fills kosong', { fills: [] }],
-    ['shadows kosong', { shadows: [] }],
-    ['padding nol', { padding: 0 }],
-    ['padding tupel nol', { padding: [0, 0] }],
-    ['padding tupel-4 nol', { padding: [0, 0, 0, 0] }],
+    ['empty fills', { fills: [] }],
+    ['empty shadows', { shadows: [] }],
+    ['zero padding', { padding: 0 }],
+    ['zero padding tuple', { padding: [0, 0] }],
+    ['zero padding 4-tuple', { padding: [0, 0, 0, 0] }],
     ['clip false', { clip: false }],
-    ['radius saja (tanpa paint/clip tak terlihat)', { radius: 8 }],
-    ['tag saja (metadata ekspor)', { tag: 'nav' }],
-  ])('tetap group: %s', (_label, extra) => {
+    ['radius only (no visible paint/clip)', { radius: 8 }],
+    ['tag only (export metadata)', { tag: 'nav' }],
+  ])('still a group: %s', (_label, extra) => {
     expect(isGroupFrame({ ...bare, ...extra })).toBe(true);
   });
 
   it.each([
-    ['fills berisi', { fills: [{ type: 'solid', color: '#fff' }] }],
+    ['filled fills', { fills: [{ type: 'solid', color: '#fff' }] }],
     ['stroke', { stroke: { color: '#fff', width: 1, align: 'inside' } }],
     ['opacity', { opacity: 0.5 }],
     ['blend', { blend: 'multiply' }],
@@ -68,15 +68,15 @@ describe('isGroupFrame', () => {
     ['rotation', { rotation: 45 }],
     ['clip true', { clip: true }],
     ['padding > 0', { padding: 8 }],
-    ['padding tupel tak nol', { padding: [8, 0] }],
+    ['non-zero padding tuple', { padding: [8, 0] }],
     ['padding token', { padding: { $token: 'spacing.s' } }],
     ['layout row', { layout: 'row' }],
-  ])('bukan group: %s', (_label, extra) => {
+  ])('not a group: %s', (_label, extra) => {
     expect(isGroupFrame({ ...bare, ...extra })).toBe(false);
   });
 });
 
-describe('layerIconName — konten dan bentuk', () => {
+describe('layerIconName — content and shapes', () => {
   it('rect → rect; rect + image fill → image', () => {
     expect(layerIconName(n('rect'))).toBe('rect');
     expect(layerIconName(n('rect', { fills: [{ type: 'solid', color: '#fff' }] }))).toBe('rect');
@@ -88,7 +88,7 @@ describe('layerIconName — konten dan bentuk', () => {
     expect(layerIconName(n('icon', { lib: 'lucide', icon: 'arrow-right' }))).toBe('icon');
   });
 
-  it('ellipse: inner>0 → ring; sweepDeg≠360 → arc; ring didahulukan', () => {
+  it('ellipse: inner>0 → ring; sweepDeg≠360 → arc; ring takes precedence', () => {
     expect(layerIconName(n('ellipse'))).toBe('ellipse');
     expect(layerIconName(n('ellipse', { sweepDeg: 360 }))).toBe('ellipse');
     expect(layerIconName(n('ellipse', { inner: 0.5 }))).toBe('ellipse-ring');
@@ -97,13 +97,13 @@ describe('layerIconName — konten dan bentuk', () => {
     expect(layerIconName(n('ellipse', { sweepDeg: -90 }))).toBe('ellipse-arc');
   });
 
-  it('path: satu segmen garis → path-line; kurva/multi-segmen → path', () => {
+  it('path: single line segment → path-line; curve/multiple segments → path', () => {
     expect(layerIconName(n('path', { d: 'M0 0L100 0' }))).toBe('path-line');
     expect(layerIconName(n('path', { d: 'M0 0C0 0 5 10 10 10Z' }))).toBe('path');
     expect(layerIconName(n('path', { d: 'M0 0L10 0L10 10' }))).toBe('path');
   });
 
-  it('tipe tak dikenal → rect (fallback, setara square lama)', () => {
+  it('unknown type → rect (fallback, same as the old square)', () => {
     expect(layerIconName(n('unknown-type'))).toBe('rect');
   });
 });
@@ -120,7 +120,7 @@ describe('isStraightLineD', () => {
     'M0 0V100',
     'M0 0h100z',
     'M-1.5 -2.5 L 3.5e1 .5',
-  ])('garis: %s', (d) => {
+  ])('line: %s', (d) => {
     expect(isStraightLineD(d)).toBe(true);
   });
 
@@ -134,8 +134,8 @@ describe('isStraightLineD', () => {
     'M0 0',
     'M0 0 Z',
     '',
-    'bukan path',
-  ])('bukan garis: %s', (d) => {
+    'not a path',
+  ])('not a line: %s', (d) => {
     expect(isStraightLineD(d)).toBe(false);
   });
 
@@ -153,16 +153,16 @@ describe('layerIconName — komponen', () => {
     expect(layerIconName(n('instance'), 'instance', true)).toBe('instance');
   });
 
-  it('kind menang atas tipe node (akar instance hasil ekspansi bertipe master)', () => {
+  it('kind wins over node type (an expanded instance root has the master\'s type)', () => {
     expect(layerIconName(n('frame', { layout: 'column', fills: [{}] }), 'instance')).toBe('instance');
     expect(layerIconName(n('rect'), 'master')).toBe('component');
   });
 
-  it('tanpa kind: turunan dari node (pohon tersimpan saat resolve gagal)', () => {
+  it('without kind: derived from the node (stored tree when resolve fails)', () => {
     expect(layerIconName(n('instance', { componentId: 'Mast0001' }), undefined, false)).toBe('instance-missing');
     expect(layerIconName(n('instance', { componentId: 'Mast0001' }))).toBe('instance');
     expect(layerIconName(n('frame', { component: { props: [], slots: [] } }))).toBe('component');
-    // board tak bisa jadi master (skema) — jangan diperlakukan master walau field ada.
+    // a board cannot be a master (schema) — do not treat it as one even if the field is there.
     expect(layerIconName(n('board', { component: {} }))).toBe('board');
   });
 });

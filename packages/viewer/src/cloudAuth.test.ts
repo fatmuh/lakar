@@ -1,6 +1,6 @@
-// Logika murni gate first-run (spec-first-run-signin task D): keputusan `shouldShowGate` per baris
-// tabel "Kapan gate tampil" (fail-open), pemetaan `gateErrorText` ke copy gate, deteksi rate limit
-// `HTTP 429`, inisial avatar, dan store `sessionExpired` (E4).
+// Pure first-run gate logic (spec-first-run-signin task D): `shouldShowGate` decision per row of the
+// "When the gate shows" table (fail-open), `gateErrorText` mapping to gate copy, `HTTP 429` rate limit
+// detection, avatar initials, and the `sessionExpired` store (E4).
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, OfflineError, type AuthStatus } from './api.ts';
 import * as apiError from './apiError.ts';
@@ -9,56 +9,56 @@ import { GATE_ERRORS, gateErrorText, initialsOf, isRateLimited, isRequestInvalid
 const pending: AuthStatus = { signedIn: false, configured: true, providers: ['google', 'github', 'email'], host: 'api.lakar.dev', onboarding: { signin: 'pending' } };
 
 describe('shouldShowGate (fail-open)', () => {
-  it('tampil hanya saat pending + configured + signed out + boot ke Dashboard', () => {
+  it('shows only when pending + configured + signed out + boot into Dashboard', () => {
     for (const r of ['recents', 'files', 'archive', 'settings', 'connections', 'updates', 'changelog']) {
       expect(shouldShowGate(pending, r, false), r).toBe(true);
     }
   });
-  it('status tidak terjawab (undefined) → tidak tampil', () => {
+  it('status not answered (undefined) → not shown', () => {
     expect(shouldShowGate(undefined, 'recents', false)).toBe(false);
   });
-  it('field onboarding hilang (daemon lama) → tidak tampil', () => {
+  it('onboarding field missing (old daemon) → not shown', () => {
     const { onboarding, ...rest } = pending;
     expect(shouldShowGate(rest, 'recents', false)).toBe(false);
   });
-  it('signin skipped/disabled → tidak tampil; completed + signed out → tampil (logout + restart)', () => {
+  it('signin skipped/disabled → not shown; completed + signed out → shown (sign-out + restart)', () => {
     for (const signin of ['skipped', 'disabled'] as const) {
       expect(shouldShowGate({ ...pending, onboarding: { signin } }, 'recents', false), signin).toBe(false);
     }
     expect(shouldShowGate({ ...pending, onboarding: { signin: 'completed' } }, 'recents', false)).toBe(true);
   });
-  it('configured:false / signedIn:true → tidak tampil', () => {
+  it('configured:false / signedIn:true → not shown', () => {
     expect(shouldShowGate({ ...pending, configured: false }, 'recents', false)).toBe(false);
     expect(shouldShowGate({ ...pending, signedIn: true }, 'recents', false)).toBe(false);
   });
-  it('boot ke deep link (viewer/present/join) → tidak tampil (E11)', () => {
+  it('boot into a deep link (viewer/present/join) → not shown (E11)', () => {
     for (const r of ['viewer', 'present', 'join']) {
       expect(shouldShowGate(pending, r, false), r).toBe(false);
     }
   });
-  it('sudah "Continue offline" di pemuatan ini → tidak tampil (E2)', () => {
+  it('already "Continue offline" in this load → not shown (E2)', () => {
     expect(shouldShowGate(pending, 'recents', true)).toBe(false);
   });
 });
 
-describe('gateErrorText → copy gate (pesan daemon tidak pernah mentah)', () => {
-  it('rate limit (HTTP 429 di pesan) → err.ratelimit', () => {
-    const e = new ApiError('EXPORT_FAILED', 'service auth membatasi magic link (HTTP 429): slow down', 'tunggu beberapa menit…', 500);
+describe('gateErrorText → gate copy (daemon messages never raw)', () => {
+  it('rate limit (HTTP 429 in the message) → err.ratelimit', () => {
+    const e = new ApiError('EXPORT_FAILED', 'service auth membatasi magic link (HTTP 429): slow down', 'wait a few minutes…', 500);
     expect(isRateLimited(e)).toBe(true);
     expect(gateErrorText(e)).toBe(GATE_ERRORS.ratelimit);
   });
-  it('OfflineError / jaringan ke service → err.network', () => {
+  it('OfflineError / network to the service → err.network', () => {
     expect(gateErrorText(new OfflineError())).toBe(GATE_ERRORS.network);
     expect(gateErrorText(new ApiError('EXPORT_FAILED', 'service auth tidak bisa dihubungi', '', 500))).toBe(GATE_ERRORS.network);
   });
-  it('SCHEMA_INVALID soal email → err.email', () => {
-    expect(gateErrorText(new ApiError('SCHEMA_INVALID', 'email tidak valid', '', 400))).toBe(GATE_ERRORS.email);
-    // SCHEMA_INVALID tanpa konteks email tetap generic.
-    expect(gateErrorText(new ApiError('SCHEMA_INVALID', 'provider tidak dikenal', '', 400))).toBe(GATE_ERRORS.generic);
+  it('SCHEMA_INVALID about email → err.email', () => {
+    expect(gateErrorText(new ApiError('SCHEMA_INVALID', 'invalid email', '', 400))).toBe(GATE_ERRORS.email);
+    // SCHEMA_INVALID without email context stays generic.
+    expect(gateErrorText(new ApiError('SCHEMA_INVALID', 'unknown provider', '', 400))).toBe(GATE_ERRORS.generic);
   });
-  it('error lain / non-ApiError → err.generic + console.warn (bukan ApiError)', () => {
+  it('other errors / non-ApiError → err.generic + console.warn (not ApiError)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(gateErrorText(new ApiError('EXPORT_FAILED', 'detail teknis apa pun', '', 500))).toBe(GATE_ERRORS.generic);
+    expect(gateErrorText(new ApiError('EXPORT_FAILED', 'any technical detail', '', 500))).toBe(GATE_ERRORS.generic);
     expect(gateErrorText(new Error('weird'))).toBe(GATE_ERRORS.generic);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
@@ -66,7 +66,7 @@ describe('gateErrorText → copy gate (pesan daemon tidak pernah mentah)', () =>
 });
 
 describe('initialsOf', () => {
-  it('nama dua kata → dua inisial; satu kata/email → dua huruf pertama', () => {
+  it('two word name → two initials; one word/email → first two letters', () => {
     expect(initialsOf({ id: 'u1', email: 'ana@studio.id', name: 'Ana Putri' })).toBe('AP');
     expect(initialsOf({ id: 'u1', email: 'ana@studio.id', name: 'Madonna' })).toBe('MA');
     expect(initialsOf({ id: 'u1', email: 'ana@studio.id' })).toBe('AN');
@@ -74,7 +74,7 @@ describe('initialsOf', () => {
 });
 
 describe('sessionExpired (E4)', () => {
-  it('noteStatus menyimpan user terakhir; markExpired → snapshot expired; sign-in baru membersihkan', () => {
+  it('noteStatus stores the last user; markExpired → expired snapshot; a new sign-in clears it', () => {
     const user = { id: 'u1', email: 'ana@studio.id', name: 'Ana Putri' };
     sessionExpired.noteStatus({ signedIn: true, configured: true, user });
     expect(sessionExpired.getSnapshot()).toEqual({ expired: false, user });
@@ -82,7 +82,7 @@ describe('sessionExpired (E4)', () => {
     const seen: number[] = [];
     const off = sessionExpired.subscribe(() => seen.push(1));
     sessionExpired.markExpired();
-    sessionExpired.markExpired(); // transisi saja yang memberi tahu
+    sessionExpired.markExpired(); // only a transition notifies
     expect(sessionExpired.getSnapshot().expired).toBe(true);
     expect(seen).toHaveLength(1);
 
@@ -92,26 +92,26 @@ describe('sessionExpired (E4)', () => {
   });
 });
 
-describe('login web AD-C10: rate limit 429, permintaan tidak valid (403/410)', () => {
-  it('ApiError/OfflineError dari api.ts = kelas yang sama dengan apiError.ts', () => {
+describe('AD-C10 web login: rate limit 429, invalid request (403/410)', () => {
+  it('ApiError/OfflineError from api.ts = the same class as apiError.ts', () => {
     expect(ApiError).toBe(apiError.ApiError);
     expect(OfflineError).toBe(apiError.OfflineError);
   });
-  it('isRateLimited juga true untuk status 429 atau kode RATE_LIMITED', () => {
+  it('isRateLimited is also true for status 429 or code RATE_LIMITED', () => {
     expect(isRateLimited(new ApiError('RATE_LIMITED', 'too many', '', 429))).toBe(true);
     expect(isRateLimited(new ApiError('RATE_LIMITED', 'too many', '', 400))).toBe(true);
     expect(isRateLimited(new ApiError('ANY', 'x', '', 429))).toBe(true);
     expect(isRateLimited(new ApiError('EXPORT_FAILED', 'x', '', 500))).toBe(false);
     expect(gateErrorText(new ApiError('RATE_LIMITED', 'too many', '', 429))).toBe(GATE_ERRORS.ratelimit);
   });
-  it('isRequestInvalid: REQUEST_EXPIRED, FORBIDDEN+403, atau status 410', () => {
+  it('isRequestInvalid: REQUEST_EXPIRED, FORBIDDEN+403, or status 410', () => {
     expect(isRequestInvalid(new ApiError('REQUEST_EXPIRED', 'x', '', 410))).toBe(true);
     expect(isRequestInvalid(new ApiError('FORBIDDEN', 'x', '', 403))).toBe(true);
     expect(isRequestInvalid(new ApiError('GONE', 'x', '', 410))).toBe(true);
     expect(isRequestInvalid(new ApiError('FORBIDDEN', 'x', '', 400))).toBe(false);
     expect(isRequestInvalid(new OfflineError())).toBe(false);
   });
-  it('webGateErrorText mendahulukan requestInvalid; gateErrorText desktop tidak berubah', () => {
+  it('webGateErrorText puts requestInvalid first; desktop gateErrorText unchanged', () => {
     const e = new ApiError('REQUEST_EXPIRED', 'x', '', 410);
     expect(webGateErrorText(e)).toBe(GATE_ERRORS.requestInvalid);
     expect(webGateErrorText(new ApiError('SCHEMA_INVALID', 'email is invalid', '', 400))).toBe(GATE_ERRORS.email);
@@ -119,7 +119,7 @@ describe('login web AD-C10: rate limit 429, permintaan tidak valid (403/410)', (
     expect(gateErrorText(e)).toBe(GATE_ERRORS.generic);
     warn.mockRestore();
   });
-  it('otpIssueOf → request-invalid untuk 403/410; copy jelas', () => {
+  it('otpIssueOf → request-invalid for 403/410; clear copy', () => {
     expect(otpIssueOf(new ApiError('FORBIDDEN', 'x', '', 403))).toEqual({ kind: 'request-invalid' });
     expect(otpIssueOf(new ApiError('REQUEST_EXPIRED', 'x', '', 410))).toEqual({ kind: 'request-invalid' });
     expect(otpIssueOf(new ApiError('RATE_LIMITED', 'x', '', 429))).toEqual({ kind: 'rate-limited' });

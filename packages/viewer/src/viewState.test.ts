@@ -1,9 +1,9 @@
-// State tampilan per dokumen (memori sesi) untuk pindah tab.
+// Per-document view state (session memory) for switching tabs.
 import { describe, expect, it } from 'vitest';
 import { dropViewState, getCamera, getViewState, moveViewState, saveCamera, saveViewState } from './viewState.ts';
 
 describe('viewState', () => {
-  it('simpan/ambil: halaman, seleksi, tab panel, kamera per halaman', () => {
+  it('save/load: page, selection, panel tab, camera per page', () => {
     expect(getViewState('rt')).toBeUndefined();
     saveViewState('rt', { pageIndex: 2, selectedId: 'N1', panel: 'design' });
     saveCamera('rt', 'P1', { x: 10, y: 20, z: 1.5 });
@@ -12,13 +12,13 @@ describe('viewState', () => {
     expect(getCamera('rt', 'P1')).toEqual({ x: 10, y: 20, z: 1.5 });
     expect(getCamera('rt', 'P2')).toEqual({ x: -5, y: 0, z: 0.5 });
     expect(getCamera('rt', 'P3')).toBeUndefined();
-    // Kamera dulu, state sesudahnya: kamera tetap.
+    // Camera first, state afterwards: the camera stays.
     saveCamera('cam-first', 'P1', { x: 1, y: 2, z: 3 });
     saveViewState('cam-first', { pageIndex: 0, selectedId: undefined, panel: 'activity' });
     expect(getCamera('cam-first', 'P1')).toEqual({ x: 1, y: 2, z: 3 });
   });
 
-  it('moveViewState: state pindah ke slug baru', () => {
+  it('moveViewState: state moves to the new slug', () => {
     saveViewState('mv-a', { pageIndex: 1, selectedId: 'N', panel: 'history' });
     saveCamera('mv-a', 'P', { x: 1, y: 1, z: 1 });
     moveViewState('mv-a', 'mv-x');
@@ -27,7 +27,7 @@ describe('viewState', () => {
     expect(getCamera('mv-x', 'P')).toEqual({ x: 1, y: 1, z: 1 });
   });
 
-  it('moveViewState: target lama ditimpa; sumber tanpa state → target usang dibuang', () => {
+  it('moveViewState: the old target is overwritten; source without state → stale target dropped', () => {
     saveViewState('mv-b', { pageIndex: 3, selectedId: undefined, panel: 'history' });
     saveViewState('mv-y', { pageIndex: 9, selectedId: 'old', panel: 'design' });
     moveViewState('mv-b', 'mv-y');

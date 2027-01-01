@@ -1,10 +1,10 @@
-// Backend sign-in desktop (default `OnboardingGate`/`useCloudSignIn`): logika `start`/`reopen`/email/OTP yang
-// dulu ada di `useCloudSignIn` dipindah apa adanya — perilaku desktop identik.
-// - OAuth: `{url}` dari daemon dibuka di browser sistem; sign-in selesai lewat SSE `auth`. Di desktop
-//   `window.open` no-op → URL dibuka lewat opener Tauri sesudah fetch. Di browser, jendela kosong dibuka
-//   sinkron (masih dalam user activation) lalu diarahkan sesudah fetch — `null` = pop-up diblokir;
-//   kegagalan fetch menutup jendela itu lagi.
-// - Email/OTP lewat route daemon `/viewer/auth/*`.
+// Desktop sign-in backend (default `OnboardingGate`/`useCloudSignIn`): the `start`/`reopen`/email/OTP logic that
+// used to be in `useCloudSignIn`, moved as is — identical desktop behavior.
+// - OAuth: the `{url}` from the daemon opens in the system browser; sign-in finishes through the `auth` SSE. On desktop
+//   `window.open` is a no-op → the URL is opened with the Tauri opener after the fetch. In a browser, a blank window is opened
+//   synchronously (still within user activation) then redirected after the fetch — `null` = popup blocked;
+//   a fetch failure closes that window again.
+// - Email/OTP through the daemon `/viewer/auth/*` routes.
 import { api } from '../api';
 import { isDesktop, openExternal } from '../desktop';
 import type { OAuthStartOutcome, SignInBackend } from './backend';
@@ -12,7 +12,7 @@ import type { OAuthStartOutcome, SignInBackend } from './backend';
 export const daemonSignInBackend: SignInBackend = {
   async startOAuth(provider): Promise<OAuthStartOutcome> {
     const desktop = isDesktop();
-    // Sinkron sebelum await pertama — pop-up harus dibuka dalam user activation klik.
+    // Synchronous before the first await — the popup must open within the click's user activation.
     const w = desktop ? undefined : window.open('about:blank', '_blank');
     if (w === null) return { kind: 'blocked' };
     try {
@@ -23,7 +23,7 @@ export const daemonSignInBackend: SignInBackend = {
         const url = r.url;
         return {
           kind: 'opened',
-          // "Open browser again" memakai nonce yang sama (masih valid 15 menit).
+          // "Open browser again" uses the same nonce (still valid for 15 minutes).
           reopen: async () => {
             if (isDesktop()) await openExternal(url).catch(() => {});
             else window.open(url, '_blank');

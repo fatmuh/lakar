@@ -1,7 +1,7 @@
-// Komentar di viewer (epic kolaborasi-agen story 9.4, desain "Viewer — Comments" 02–05):
-// - Canvas: pin avatar per thread (resolved tersembunyi kecuali toggle), popover thread/draft, tool komentar (C).
-// - Viewer: daftar Comments di panel kanan saat mode komentar (C / klik kanan → Add comment), baris thread membuka popover, tulis lewat route
-//   `/viewer/docs/:slug/comments*` lalu dokumen dimuat ulang.
+// Comments in the viewer (agent-collaboration epic story 9.4, design "Viewer — Comments" 02–05):
+// - Canvas: avatar pin per thread (resolved hidden unless toggled), thread/draft popover, comment tool (C).
+// - Viewer: Comments list in the right panel in comment mode (C / right-click → Add comment), a thread row opens the popover, writes through the
+//   `/viewer/docs/:slug/comments*` routes then the document reloads.
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,7 @@ import type { CommentThread } from './api';
 
 const AT = '2026-11-24T01:00:00Z';
 
-/** Thread pin di kartu (satu pesan pengguna + satu balasan agen). */
+/** Pin thread on a card (one user message + one agent reply). */
 const PINNED: CommentThread = {
   id: 'Com00001',
   pageId: 'Page0001',
@@ -22,8 +22,8 @@ const PINNED: CommentThread = {
   y: 20,
   status: 'open',
   messages: [
-    { author: { kind: 'user', name: 'You' }, text: 'naikkan padding tombol', at: AT },
-    { author: { kind: 'agent', name: 'claude-code' }, text: 'padding sudah 16', at: AT },
+    { author: { kind: 'user', name: 'You' }, text: 'increase the button padding', at: AT },
+    { author: { kind: 'agent', name: 'claude-code' }, text: 'padding is 16 now', at: AT },
   ],
 };
 
@@ -44,17 +44,17 @@ function baseProps(over: Partial<CanvasProps> = {}): CanvasProps {
   };
 }
 
-/** Host board live + tunggu node `id` termount di shadow root-nya. */
+/** Live board host + wait until node `id` is mounted in its shadow root. */
 const host = () => document.querySelector<HTMLElement>(`[data-live-board="${BOARD}"]`)!;
 const mounted = (id: string) => waitFor(() => expect(host().shadowRoot?.querySelector(`[data-lakar-id="${id}"]`) ?? null).not.toBeNull());
-/** Tap mouse di (x, y) layar pada board (kamera 0,0,1 → koordinat halaman sama). */
+/** Mouse tap at screen (x, y) on a board (camera 0,0,1 → same page coordinates). */
 const tap = (x: number, y: number) => {
   const target = document.querySelector(`[data-board="${BOARD}"]`)!;
   fireEvent.pointerDown(target, { clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse' });
   fireEvent.pointerUp(target, { clientX: x, clientY: y, button: 0, pointerId: 1, pointerType: 'mouse' });
 };
 
-/** Props `comments` penuh dengan spy; `over` menimpa sebagian. */
+/** Full `comments` props with spies; `over` overrides some. */
 function commentsProps(over: Record<string, unknown> = {}) {
   return {
     threads: [PINNED],
@@ -75,14 +75,14 @@ function commentsProps(over: Record<string, unknown> = {}) {
   } as NonNullable<CanvasProps['comments']> & { onOpen: ReturnType<typeof vi.fn>; onReply: ReturnType<typeof vi.fn>; onResolve: ReturnType<typeof vi.fn>; onDraftSubmit: ReturnType<typeof vi.fn>; onDraftCancel: ReturnType<typeof vi.fn> };
 }
 
-describe('Canvas — pin dan popover komentar', () => {
-  it('thread open → pin avatar; resolved tersembunyi sampai showResolved; klik pin → onOpen', async () => {
+describe('Canvas — comment pins and popover', () => {
+  it('open thread → avatar pin; resolved hidden until showResolved; click pin → onOpen', async () => {
     const comments = commentsProps();
     const { user } = renderUi(<Canvas {...baseProps({ comments })} />);
     const pin = document.querySelector('.comment-pin')!;
     expect(pin).toHaveClass('user');
 
-    // Resolved tanpa toggle → pin tidak tampil; dengan showResolved → pin pudar bercheck.
+    // Resolved without the toggle → no pin; with showResolved → faded pin with a check.
     const resolved = { ...PINNED, id: 'Com00002', status: 'resolved', resolvedAt: AT } as CommentThread;
     const c2 = commentsProps({ threads: [resolved] });
     const v2 = renderUi(<Canvas {...baseProps({ comments: c2 })} />);
@@ -95,14 +95,14 @@ describe('Canvas — pin dan popover komentar', () => {
     expect(comments.onOpen).toHaveBeenCalledWith('Com00001');
   });
 
-  it('openId → popover thread (pesan + Reply); kirim balasan → onReply; Resolve → onResolve; close → onOpen(undefined)', async () => {
+  it('openId → thread popover (messages + Reply); sending a reply → onReply; Resolve → onResolve; close → onOpen(undefined)', async () => {
     const comments = commentsProps({ openId: 'Com00001' });
     const { user } = renderUi(<Canvas {...baseProps({ comments })} />);
     await mounted(CARD);
     const card = document.querySelector<HTMLElement>('.comment-card')!;
     expect(card).not.toBeNull();
-    expect(card).toHaveTextContent('naikkan padding tombol');
-    expect(card).toHaveTextContent('padding sudah 16');
+    expect(card).toHaveTextContent('increase the button padding');
+    expect(card).toHaveTextContent('padding is 16 now');
     expect(card).toHaveTextContent('Agents can read and reply to this thread');
 
     await user.type(screen.getByPlaceholderText('Reply…'), 'sip');
@@ -116,7 +116,7 @@ describe('Canvas — pin dan popover komentar', () => {
     expect(comments.onOpen).toHaveBeenCalledWith(undefined);
   });
 
-  it('draft → pin bayangan + popover New comment; submit → onDraftSubmit; Escape di input → onDraftCancel', async () => {
+  it('draft → ghost pin + New comment popover; submit → onDraftSubmit; Escape in the input → onDraftCancel', async () => {
     const comments = commentsProps({ draft: { x: 50, y: 60, nodeId: CARD } });
     const { user } = renderUi(<Canvas {...baseProps({ comments })} />);
     await mounted(CARD);
@@ -125,11 +125,11 @@ describe('Canvas — pin dan popover komentar', () => {
     expect(card).toHaveTextContent('New comment');
     expect(card).toHaveTextContent('Pinned to Card');
 
-    await user.type(screen.getByPlaceholderText('Write a comment…'), 'warnanya kurang');
+    await user.type(screen.getByPlaceholderText('Write a comment…'), 'the color is off');
     await user.click(screen.getByRole('button', { name: 'Send' }));
-    expect(comments.onDraftSubmit).toHaveBeenCalledWith('warnanya kurang');
+    expect(comments.onDraftSubmit).toHaveBeenCalledWith('the color is off');
 
-    // Escape saat fokus di input draft: kartu sendiri yang menutup (shortcut kanvas melewati target ketik).
+    // Escape with focus in the draft input: the card closes itself (canvas shortcuts skip typing targets).
     await user.keyboard('{Escape}');
     expect(comments.onDraftCancel).toHaveBeenCalled();
   });
@@ -139,7 +139,7 @@ describe('Canvas — pin dan popover komentar', () => {
     const { user } = renderUi(<Canvas {...baseProps({ comments })} />);
     await mounted(CARD);
 
-    // Tombol utama + ghost Copy prompt.
+    // Primary button + ghost Copy prompt.
     await user.click(screen.getByRole('button', { name: 'Ask agent to fix' }));
     expect(comments.onRequestFix).toHaveBeenCalledWith('Com00001', undefined);
     await user.click(screen.getByRole('button', { name: 'Choose agent' }));
@@ -152,7 +152,7 @@ describe('Canvas — pin dan popover komentar', () => {
     expect(comments.onCopyPrompt).toHaveBeenCalledWith(PINNED);
   });
 
-  it('fixRequest open → status + Stop (onCancelFix); done → chip penutup; failed → Retry; resolved → tanpa aksi fix', async () => {
+  it('fixRequest open → status + Stop (onCancelFix); done → closing chip; failed → Retry; resolved → no fix actions', async () => {
     const open = { ...PINNED, fixRequest: { status: 'open', agent: 'claude-code', at: AT } } as CommentThread;
     const c1 = commentsProps({ threads: [open], openId: 'Com00001' });
     const v1 = renderUi(<Canvas {...baseProps({ comments: c1 })} />);
@@ -184,7 +184,7 @@ describe('Canvas — pin dan popover komentar', () => {
     expect(document.querySelector('.comment-fix-status')).toBeNull();
   });
 
-  it('tool komentar: tombol/C mengaktifkan; tap → onCommentAt, mode komentar tetap aktif; Esc kembali ke Select', async () => {
+  it('comment tool: button/C activates; tap → onCommentAt, comment mode stays active; Esc returns to Select', async () => {
     const onCommentAt = vi.fn();
     const comments = commentsProps();
     const { user } = renderUi(<Canvas {...baseProps({ comments, onCommentAt })} />);
@@ -193,10 +193,10 @@ describe('Canvas — pin dan popover komentar', () => {
     await user.keyboard('c');
     expect(btn).toHaveAttribute('aria-pressed', 'true');
 
-    // jsdom mengukur anak board 0×0: satu-satunya node kena hit = board, yang sengaja dilewati → titik bebas.
+    // jsdom measures board children 0×0: the only hit node = the board, deliberately skipped → free point.
     tap(30, 30);
     expect(onCommentAt).toHaveBeenCalledWith({ x: 30, y: 30 });
-    // Mode komentar tetap aktif (paritas Figma): daftar komentar di panel kanan tetap terbuka.
+    // Comment mode stays active (Figma parity): the comment list in the right panel stays open.
     expect(btn).toHaveAttribute('aria-pressed', 'true');
 
     tap(600, 600);
@@ -206,7 +206,7 @@ describe('Canvas — pin dan popover komentar', () => {
   });
 });
 
-// ---- Viewer: tab Comments + tulis lewat FakeDaemon ----
+// ---- Viewer: Comments tab + writes through FakeDaemon ----
 
 const withComments = (threads: CommentThread[], rev = 1) => ({ ...makeDoc(rev), comments: threads });
 
@@ -254,7 +254,7 @@ async function openViewer(threads: CommentThread[] = [PINNED]) {
     state.doc = { ...state.doc, rev: state.doc.rev + 1, comments: state.doc.comments!.filter((c) => c.id !== b.threadId) };
     return { slug: SLUG, rev: state.doc.rev, threadId: b.threadId };
   });
-  // Mailbox fix (spec-comment-to-fix): route path-param — `{agent?}` minta fix, `{outcome:'cancelled'}` batal.
+  // Fix mailbox (spec-comment-to-fix): path-param route — `{agent?}` requests a fix, `{outcome:'cancelled'}` cancels.
   d.on('POST', new RegExp(`^/viewer/docs/${SLUG}/comments/([A-Za-z0-9]+)/fix$`), (req, m) => {
     const threadId = m[1]!;
     const b = (req.body ?? {}) as { agent?: string; outcome?: string };
@@ -286,23 +286,23 @@ async function openViewer(threads: CommentThread[] = [PINNED]) {
 }
 
 describe('Viewer — panel Comments', () => {
-  it('sidebar kiri hanya Page + Assets; C membuka daftar komentar di panel kanan; klik baris membuka popover di canvas', async () => {
+  it('left sidebar only Page + Assets; C opens the comment list in the right panel; clicking a row opens the popover on the canvas', async () => {
     const { user } = await openViewer();
     expect(screen.queryByRole('tab', { name: /Comments/ })).toBeNull();
     expect(screen.getByRole('tab', { name: 'Page' })).toBeTruthy();
-    // Pin di kartu tampil di canvas.
+    // The pin on the card shows on the canvas.
     expect(document.querySelector('.comment-pin')).not.toBeNull();
 
     await user.keyboard('c');
     await waitFor(() => expect(document.querySelector('.panel-tab.tab-comments')?.getAttribute('aria-selected')).toBe('true'));
-    const row = screen.getByText('naikkan padding tombol').closest('.comment-row')!;
+    const row = screen.getByText('increase the button padding').closest('.comment-row')!;
     expect(row).toHaveTextContent('Card');
     await user.click(row);
     await waitFor(() => expect(document.querySelector('.comment-card')).not.toBeNull());
-    expect(document.querySelector('.comment-card')).toHaveTextContent('padding sudah 16');
+    expect(document.querySelector('.comment-card')).toHaveTextContent('padding is 16 now');
   });
 
-  it('resolve dari popover: POST resolve lalu pin hilang (resolved tidak ditampilkan)', async () => {
+  it('resolve from the popover: POST resolve then the pin goes away (resolved not shown)', async () => {
     const { user } = await openViewer();
     await user.click(document.querySelector('.comment-pin')!);
     await user.click(await screen.findByRole('button', { name: 'Resolve' }));
@@ -313,7 +313,7 @@ describe('Viewer — panel Comments', () => {
     await waitFor(() => expect(document.querySelector('.comment-card')).toBeNull());
   });
 
-  it('reply dari popover: POST reply lalu pesan baru muncul setelah muat ulang', async () => {
+  it('reply from the popover: POST reply then the new message appears after reload', async () => {
     const { user } = await openViewer();
     await user.click(document.querySelector('.comment-pin')!);
     await user.type(screen.getByPlaceholderText('Reply…'), 'noted');
@@ -323,7 +323,7 @@ describe('Viewer — panel Comments', () => {
     expect(req.body).toMatchObject({ threadId: 'Com00001', text: 'noted' });
   });
 
-  it('hapus dari popover: POST delete lalu pin dan kartu hilang dari canvas', async () => {
+  it('delete from the popover: POST delete then pin and card disappear from the canvas', async () => {
     const { user } = await openViewer();
     await user.click(document.querySelector('.comment-pin')!);
     await user.click(await screen.findByRole('button', { name: 'Delete comment' }));
@@ -333,29 +333,29 @@ describe('Viewer — panel Comments', () => {
     await waitFor(() => expect(document.querySelector('.comment-card')).toBeNull());
   });
 
-  it('tool komentar + tap + tulis: POST create lalu pin baru dari muatan ulang; popover baru terbuka', async () => {
+  it('comment tool + tap + type: POST create then the new pin from the reload; the new popover opens', async () => {
     const { user } = await openViewer();
     await mounted(CARD);
     await user.keyboard('c');
     tap(30, 30);
     const draft = await screen.findByRole('dialog', { name: 'New comment' });
-    // jsdom: anak board 0×0 → hanya board yang kena hit-test, dan board dilewati → titik bebas.
+    // jsdom: board children 0×0 → only the board is hit-tested, and boards are skipped → free point.
     expect(draft).toHaveTextContent('Free point');
-    await user.type(screen.getByPlaceholderText('Write a comment…'), 'tombol ini');
+    await user.type(screen.getByPlaceholderText('Write a comment…'), 'this button');
     await user.click(screen.getByRole('button', { name: 'Send' }));
     const reqs = await waitFor(() => {
       const r = dom().daemon.find('POST', `/viewer/docs/${SLUG}/comments/create`);
       expect(r).toHaveLength(1);
       return r;
     });
-    expect(reqs[0]!.body).toMatchObject({ text: 'tombol ini', x: 30, y: 30, pageId: 'Page0001' });
+    expect(reqs[0]!.body).toMatchObject({ text: 'this button', x: 30, y: 30, pageId: 'Page0001' });
     expect(reqs[0]!.body).not.toHaveProperty('nodeId');
-    // Muatan ulang memuat komentar baru; popover thread barunya terbuka otomatis.
+    // The reload carries the new comment; its thread popover opens automatically.
     await waitFor(() => expect(document.querySelectorAll('.comment-pin').length).toBe(2));
-    await waitFor(() => expect(document.querySelector('.comment-card')).toHaveTextContent('tombol ini'));
+    await waitFor(() => expect(document.querySelector('.comment-card')).toHaveTextContent('this button'));
   });
 
-  it('mailbox fix: Ask agent → POST fix lalu status + Stop; Stop → POST cancelled; Copy prompt → clipboard', async () => {
+  it('fix mailbox: Ask agent → POST fix then status + Stop; Stop → POST cancelled; Copy prompt → clipboard', async () => {
     const { user } = await openViewer();
     await user.click(document.querySelector('.comment-pin')!);
     await waitFor(() => expect(document.querySelector('.comment-card')).toHaveTextContent('Ask agent to fix'));
@@ -364,22 +364,22 @@ describe('Viewer — panel Comments', () => {
     const fixUrl = `/viewer/docs/${SLUG}/comments/Com00001/fix`;
     await waitFor(() => expect(dom().daemon.find('POST', fixUrl)).toHaveLength(1));
     expect(dom().daemon.find('POST', fixUrl)[0]!.body).toEqual({});
-    // Muatan ulang membawa fixRequest open → status menunggu + tombol Stop.
+    // The reload carries an open fixRequest → waiting status + Stop button.
     await waitFor(() => expect(document.querySelector('.comment-card')).toHaveTextContent('Waiting for an agent to fix…'));
 
     await user.click(screen.getByRole('button', { name: 'Stop' }));
     await waitFor(() => expect(dom().daemon.find('POST', fixUrl)).toHaveLength(2));
     expect(dom().daemon.find('POST', fixUrl)[1]!.body).toMatchObject({ outcome: 'cancelled' });
-    // Cancelled → aksi awal tampil lagi.
+    // Cancelled → the initial action shows again.
     await waitFor(() => expect(document.querySelector('.comment-card')).toHaveTextContent('Ask agent to fix'));
 
-    // Copy prompt: teks prompt yang sama (dokumen, thread, pin, komentar) ke clipboard + toast.
+    // Copy prompt: the same prompt text (document, thread, pin, comment) to the clipboard + toast.
     await user.click(screen.getByRole('button', { name: 'Copy prompt' }));
     await waitFor(async () => {
       const copied = await navigator.clipboard.readText();
       expect(copied).toContain(`Fix request — Lakar document "${SLUG}"`);
       expect(copied).toContain('Thread: Com00001');
-      expect(copied).toContain('naikkan padding tombol');
+      expect(copied).toContain('increase the button padding');
     });
     expect(screen.getByRole('status')).toHaveTextContent('Fix prompt copied to clipboard');
   });

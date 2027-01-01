@@ -1,7 +1,7 @@
-// Panel Prototype (spec-prototype-mode): tombol Present ke route `#/p/<slug>`, daftar flow (titik masuk), dan
-// editor interaksi untuk node terpilih. v18 menambah trigger click/afterDelay/key dan transisi smart-animate/move/push; tap/drag tetap dibaca sebagai data lama. Interaksi ditulis via op `update` (`patch.interactions`, `null`
-// menghapus kunci); flow via `setFlows` (ganti seluruh array). Pada instance, interaksi dibaca dari node tersimpan
-// (segmen pertama) sehingga yang tertulis cocok dengan hit-test mode Present.
+// Prototype panel (spec-prototype-mode): Present button to the `#/p/<slug>` route, list of flows (entry points), and
+// the interaction editor for the selected node. v18 adds click/afterDelay/key triggers and smart-animate/move/push transitions; tap/drag are still read as legacy data. Interactions are written with the `update` op (`patch.interactions`, `null`
+// removes the key); flows with `setFlows` (replaces the whole array). On an instance, interactions are read from the stored node
+// (first segment), so what is written matches the Present mode hit-test.
 import { useMemo } from 'react';
 import type { DocOp, Flow, Interaction, LakarDocument, Transition } from '@lakar/schema';
 import { effectiveNode, isComposite } from './componentModel';
@@ -56,7 +56,7 @@ export function PrototypePanel({ slug, doc, selection, editable, onCommit }: { s
   const boards = useMemo(() => roots.filter((r) => r.type === 'board'), [roots]);
   const flows = (doc.flows ?? []) as Flow[];
   const selectedId = selection[selection.length - 1];
-  // Node terpilih: alamat komposit → node ter-ekspansi (interaksi master + override); id instance → node tersimpan.
+  // Selected node: composite address → expanded node (master interactions + overrides); instance id → stored node.
   const selected = useMemo((): Raw | undefined => {
     if (!selectedId) return undefined;
     if (isComposite(selectedId)) return effectiveNode(doc, selectedId) as Raw | undefined;
@@ -77,7 +77,7 @@ export function PrototypePanel({ slug, doc, selection, editable, onCommit }: { s
   const setInteractions = (next: Interaction[]) =>
     selectedId && void onCommit([{ op: 'update', id: selectedId, patch: { interactions: next.length ? next : null } }], 'Edit interactions');
   const patchInteraction = (id: string, p: Partial<Interaction>) => setInteractions(interactions.map((i) => (i.id === id ? { ...i, ...p } : i)));
-  // Trigger conditional membawa field wajibnya; field trigger lain dibuang agar dokumen tetap valid v18.
+  // A conditional trigger carries its required fields; other triggers' fields are dropped so the document stays valid v18.
   const changeTrigger = (id: string, trigger: Interaction['trigger']) =>
     setInteractions(
       interactions.map((i) => {

@@ -1,12 +1,12 @@
-// Komponen bersama "Connect to AI" (AD-C8) dan halaman MCP bundle login (amandemen AD-C10): tile logo harness,
-// perintah + Copy, link install. Sengaja ringan — hanya `icons`, `harnessLogos`, dan `copy` — supaya bundle login
-// tidak menarik `Connections.tsx`/`api.ts`/`activity.ts` (dijaga `login/loginHtml.test.ts`).
+// Components shared by "Connect to AI" (AD-C8) and the MCP page of the login bundle (AD-C10 amendment): harness logo tile,
+// command + Copy, install link. Deliberately light — only `icons`, `harnessLogos`, and `copy` — so the login bundle
+// does not pull in `Connections.tsx`/`api.ts`/`activity.ts` (guarded by `login/loginHtml.test.ts`).
 import { useRef } from 'react';
 import { CopyButton } from './copy';
 import { HARNESS_LOGOS } from './harnessLogos';
 import { Icon } from './icons';
 
-/** Tile logo 36×36 (board pe7T3): logo produk 20px, mark monokrom dua varian tema; `other` = ikon plug. */
+/** 36×36 logo tile (board pe7T3): 20px product logo, monochrome mark with two theme variants; `other` = plug icon. */
 export function HarnessLogoTile({ id, dim, className = '' }: { id: string; dim?: boolean; className?: string }) {
   const logo = HARNESS_LOGOS[id];
   return (
@@ -25,7 +25,7 @@ export function HarnessLogoTile({ id, dim, className = '' }: { id: string; dim?:
   );
 }
 
-/** Seleksi seluruh isi elemen (Range) supaya bisa disalin manual saat clipboard tidak tersedia. */
+/** Select the whole element content (Range) so it can be copied manually when the clipboard is unavailable. */
 function selectContents(el: HTMLElement | null): void {
   const sel = el ? window.getSelection() : null;
   if (!el || !sel) return;
@@ -35,7 +35,7 @@ function selectContents(el: HTMLElement | null): void {
   sel.addRange(range);
 }
 
-/** Satu perintah shell/URL + tombol Copy sendiri; Copy gagal → teks diseleksi. */
+/** One shell command/URL + its own Copy button; Copy fails → the text is selected. */
 export function Command({ text }: { text: string }) {
   const code = useRef<HTMLElement>(null);
   return (
@@ -48,7 +48,7 @@ export function Command({ text }: { text: string }) {
   );
 }
 
-/** Link eksternal bergaya tombol (tab baru). */
+/** Button-styled external link (new tab). */
 export function InstallLink({ href, label, className = 'btn small' }: { href: string; label: string; className?: string }) {
   return (
     <a className={className} href={href} target="_blank" rel="noopener noreferrer">

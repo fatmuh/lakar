@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { connection } from './api';
 
-// `useNow`/`useOnline` tinggal di modul tanpa api (dipakai juga bundle login web).
+// `useNow`/`useOnline` live in a module without api (also used by the web login bundle).
 export { useNow, useOnline } from './signin/timeHooks';
 
-/** Panggil `fn` saat tombol Retry di banner offline ditekan. */
+/** Call `fn` when the Retry button on the offline banner is pressed. */
 export function useRetry(fn: () => void) {
   const ref = useRef(fn);
   ref.current = fn;
   useEffect(() => connection.onRetry(() => ref.current()), []);
 }
 
-/** True setelah elemen pernah terlihat di viewport (render malas). */
+/** True once the element has been seen in the viewport (lazy render). */
 export function useSeen<T extends Element>(): [RefObject<T | null>, boolean] {
   const ref = useRef<T>(null);
   const [seen, setSeen] = useState(false);
@@ -37,7 +37,7 @@ export function useSeen<T extends Element>(): [RefObject<T | null>, boolean] {
   return [ref, seen];
 }
 
-/** True selama lakard tidak bisa dihubungi (banner offline). */
+/** True while lakard cannot be reached (offline banner). */
 export function useOffline(): boolean {
   return useSyncExternalStore(connection.subscribe, connection.isOffline, connection.isOffline);
 }

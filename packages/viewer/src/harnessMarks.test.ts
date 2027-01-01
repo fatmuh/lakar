@@ -1,10 +1,10 @@
-// Peta client/agent MCP → mark merek tile agen (spec-viewer-cloud-parity): pencocokan lowercase berurutan, kata
-// pendek `amp`/`pi` hanya persis atau prefix, client tak dikenal → undefined (ikon terminal).
+// Map of MCP client/agent → agent tile brand mark (spec-viewer-cloud-parity): lowercase matching in order, the
+// short words `amp`/`pi` only exact or as prefix, unknown client → undefined (terminal icon).
 import { describe, expect, it } from 'vitest';
 import { HARNESS_MARKS, harnessMarkOf } from './harnessMarks.ts';
 
 describe('harnessMarkOf', () => {
-  it('client dikenal → id mark', () => {
+  it('known client → mark id', () => {
     const cases: [string, string][] = [
       ['claude-code', 'claude-code'],
       ['Claude Code', 'claude-code'],
@@ -37,14 +37,14 @@ describe('harnessMarkOf', () => {
     for (const [client, id] of cases) expect(harnessMarkOf(client), client).toBe(id);
   });
 
-  it('tidak dikenal → undefined; kata pendek tidak salah cocok', () => {
+  it('unknown → undefined; short words do not mismatch', () => {
     for (const client of ['lakar-mcp', 'lakar-viewer', 'foo', '', '   ', 'example', 'pipeline', 'campaign', 'api-client', 'spike', 'customized-agent', 'incline']) {
       expect(harnessMarkOf(client), client).toBeUndefined();
     }
     expect(harnessMarkOf(undefined)).toBeUndefined();
   });
 
-  it('setiap mark punya viewBox 4 angka dan minimal satu path', () => {
+  it('every mark has a 4-number viewBox and at least one path', () => {
     for (const [name, mark] of Object.entries(HARNESS_MARKS)) {
       expect(mark.viewBox.split(' ').map(Number).every(Number.isFinite), name).toBe(true);
       expect(mark.viewBox.split(' '), name).toHaveLength(4);

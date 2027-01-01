@@ -1,5 +1,5 @@
-// Seksi Animation panel Design (spec-animation-inspector): daftar animasi per layer, editor timing/sumber, dan
-// manajemen keyframes typed v17. Semua tulis lewat ops generik viewer (satu field = satu commit; antrean menunggu rev).
+// Animation section of the Design panel (spec-animation-inspector): per-layer animation list, timing/source editor, and
+// typed v17 keyframes management. All writes through the viewer's generic ops (one field = one commit; the queue waits for the rev).
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ANIMATION_PRESETS, ANIMATION_PRESET_IDS, HOVER_UP_MAX, KEYFRAMES_MAX, KEYFRAME_STEPS_MAX, LAYER_ANIMATIONS_MAX, type AnimationEasing, type AnimationPresetId, type DocOp, type KeyframeProps, type KeyframeStep, type KeyframesDef, type LakarDocument, type LayerAnimation } from '@lakar/schema';
 import { ApiError } from './api';
@@ -49,7 +49,7 @@ type Job = (state: State) => Built | undefined;
 
 const PENDING_MAX_MS = 3000;
 
-/** Antrean edit inspector: input cepat tidak menimpa dokumen basi; job dievaluasi pada dokumen terbaru. */
+/** Inspector edit queue: quick input does not overwrite a stale document; jobs are evaluated on the latest document. */
 function useCommitQueue(targets: DesignTarget[], doc: LakarDocument, rev: number, onCommit: Commit, onError: (error: unknown) => void) {
   const queue = useRef<Job[]>([]);
   const running = useRef(false);
@@ -61,7 +61,7 @@ function useCommitQueue(targets: DesignTarget[], doc: LakarDocument, rev: number
   commit.current = onCommit;
   const error = useRef(onError);
   error.current = onError;
-  /** Rev commit sebelumnya yang harus sudah tampil sebelum job antrean berikutnya dibangun. */
+  /** The previous commit rev that must be visible before the next queued job is built. */
   const waitRev = useRef<number | undefined>(undefined);
 
   const pump = useCallback(async () => {

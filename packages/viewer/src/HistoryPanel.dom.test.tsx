@@ -1,5 +1,5 @@
-// Version history (paritas Figma): hanya versi terkini, versi bernama, dan checkpoint autosave (jeda diam ≥ 30 menit)
-// yang tampil; Save version / Name membuka dialog judul + deskripsi → POST /versions; Delete → DELETE /versions/:rev.
+// Version history (Figma parity): only the current version, named versions, and autosave checkpoints (idle gap ≥ 30 minutes)
+// show; Save version / Name opens the title + description dialog → POST /versions; Delete → DELETE /versions/:rev.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { HistoryPanel } from './HistoryPanel';
@@ -19,7 +19,7 @@ function panel(entries: HistoryEntry[] = ENTRIES, props: { saveRequest?: number 
 }
 
 describe('HistoryPanel — version history', () => {
-  it('Save version → dialog judul + deskripsi → POST /versions tanpa rev (rev terkini); daftar dimuat ulang', async () => {
+  it('Save version → title + description dialog → POST /versions without rev (current rev); the list reloads', async () => {
     const t = panel();
     await t.findByText('Add cards');
     await t.user.click(screen.getByRole('button', { name: /Save version/ }));
@@ -32,14 +32,14 @@ describe('HistoryPanel — version history', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('saveRequest (⌥⌘S) membuka dialog Save version; judul kosong → Save nonaktif', async () => {
+  it('saveRequest (⌥⌘S) opens the Save version dialog; empty title → Save disabled', async () => {
     const t = panel(ENTRIES, { saveRequest: 1 });
     await t.findByText('Add cards');
     const dlg = await screen.findByRole('dialog', { name: 'Save version' });
     expect(within(dlg).getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
   });
 
-  it('revisi berdekatan (< 30 menit) digabung jadi satu versi; jeda ≥ 30 menit = checkpoint autosave', async () => {
+  it('close revisions (< 30 minutes) merge into one version; a gap ≥ 30 minutes = autosave checkpoint', async () => {
     const entries: HistoryEntry[] = [
       { ...ENTRIES[0]!, rev: 5, description: 'Latest tweak', at: '2026-01-02T12:10:00Z' },
       { ...ENTRIES[0]!, rev: 4, description: 'Tweak 2', at: '2026-01-02T12:05:00Z' },
@@ -50,7 +50,7 @@ describe('HistoryPanel — version history', () => {
     const t = panel(entries);
     await t.findByText('Latest tweak');
     expect(screen.getByText('Current version')).toBeTruthy();
-    // rev 3 (jeda 65 menit sesudahnya) = Autosave yang memuat rev 3, 2, 1.
+    // rev 3 (65 minute gap after it) = Autosave containing rev 3, 2, 1.
     expect(screen.getAllByText('Autosave')).toHaveLength(1);
     expect(screen.getByText('Before lunch')).toBeTruthy();
     expect(screen.queryByText('Tweak 1')).toBeNull();
@@ -59,7 +59,7 @@ describe('HistoryPanel — version history', () => {
     expect(screen.getAllByText(/2 changes$/)).toHaveLength(1);
   });
 
-  it('versi bernama: judul + deskripsi tampil; Edit info mengisi dialog; Delete → DELETE /versions/:rev', async () => {
+  it('named version: title + description show; Edit info fills the dialog; Delete → DELETE /versions/:rev', async () => {
     const t = panel([{ ...ENTRIES[0]!, label: 'v1 final', versionDescription: 'Signed off by design' }, ENTRIES[1]!]);
     await t.findByText('v1 final');
     expect(screen.getByText('Signed off by design')).toBeTruthy();
@@ -72,11 +72,11 @@ describe('HistoryPanel — version history', () => {
     await waitFor(() => expect(dom().daemon.find('DELETE', `/viewer/docs/${SLUG}/versions/3`)).toHaveLength(1));
   });
 
-  it('versi lama → Name membuka dialog untuk rev itu → POST /versions dengan rev', async () => {
+  it('old version → Name opens the dialog for that rev → POST /versions with rev', async () => {
     const t = panel();
     await t.findByText('Rename board');
     const row = screen.getByText('Rename board').closest('.history-entry') as HTMLElement;
-    // Aksi versi lama tampil saat di-hover; fireEvent (tanpa gerak pointer user-event yang memicu mouseleave di jsdom).
+    // Old version actions show on hover; fireEvent (without user-event pointer movement, which triggers mouseleave in jsdom).
     fireEvent.mouseEnter(row);
     fireEvent.click(await within(row).findByRole('button', { name: /^Name$/ }));
     const dlg = await screen.findByRole('dialog', { name: 'Name this version' });

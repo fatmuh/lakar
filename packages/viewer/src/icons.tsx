@@ -1,4 +1,4 @@
-// Ikon garis gaya Lucide (24×24, stroke 2) yang dipakai desain viewer. Inline supaya tanpa dependensi tambahan.
+// Lucide style line icons (24×24, stroke 2) used by the viewer design. Inline so there is no extra dependency.
 import type { CSSProperties, ReactElement } from 'react';
 import { HARNESS_MARKS, harnessMarkOf, type HarnessMarkData } from './harnessMarks';
 import { PARTS, type LayerIconName } from './layerIcons';
@@ -55,7 +55,7 @@ const ICONS = {
   shapes: [['path', 'M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z'], ['rect', 3, 14, 7, 7, 1], ['circle', 17.5, 17.5, 3.5]],
   circle: [['circle', 12, 12, 10]],
   spline: [['circle', 19, 5, 2], ['circle', 5, 19, 2], ['path', 'M5 17A12 12 0 0 1 17 5']],
-  // lucide pen-tool dan scissors (desain bagian 10: Tool Pen, Open path).
+  // lucide pen-tool and scissors (design section 10: Tool Pen, Open path).
   penTool: [
     ['path', 'M15.707 21.293a1 1 0 0 1-1.414 0l-1.586-1.586a1 1 0 0 1 0-1.414l5.586-5.586a1 1 0 0 1 1.414 0l1.586 1.586a1 1 0 0 1 0 1.414z'],
     ['path', 'm18 13-1.375-6.874a1 1 0 0 0-.746-.776L3.235 2.028a1 1 0 0 0-1.207 1.207L5.35 15.879a1 1 0 0 0 .776.746L13 18'],
@@ -132,13 +132,13 @@ const ICONS = {
   panelRightClose: [['rect', 3, 3, 18, 18, 2], ['path', 'M15 3v18'], ['path', 'm8 9 3 3-3 3']],
   panelRightOpen: [['rect', 3, 3, 18, 18, 2], ['path', 'M15 3v18'], ['path', 'm10 15-3-3 3-3']],
   scan: [['path', 'M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2']],
-  // Aksi edit (story 6, desain "Context menu" / "Align & distribute"): lucide group, ungroup, bring-to-front,
+  // Edit actions (story 6, design "Context menu" / "Align & distribute"): lucide group, ungroup, bring-to-front,
   // send-to-back, align-*, align-*-space-around.
   group: [['path', 'M3 7V5c0-1.1.9-2 2-2h2M17 3h2c1.1 0 2 .9 2 2v2M21 17v2c0 1.1-.9 2-2 2h-2M7 21H5c-1.1 0-2-.9-2-2v-2'], ['rect', 7, 7, 7, 5, 1], ['rect', 10, 12, 7, 5, 1]],
   ungroup: [['rect', 5, 4, 8, 6, 1], ['rect', 11, 14, 8, 6, 1]],
   bringForward: [['rect', 8, 8, 8, 8, 2], ['path', 'M4 10a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2M14 20a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2']],
   sendBackward: [['rect', 14, 14, 8, 8, 2], ['rect', 2, 2, 8, 8, 2], ['path', 'M7 14v1a2 2 0 0 0 2 2h1M14 7h1a2 2 0 0 1 2 2v1']],
-  // Paritas Figma (spec-canvas-shortcuts): bring-to-front/send-to-back.
+  // Figma parity (spec-canvas-shortcuts): bring-to-front/send-to-back.
   bringToFront: [['rect', 8, 8, 8, 8, 2], ['path', 'M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2']],
   sendToBack: [['rect', 8, 8, 8, 8, 2], ['path', 'M20 8a2 2 0 0 0 2-2 2 2 0 0 0-2-2h-10a2 2 0 0 0-2 2M4 8v6a2 2 0 0 0 2 2h2']],
   alignLeft: [['rect', 6, 14, 9, 6, 2], ['rect', 6, 4, 16, 6, 2], ['path', 'M2 2v20']],
@@ -154,7 +154,7 @@ const ICONS = {
     ['path', 'M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12'],
     ['path', 'M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17'],
   ],
-  // Panel Theme (epic token-tema story 3): ikon jenis token dan mode tema.
+  // Theme panel (token-theme epic story 3): token type icons and theme modes.
   palette: [
     ['path', 'M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z'],
     ['circle', 13.5, 6.5, 0.5],
@@ -174,7 +174,7 @@ const ICONS = {
   moon: [['path', 'M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401']],
   contrast: [['circle', 12, 12, 10], ['path', 'M12 18a6 6 0 0 0 0-12v12z']],
   diamond: [['path', 'M2.7 10.3a2.41 2.41 0 0 0 0 3.41l7.59 7.59a2.41 2.41 0 0 0 3.41 0l7.59-7.59a2.41 2.41 0 0 0 0-3.41l-7.59-7.59a2.41 2.41 0 0 0-3.41 0Z']],
-  // Komponen (desain bagian 08): master = component, instance = diamond.
+  // Components (design section 08): master = component, instance = diamond.
   component: [
     ['path', 'M15.536 11.293a1 1 0 0 0 0 1.414l2.376 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z'],
     ['path', 'M2.297 11.293a1 1 0 0 0 0 1.414l2.377 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414L6.088 8.916a1 1 0 0 0-1.414 0z'],
@@ -189,7 +189,7 @@ const ICONS = {
   squareDashedBottom: [['path', 'M5 21a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2M9 21h1M14 21h1']],
   link2: [['path', 'M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 1 1 0 10h-2M8 12h8']],
   unlink: [['path', 'm18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71M5.17 11.75l-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71M8 2v3M2 8h3M16 19v3M19 16h3']],
-  // Ekspor kode dan impor token (desain 09 Code).
+  // Code export and token import (design 09 Code).
   codeXml: [['path', 'm18 16 4-4-4-4'], ['path', 'm6 8-4 4 4 4'], ['path', 'm14.5 4-5 16']],
   fileCode: [['path', 'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'], ['path', 'M14 2v4a2 2 0 0 0 2 2h4'], ['path', 'M10 12.5 8 15l2 2.5'], ['path', 'm14 12.5 2 2.5-2 2.5']],
   fileType: [['path', 'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'], ['path', 'M14 2v4a2 2 0 0 0 2 2h4'], ['path', 'M9 13v-1h6v1'], ['path', 'M12 12v6'], ['path', 'M11 18h2']],
@@ -200,7 +200,7 @@ const ICONS = {
   code: [['path', 'm16 18 6-6-6-6M8 6l-6 6 6 6']],
   imageOff: [['path', 'M2 2l20 20'], ['path', 'M10.41 10.41a2 2 0 1 1-2.83-2.83'], ['path', 'M13.5 13.5 6 21'], ['path', 'M18 12l3 3'], ['path', 'M3.59 3.59A1.99 1.99 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.052-.22 1.41-.59'], ['path', 'M21 15V5a2 2 0 0 0-2-2H9']],
   clipboardPaste: [['path', 'M11 14h10'], ['path', 'M16 4h2a2 2 0 0 1 2 2v1.344'], ['path', 'm17 18 4-4-4-4'], ['path', 'M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113'], ['rect', 8, 2, 8, 4, 1]],
-  // Komentar (story 9.4): lucide message-circle / send-horizontal (kirim balasan).
+  // Comments (story 9.4): lucide message-circle / send-horizontal (send reply).
   messageCircle: [['path', 'M7.9 20A9 9 0 1 0 4 16.1L2 22Z']],
   sendHorizontal: [['path', 'M3.714 3.048a.498.498 0 0 0-.683.627l2.843 8.627a2 2 0 0 1 0 1.396l-2.842 8.627a.498.498 0 0 0 .682.627l18-8.5a.5.5 0 0 0 0-.904z'], ['path', 'M6 12h16']],
   paintbrush: [
@@ -208,11 +208,11 @@ const ICONS = {
     ['path', 'M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z'],
     ['path', 'M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15'],
   ],
-  // Prototipe (spec-prototype-mode): tombol Present dan bendera awal flow di canvas.
+  // Prototype (spec-prototype-mode): Present button and flow start flag on the canvas.
   play: [['path', 'm6 4 14 8-14 8V4z']],
   pause: [['rect', 6, 4, 4, 16, 1], ['rect', 14, 4, 4, 16, 1]],
   flag: [['path', 'M4 22V4c4-2 8 2 16 0v12c-8 2-12-2-16 0']],
-  // Panel Design ala Figma (spec-design-panel-figma): ikon baris field, toggle, dan efek.
+  // Figma-like Design panel (spec-design-panel-figma): field row, toggle and effect icons.
   gripVertical: [['circle', 9, 5, 1], ['circle', 9, 12, 1], ['circle', 9, 19, 1], ['circle', 15, 5, 1], ['circle', 15, 12, 1], ['circle', 15, 19, 1]],
   pipette: [['path', 'm2 22 1-1h3l9-9'], ['path', 'M3 21v-3l9-9'], ['path', 'm15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z']],
   droplet: [['path', 'M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z']],
@@ -266,9 +266,9 @@ export function Icon({ name, size = 16, className, style }: { name: IconName; si
 }
 
 /**
- * Mark brand penyedia sign-in (spec-first-run-signin): fill-based, bukan stroke lucide —
- * `google` memakai warna resmi multiwarna, `github` mengikuti `currentColor`. Bukan dari
- * `@lakar/icons` (larangan arah dependensi tetap berlaku); path inline dari mark resmi.
+ * Sign-in provider brand marks (spec-first-run-signin): fill based, not lucide strokes —
+ * `google` uses the official multicolor, `github` follows `currentColor`. Not from
+ * `@lakar/icons` (the dependency direction ban still applies); inline paths from the official marks.
  */
 const BRAND_ICONS = {
   google: [
@@ -298,8 +298,8 @@ export function BrandIcon({ name, size = 16, className }: { name: BrandIconName;
 }
 
 /**
- * Mark merek harness (monokrom `currentColor`, `harnessMarks.ts`) untuk tile agen berwarna; client tak dikenal →
- * ikon `squareTerminal`. `aria-hidden`: nama harness sudah tertulis di sebelah tile.
+ * Harness brand mark (monochrome `currentColor`, `harnessMarks.ts`) for colored agent tiles; unknown client →
+ * `squareTerminal` icon. `aria-hidden`: the harness name is already written next to the tile.
  */
 export function HarnessMark({ client, size = 16, className }: { client: string | undefined; size?: number; className?: string }): ReactElement {
   const name = harnessMarkOf(client);
@@ -315,7 +315,7 @@ export function HarnessMark({ client, size = 16, className }: { client: string |
   );
 }
 
-/** Glyph 16×16 tipe layer untuk baris pohon Layers (path data di layerIcons.ts; slot 16px, baris 28px). */
+/** 16×16 layer type glyph for Layers tree rows (path data in layerIcons.ts; 16px slot, 28px row). */
 export function LayerIcon({ name, size = 16, className, style }: { name: LayerIconName; size?: number; className?: string; style?: CSSProperties }): ReactElement {
   return (
     <svg data-icon={name} className={className} style={style} width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -326,9 +326,9 @@ export function LayerIcon({ name, size = 16, className, style }: { name: LayerIc
   );
 }
 
-/** Ikon tipe node untuk Layers dan Inspect. */
+/** Node type icon for Layers and Inspect. */
 export const NODE_ICON: Record<string, IconName> = {
-  // Desain (Layer Row): board memakai ikon frame (#) sama seperti frame.
+  // Design (Layer Row): a board uses the frame icon (#), same as a frame.
   board: 'frame',
   frame: 'frame',
   text: 'text',
@@ -338,7 +338,7 @@ export const NODE_ICON: Record<string, IconName> = {
   icon: 'star',
 };
 
-/** Logo Lakar asli (design/Lakar.svg): script "L" kaligrafi, fill via currentColor. */
+/** The real Lakar logo (design/Lakar.svg): calligraphic "L" script, filled via currentColor. */
 export function LakarMark({ size = 16, className, style }: { size?: number; className?: string; style?: CSSProperties }): ReactElement {
   return (
     <svg className={className} style={style} width={size} height={size} viewBox="125.17 12.32 1247.05 1478.38" aria-hidden="true" focusable="false">

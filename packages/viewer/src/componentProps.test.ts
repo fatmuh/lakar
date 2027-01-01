@@ -26,9 +26,9 @@ import {
 } from './componentProps.js';
 
 /**
- * Board Home: Wrap (WrapAAAA) > master Card (CardAAAA: teks TitleAAA, rect TagAAAAA, frame BodyAAAA > InnerAAA,
- * frame SideAAAA); prop `title` (bind Title content); slot `body` (Body). Instance InstAAAA (props title "X", isi slot
- * body = SlotAAAA) dan InstBBBB di Row (RowAAAAA, berisi LooseAAA juga).
+ * Board Home: Wrap (WrapAAAA) > master Card (CardAAAA: text TitleAAA, rect TagAAAAA, frame BodyAAAA > InnerAAA,
+ * frame SideAAAA); prop `title` (binds Title content); slot `body` (Body). Instance InstAAAA (props title "X", slot
+ * body content = SlotAAAA) and InstBBBB in Row (RowAAAAA, which also holds LooseAAA).
  */
 function doc(): LakarDocument {
   return {
@@ -84,8 +84,8 @@ function doc(): LakarDocument {
 }
 const info = (d = doc()) => componentInfo(d);
 
-describe('nama prop/slot', () => {
-  it('camelCase dari nama layer, fallback bila tidak sah, unik dengan sufiks', () => {
+describe('prop/slot names', () => {
+  it('camelCase from the layer name, fallback when invalid, unique with a suffix', () => {
     expect(camelName('Brand title', 'text')).toBe('brandTitle');
     expect(camelName('Side panel', 'content')).toBe('sidePanel');
     expect(camelName('123', 'text')).toBe('text');
@@ -101,8 +101,8 @@ describe('nama prop/slot', () => {
   });
 });
 
-describe('properti bind per tipe', () => {
-  it('text → content teks; boolean → visible kecuali akar; enum → properti string', () => {
+describe('bind property per type', () => {
+  it('text → text content; boolean → visible except the root; enum → string properties', () => {
     expect(bindProps('text', 'text', false)).toEqual(['content']);
     expect(bindProps('text', 'rect', false)).toEqual([]);
     expect(bindProps('boolean', 'rect', false)).toEqual(['visible']);
@@ -113,7 +113,7 @@ describe('properti bind per tipe', () => {
     expect(bindProps('text', 'icon', false)).toEqual(['icon']);
     expect(bindProps('enum', 'icon', false)).toEqual(['icon', 'color', 'blend']);
   });
-  it('teks baris: default dan target bind', () => {
+  it('text rows: default and bind target', () => {
     expect(defaultText({ name: 'a', type: 'text', default: 'Brand', binds: [] })).toBe('“Brand”');
     expect(defaultText({ name: 'a', type: 'enum', options: ['x', 'y', 'z'], default: 'x', binds: [] })).toBe('x · 3');
     const nameOf = (id: string) => ({ TitleAAA: 'Title' })[id];
@@ -126,8 +126,8 @@ describe('properti bind per tipe', () => {
   });
 });
 
-describe('definisi master', () => {
-  it('model baris props/slots dan frame kandidat slot', () => {
+describe('master definitions', () => {
+  it('props/slots row model and slot candidate frames', () => {
     const m = masterModel(doc(), 'CardAAAA')!;
     expect(m.props).toEqual([expect.objectContaining({ name: 'title', defaultText: '“Hi”', bindText: 'Title' })]);
     expect(m.slots).toEqual([{ name: 'body', nodeId: 'BodyAAAA', frameName: 'Body', countText: '1 layer' }]);
@@ -135,16 +135,16 @@ describe('definisi master', () => {
     expect(slotFrameCandidates(doc(), 'TitleAAA')).toEqual([]);
   });
 
-  it('tambah text tanpa teks bebas → tanpa bind; boolean/enum nama unik', () => {
+  it('add text without free text → no bind; unique boolean/enum names', () => {
     const d = doc();
     const text = addPropOps(d, 'CardAAAA', 'text')!;
-    // Title sudah terikat content; Inner adalah teks berikutnya.
+    // Title is already bound to content; Inner is the next text.
     expect(text.ops[0]).toMatchObject({ op: 'setComponent', id: 'CardAAAA', component: { props: [{ name: 'title' }, { name: 'inner', default: 'a', binds: [{ nodeId: 'InnerAAA', prop: 'content' }] }] } });
     expect(addPropOps(d, 'CardAAAA', 'enum')!.ops[0]).toMatchObject({ component: { props: [{}, { name: 'variant', type: 'enum', options: ['default', 'alternate'], default: 'default' }] } });
     expect(addPropOps(d, 'LooseAAA', 'boolean')).toBeUndefined();
   });
 
-  it('ubah prop: nama tidak sah ditolak, rename memigrasi instance, options merapikan default', () => {
+  it('change prop: invalid names rejected, rename migrates instances, options tidy the default', () => {
     const d = doc();
     expect(updatePropOps(d, info(d), 'CardAAAA', 'title', { name: 'body' })).toEqual({ error: expect.stringMatching(/already used/) });
     expect(updatePropOps(d, info(d), 'CardAAAA', 'nope', { name: 'x' })).toEqual({ error: expect.any(String) });
@@ -157,21 +157,21 @@ describe('definisi master', () => {
     const opt = updatePropOps(enumDoc, info(enumDoc), 'CardAAAA', 'tone', { options: ['c', 'a'] }) as any[];
     expect(opt[0].component.props[1]).toMatchObject({ options: ['c', 'a'], default: 'c' });
     expect(updatePropOps(enumDoc, info(enumDoc), 'CardAAAA', 'tone', { options: [] })).toEqual({ error: expect.any(String) });
-    // Options yang bukan nilai align → bind ke align teks mengganti options dengan nilai align teks.
+    // Options that are not align values → binding to text align replaces options with text align values.
     const replaced = updatePropOps(enumDoc, info(enumDoc), 'CardAAAA', 'tone', { binds: [{ nodeId: 'TitleAAA', prop: 'align' }] }) as any[];
     expect(replaced[0].component.props[1]).toMatchObject({ options: ['left', 'center', 'right', 'justify'], default: 'left' });
-    // Frame align → nilai Align skema; options yang sudah cocok dipertahankan.
+    // Frame align → schema Align values; options that already fit are kept.
     const frame = updatePropOps(enumDoc, info(enumDoc), 'CardAAAA', 'tone', { binds: [{ nodeId: 'BodyAAAA', prop: 'align' }] }) as any[];
     expect(frame[0].component.props[1]).toMatchObject({ options: ['start', 'center', 'end', 'stretch'], default: 'start' });
     (enumDoc.pages[0]!.children[0] as any).children[0].children[0].component.props[1] = { name: 'tone', type: 'enum', options: ['center', 'end'], default: 'end', binds: [{ nodeId: 'BodyAAAA', prop: 'align' }] };
     expect(updatePropOps(enumDoc, info(enumDoc), 'CardAAAA', 'tone', { binds: [{ nodeId: 'CardAAAA', prop: 'justify' }] })).toEqual([
       expect.objectContaining({ component: expect.objectContaining({ props: [expect.anything(), expect.objectContaining({ options: ['center', 'end'], default: 'end' })] }) }),
     ]);
-    // Options diketik harus nilai sah properti ber-enum yang terikat.
+    // Typed options must be valid values of the bound enum property.
     expect(updatePropOps(enumDoc, info(enumDoc), 'CardAAAA', 'tone', { options: ['center', 'middle'] })).toEqual({ error: expect.stringMatching(/Align must be among: start, center, end, stretch/) });
   });
 
-  it('ubah default: text, boolean, enum', () => {
+  it('change default: text, boolean, enum', () => {
     const d = doc();
     const def = (d.pages[0]!.children[0] as any).children[0].children[0].component;
     def.props.push({ name: 'show', type: 'boolean', default: true, binds: [] }, { name: 'tone', type: 'enum', options: ['a', 'b'], default: 'a', binds: [] });
@@ -181,7 +181,7 @@ describe('definisi master', () => {
     expect((updatePropOps(d, info(d), 'CardAAAA', 'tone', { default: 'zz' }) as any[])).toEqual([]);
   });
 
-  it('options enum berubah → nilai instance yang hilang dibuang; rename membuang nilai yatim bernama sama', () => {
+  it('enum options change → missing instance values dropped; rename drops orphaned values of the same name', () => {
     const d = doc();
     const card = (d.pages[0]!.children[0] as any).children[0].children[0];
     card.component.props.push({ name: 'tone', type: 'enum', options: ['a', 'b'], default: 'a', binds: [] });
@@ -197,7 +197,7 @@ describe('definisi master', () => {
     ]);
   });
 
-  it('hapus prop membuang nilai instance (props:null bila kosong)', () => {
+  it('removing a prop drops instance values (props:null when empty)', () => {
     const d = doc();
     expect(removePropOps(d, info(d), 'CardAAAA', 'title')).toEqual([
       { op: 'setComponent', id: 'CardAAAA', component: { props: [], slots: [{ name: 'body', nodeId: 'BodyAAAA' }] } },
@@ -206,7 +206,7 @@ describe('definisi master', () => {
     expect(removePropOps(d, info(d), 'CardAAAA', 'nope')).toEqual([]);
   });
 
-  it('slot: tandai frame turunan, rename memindah isi instance, lepas', () => {
+  it('slot: mark a descendant frame, rename moves instance contents, unmark', () => {
     const d = doc();
     expect(addSlotOps(d, 'CardAAAA', 'SideAAAA')).toMatchObject({ name: 'sidePanel', ops: [{ component: { slots: [{ name: 'body' }, { name: 'sidePanel', nodeId: 'SideAAAA' }] } }] });
     expect(addSlotOps(d, 'CardAAAA', 'CardAAAA')).toBeUndefined();
@@ -218,7 +218,7 @@ describe('definisi master', () => {
     expect(removeSlotOps(d, 'CardAAAA', 'body')).toEqual([{ op: 'setComponent', id: 'CardAAAA', component: { props: expect.any(Array), slots: [] } }]);
   });
 
-  it('frame di dalam master → info slot; master sendiri/node luar/isi slot instance → tidak', () => {
+  it('frame inside a master → slot info; the master itself/outside nodes/instance slot contents → no', () => {
     const d = doc();
     expect(masterOfNode(info(d), 'InnerAAA')).toBe('CardAAAA');
     expect(masterOfNode(info(d), 'CardAAAA')).toBeUndefined();
@@ -230,8 +230,8 @@ describe('definisi master', () => {
   });
 });
 
-describe('instance: nilai props dan isi slot', () => {
-  it('model: nilai efektif dan baris slot (isi instance vs default master)', () => {
+describe('instance: prop values and slot contents', () => {
+  it('model: effective values and slot rows (instance contents vs master default)', () => {
     const d = doc();
     expect(instanceModel(d, info(d), 'InstAAAA')).toEqual({
       instanceId: 'InstAAAA',
@@ -244,7 +244,7 @@ describe('instance: nilai props dan isi slot', () => {
     expect(propValue({ name: 'tone', type: 'enum', options: ['a'], default: 'a', binds: [] }, { tone: 'zz' })).toBe('a');
   });
 
-  it('set nilai: = default membuang kunci, tanpa perubahan → [], tipe salah → []', () => {
+  it('set value: = default removes the key, no change → [], wrong type → []', () => {
     const d = doc();
     expect(setInstancePropOps(d, info(d), 'InstAAAA', 'title', 'Hi')).toEqual([{ op: 'update', id: 'InstAAAA', patch: { props: null } }]);
     expect(setInstancePropOps(d, info(d), 'InstAAAA', 'title', 'X')).toEqual([]);
@@ -254,11 +254,11 @@ describe('instance: nilai props dan isi slot', () => {
     expect(setInstancePropOps(d, info(d), 'InstBBBB', 'nope', 'Y')).toEqual([]);
   });
 
-  it('kandidat pindah: tanpa board, instance itu, leluhurnya, master dan leluhurnya', () => {
+  it('move candidates: without boards, the instance itself, its ancestors, the master and its ancestors', () => {
     const d = doc();
-    // Row = leluhur InstAAAA, Wrap = leluhur master: tidak ditawarkan, tetapi isi lainnya ditawarkan.
+    // Row = ancestor of InstAAAA, Wrap = ancestor of the master: not offered, but their other contents are.
     expect(moveCandidates(d, info(d), 'InstAAAA').map((c) => c.id)).toEqual(['InstBBBB', 'LooseAAA']);
-    // Master lain beserta isinya juga tidak ditawarkan.
+    // Other masters and their contents are not offered either.
     (d.pages[0]!.children[0] as any).children[1].children.push({ id: 'OtherAAA', type: 'frame', name: 'Other', component: { props: [], slots: [] }, children: [{ id: 'OtherKid', type: 'rect', name: 'Kid' }] });
     expect(moveCandidates(d, info(d), 'InstAAAA').map((c) => c.id)).toEqual(['InstBBBB', 'LooseAAA']);
   });

@@ -1,4 +1,4 @@
-// Kontrol vektor panel Design (epic paste-vektor story 2, AD-14; desain J7AmQi/S8w37): parser Dash/Miter dan op update.
+// Design panel vector controls (paste-vector epic story 2, AD-14; design J7AmQi/S8w37): Dash/Miter parsers and update ops.
 import { describe, expect, it } from 'vitest';
 import { formatDash, isVectorSelection, parseDash, parseMiter, readField, setVector, vectorValue, type DesignTarget, type Raw } from './designModel.js';
 
@@ -12,8 +12,8 @@ const t = (id: string, type: string, stored: Raw = {}): DesignTarget => ({
 });
 const patches = (ops: unknown[]) => ops.map((o) => (o as { id: string; patch: Raw }).patch);
 
-describe('kontrol vektor', () => {
-  it('hanya untuk seleksi yang semuanya path', () => {
+describe('vector controls', () => {
+  it('only for selections that are all paths', () => {
     expect(isVectorSelection([t('a', 'path')])).toBe(true);
     expect(isVectorSelection([t('a', 'path'), t('b', 'rect')])).toBe(false);
     expect(isVectorSelection([])).toBe(false);
@@ -35,7 +35,7 @@ describe('kontrol vektor', () => {
     expect(parseDash(text)).toEqual(out);
   });
 
-  it('formatDash dan parseMiter', () => {
+  it('formatDash and parseMiter', () => {
     expect(formatDash([4, 2])).toBe('4 2');
     expect(formatDash(undefined)).toBe('');
     expect(parseMiter('8')).toBe(8);
@@ -43,7 +43,7 @@ describe('kontrol vektor', () => {
     expect(parseMiter('101')).toBeUndefined();
   });
 
-  it('nilai kosong tampil sebagai bawaan (Butt, Miter, 4, Nonzero)', () => {
+  it('empty values show the defaults (Butt, Miter, 4, Nonzero)', () => {
     const n = t('a', 'path');
     expect(readField([n], (x) => vectorValue(x, 'strokeLinecap'))).toMatchObject({ value: 'butt' });
     expect(readField([n], (x) => vectorValue(x, 'strokeLinejoin'))).toMatchObject({ value: 'miter' });
@@ -52,7 +52,7 @@ describe('kontrol vektor', () => {
     expect(readField([n, t('b', 'path', { strokeLinecap: 'round' })], (x) => vectorValue(x, 'strokeLinecap'))).toEqual({ mixed: true });
   });
 
-  it('setiap kontrol menulis satu properti bertipe ke setiap path (satu commit per edit)', () => {
+  it('every control writes one typed property to each path (one commit per edit)', () => {
     const ts = [t('a', 'path'), t('b', 'path', { strokeLinecap: 'round' })];
     expect(patches(setVector(ts, 'strokeLinecap', 'round'))).toEqual([{ strokeLinecap: 'round' }]);
     expect(patches(setVector(ts, 'strokeLinejoin', 'bevel'))).toEqual([{ strokeLinejoin: 'bevel' }, { strokeLinejoin: 'bevel' }]);

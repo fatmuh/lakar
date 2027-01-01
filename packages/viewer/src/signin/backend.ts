@@ -1,28 +1,28 @@
-// Seam backend alur sign-in (AD-C10): komponen inti `SignInFlow` + hook `useSignInFlow` tidak tahu siapa yang
-// mengirim email/verifikasi OTP/membuka OAuth. Desktop memakai daemon (`daemonBackend.ts`), bundle login web
-// memakai endpoint JSON api cloud (`login/webBackend.ts`). Hanya tipe — tanpa impor runtime.
+// Backend seam of the sign-in flow (AD-C10): the core component `SignInFlow` + the `useSignInFlow` hook do not know who
+// sends the email/verifies the OTP/opens OAuth. Desktop uses the daemon (`daemonBackend.ts`), the web login bundle
+// uses the cloud api JSON endpoints (`login/webBackend.ts`). Types only — no runtime imports.
 import type { CloudUser } from '../api';
 
-/** `desktop` = gate aplikasi (daemon + SSE); `web` = halaman OAuth api/gateway (navigasi tab yang sama). */
+/** `desktop` = app gate (daemon + SSE); `web` = api/gateway OAuth page (same tab navigation). */
 export type SignInVariant = 'desktop' | 'web';
 
 /**
- * Hasil membuka OAuth:
- * - `opened`: URL dibuka di jendela/browser lain; `reopen` membukanya lagi ("Open browser again").
- * - `navigating`: tab ini sedang berpindah ke provider — tidak ada layar waiting.
- * - `blocked`: pop-up diblokir browser.
- * - `no-url`: service tidak memberi URL start.
+ * Result of opening OAuth:
+ * - `opened`: URL opened in another window/browser; `reopen` opens it again ("Open browser again").
+ * - `navigating`: this tab is moving to the provider — no waiting screen.
+ * - `blocked`: popup blocked by the browser.
+ * - `no-url`: the service gave no start URL.
  */
 export type OAuthStartOutcome = { kind: 'opened'; reopen(): Promise<void> } | { kind: 'navigating' } | { kind: 'blocked' } | { kind: 'no-url' };
 
 export type SignInBackend = {
   /**
-   * Mulai OAuth. Implementasi yang membuka jendela baru WAJIB melakukannya sinkron sebelum `await` pertama
-   * (masih dalam user activation klik); kegagalan sesudahnya menutup jendela itu lalu melempar error.
+   * Start OAuth. An implementation opening a new window MUST do it synchronously before the first `await`
+   * (still within the click's user activation); a later failure closes that window then throws.
    */
   startOAuth(provider: 'google' | 'github'): Promise<OAuthStartOutcome>;
-  /** Kirim SATU email sign-in (kode + link); `method` hanya memilih layar awal. */
+  /** Send ONE sign-in email (code + link); `method` only picks the first screen. */
   sendEmail(email: string, method: 'otp' | 'link'): Promise<void>;
-  /** Verifikasi OTP: `user` bila session sudah dibuat di tempat; `navigating` bila tab berpindah ke redirect. */
+  /** Verify the OTP: `user` when the session is created in place; `navigating` when the tab moves to a redirect. */
   verifyOtp(email: string, code: string): Promise<{ user?: CloudUser; navigating?: boolean }>;
 };

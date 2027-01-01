@@ -1,5 +1,5 @@
-// Identitas dan warna agen di luar canvas (spec-agent-identity-history): warna sesi Live yang sama untuk canvas,
-// panel Activity, badge Live, dan Connections; nama harness dari `agent` untuk History, Last agent, dan header file.
+// Agent identity and color outside the canvas (spec-agent-identity-history): the same Live session color for the canvas,
+// Activity panel, Live badge, and Connections; harness name from `agent` for History, Last agent, and file header.
 import { describe, expect, it } from 'vitest';
 import { activityReducer, initialActivity, sessionsForSlug, type ActivityCall, type ActivitySession, type ActivityState } from './activity.ts';
 import { liveSessionColors, sessionColor } from './agentEffects.ts';
@@ -23,7 +23,7 @@ function state(sessions: ActivitySession[], calls: Partial<ActivityCall>[]): Act
   return s;
 }
 
-// Dua sesi Claude Code di dokumen `a` (yang lebih tua warna Lakar, kedua violet) + Codex di dokumen `b`.
+// Two Claude Code sessions on document `a` (the older is Lakar color, the second violet) + Codex on document `b`.
 const first: ActivitySession = { id: 's1', client: 'lakar-mcp', agent: 'claude-code', activeSlug: 'a', createdAt: iso(T0 - 2000), executes: 0 };
 const second: ActivitySession = { id: 's2', client: 'lakar-mcp', agent: 'claude-code', activeSlug: 'a', createdAt: iso(T0 - 1000), executes: 0 };
 const codex: ActivitySession = { id: 's3', client: 'lakar-mcp', agent: 'codex-mcp-client', activeSlug: 'b', createdAt: iso(T0), executes: 0 };
@@ -38,7 +38,7 @@ const twoClaudes = () =>
     ],
   );
 
-/** Sama tanpa call yang masih berjalan (bisa menjadi idle). */
+/** Same without the still running call (can become idle). */
 const finished = () =>
   state(
     [first, second, codex],
@@ -50,7 +50,7 @@ const finished = () =>
   );
 
 describe('liveSessionColors / sessionColor', () => {
-  it('sesi Claude kedua violet; sesi idle tidak dibagi dan memakai warna Lakar', () => {
+  it('the second Claude session is violet; idle sessions are not shared and use the Lakar color', () => {
     const s = twoClaudes();
     const colors = liveSessionColors(sessionsForSlug(s, 'a', T0 + 1000));
     expect(colors).toEqual(
@@ -59,14 +59,14 @@ describe('liveSessionColors / sessionColor', () => {
         ['s2', 'violet'],
       ]),
     );
-    // Codex bukan sesi dokumen `a`: warna Lakar.
+    // Codex is not a session of document `a`: Lakar color.
     expect(sessionColor(colors, codex)).toBe('lakar');
-    // Semua idle → peta kosong; sesi tetap mendapat warna Lakar.
+    // All idle → empty map; sessions still get the Lakar color.
     expect(liveSessionColors(sessionsForSlug(finished(), 'a', T0 + 3_600_000)).size).toBe(0);
     expect(sessionColor(new Map(), { id: 'x' })).toBe('lakar');
   });
 
-  it('warna panel/badge sama dengan kursor canvas', () => {
+  it('panel/badge color equals the canvas cursor', () => {
     const s = twoClaudes();
     const now = T0 + 1000;
     const index = new Map<string, NodeInfo>([['B1', { id: 'B1', name: 'Home', type: 'board', boardId: 'B1', pageIndex: 0, path: [], parentId: undefined }]]);
@@ -74,12 +74,12 @@ describe('liveSessionColors / sessionColor', () => {
     const live = liveDocs(s, now);
     const byId = new Map(presence.map((p) => [p.session, p.color]));
     expect(byId.get('s2')).toBe('violet');
-    // Badge Live dokumen `a` = sesi yang sedang berjalan (s2), warnanya sama dengan kursornya.
+    // Live badge of document `a` = the running session (s2), same color as its cursor.
     expect(live.get('a')).toEqual({ label: 'Claude Code', color: byId.get('s2'), running: true });
     expect(live.get('b')).toEqual({ label: 'Codex', color: 'lakar', running: false });
   });
 
-  it('Connections: sesi Live memakai warna sesi dokumennya, sesi idle warna Lakar', () => {
+  it('Connections: Live sessions use their document session color, idle sessions the Lakar color', () => {
     const rows = agentRows(twoClaudes(), T0 + 1000);
     expect(Object.fromEntries(rows.map((r) => [r.id, r.color]))).toEqual({ s1: 'lakar', s2: 'violet', s3: 'lakar' });
     const idle = agentRows(finished(), T0 + 3_600_000);
@@ -87,11 +87,11 @@ describe('liveSessionColors / sessionColor', () => {
   });
 });
 
-describe('nama harness di History, Last agent, dan header file', () => {
-  it('lastAgentView: agent didahulukan atas client; viewer tetap You; tanpa keduanya → tidak diketahui', () => {
+describe('harness name in History, Last agent, and file header', () => {
+  it('lastAgentView: agent takes priority over client; viewer stays You; without both → unknown', () => {
     expect(lastAgentView('lakar-mcp', 'claude-code')).toEqual({ label: 'Claude Code', initial: 'C', kind: 'agent' });
     expect(lastAgentView('lakar-mcp', 'codex-mcp-client')).toEqual({ label: 'Codex', initial: 'X', kind: 'codex' });
-    // Entri lama tanpa agent: perilaku lama.
+    // Old entries without agent: old behavior.
     expect(lastAgentView('lakar-mcp')).toEqual({ label: 'MCP agent', initial: 'M', kind: 'agent' });
     expect(lastAgentView('lakar-mcp', undefined)).toEqual({ label: 'MCP agent', initial: 'M', kind: 'agent' });
     expect(lastAgentView('lakar-viewer', 'claude-code')).toEqual({ label: 'You', initial: 'Y', kind: 'user' });
@@ -99,7 +99,7 @@ describe('nama harness di History, Last agent, dan header file', () => {
     expect(lastAgentView(undefined, undefined)).toBeUndefined();
   });
 
-  it('fileMeta: agent didahulukan atas client', () => {
+  it('fileMeta: agent takes priority over client', () => {
     const label = (c: string | undefined) => (c === 'claude-code' ? 'Claude Code' : c === 'lakar-mcp' ? 'MCP agent' : (c ?? 'Agent'));
     const ago = () => 'just now';
     expect(fileMeta({ count: 2, top: { at: 'x', client: 'lakar-mcp', agent: 'claude-code' } }, 1, 0, ago, label)).toBe('Updated just now by Claude Code');

@@ -1,9 +1,9 @@
-// Tema viewer: nilai tersimpan, resolusi system, dan penerapan atribut `data-theme` (global DOM dipalsukan).
+// Viewer theme: stored value, system resolution, and applying the `data-theme` attribute (DOM globals faked).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { desktopInvoke, parseTheme, resolveTheme } from './theme.ts';
 
 describe('desktopInvoke', () => {
-  it('hanya bila __TAURI__.core.invoke berupa fungsi', () => {
+  it('only when __TAURI__.core.invoke is a function', () => {
     const invoke = () => Promise.resolve();
     expect(desktopInvoke({ __TAURI__: { core: { invoke } } })).toBe(invoke);
     for (const g of [undefined, null, {}, { __TAURI__: {} }, { __TAURI__: { core: { invoke: 'x' } } }]) {
@@ -13,13 +13,13 @@ describe('desktopInvoke', () => {
 });
 
 describe('parseTheme / resolveTheme', () => {
-  it('nilai sah dipakai, selain itu system', () => {
+  it('a valid value is used, otherwise system', () => {
     expect(parseTheme('light')).toBe('light');
     expect(parseTheme('dark')).toBe('dark');
     expect(parseTheme('system')).toBe('system');
     for (const v of ['blue', '', null, undefined, 1, 'Dark']) expect(parseTheme(v)).toBe('system');
   });
-  it('system mengikuti OS; light/dark tidak', () => {
+  it('system follows the OS; light/dark do not', () => {
     expect(resolveTheme('system', true)).toBe('dark');
     expect(resolveTheme('system', false)).toBe('light');
     expect(resolveTheme('light', true)).toBe('light');
@@ -65,7 +65,7 @@ describe('initTheme / setTheme', () => {
 
   const load = () => import('./theme.ts');
 
-  it('tersimpan light → terang walau OS gelap', async () => {
+  it('stored light → light even if the OS is dark', async () => {
     store.set('lakar.viewer.theme', 'light');
     osDark = true;
     const t = await load();
@@ -74,7 +74,7 @@ describe('initTheme / setTheme', () => {
     expect(t.getThemePref()).toBe('light');
   });
 
-  it('nilai rusak atau akses melempar → system', async () => {
+  it('broken value or throwing access → system', async () => {
     store.set('lakar.viewer.theme', 'blue');
     osDark = true;
     let t = await load();
@@ -87,11 +87,11 @@ describe('initTheme / setTheme', () => {
     t = await load();
     t.initTheme();
     expect(t.getThemePref()).toBe('system');
-    t.setTheme('dark'); // simpan gagal → tetap diterapkan
+    t.setTheme('dark'); // save fails → still applied
     expect(html.dataset.theme).toBe('dark');
   });
 
-  it('system ikut perubahan OS; setTheme menyimpan dan memberi tahu', async () => {
+  it('system follows OS changes; setTheme saves and notifies', async () => {
     const t = await load();
     t.initTheme();
     expect(html.dataset.theme).toBe('light');
@@ -104,11 +104,11 @@ describe('initTheme / setTheme', () => {
     expect(t.getThemePref()).toBe('light');
     expect(store.get('lakar.viewer.theme')).toBe('light');
     expect(html.dataset.theme).toBe('light');
-    for (const l of mqListeners) l(); // OS berubah tidak memengaruhi pilihan tetap
+    for (const l of mqListeners) l(); // an OS change does not affect a fixed choice
     expect(html.dataset.theme).toBe('light');
   });
 
-  it('subscribeTheme: sekali per perubahan, termasuk storage key null', async () => {
+  it('subscribeTheme: once per change, including a null storage key', async () => {
     const t = await load();
     t.initTheme();
     let calls = 0;
@@ -126,7 +126,7 @@ describe('initTheme / setTheme', () => {
     expect(calls).toBe(2);
   });
 
-  it('aplikasi desktop: pilihan dikirim ke set_ui_theme saat mulai dan saat berubah', async () => {
+  it('desktop app: the choice is sent to set_ui_theme at start and on change', async () => {
     const calls: unknown[] = [];
     const win = globalThis.window as unknown as Record<string, unknown>;
     win.__TAURI__ = { core: { invoke: (cmd: string, args: unknown) => (calls.push([cmd, args]), Promise.resolve()) } };
@@ -134,7 +134,7 @@ describe('initTheme / setTheme', () => {
     const t = await load();
     t.initTheme();
     expect(calls).toEqual([['set_ui_theme', { theme: 'dark' }]]);
-    t.setTheme('dark'); // tidak berubah → tidak dikirim lagi
+    t.setTheme('dark'); // unchanged → not sent again
     t.setTheme('system');
     expect(calls).toEqual([
       ['set_ui_theme', { theme: 'dark' }],
@@ -142,7 +142,7 @@ describe('initTheme / setTheme', () => {
     ]);
   });
 
-  it('aplikasi desktop: invoke menolak atau melempar → tema tetap diterapkan', async () => {
+  it('desktop app: invoke rejects or throws → theme still applied', async () => {
     const win = globalThis.window as unknown as Record<string, unknown>;
     win.__TAURI__ = {
       core: {
@@ -160,14 +160,14 @@ describe('initTheme / setTheme', () => {
     expect(html.dataset.theme).toBe('dark');
   });
 
-  it('perubahan dari tab lain (storage) ikut diterapkan', async () => {
+  it('changes from another tab (storage) are applied too', async () => {
     const t = await load();
     t.initTheme();
     store.set('lakar.viewer.theme', 'dark');
     for (const l of winListeners.get('storage') ?? []) l({ key: 'lakar.viewer.theme' });
     expect(t.getThemePref()).toBe('dark');
     expect(html.dataset.theme).toBe('dark');
-    // kunci lain diabaikan
+    // other keys are ignored
     store.set('lakar.viewer.theme', 'light');
     for (const l of winListeners.get('storage') ?? []) l({ key: 'lakar.viewer.view' });
     expect(t.getThemePref()).toBe('dark');

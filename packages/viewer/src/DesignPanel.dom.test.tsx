@@ -1,7 +1,7 @@
-// Panel Design — struktur spec-design-panel-figma (desain design-panel-figma.pen): seksi urut Position →
-// Auto layout → Appearance → Fill → Stroke → Effects → Animation → Theme → Export → Code; bilah align di atas Position,
-// chip sizing di field W/H, arah 3 ikon + toggle Wrap/Stretch, grid alignment 3×3, padding sumbu/4 sisi,
-// Appearance (Opacity + Radius + blend di header), dan Effects sebagai daftar baris bertipe.
+// Design panel — spec-design-panel-figma structure (design design-panel-figma.pen): sections in order Position →
+// Auto layout → Appearance → Fill → Stroke → Effects → Animation → Theme → Export → Code; align bar above Position,
+// sizing chips in the W/H fields, 3 direction icons + Wrap/Stretch toggles, 3×3 alignment grid, padding axes/4 sides,
+// Appearance (Opacity + Radius + blend in the header), and Effects as a list of typed rows.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { DocOp, LakarDocument } from '@lakar/schema';
@@ -35,8 +35,8 @@ function panel(targets: DesignTarget[], editable = true, extra: Partial<DesignPa
   return onCommit;
 }
 
-describe('DesignPanel — struktur seksi (spec-design-panel-figma)', () => {
-  it('frame: urutan judul Position → Auto layout → Appearance → Fill → Stroke → Effects → Animation, lalu Theme/Export/Code', () => {
+describe('DesignPanel — section structure (spec-design-panel-figma)', () => {
+  it('frame: title order Position → Auto layout → Appearance → Fill → Stroke → Effects → Animation, then Theme/Export/Code', () => {
     panel([t('a', {})], true, { onExportCode: vi.fn() });
     const headings = screen.getAllByRole('heading').map((h) => h.textContent);
     expect(headings).toEqual(['Position', 'Auto layout', 'Appearance', 'Fill', 'Stroke', 'Effects', 'Animation', 'Code']);
@@ -44,7 +44,7 @@ describe('DesignPanel — struktur seksi (spec-design-panel-figma)', () => {
     screen.getByRole('button', { name: /^Export[A-Z]/ });
   });
 
-  it('Position: field X/Y/W/H dengan chip sizing di ujung W/H; bilah align saat multi-seleksi', () => {
+  it('Position: X/Y/W/H fields with sizing chips at the end of W/H; align bar on multi-selection', () => {
     const run = vi.fn();
     const enabled = new Proxy({} as Record<EditAction, boolean>, { get: () => true });
     const align = { enabled, run };
@@ -53,7 +53,7 @@ describe('DesignPanel — struktur seksi (spec-design-panel-figma)', () => {
     screen.getByLabelText('Y');
     screen.getByLabelText('W');
     screen.getByLabelText('H');
-    // Paritas Figma UI3: 2 kelompok × 3 align; distribute di menu "···".
+    // Figma UI3 parity: 2 groups × 3 aligns; distribute in the "···" menu.
     screen.getByRole('button', { name: 'Align left' });
     expect(screen.queryByRole('button', { name: 'Distribute horizontally' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'More alignment actions' }));
@@ -64,12 +64,12 @@ describe('DesignPanel — struktur seksi (spec-design-panel-figma)', () => {
     expect(run).toHaveBeenCalledWith('align-left');
   });
 
-  it('chip sizing: nama aksesibel memuat teks terlihat ("Width sizing: Fixed")', () => {
+  it('sizing chip: the accessible name holds the visible text ("Width sizing: Fixed")', () => {
     panel([t('a', { width: 100 })]);
     screen.getByRole('button', { name: 'Width sizing: Fixed' });
   });
 
-  it('chip sizing: menu Fixed/Hug/Fill dengan item aktif; pilih Fill → {width:"fill"}', async () => {
+  it('sizing chip: Fixed/Hug/Fill menu with the active item; picking Fill → {width:"fill"}', async () => {
     const onCommit = panel([t('a', { width: 100 })]);
     fireEvent.click(screen.getByRole('button', { name: /Width sizing/ }));
     const fill = await screen.findByRole('menuitemradio', { name: 'Fill' });
@@ -78,7 +78,7 @@ describe('DesignPanel — struktur seksi (spec-design-panel-figma)', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { width: 'fill' } }], 'Change width sizing'));
   });
 
-  it('board: field W tanpa chip (lebar selalu angka), chip H hanya Fixed/Hug', async () => {
+  it('board: W field without chip (width is always a number), H chip only Fixed/Hug', async () => {
     panel([t('a', { width: 1440, height: 800 }, { type: 'board' })], true);
     expect(screen.queryByRole('button', { name: /Width sizing/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Height sizing/ }));
@@ -87,7 +87,7 @@ describe('DesignPanel — struktur seksi (spec-design-panel-figma)', () => {
     expect(screen.queryByRole('menuitemradio', { name: 'Fill' })).toBeNull();
   });
 
-  it('frame: W/H di dalam seksi Auto layout sesudah baris arah (desain badge 2)', () => {
+  it('frame: W/H inside the Auto layout section after the direction row (design badge 2)', () => {
     panel([t('a', { layout: 'row', width: 100, height: 50 })]);
     const position = screen.getByText('Position').closest('section')!;
     expect(within(position).queryByLabelText('W')).toBeNull();
@@ -98,14 +98,14 @@ describe('DesignPanel — struktur seksi (spec-design-panel-figma)', () => {
 });
 
 describe('DesignPanel — Auto layout', () => {
-  it('arah 3 ikon (Vertical/Horizontal/Grid); "−" di header menulis {layout:null, wrap:null}', async () => {
+  it('3 direction icons (Vertical/Horizontal/Grid); "−" in the header writes {layout:null, wrap:null}', async () => {
     const onCommit = panel([t('a', { layout: 'row', wrap: true })]);
     screen.getByRole('group', { name: 'Direction' });
     fireEvent.click(screen.getByRole('button', { name: 'Remove auto layout' }));
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { layout: null, wrap: null } }], 'Remove auto layout'));
   });
 
-  it('tanpa auto layout: "+" di header menambah column; tombol Wrap/Stretch tersembunyi', async () => {
+  it('without auto layout: "+" in the header adds column; Wrap/Stretch buttons hidden', async () => {
     const onCommit = panel([t('a', {})]);
     expect(screen.queryByRole('button', { name: 'Wrap' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Stretch' })).toBeNull();
@@ -113,13 +113,13 @@ describe('DesignPanel — Auto layout', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { layout: 'column' } }], 'Add auto layout'));
   });
 
-  it('pilih Grid di segmented arah → enterGrid (layout grid + wrap null + kolom fr)', async () => {
+  it('picking Grid in the direction segmented control → enterGrid (layout grid + wrap null + fr columns)', async () => {
     const onCommit = panel([t('a', { layout: 'row', wrap: true })]);
     fireEvent.click(screen.getByRole('button', { name: 'Grid' }));
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { layout: 'grid', wrap: null, gridTemplateColumns: [{ fr: 1 }] } }], 'Change layout direction'));
   });
 
-  it('toggle Wrap (satu tombol): off → {wrap:true}; on → {wrap:null}', async () => {
+  it('Wrap toggle (one button): off → {wrap:true}; on → {wrap:null}', async () => {
     const onCommit = panel([t('a', { layout: 'row' })]);
     const wrap = screen.getByRole('button', { name: 'Wrap' });
     expect(wrap.getAttribute('aria-pressed')).toBe('false');
@@ -127,65 +127,65 @@ describe('DesignPanel — Auto layout', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { wrap: true } }], 'Change wrap'));
   });
 
-  it('wrap:true → toggle aktif; klik menulis {wrap:null}', async () => {
+  it('wrap:true → toggle active; click writes {wrap:null}', async () => {
     const onCommit = panel([t('a', { layout: 'row', wrap: true })]);
     fireEvent.click(screen.getByRole('button', { name: 'Wrap' }));
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { wrap: null } }], 'Change wrap'));
   });
 
-  it('toggle Stretch menulis align stretch; klik lagi kembali ke start', async () => {
+  it('Stretch toggle writes align stretch; clicking again returns to start', async () => {
     const onCommit = panel([t('a', { layout: 'column' })]);
     fireEvent.click(screen.getByRole('button', { name: 'Stretch' }));
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { align: 'stretch' } }], 'Change align'));
   });
 
-  it('Stretch off mengembalikan align terakhir (Figma), bukan selalu start', async () => {
+  it('Stretch off restores the last align (Figma), not always start', async () => {
     const onCommit = vi.fn(async (_ops: DocOp[], _label: string) => true);
     const props = { path: ['Board', 'Frame'], editable: true, fonts: [], inspectNode: undefined, rev: 1, onCommit, doc: DOC, slug: 'doc' };
     const ui = renderUi(<DesignPanel targets={[t('a', { layout: 'column', align: 'center' })]} {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'Stretch' }));
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { align: 'stretch' } }], 'Change align'));
-    // Dokumen memperbarui target → align stretch (rev naik agar antrean commit jalan); align lama tetap diingat.
+    // The document updates the target → align stretch (rev up so the commit queue runs); the old align is still remembered.
     ui.rerender(<DesignPanel targets={[t('a', { layout: 'column', align: 'stretch' })]} {...props} rev={2} />);
     fireEvent.click(screen.getByRole('button', { name: 'Stretch' }));
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { align: 'center' } }], 'Change align'));
   });
 
-  it('grid alignment 3×3: klik sel menulis align+justify dalam satu commit', async () => {
+  it('3×3 alignment grid: clicking a cell writes align+justify in one commit', async () => {
     const onCommit = panel([t('a', { layout: 'row' })]);
     fireEvent.click(screen.getByRole('button', { name: 'Align center, justify center' }));
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { align: 'center', justify: 'center' } }], 'Change alignment'));
   });
 
-  it('grid arah column: baris sel = justify (sumbu utama vertikal), kolom sel = align', async () => {
+  it('column direction grid: cell row = justify (vertical main axis), cell column = align', async () => {
     const onCommit = panel([t('a', { layout: 'column' })]);
-    // Sel kiri-bawah pada layout kolom: justify end + align start (temuan review HIGH #1).
+    // Bottom left cell in a column layout: justify end + align start (review finding HIGH #1).
     fireEvent.click(screen.getByRole('button', { name: 'Align start, justify end' }));
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { align: 'start', justify: 'end' } }], 'Change alignment'));
   });
 
-  it('grid arah column: sel aktif mengikuti justify (sumbu utama vertikal)', () => {
+  it('column-direction grid: the active cell follows justify (vertical main axis)', () => {
     panel([t('a', { layout: 'column', justify: 'end', align: 'center' })]);
     expect(screen.getByRole('button', { name: 'Align center, justify end' }).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('grid: justify space-between dipertahankan — hanya sumbu silang yang ditulis (temuan review)', async () => {
+  it('grid: justify space-between is kept — only the cross axis is written (review finding)', async () => {
     const onCommit = panel([t('a', { layout: 'row', justify: 'space-between' })]);
     fireEvent.click(screen.getByRole('button', { name: 'Align end, justify center' }));
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { align: 'end' } }], 'Change alignment'));
   });
 
-  it('Row gap: nonaktif tanpa wrap ("wrap only"); dengan wrap meng-commit rowGap', async () => {
+  it('Row gap: disabled without wrap ("wrap only"); with wrap commits rowGap', async () => {
     const off = panel([t('a', { layout: 'row', gap: 12 })]);
     const rowGap = screen.getByLabelText('Row gap') as HTMLInputElement;
     expect(rowGap.disabled).toBe(true);
     expect(screen.getByText('wrap only')).toBeDefined();
-    // Nyalakan wrap dulu, lalu field aktif.
+    // Turn wrap on first, then the field is active.
     fireEvent.click(screen.getByRole('button', { name: 'Wrap' }));
     await waitFor(() => expect(off).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { wrap: true } }], 'Change wrap'));
   });
 
-  it('Row gap dengan wrap aktif menulis rowGap', async () => {
+  it('Row gap with wrap on writes rowGap', async () => {
     const onCommit = panel([t('a', { layout: 'row', wrap: true, gap: 12 })]);
     const input = screen.getByLabelText('Row gap') as HTMLInputElement;
     expect(input.disabled).toBe(false);
@@ -195,7 +195,7 @@ describe('DesignPanel — Auto layout', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { rowGap: 20 } }], 'Change row gap'));
   });
 
-  it('field Pad H/V menulis kedua sisi sumbu (normalisasi tuple)', async () => {
+  it('Pad H/V field writes both sides of the axis (tuple normalization)', async () => {
     const onCommit = panel([t('a', { layout: 'column', padding: [4, 8] })]);
     const padH = screen.getByLabelText('Horizontal padding') as HTMLInputElement;
     expect(padH.value).toBe('8');
@@ -204,7 +204,7 @@ describe('DesignPanel — Auto layout', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { padding: [4, 10] } }], 'Change padding'));
   });
 
-  it('toggle Independent padding membuka 4 field sisi (E4); commit sisi atas → tuple 4', async () => {
+  it('Independent padding toggle opens 4 side fields (E4); committing the top side → tuple of 4', async () => {
     const onCommit = panel([t('a', { layout: 'column', padding: 4 })]);
     fireEvent.click(screen.getByRole('button', { name: 'Independent padding' }));
     const top = screen.getByLabelText('Top padding') as HTMLInputElement;
@@ -214,7 +214,7 @@ describe('DesignPanel — Auto layout', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { padding: [8, 4, 4, 4] } }], 'Change padding'));
   });
 
-  it('grid layout: Wrap tersembunyi, daftar track Columns/Rows tampil (spec-design-batch item 2)', () => {
+  it('grid layout: Wrap hidden, Columns/Rows track lists shown (spec-design-batch item 2)', () => {
     panel([t('g', { layout: 'grid' })]);
     expect(screen.queryByRole('button', { name: 'Wrap' })).toBeNull();
     screen.getByRole('group', { name: 'Columns tracks' });
@@ -223,7 +223,7 @@ describe('DesignPanel — Auto layout', () => {
 });
 
 describe('DesignPanel — Appearance', () => {
-  it('Opacity + Radius satu baris; menu blend di header menulis {blend}', async () => {
+  it('Opacity + Radius on one row; the blend menu in the header writes {blend}', async () => {
     const onCommit = panel([t('a', { opacity: 0.8, radius: 8 })]);
     expect((screen.getByLabelText('Opacity') as HTMLInputElement).value).toBe('80%');
     expect((screen.getByLabelText('Radius') as HTMLInputElement).value).toBe('8');
@@ -232,7 +232,7 @@ describe('DesignPanel — Appearance', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { blend: 'multiply' } }], 'Change blend mode'));
   });
 
-  it('toggle Independent corners membuka 4 field sudut; commit TL → tuple radius (E4)', async () => {
+  it('Independent corners toggle opens 4 corner fields; committing TL → radius tuple (E4)', async () => {
     const onCommit = panel([t('a', { radius: 12 })]);
     fireEvent.click(screen.getByRole('button', { name: 'Independent corners' }));
     const tl = screen.getByLabelText('TL corner radius') as HTMLInputElement;
@@ -246,17 +246,17 @@ describe('DesignPanel — Appearance', () => {
 describe('DesignPanel — Stroke', () => {
   const stroke = { color: '#000000', width: 1, align: 'inside' };
 
-  it('select posisi Inside/Center/Outside; tombol sides menu; settings disembunyikan pada non-vektor', async () => {
+  it('Inside/Center/Outside position select; sides menu button; settings hidden on non-vectors', async () => {
     panel([t('a', { stroke })]);
     const pos = screen.getByLabelText('Stroke position');
     expect(selectValue(pos)).toBe('inside');
-    // Non-vektor: blok lanjutan tidak relevan — tombol settings tidak digambar (temuan review).
+    // Non-vector: the advanced block is not relevant — the settings button is not drawn (review finding).
     expect(screen.queryByRole('button', { name: 'Stroke settings' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Stroke sides' }));
     for (const s of ['Top', 'Right', 'Bottom', 'Left']) await screen.findByRole('menuitemradio', { name: s });
   });
 
-  it('path: blok lanjutan terbuka sendiri pada nilai non-default (E3): Cap/Join/Dash/Miter + strip dash', () => {
+  it('path: the advanced block opens by itself on non-default values (E3): Cap/Join/Dash/Miter + dash strip', () => {
     panel([t('p', { stroke, strokeLinecap: 'round', strokeLinejoin: 'round', strokeDasharray: [4, 2], strokeMiterlimit: 4 }, { type: 'path' })]);
     const settings = screen.getByRole('button', { name: 'Stroke settings' }) as HTMLButtonElement;
     expect(settings.getAttribute('aria-expanded')).toBe('true');
@@ -267,7 +267,7 @@ describe('DesignPanel — Stroke', () => {
     expect(document.querySelector('svg.dp-dashline line')?.getAttribute('stroke-dasharray')).toBe('4 2');
   });
 
-  it('path default: blok lanjutan tertutup; klik settings membukanya', () => {
+  it('default path: advanced block closed; clicking settings opens it', () => {
     panel([t('p', { stroke }, { type: 'path' })]);
     expect(screen.queryByLabelText('Cap')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Stroke settings' }));
@@ -276,12 +276,12 @@ describe('DesignPanel — Stroke', () => {
 });
 
 describe('DesignPanel — Fill & Effects', () => {
-  it('dua fill → dua baris paint dengan grip saat hover', () => {
+  it('two fills → two paint rows with a grip on hover', () => {
     panel([t('a', { fills: [{ type: 'solid', color: '#FF0000' }, { type: 'solid', color: '#00FF00' }] })]);
     expect(document.querySelectorAll('.dp-paint .dp-grip')).toHaveLength(2);
   });
 
-  it('seleksi fill campuran: swatch bergaris + input hex "Mixed fills" (E2); satu hex meng-unify semua', async () => {
+  it('mixed fill selection: striped swatch + hex input "Mixed fills" (E2); one hex unifies all', async () => {
     const onCommit = panel([t('a', { fills: [{ type: 'solid', color: '#FF0000' }] }), t('b', { fills: [{ type: 'solid', color: '#0000FF' }] })]);
     expect(document.querySelector('.dp-swatch-mixed')).not.toBeNull();
     const hex = screen.getByPlaceholderText('Mixed fills');
@@ -290,7 +290,7 @@ describe('DesignPanel — Fill & Effects', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { fills: [{ type: 'solid', color: '#112233' }] } }, { op: 'update', id: 'b', patch: { fills: [{ type: 'solid', color: '#112233' }] } }], 'Change fill on 2 layers'));
   });
 
-  it('menu "+" Effects menawarkan 4 jenis; Layer blur menulis {blur:8}; jenis skalar terpakai dinonaktifkan', async () => {
+  it('Effects "+" menu offers 4 kinds; Layer blur writes {blur:8}; used scalar kinds are disabled', async () => {
     const onCommit = panel([t('a', { blur: 4 })]);
     fireEvent.click(screen.getByRole('button', { name: 'Add effect' }));
     const menu = await screen.findByRole('menu');
@@ -301,7 +301,7 @@ describe('DesignPanel — Fill & Effects', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { backdropBlur: 8 } }], 'Add background blur'));
   });
 
-  it('baris efek bertipe: select jenis mengubah tipe shadow di tempat', async () => {
+  it('typed effect row: the kind select changes the shadow type in place', async () => {
     const onCommit = panel([t('a', { shadows: [{ type: 'drop', x: 0, y: 4, blur: 12, color: '#00000033' }] })]);
     const select = screen.getByLabelText('Effect type 1');
     expect(selectValue(select)).toBe('drop');
@@ -309,20 +309,20 @@ describe('DesignPanel — Fill & Effects', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { shadows: [{ type: 'inner', x: 0, y: 4, blur: 12, color: '#00000033' }] } }], 'Change effect type'));
   });
 
-  it('"−" pada baris efek menghapusnya (shadow → null; skalar → null)', async () => {
+  it('"−" on an effect row removes it (shadow → null; scalar → null)', async () => {
     const onCommit = panel([t('a', { shadows: [{ type: 'drop', x: 0, y: 4, blur: 12, color: '#00000033' }] })]);
     fireEvent.click(screen.getByRole('button', { name: 'Remove drop shadow' }));
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { shadows: null } }], 'Remove drop shadow'));
   });
 
-  it('settings baris shadow membuka editor X/Y/Blur + warna', () => {
+  it('shadow row settings open the X/Y/Blur + color editor', () => {
     panel([t('a', { shadows: [{ type: 'drop', x: 0, y: 4, blur: 12, color: '#00000033' }] })]);
     fireEvent.click(screen.getByRole('button', { name: 'Drop shadow settings' }));
     expect(document.querySelectorAll('.dp-fx-edit').length).toBe(1);
     screen.getByLabelText('Blur');
   });
 
-  it('baris blur skalar: select jenis + petunjuk nilai + settings membuka field Blur', () => {
+  it('scalar blur row: kind select + value hint + settings opens the Blur field', () => {
     panel([t('a', { blur: 6 })]);
     const select = screen.getByLabelText('Effect type 1');
     expect(selectValue(select)).toBe('blur');
@@ -331,7 +331,7 @@ describe('DesignPanel — Fill & Effects', () => {
     expect((screen.getByLabelText('Blur') as HTMLInputElement).value).toBe('6');
   });
 
-  it('blur campuran antar target: baris "Mixed" tampil dan bisa dihapus (temuan review)', async () => {
+  it('mixed blur across targets: a "Mixed" row shows and can be removed (review finding)', async () => {
     const onCommit = panel([t('a', { blur: 4 }), t('b', { blur: 8 })]);
     const select = screen.getByLabelText('Effect type 1');
     expect(selectValue(select)).toBe('blur');
@@ -340,7 +340,7 @@ describe('DesignPanel — Fill & Effects', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { blur: null } }, { op: 'update', id: 'b', patch: { blur: null } }], 'Remove layer blur on 2 layers'));
   });
 
-  it('menu efek menutup setelah memilih (temuan review): "Drop shadow" sekali tambah', async () => {
+  it('the effects menu closes after picking (review finding): "Drop shadow" adds once', async () => {
     const onCommit = panel([t('a', {})]);
     fireEvent.click(screen.getByRole('button', { name: 'Add effect' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Drop shadow' }));
@@ -348,19 +348,19 @@ describe('DesignPanel — Fill & Effects', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('opacity fill solid: kotak opacity menampilkan angka polos tanpa "%%" (temuan review)', () => {
+  it('solid fill opacity: the opacity box shows a bare number without "%%" (review finding)', () => {
     panel([t('a', { fills: [{ type: 'solid', color: '#FF0000' }] })]);
     expect((screen.getByLabelText('Fill opacity') as HTMLInputElement).value).toBe('100');
   });
 });
 
-describe('DesignPanel — seksi bawah + read-only', () => {
-  it('Export: baris preset select+select+input+−; Name browser menampilkan akhiran ".png" redup; tombol statis netral', async () => {
+describe('DesignPanel — lower sections + read-only', () => {
+  it('Export: preset row select+select+input+−; browser Name shows a dimmed ".png" suffix; static neutral button', async () => {
     panel([t('a', {})], true, { exportSel: { boardId: 'B1', nodeId: 'a', name: 'Card' } });
     expect(document.querySelectorAll('.export-preset .dp-select').length).toBeGreaterThanOrEqual(4);
     expect(screen.queryByLabelText('Save folder')).toBeNull();
     expect((screen.getByLabelText('File name') as HTMLInputElement).value).toBe('card');
-    // Format campuran (PNG+SVG) → tanpa akhiran; hapus preset SVG → ".png" tampil.
+    // Mixed formats (PNG+SVG) → no suffix; remove the SVG preset → ".png" shows.
     expect(document.querySelector('.export-ext')).toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: 'Remove preset' })[1]!);
     await waitFor(() => expect(document.querySelector('.export-ext')?.textContent).toBe('.png'));
@@ -369,7 +369,7 @@ describe('DesignPanel — seksi bawah + read-only', () => {
     expect(run.className.includes('primary')).toBe(false);
   });
 
-  it('Code: select target + tombol Export… memanggil onExportCode(id, target)', async () => {
+  it('Code: target select + Export… button calls onExportCode(id, target)', async () => {
     const onExportCode = vi.fn();
     panel([t('a', {})], true, { exportSel: { boardId: 'B1', nodeId: 'a', name: 'Card' }, onExportCode });
     const sel = screen.getByLabelText('Code target');
@@ -378,7 +378,7 @@ describe('DesignPanel — seksi bawah + read-only', () => {
     expect(onExportCode).toHaveBeenCalledWith('a', 'react-css');
   });
 
-  it('read-only (editable=false): root berkelas .readonly (E6) dan kontrol dinonaktifkan', () => {
+  it('read-only (editable=false): root has class .readonly (E6) and controls are disabled', () => {
     panel([t('a', { layout: 'row' })], false);
     expect(document.querySelector('.design-panel.readonly')).not.toBeNull();
     expect((screen.getByRole('button', { name: 'Wrap' }) as HTMLButtonElement).disabled).toBe(true);
@@ -387,11 +387,11 @@ describe('DesignPanel — seksi bawah + read-only', () => {
   });
 });
 
-describe('DesignPanel — kolom angka seperti Figma', () => {
+describe('DesignPanel — number fields like Figma', () => {
   const target = () => t('a', { position: 'absolute', x: 10, y: 20, width: 100, height: 50 }, { parentLayout: 'none' });
   const lastPatch = (onCommit: ReturnType<typeof panel>) => (onCommit.mock.calls.at(-1)?.[0] as { patch?: Record<string, unknown> }[] | undefined)?.[0]?.patch;
 
-  it('↑ menaikkan 1, langsung di-commit', async () => {
+  it('↑ raises by 1, committed right away', async () => {
     const onCommit = panel([target()]);
     const x = screen.getByLabelText('X');
     x.focus();
@@ -399,7 +399,7 @@ describe('DesignPanel — kolom angka seperti Figma', () => {
     await waitFor(() => expect(lastPatch(onCommit)).toMatchObject({ x: 11 }));
   });
 
-  it('Shift+↓ menurunkan 10', async () => {
+  it('Shift+↓ decreases by 10', async () => {
     const onCommit = panel([target()]);
     const w = screen.getByLabelText('W');
     w.focus();
@@ -407,7 +407,7 @@ describe('DesignPanel — kolom angka seperti Figma', () => {
     await waitFor(() => expect(lastPatch(onCommit)).toMatchObject({ width: 90 }));
   });
 
-  it('ekspresi matematika dihitung saat commit (100/2 → 50)', async () => {
+  it('math expressions are computed on commit (100/2 → 50)', async () => {
     const onCommit = panel([target()]);
     const w = screen.getByLabelText('W');
     w.focus();
@@ -418,8 +418,8 @@ describe('DesignPanel — kolom angka seperti Figma', () => {
   });
 });
 
-describe('DesignPanel — ↑ beruntun sebelum dokumen termuat ulang', () => {
-  it('tiga kali ↑ cepat → 11, 12, 13 (bukan 11 tiga kali)', { timeout: 12000 }, async () => {
+describe('DesignPanel — repeated ↑ before the document reloads', () => {
+  it('three quick ↑ → 11, 12, 13 (not 11 three times)', { timeout: 12000 }, async () => {
     const onCommit = panel([t('a', { position: 'absolute', x: 10, y: 20, width: 100, height: 50 }, { parentLayout: 'none' })]);
     const x = screen.getByLabelText('X') as HTMLInputElement;
     x.focus();
@@ -427,7 +427,7 @@ describe('DesignPanel — ↑ beruntun sebelum dokumen termuat ulang', () => {
     fireEvent.keyDown(x, { key: 'ArrowUp' });
     fireEvent.keyDown(x, { key: 'ArrowUp' });
     expect(x.value).toBe('13');
-    // Antrean panel mengirim satu commit per rev; rev tes tidak maju, jadi sisanya menyusul lewat batas tunggu antrean.
+    // The panel queue sends one commit per rev; the test rev does not advance, so the rest follow after the queue wait limit.
     await waitFor(() => expect(onCommit).toHaveBeenCalledTimes(3), {
       timeout: 8000,
     });
@@ -436,8 +436,8 @@ describe('DesignPanel — ↑ beruntun sebelum dokumen termuat ulang', () => {
   });
 });
 
-describe('DesignPanel — kolom rotasi (paritas Figma)', () => {
-  it('Position punya Rotation untuk layer; nilai dinormalkan ke −180…180', async () => {
+describe('DesignPanel — rotation field (Figma parity)', () => {
+  it('Position has Rotation for layers; the value is normalized to −180…180', async () => {
     const onCommit = panel([
       t(
         'a',
@@ -468,14 +468,14 @@ describe('DesignPanel — kolom rotasi (paritas Figma)', () => {
       ).toMatchObject({ rotation: 10 }),
     );
   });
-  it('board tidak punya kolom Rotation', () => {
+  it('boards have no Rotation field', () => {
     panel([t('b', { x: 0, y: 0, width: 400, height: 300 }, { type: 'board', parentLayout: undefined })]);
     expect(screen.queryByLabelText('Rotation')).toBeNull();
   });
 });
 
-describe('DesignPanel tanpa seleksi — seksi Page (paritas Figma)', () => {
-  it('menampilkan Page/Theme/Export (bukan pesan kosong); hex latar → op setPageBackground; reset → null', async () => {
+describe('DesignPanel without selection — Page section (Figma parity)', () => {
+  it('shows Page/Theme/Export (not an empty message); background hex → op setPageBackground; reset → null', async () => {
     const onCommit = panel([], true, {
       page: { id: 'Page0001', background: '#1E1E1E' },
     });

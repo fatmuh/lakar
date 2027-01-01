@@ -1,10 +1,10 @@
-// Komponen inti alur sign-in (spec-first-run-signin + spec-signin-otp-choice, dipisah untuk AD-C10): seluruh
-// render/state gate tanpa daemon/SSE. `OnboardingGate` (desktop) membungkusnya dengan backend daemon +
-// langganan SSE `auth`; bundle login web (`src/login/`) memakainya dengan backend endpoint JSON api.
-// Alur email bersifat code-first: satu email service membawa OTP 6 digit DAN magic link; layar
-// `otp-sent`/`sent` hanya dua cara memakai email yang sama, jadi berpindah "Use the link instead"/
-// "Enter a code instead" tidak pernah mengirim ulang. Varian `desktop` = markup & copy gate lama persis;
-// varian `web` = copy cloud, tanpa layar waiting (backend navigasi tab yang sama), OTP sukses → redirect.
+// Core sign-in flow component (spec-first-run-signin + spec-signin-otp-choice, split out for AD-C10): all of the gate's
+// render/state without daemon/SSE. `OnboardingGate` (desktop) wraps it with the daemon backend +
+// the `auth` SSE subscription; the web login bundle (`src/login/`) uses it with the api JSON endpoint backend.
+// The email flow is code-first: one service email carries the 6-digit OTP AND a magic link; the
+// `otp-sent`/`sent` screens are just two ways to use the same email, so switching "Use the link instead"/
+// "Enter a code instead" never resends. The `desktop` variant = exactly the old gate markup and copy;
+// the `web` variant = cloud copy, no waiting screen (the backend navigates the same tab), OTP success → redirect.
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import type { CloudUser } from '../api';
 import { GATE_ERRORS, OFFLINE_SIGNIN_COPY, gateErrorText, initialsOf, isRateLimited, isRequestInvalid, otpIssueOf, otpIssueText, webGateErrorText, type OtpIssue } from '../cloudAuth';
@@ -15,10 +15,10 @@ import { SignInShell } from './SignInShell';
 import { useNow, useOnline } from './timeHooks';
 import { useSignInFlow } from './useSignInFlow';
 
-/** Gate hanya tertutup oleh sign-in — tanpa jalur skip/offline. */
+/** The gate only closes by signing in — no skip/offline path. */
 export type GateDoneReason = 'signedIn';
 
-/** Kait sign-in yang selesai di luar komponen (SSE `auth` desktop). */
+/** Hook for a sign-in finished outside the component (desktop `auth` SSE). */
 export type SignInAuthHandlers = { signedIn(user: CloudUser): void; closed(): void };
 
 type GateView = 'out' | 'waiting' | 'sent' | 'otp-sent' | 'unreachable' | 'no-methods' | 'success';
@@ -37,23 +37,23 @@ const mmss = (ms: number) => {
 };
 
 export type SignInFlowProps = {
-  /** Provider yang diiklankan service; `undefined` = service tak menjawab, `[]` = belum ada metode. */
+  /** Providers advertised by the service; `undefined` = the service did not answer, `[]` = no method yet. */
   providers: readonly string[] | undefined;
   onDone: (reason: GateDoneReason) => void;
-  /** Muat ulang daftar provider (Try again di S4). */
+  /** Reload the provider list (Try again in S4). */
   onRetry: () => void;
   backend: SignInBackend;
   variant?: SignInVariant;
-  /** Pemetaan error → copy (default: `webGateErrorText` untuk web, `gateErrorText` untuk desktop). */
+  /** Error → copy mapping (default: `webGateErrorText` for web, `gateErrorText` for desktop). */
   formatError?: (e: unknown) => string;
-  /** Isi awal input email (prefill bootstrap) — juga alamat layar kode bila `initialPhase:'otp-sent'`. */
+  /** Initial email input value (bootstrap prefill) — also the code screen's address when `initialPhase:'otp-sent'`. */
   initialEmail?: string;
-  /** Banner awal (kalimat Inggris dari server): baris hint form email, atau hint danger di layar kode. */
+  /** Initial banner (English sentence from the server): hint line of the email form, or a danger hint on the code screen. */
   initialError?: string;
   initialPhase?: 'out' | 'otp-sent';
-  /** Pengganti tagline layar `out`. */
+  /** Replaces the `out` screen tagline. */
   tagline?: string;
-  /** Langganan sign-in yang selesai di luar komponen; kembalikan fungsi berhenti berlangganan. */
+  /** Subscribe to sign-ins finished outside the component; returns the unsubscribe function. */
   subscribeAuth?: (h: SignInAuthHandlers) => () => void;
 };
 
@@ -81,14 +81,14 @@ export function SignInFlow({
   const [email, setEmail] = useState(initialEmail ?? '');
   const [emailError, setEmailError] = useState<string | undefined>(undefined);
   const [successUser, setSuccessUser] = useState<CloudUser | undefined>(undefined);
-  /** Banner awal di layar kode (bootstrap `view:'otp'` + `error`) — hilang saat ada interaksi baru. */
+  /** Initial banner on the code screen (bootstrap `view:'otp'` + `error`) — gone on the next interaction. */
   const [codeBanner, setCodeBanner] = useState<string | undefined>(startsOnCode ? initialError : undefined);
-  /** OTP benar di web: tab sedang berpindah ke redirect — input tetap nonaktif. */
+  /** Correct OTP on web: the tab is moving to the redirect — the input stays disabled. */
   const [redirecting, setRedirecting] = useState(false);
-  /** Waktu email terakhir benar-benar terkirim — dasar cooldown resend + expiry OTP 10 menit. */
+  /** Time the last email was actually sent — basis of the resend cooldown + 10 minute OTP expiry. */
   const [lastSentAt, setLastSentAt] = useState(0);
   const [resendLockedUntil, setResendLockedUntil] = useState(0);
-  /** Rate limit kirim terakhir — desain meminta catatan bahwa kode lama masih berlaku. */
+  /** Last send was rate limited — the design asks for a note that the old code is still valid. */
   const [rateLimitedSend, setRateLimitedSend] = useState(false);
   const [otpIssue, setOtpIssue] = useState<OtpIssue | undefined>(undefined);
   const [otpReset, setOtpReset] = useState(0);
@@ -98,13 +98,13 @@ export function SignInFlow({
   const offered = (p: 'google' | 'github' | 'email') => providers?.includes(p) ?? false;
   const oauth = OAUTH.filter(offered);
   const formError = emailError ?? signin.error;
-  /** Web: kegagalan kirim ulang (mis. 410 REQUEST_EXPIRED) di layar kode/link harus terlihat; desktop tidak berubah. */
+  /** Web: a resend failure (e.g. 410 REQUEST_EXPIRED) on the code/link screen must be visible; desktop unchanged. */
   const sendError = web ? signin.error : undefined;
   const view: GateView =
     successUser !== undefined ? 'success' : providers === undefined ? 'unreachable' : providers.length === 0 ? 'no-methods' : signin.phase;
 
-  // Perpindahan state → fokus ke judul baru (pembaca layar mengumumkannya). Mount awal tidak
-  // memindahkan fokus: halaman terbaca dari atas secara alami.
+  // State change → focus the new title (screen readers announce it). The initial mount does not
+  // move focus: the page is read from the top naturally.
   const titleRef = useRef<HTMLHeadingElement>(null);
   const mounted = useRef(false);
   useEffect(() => {
@@ -112,8 +112,8 @@ export function SignInFlow({
     else mounted.current = true;
   }, [view]);
 
-  // Sign-in selesai di luar komponen (desktop: SSE `auth` jendela/tab mana pun → S5; penanda berubah di
-  // jendela lain → tutup).
+  // Sign-in finished outside the component (desktop: `auth` SSE from any window/tab → S5; marker changed in
+  // another window → close).
   useEffect(() => subscribeAuth?.({ signedIn: (u) => setSuccessUser(u), closed: () => onDone('signedIn') }), [subscribeAuth, onDone]);
 
   useEffect(() => {
@@ -126,7 +126,7 @@ export function SignInFlow({
   const otpLeft = Math.max(0, OTP_TTL_MS - (now - lastSentAt));
   const otpClockExpired = view === 'otp-sent' && lastSentAt > 0 && otpLeft === 0;
 
-  /** Validasi + kirim email. Method hanya memilih layar awal; email yang dikirim service sama. */
+  /** Validate + send the email. The method only picks the first screen; the email the service sends is the same. */
   const sendEmail = async (to: string, method: 'otp' | 'link') => {
     const value = to.trim();
     if (!EMAIL_OK.test(value)) {
@@ -147,8 +147,8 @@ export function SignInFlow({
       setResendLockedUntil(Date.now() + RESEND_RATE_LIMIT_MS);
       setRateLimitedSend(true);
     } else if (web && isRequestInvalid(r.error)) {
-      // Permintaan authorize ikut kedaluwarsa (mis. "Email me a new code" sesudah kode expired): issue
-      // terminal di layar kode — pesan tetap tampil walau issue lain sedang ditampilkan.
+      // The authorize request expires too (e.g. "Email me a new code" after the code expired): the terminal issue
+      // on the code screen — the message still shows even if another issue is displayed.
       setOtpIssue({ kind: 'request-invalid' });
     }
     return r.ok;
@@ -163,7 +163,7 @@ export function SignInFlow({
         setRedirecting(true);
         return;
       }
-      // SSE `auth` tetap menangani jendela lain; di jendela ini responsnya sendiri sudah final.
+      // The `auth` SSE still handles other windows; in this window its own response is already final.
       if (r.user !== undefined) setSuccessUser(r.user);
       else setSuccessUser({ id: '', email: signin.sentTo });
       return;
@@ -302,7 +302,7 @@ export function SignInFlow({
         ) : (
           <>
             <div className="onboarding-otp-meta">
-              {/* Waktu kirim tak diketahui (layar kode dibuka dari bootstrap web) → tanpa hitung mundur. */}
+              {/* Send time unknown (code screen opened from the web bootstrap) → no countdown. */}
               {lastSentAt > 0 && (
                 <span className={`onboarding-otp-expiry${otpLeft < 60_000 ? ' warning' : ''}${otpLeft === 0 ? ' danger' : ''}`}>
                   {otpLeft === 0 ? 'Code expired' : `Code expires in ${mmss(otpLeft)}`}
@@ -414,8 +414,8 @@ export function SignInFlow({
     );
     pane = web ? 'Your workspace is ready.' : 'Your workspace is ready. Files stay local; the cloud only carries sharing and rooms.';
   } else {
-    // S1 `out`: provider + email code-first. Link tetap tersedia sebagai aksi teks kecil — tidak
-    // ada dua tombol setara; desain sengaja mengarahkan OTP sebagai jalur default.
+    // S1 `out`: provider + code-first email. The link stays available as a small text action — there are
+    // no two equal buttons; the design deliberately steers to OTP as the default path.
     body = (
       <>
         <div className="onboarding-heading">

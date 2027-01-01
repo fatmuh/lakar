@@ -1,5 +1,5 @@
-// Sinkron antar jendela (event `change`, hub stream bersama, tab) dan batas memori cache klien viewer.
-// EventSource dan fetch palsu, tanpa lakard.
+// Sync between windows (`change` event, shared stream hub, tabs) and memory limits of the viewer client cache.
+// Fake EventSource and fetch, no lakard.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ActivityHub,
@@ -35,22 +35,22 @@ afterEach(() => {
 });
 
 describe('remoteEffect', () => {
-  it('gema jendela sendiri (origin sama) → undefined; tanpa origin dianggap jendela lain', () => {
+  it('echo of own window (same origin) → undefined; no origin counts as another window', () => {
     expect(remoteEffect({ kind: 'create', slug: 'a', origin: ME }, ME)).toBeUndefined();
     expect(remoteEffect({ kind: 'create', slug: 'a' }, ME)).toEqual({ invalidate: ['a'] });
   });
-  it('rename → cache dua slug dibuang + event tab rename remote', () => {
+  it('rename → cache of both slugs dropped + remote rename tab event', () => {
     expect(remoteEffect({ kind: 'rename', slug: 'b', from: 'a', origin: 'w2' }, ME)).toEqual({
       invalidate: ['a', 'b'],
       fileEvent: { type: 'rename', from: 'a', to: 'b', remote: true },
     });
   });
-  it('archive/delete → event tab remote; delete salinan arsip tidak membuang cache', () => {
+  it('archive/delete → remote tab event; deleting an archived copy does not drop the cache', () => {
     expect(remoteEffect({ kind: 'archive', slug: 'a' }, ME)).toEqual({ invalidate: ['a'], fileEvent: { type: 'archive', slug: 'a', remote: true } });
     expect(remoteEffect({ kind: 'delete', slug: 'a', archived: false }, ME)).toEqual({ invalidate: ['a'], fileEvent: { type: 'delete', slug: 'a', archived: false, remote: true } });
     expect(remoteEffect({ kind: 'delete', slug: 'a', archived: true }, ME)).toEqual({ invalidate: [], fileEvent: { type: 'delete', slug: 'a', archived: true, remote: true } });
   });
-  it('duplicate/unarchive/folders/edit → hanya muat ulang daftar (cache slug baru dibuang)', () => {
+  it('duplicate/unarchive/folders/edit → only reload the list (new slug cache dropped)', () => {
     expect(remoteEffect({ kind: 'duplicate', slug: 'a-copy', from: 'a' }, ME)).toEqual({ invalidate: ['a-copy'] });
     expect(remoteEffect({ kind: 'unarchive', slug: 'a' }, ME)).toEqual({ invalidate: ['a'] });
     expect(remoteEffect({ kind: 'folders' }, ME)).toEqual({ invalidate: [] });
@@ -58,8 +58,8 @@ describe('remoteEffect', () => {
   });
 });
 
-describe('reaksi Viewer atas change', () => {
-  it('editChange: edit jendela lain pada slug terbuka dengan rev lebih baru → rev + board; gema/slug lain/rev lama → undefined', () => {
+describe('Viewer reaction to change', () => {
+  it('editChange: another window\'s edit on the open slug with a newer rev → rev + boards; echo/other slug/old rev → undefined', () => {
     expect(editChange(change({ kind: 'edit', slug: 'a', rev: 5, boards: ['B1'], origin: 'w2' }), 'a', 4, ME)).toEqual({ rev: 5, boards: ['B1'] });
     expect(editChange(change({ kind: 'edit', slug: 'a', rev: 5 }), 'a', 4, ME)).toEqual({ rev: 5, boards: [] });
     expect(editChange(change({ kind: 'edit', slug: 'a', rev: 5, origin: ME }), 'a', 4, ME)).toBeUndefined();
@@ -67,7 +67,7 @@ describe('reaksi Viewer atas change', () => {
     expect(editChange(change({ kind: 'edit', slug: 'a', rev: 4 }), 'a', 4, ME)).toBeUndefined();
     expect(editChange(call({ rev: 9 }), 'a', 4, ME)).toBeUndefined();
   });
-  it('goneReason: archive/delete dokumen terbuka dari jendela lain; gema, salinan arsip, slug lain → undefined', () => {
+  it('goneReason: archive/delete of the open document from another window; echo, archived copy, other slug → undefined', () => {
     expect(goneReason(change({ kind: 'archive', slug: 'a', origin: 'w2' }), 'a', ME)).toBe('archived');
     expect(goneReason(change({ kind: 'delete', slug: 'a', archived: false }), 'a', ME)).toBe('deleted');
     expect(goneReason(change({ kind: 'delete', slug: 'a', archived: true }), 'a', ME)).toBeUndefined();
@@ -75,12 +75,12 @@ describe('reaksi Viewer atas change', () => {
     expect(goneReason(change({ kind: 'archive', slug: 'b' }), 'a', ME)).toBeUndefined();
     expect(goneReason(change({ kind: 'rename', slug: 'b', from: 'a' }), 'a', ME)).toBeUndefined();
   });
-  it('slugAppeared: dibuat, dipulihkan, duplikat, atau hasil rename ke slug ini', () => {
+  it('slugAppeared: created, restored, duplicated, or renamed to this slug', () => {
     for (const kind of ['create', 'unarchive', 'duplicate', 'rename'] as const) expect(slugAppeared(change({ kind, slug: 'a' }), 'a')).toBe(true);
     expect(slugAppeared(change({ kind: 'archive', slug: 'a' }), 'a')).toBe(false);
     expect(slugAppeared(change({ kind: 'create', slug: 'b' }), 'a')).toBe(false);
   });
-  it('remoteDocCall: restore/pages selesai dari jendela lain → daftar dimuat ulang; gema, running, agen → tidak', () => {
+  it('remoteDocCall: restore/pages finished from another window → list reloaded; echo, running, agent → no', () => {
     expect(remoteDocCall(call({ origin: 'w2' }), ME)).toBe(true);
     expect(remoteDocCall(call({ tool: 'pages' }), ME)).toBe(true);
     expect(remoteDocCall(call({ origin: ME }), ME)).toBe(false);
@@ -88,13 +88,13 @@ describe('reaksi Viewer atas change', () => {
     expect(remoteDocCall(call({ client: 'claude-code', tool: 'execute' }), ME)).toBe(false);
     expect(remoteDocCall(change({ kind: 'folders' }), ME)).toBe(false);
   });
-  it('reducer: event change tidak masuk state Activity, seq tetap maju', () => {
+  it('reducer: change events do not enter the Activity state, seq still advances', () => {
     const s = activityReducer(initialActivity, { type: 'event', event: { seq: 7, type: 'change', change: { kind: 'folders' } } });
     expect(s).toEqual({ ...initialActivity, seq: 7 });
   });
 });
 
-/** EventSource palsu; `instances` mencatat setiap koneksi. */
+/** Fake EventSource; `instances` records every connection. */
 function fakeEventSource() {
   const instances: FakeES[] = [];
   class FakeES implements EventSourceLike {
@@ -119,7 +119,7 @@ function fakeEventSource() {
 }
 
 describe('stream: event change', () => {
-  it('connectActivity meneruskan frame `change`', () => {
+  it('connectActivity forwards `change` frames', () => {
     const { FakeES, instances } = fakeEventSource();
     const got: unknown[] = [];
     const stop = connectActivity({ onHello: () => {}, onEvent: (e) => got.push(e), onConnection: () => {} }, { EventSource: FakeES });
@@ -130,7 +130,7 @@ describe('stream: event change', () => {
 });
 
 describe('ActivityHub', () => {
-  it('satu koneksi untuk semua pelanggan; pelanggan baru langsung melihat state; tutup saat pelanggan terakhir pergi', () => {
+  it('one connection for all subscribers; a new subscriber sees the state at once; closes when the last one leaves', () => {
     const { FakeES, instances } = fakeEventSource();
     const hub = new ActivityHub((h: StreamHandlers) => connectActivity(h, { EventSource: FakeES }));
     const appEvents: string[] = [];
@@ -139,7 +139,7 @@ describe('ActivityHub', () => {
     instances[0]!.emit('hello', { sessions: [{ id: 'sess0001', client: 'claude-code', createdAt: '2026-11-22T00:00:00.000Z', executes: 0 }], recent: [] });
     instances[0]!.emit('call', { seq: 1, type: 'call', call: { callId: 'x', session: 'sess0001', client: 'claude-code', tool: 'execute', slug: 'a', status: 'running', startedAt: '2026-11-22T00:00:00.000Z' } });
     instances[0]!.emit('change', { seq: 2, type: 'change', change: { kind: 'folders' } });
-    // Viewer dipasang belakangan: tanpa koneksi baru, state sudah berisi sesi + call.
+    // Viewer mounted later: no new connection, the state already holds the session + call.
     const notify = vi.fn();
     const offState = hub.subscribeState(notify);
     const viewerEvents: string[] = [];
@@ -162,14 +162,14 @@ describe('ActivityHub', () => {
   });
 });
 
-describe('tab: archive/delete dari jendela lain', () => {
-  it('tab aktif dibiarkan (Viewer menampilkan pesan); tab lain ditutup; rename remote tetap mengikuti', () => {
+describe('tab: archive/delete from another window', () => {
+  it('the active tab is left (the Viewer shows a message); other tabs are closed; remote rename still follows', () => {
     expect(applyFileEvent(['a', 'b'], 'a', { type: 'archive', slug: 'a', remote: true })).toEqual({ tabs: ['a', 'b'], navigate: false, next: 'a', view: { type: 'none' } });
     expect(applyFileEvent(['a', 'b'], 'a', { type: 'delete', slug: 'a', archived: false, remote: true })).toEqual({ tabs: ['a', 'b'], navigate: false, next: 'a', view: { type: 'none' } });
     expect(applyFileEvent(['a', 'b'], 'a', { type: 'archive', slug: 'b', remote: true })).toEqual({ tabs: ['a'], navigate: false, next: 'a', view: { type: 'drop', slug: 'b' } });
     expect(applyFileEvent(['a', 'b'], 'a', { type: 'rename', from: 'a', to: 'x', remote: true })).toEqual({ tabs: ['x', 'b'], navigate: true, next: 'x', view: { type: 'move', from: 'a', to: 'x' } });
   });
-  it('requestCloseTab sampai ke pendengar; sesudah dilepas tidak lagi', () => {
+  it('requestCloseTab reaches listeners; after unsubscribing it no longer does', () => {
     const got: string[] = [];
     const off = onRequestCloseTab((slug, hash) => got.push(`${slug} ${hash}`));
     requestCloseTab('a', '#/archive');
@@ -179,7 +179,7 @@ describe('tab: archive/delete dari jendela lain', () => {
   });
 });
 
-// ---- Klien api: origin, applyRemote, batas cache + revoke blob URL ----
+// ---- api client: origin, applyRemote, cache limits + blob URL revoke ----
 
 type Req = { method: string; path: string; headers: Record<string, string> };
 const PNG = 'iVBORw0KGgo=';
@@ -195,7 +195,7 @@ function stubFetch(handler: (r: Req, body: any) => Response): Req[] {
   return reqs;
 }
 
-/** URL blob palsu yang bisa dilacak: createObjectURL → `blob:n`, revoke dicatat. */
+/** Trackable fake blob URLs: createObjectURL → `blob:n`, revokes recorded. */
 function stubBlobUrls() {
   let n = 0;
   const revoked: string[] = [];
@@ -209,8 +209,8 @@ async function freshApi() {
   return import('./api.ts');
 }
 
-describe('api: sinkron antar jendela', () => {
-  it('setiap permintaan membawa x-lakar-origin yang sama dengan api.origin', async () => {
+describe('api: sync between windows', () => {
+  it('every request carries x-lakar-origin equal to api.origin', async () => {
     const reqs = stubFetch(() => ok({ docs: [] }));
     const { api } = await freshApi();
     await api.listDocs();
@@ -219,7 +219,7 @@ describe('api: sinkron antar jendela', () => {
     expect(reqs.map((r) => r.headers['x-lakar-origin'])).toEqual([api.origin, api.origin]);
   });
 
-  it('applyRemote: cache slug dibuang, pendengar daftar dipanggil, event tab diteruskan dengan remote:true', async () => {
+  it('applyRemote: slug cache dropped, list listeners called, tab events forwarded with remote:true', async () => {
     stubBlobUrls();
     const reqs = stubFetch((r) => {
       if (r.path === '/viewer/docs') return ok({ docs: [{ slug: 'a', rev: 1, updatedAt: '', boardCount: 1, firstBoardId: 'A' }] });
@@ -227,7 +227,7 @@ describe('api: sinkron antar jendela', () => {
       if (r.path === '/sessions') return ok({ sessionId: 's1' });
       if (r.path === '/docs/open') return ok({ docId: 'Dddddddd', slug: 'a', rev: 1, created: false });
       if (r.path === '/screenshot') return ok({ boardId: 'A', width: 1, height: 1, mimeType: 'image/png', png: PNG });
-      throw new Error(`tak terduga ${r.path}`);
+      throw new Error(`unexpected ${r.path}`);
     });
     const { api } = await freshApi();
     const changed = vi.fn();
@@ -250,8 +250,8 @@ describe('api: sinkron antar jendela', () => {
   });
 });
 
-describe('api: batas memori cache', () => {
-  it('screenshot rev baru untuk board yang sama → entri rev lama dibuang dan blob URL-nya di-revoke sesudah jeda', async () => {
+describe('api: cache memory limits', () => {
+  it('a new rev screenshot for the same board → the old rev entry is dropped and its blob URL revoked after a delay', async () => {
     vi.useFakeTimers();
     const revoked = stubBlobUrls();
     let rev = 1;
@@ -261,7 +261,7 @@ describe('api: batas memori cache', () => {
       if (r.path === '/sessions') return ok({ sessionId: 's1' });
       if (r.path === '/docs/open') return ok({ docId: 'Dddddddd', slug: 'a', rev, created: false });
       if (r.path === '/screenshot') return ok({ boardId: 'A', width: 1, height: 1, mimeType: 'image/png', png: PNG });
-      throw new Error(`tak terduga ${r.path}`);
+      throw new Error(`unexpected ${r.path}`);
     });
     const { api, REVOKE_DELAY_MS } = await freshApi();
     const s1 = await api.screenshot('a', 1, 'A');
@@ -272,19 +272,19 @@ describe('api: batas memori cache', () => {
     expect(revoked).toEqual([s1.url, 'blob:2', 'blob:3', 'blob:4']);
   });
 
-  it('#revShots dibatasi LRU (URL yang dibuang di-revoke); #revDocs dibatasi; entri yang baru dipakai bertahan', async () => {
+  it('#revShots is LRU-bounded (dropped URLs are revoked); #revDocs is bounded; a just-used entry survives', async () => {
     vi.useFakeTimers();
     const revoked = stubBlobUrls();
     stubFetch((r, body) => {
       const m = /^\/viewer\/docs\/a\/revs\/(\d+)(\/screenshot)?$/.exec(r.path);
       if (m && m[2]) return ok({ boardId: body.boardId, width: 1, height: 1, mimeType: 'image/png', png: PNG });
       if (m) return ok({ doc: { id: 'Dddddddd', rev: Number(m[1]), pages: [] } });
-      throw new Error(`tak terduga ${r.path}`);
+      throw new Error(`unexpected ${r.path}`);
     });
     const { api, REV_SHOTS_MAX, REV_DOCS_MAX, REVOKE_DELAY_MS } = await freshApi();
     const first = await api.revScreenshot('a', 1, 'B');
     for (let rev = 2; rev <= REV_SHOTS_MAX; rev++) await api.revScreenshot('a', rev, 'B');
-    // Rev 1 dipakai lagi → paling baru; entri tertua berikutnya (rev 2) yang dibuang.
+    // Rev 1 used again → newest; the next oldest entry (rev 2) is dropped.
     expect(await api.revScreenshot('a', 1, 'B')).toBe(first);
     const extra = await api.revScreenshot('a', REV_SHOTS_MAX + 1, 'B');
     expect(api.cacheSizes().revShots).toBe(REV_SHOTS_MAX);
@@ -295,12 +295,12 @@ describe('api: batas memori cache', () => {
     expect(api.cacheSizes().revDocs).toBe(REV_DOCS_MAX);
   });
 
-  it('applyRemote / tulis yang membuang slug me-revoke URL screenshot slug itu', async () => {
+  it('applyRemote / a write that drops a slug revokes that slug\'s screenshot URLs', async () => {
     vi.useFakeTimers();
     const revoked = stubBlobUrls();
     stubFetch((r, body) => {
       if (r.path === '/viewer/docs/a/revs/2/screenshot') return ok({ boardId: body.boardId, width: 1, height: 1, mimeType: 'image/png', png: PNG });
-      throw new Error(`tak terduga ${r.path}`);
+      throw new Error(`unexpected ${r.path}`);
     });
     const { api, REVOKE_DELAY_MS } = await freshApi();
     const shot = await api.revScreenshot('a', 2, 'B');

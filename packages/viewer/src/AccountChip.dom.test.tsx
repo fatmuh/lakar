@@ -1,7 +1,7 @@
-// Account chip di sidebar Dashboard (spec-first-run-signin task E): empat state — signed-in
-// (avatar inisial + nama/email, link Connections), signed-out+configured (blok lama + Sign in),
-// session expired (user terakhir + titik warning + "Session expired"), dan fallback (blok lama)
-// untuk cloud off / status gagal / daemon tanpa auth. SSE `auth` me-refresh state.
+// Account chip in the Dashboard sidebar (spec-first-run-signin task E): four states — signed-in
+// (initials avatar + name/email, Connections link), signed-out+configured (old block + Sign in),
+// session expired (last user + warning dot + "Session expired"), and fallback (old block)
+// for cloud off / failed status / daemon without auth. The SSE `auth` event refreshes the state.
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { AccountChip } from './AccountChip';
@@ -21,8 +21,8 @@ function daemonAuth(status: Partial<AuthStatus> | 'fail') {
 
 const chip = () => document.querySelector<HTMLAnchorElement>('a.account-chip')!;
 
-describe('AccountChip — empat state', () => {
-  it('signed in → avatar inisial + nama + email, baris adalah link ke Connections', async () => {
+describe('AccountChip — four states', () => {
+  it('signed in → initials avatar + name + email, the row links to Connections', async () => {
     daemonAuth({ signedIn: true, user: USER });
     renderUi(<AccountChip />);
     await waitFor(() => expect(screen.getByText('Ana Putri')).toBeInTheDocument());
@@ -32,7 +32,7 @@ describe('AccountChip — empat state', () => {
     expect(chip().getAttribute('href')).toBe('#/settings/connections');
   });
 
-  it('signed out + configured → blok lama + tombol Sign in ke Connections', async () => {
+  it('signed out + configured → old block + Sign in button to Connections', async () => {
     daemonAuth({ signedIn: false });
     renderUi(<AccountChip />);
     await waitFor(() => expect(screen.getByText('Sign in')).toBeInTheDocument());
@@ -40,7 +40,7 @@ describe('AccountChip — empat state', () => {
     expect(chip().getAttribute('href')).toBe('#/settings/connections');
   });
 
-  it('cloud off / status gagal → blok lama persis, tanpa tombol Sign in', async () => {
+  it('cloud off / failed status → the exact old block, no Sign in button', async () => {
     daemonAuth({ configured: false });
     const { unmount } = renderUi(<AccountChip />);
     await waitFor(() => expect(screen.getByText('Lakar')).toBeInTheDocument());
@@ -55,14 +55,14 @@ describe('AccountChip — empat state', () => {
     expect(screen.getByText('Lakar')).toBeInTheDocument();
   });
 
-  it('session expired (E4) → user terakhir + titik warning + "Session expired"; sign-in baru membersihkan', async () => {
-    // signed-in dulu supaya profil terakhir tercatat, lalu event expired.
+  it('session expired (E4) → last user + warning dot + "Session expired"; a new sign-in clears it', async () => {
+    // sign in first so the last profile is recorded, then the expired event.
     daemonAuth({ signedIn: true, user: USER });
     renderUi(<AccountChip />);
     stream.hello();
     await waitFor(() => expect(screen.getByText('Ana Putri')).toBeInTheDocument());
 
-    // Service mencabut session: daemon menghapus session.json → status berikutnya signed-out.
+    // The service revokes the session: the daemon deletes session.json → the next status is signed-out.
     daemonAuth({ signedIn: false });
     stream.event('auth', { auth: { signedIn: false, reason: 'expired' } });
     await waitFor(() => expect(screen.getByText('Session expired')).toBeInTheDocument());
@@ -70,7 +70,7 @@ describe('AccountChip — empat state', () => {
     expect(screen.getByText('Ana Putri')).toBeInTheDocument();
     expect(screen.queryByText('Sign in')).not.toBeInTheDocument();
 
-    // Sign-in baru → kembali ke state signed-in.
+    // New sign-in → back to the signed-in state.
     daemonAuth({ signedIn: true, user: USER });
     stream.event('auth', { auth: { signedIn: true, user: USER } });
     await waitFor(() => expect(screen.getByText('ana@studio.id')).toBeInTheDocument());

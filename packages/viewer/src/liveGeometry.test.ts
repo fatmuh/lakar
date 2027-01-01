@@ -3,7 +3,7 @@ import { NODE_ATTR } from '@lakar/render';
 import type { BoardNode } from '@lakar/schema';
 import { measureBoard, measureLiveSize, pageGeometry } from './liveGeometry.js';
 
-/** Host palsu: shadow root dengan elemen ber-`data-lakar-id` dan kotak layar (skala 0.5, board di layar (100, 50)). */
+/** Fake host: a shadow root with `data-lakar-id` elements and screen boxes (scale 0.5, board on screen at (100, 50)). */
 function fakeHost(rects: Record<string, [number, number, number, number]>) {
   const els = Object.entries(rects).map(([id, [x, y, w, h]]) => ({
     getAttribute: () => id,
@@ -40,25 +40,25 @@ describe('measureBoard', () => {
   const g = measureBoard(host, board, { x: board.x, y: board.y })!;
   const [free, row] = g.children as [NonNullable<typeof g>, NonNullable<typeof g>];
 
-  it('board = kolom absolute dengan x/y halaman', () => {
+  it('board = absolute column with page x/y', () => {
     expect(g).toMatchObject({ id: 'BBBBBBBB', layout: 'column', absolute: true, x: 1000, y: 0, box: { x: 1000, y: 0, w: 400, h: 300 } });
   });
-  it('kotak dibagi skala dan digeser ke posisi halaman', () => {
+  it('boxes are divided by the scale and shifted to the page position', () => {
     expect(row.box).toEqual({ x: 1000, y: 100, w: 400, h: 100 });
     expect(row.children[1]!.box).toEqual({ x: 1020, y: 100, w: 40, h: 40 });
   });
-  it('anak frame tanpa layout absolute dengan x/y tersimpan; anak flow x/y 0; position absolute di row', () => {
+  it('child of a frame without layout is absolute with stored x/y; flow child x/y 0; position absolute in a row', () => {
     expect(free.layout).toBe('none');
     expect(free.absolute).toBe(false);
     expect(free.children[0]).toMatchObject({ id: 'RRRRRRRR', absolute: true, x: 10, y: 20, parentId: 'FFFFFFFF' });
     expect(row.children[0]).toMatchObject({ id: 'AAAAAAAA', absolute: true, x: 5, y: 6 });
     expect(row.children[1]).toMatchObject({ id: 'CCCCCCCC', absolute: false, x: 0, y: 0, layout: undefined });
   });
-  it('node tanpa elemen dilewati; board belum di-mount → undefined', () => {
+  it('nodes without an element are skipped; board not mounted → undefined', () => {
     expect(g.children.map((c) => c.id)).toEqual(['FFFFFFFF', 'WWWWWWWW']);
     expect(measureBoard(fakeHost({}), board, { x: 0, y: 0 })).toBeUndefined();
   });
-  it('kinds (epic komponen story 4): node master/instance ditandai `component`, node lain tidak', () => {
+  it('kinds (epic komponen story 4): master/instance nodes are marked `component`, other nodes are not', () => {
     const k = measureBoard(host, board, { x: board.x, y: board.y }, new Map([['FFFFFFFF', 'master' as const], ['CCCCCCCC', 'instance' as const]]))!;
     const [f, w] = k.children as [NonNullable<typeof k>, NonNullable<typeof k>];
     expect(f.component).toBe('master');
@@ -69,8 +69,8 @@ describe('measureBoard', () => {
 });
 
 describe('measureLiveSize', () => {
-  // Host natural 400 px, tampil 200 px (zoom 0.5). Selektor harus persis atribut Canvas (`data-live-board`) dan
-  // render (`NODE_ATTR`). Elemen SVG 50×25 px di layar → 100×50 desain; elemen HTML memakai offsetWidth/Height.
+  // Natural host 400 px, shown 200 px (zoom 0.5). Selectors must be exactly the Canvas (`data-live-board`) and
+  // render (`NODE_ATTR`) attributes. An SVG element 50×25 px on screen → 100×50 design; HTML elements use offsetWidth/Height.
   const svg = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 50, height: 25 }) };
   const html = { offsetWidth: 120, offsetHeight: 40, getBoundingClientRect: () => ({ left: 0, top: 0, width: 999, height: 999 }) };
   const nodes: Record<string, unknown> = { [`[${NODE_ATTR}="NNNNNNNN"]`]: svg, [`[${NODE_ATTR}="HHHHHHHH"]`]: html };
@@ -80,18 +80,18 @@ describe('measureLiveSize', () => {
     shadowRoot: { querySelector: (sel: string) => nodes[sel] ?? null },
   };
   const root = { querySelector: (sel: string) => (sel === '[data-live-board="BBBBBBBB"]' ? host : null) } as unknown as ParentNode;
-  it('SVG: ukuran layar dibagi skala host; HTML: ukuran layout tanpa transform (rotasi tidak menggelembung)', () => {
+  it('SVG: screen size divided by host scale; HTML: layout size without transform (rotation does not inflate it)', () => {
     expect(measureLiveSize(root, 'BBBBBBBB', 'NNNNNNNN')).toEqual({ w: 100, h: 50 });
     expect(measureLiveSize(root, 'BBBBBBBB', 'HHHHHHHH')).toEqual({ w: 120, h: 40 });
   });
-  it('board atau node belum di-mount → undefined', () => {
+  it('board or node not mounted → undefined', () => {
     expect(measureLiveSize(root, 'XXXXXXXX', 'NNNNNNNN')).toBeUndefined();
     expect(measureLiveSize(root, 'BBBBBBBB', 'ZZZZZZZZ')).toBeUndefined();
   });
 });
 
 describe('pageGeometry', () => {
-  it('board terukur dipakai apa adanya; board belum ter-mount → stub tanpa anak dengan kotak dokumen, urutan halaman', () => {
+  it('a measured board is used as is; an unmounted board → childless stub with the document box, page order', () => {
     const measured = { id: 'B1', type: 'board', name: 'One', box: { x: 0, y: 0, w: 10, h: 10 }, parentId: undefined, absolute: true, x: 0, y: 0, layout: 'column' as const, children: [] };
     const boards = [
       { id: 'B1', name: 'One', x: 0, y: 0, width: 10, height: 10 },

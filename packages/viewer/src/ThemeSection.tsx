@@ -1,9 +1,9 @@
-// Seksi "Theme" di tab Design (spec-viewer-merged-design-tab, desain viewer-panel-redesign.pen): menggantikan panel
-// melayang ThemePanel + tombol Theme di top bar. Header collapsible dengan ringkasan `<jumlah> · <mode>`; isi: switch
-// mode aktif, filter, satu grup collapsible per jenis token (baris: swatch/nama + nilai mode aktif + hapus), dan menu
-// "⋯" (Import CSS/DTCG, Copy tokens as CSS, Export/Copy DTCG JSON, tambah/rename mode).
-// Setiap aksi = satu permintaan ops lewat `onCommit` Viewer (History + undo per jendela, AD-7/AD-8); pembangun op di
-// themeModel.ts (murni). Edit mengantre sampai rev commit sebelumnya tampil (antrean sama seperti ThemePanel lama).
+// "Theme" section in the Design tab (spec-viewer-merged-design-tab, design viewer-panel-redesign.pen): replaces the
+// floating ThemePanel + Theme button in the top bar. Collapsible header with a `<count> · <mode>` summary; content: active
+// mode switch, filter, one collapsible group per token type (row: swatch/name + active mode value + delete), and a
+// "⋯" menu (Import CSS/DTCG, Copy tokens as CSS, Export/Copy DTCG JSON, add/rename mode).
+// Each action = one ops request through Viewer's `onCommit` (History + per window undo, AD-7/AD-8); op builders are in
+// themeModel.ts (pure). Edits queue until the previous commit's rev is shown (same queue as the old ThemePanel).
 import { Select } from './Select';
 import { ColorPicker } from './ColorPicker';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -38,14 +38,14 @@ import {
 import type { DesignTarget } from './designModel';
 
 type Commit = (ops: DocOp[], description: string) => Promise<boolean>;
-/** Batas tunggu rev commit sebelumnya sebelum antrean dilanjutkan (dokumen gagal dimuat ulang). */
+/** Time limit for the previous commit's rev before the queue continues (document failed to reload). */
 const PENDING_MAX_MS = 3000;
-/** Batas baris per jenis sebelum "Show N more" (desain: grup Color menampilkan sebagian). */
+/** Row limit per type before "Show N more" (design: the Color group shows a part). */
 const ROW_CAP = 6;
 
 /**
- * Antrean commit: `run(build)` membangun op dari dokumen terbaru saat gilirannya tiba (sesudah rev commit
- * sebelumnya tampil). Build yang kini gagal/tanpa perubahan dilewati; commit gagal membuang antrean.
+ * Commit queue: `run(build)` builds ops from the latest document when its turn comes (after the previous commit's rev
+ * is shown). A build that now fails or changes nothing is skipped; a failed commit drops the queue.
  */
 export function useCommitQueue(doc: ThemeDoc, rev: number, editable: boolean, onCommit: Commit) {
   const live = useRef({ doc, rev, editable, onCommit });
@@ -93,10 +93,10 @@ export function useCommitQueue(doc: ThemeDoc, rev: number, editable: boolean, on
   };
 }
 
-/** Validasi segera terhadap dokumen tampil: error → string (input tetap terbuka), sah → antre, undefined. */
+/** Validate immediately against the shown document: error → string (input stays open), valid → queue, undefined. */
 type Submit = (text: string) => string | undefined;
 
-/** Input sel/nama: Enter commit (error → tetap terbuka), blur commit, Escape batal. */
+/** Cell/name input: Enter commits (error → stays open), blur commits, Escape cancels. */
 export function CellInput({
   initial,
   placeholder,
@@ -152,7 +152,7 @@ export function CellInput({
   );
 }
 
-/** Swatch warna token: color picker kustom di kiri sidebar (commit tiap gerakan selesai / saat pointer keluar picker). */
+/** Token color swatch: custom color picker to the left of the sidebar (commits on each finished move / when the pointer leaves the picker). */
 export function TokenSwatch({ color, disabled, label, onPick }: { color: string; disabled: boolean; label: string; onPick: (hex: string) => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -177,8 +177,8 @@ type Editing =
   | undefined;
 
 /**
- * Seksi Theme (desain: header `› Theme · 48 · Dark`, expanded: switch mode + filter + grup per jenis + footer Import).
- * `onImportCss`/`onImportDtcg` membuka dialog milik Viewer (modal di-portal ke body; `.canvas-overlay-ui` dicek DOM).
+ * Theme section (design: header `› Theme · 48 · Dark`, expanded: mode switch + filter + groups per type + Import footer).
+ * `onImportCss`/`onImportDtcg` open Viewer owned dialogs (modal portalled to body; `.canvas-overlay-ui` is checked in the DOM).
  */
 export function ThemeSection({
   doc,
@@ -196,14 +196,14 @@ export function ThemeSection({
   editable: boolean;
   onCommit: Commit;
   /**
-   * "Board theme" (desain badge 7, spec-design-panel-figma): mode tema board terpilih — segmented sun/moon +
-   * helper; ditulis lewat `onPick` pemanggil (satu commit). undefined = seleksi bukan board.
+   * "Board theme" (design badge 7, spec-design-panel-figma): theme mode of the selected board — sun/moon segmented control +
+   * helper; written through the caller's `onPick` (one commit). undefined = the selection is not a board.
    */
   boardTheme?: { targets: readonly DesignTarget[]; modes: readonly string[]; onPick: (mode: string) => void } | undefined;
   onImportCss?: (() => void) | undefined;
   onImportDtcg?: (() => void) | undefined;
   importOpen?: boolean;
-  /** Toast hasil aksi header (desain o5ewg kartu 5): Copy tokens as CSS sukses/gagal. Tanpa ini → popover Copy tokens. */
+  /** Header action result toast (design o5ewg card 5): Copy tokens as CSS success/failure. Without it → Copy tokens popover. */
   onToast?: ((toast: ToastState) => void) | undefined;
 }) {
   const head = doc as unknown as ThemeDoc;
@@ -222,13 +222,13 @@ export function ThemeSection({
   const [copyOpen, setCopyOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const [copiedDtcg, setCopiedDtcg] = useState(false);
-  /** Manajer Variables (Collections/Groups ala Figma) — modal di-portal ke body. */
+  /** Variables manager (Figma-like Collections/Groups) — modal portalled to body. */
   const [varsOpen, setVarsOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const usage = useMemo(() => usageCounts(head), [head]);
   const count = Object.keys(tokens).length;
 
-  // Klik di luar menu/confirm menutupnya.
+  // A click outside the menu/confirm closes it.
   useEffect(() => {
     if (!menu && !confirm) return;
     const onDown = (e: PointerEvent) => {
@@ -239,7 +239,7 @@ export function ThemeSection({
     window.addEventListener('pointerdown', onDown);
     return () => window.removeEventListener('pointerdown', onDown);
   }, [menu, confirm]);
-  // Escape di dalam seksi: tutup popover (input menanganinya sendiri; dialog impor punya Escape sendiri).
+  // Escape inside the section: close the popover (inputs handle it themselves; import dialogs have their own Escape).
   useEffect(() => {
     if (importOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -256,7 +256,7 @@ export function ThemeSection({
     window.addEventListener('keydown', onKey, { capture: true });
     return () => window.removeEventListener('keydown', onKey, { capture: true });
   }, [confirm, copyOpen, menu, importOpen]);
-  // Baca-saja (offline): tutup semua edit.
+  // Read only (offline): close all edits.
   useEffect(() => {
     if (editable) return;
     setEditing(undefined);
@@ -291,7 +291,7 @@ export function ThemeSection({
     setError(undefined);
   };
 
-  /** Sel nilai token untuk mode aktif: warna → swatch + hex, lainnya → tombol format; mewarisi mode default → `= …`. */
+  /** Token value cell for the active mode: color → swatch + hex, others → format button; inherits the default mode → `= …`. */
   const valueCell = (name: string, def: TokenDefLike): ReactNode => {
     const cell = cellOf(def, active, modes);
     const colLabel = active ? modeLabel(active) : 'Value';
@@ -338,7 +338,7 @@ export function ThemeSection({
   };
 
   const confirmUses = confirm ? (usage.get(confirm) ?? 0) : 0;
-  // Ringkasan header (desain badge 7): jumlah token saja ("3 tokens"); mode ada di baris Board theme/body.
+  // Header summary (design badge 7): token count only ("3 tokens"); the mode is in the Board theme row/body.
   const summary = `${count} ${count === 1 ? 'token' : 'tokens'}`;
   const boardMode = boardTheme ? readThemeMode(boardTheme.targets, boardTheme.modes) : undefined;
 
@@ -436,8 +436,8 @@ export function ThemeSection({
         {varsOpen && <VariablesModal doc={doc} rev={rev} editable={editable} onCommit={onCommit} onToast={onToast} onClose={() => setVarsOpen(false)} />}
       </div>
       {/*
-        Aksi header Theme (desain o5ewg kartu 1): dua tombol sekunder 28 px, ikon 13, jarak 8, rata kanan. Copy = instan
-        (serialisasi semua mode → clipboard → toast); gagal → toast lekat dengan "Show CSS" (popover Copy tokens).
+        Theme header actions (design o5ewg card 1): two 28 px secondary buttons, icon 13, gap 8, right aligned. Copy = instant
+        (serialize all modes → clipboard → toast); failure → sticky toast with "Show CSS" (Copy tokens popover).
       */}
       <div className="theme-header" role="group" aria-label="Theme tokens as CSS">
         <button type="button" className="theme-header-btn theme-vars-btn" onClick={() => { setMenu(false); setVarsOpen(true); }}>
@@ -480,7 +480,7 @@ export function ThemeSection({
           Copy tokens as CSS
         </button>
       </div>
-      {/* Board theme (desain badge 7): segmented mode tema board terpilih + helper; selalu tampil saat board terseleksi. */}
+      {/* Board theme (design badge 7): theme mode segmented control of the selected board + helper; always shown while a board is selected. */}
       {boardTheme && (
         <div className="theme-board">
           <div className="dp-row">

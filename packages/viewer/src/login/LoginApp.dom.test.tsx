@@ -1,6 +1,6 @@
-// Bundle login web (AD-C10): tiap view bootstrap v1 dirender dengan shell gate yang sama — login/otp lewat
-// `SignInFlow` varian web (navigasi tab yang sama, tanpa pop-up/waiting, copy cloud), consent sebagai form POST
-// `/oauth/decision`, callback sebagai form POST `/oauth/login/session` yang di-submit sekali, error view.
+// Web login bundle (AD-C10): every v1 bootstrap view renders with the same gate shell — login/otp through the web
+// variant of `SignInFlow` (same-tab navigation, no pop-up/waiting, cloud copy), consent as a form POST to
+// `/oauth/decision`, callback as a form POST to `/oauth/login/session` submitted once, error view.
 import { screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -31,7 +31,7 @@ const sendCode = async (user: ReturnType<typeof renderLogin>['user'], email = 'a
 };
 
 describe('LoginApp — login', () => {
-  it('shell dua panel di dalam .app, Google + form email, copy cloud (tanpa "Your files stay on this device")', () => {
+  it('two-panel shell inside .app, Google + email form, cloud copy (without "Your files stay on this device")', () => {
     renderLogin();
     expect(document.querySelector('.app > main.onboarding .onboarding-panel .onboarding-column .onboarding-brand')).not.toBeNull();
     expect(document.querySelector('.onboarding-pane .onboarding-vignette')).not.toBeNull();
@@ -45,31 +45,31 @@ describe('LoginApp — login', () => {
     expect(document.body.textContent).not.toContain('Your files stay on this device');
   });
 
-  it('klien pihak ketiga → tagline "Sign in to connect {clientName}…"', () => {
+  it('third-party client → tagline "Sign in to connect {clientName}…"', () => {
     renderLogin({ clientName: 'Claude', firstParty: false });
     expect(document.body.textContent).toContain('Sign in to connect Claude to your Lakar account.');
   });
 
-  it('provider OAuth tanpa oauthStart tidak dirender; providers hilang → semua yang punya URL', () => {
+  it('an OAuth provider without oauthStart is not rendered; providers missing → all that have a URL', () => {
     renderLogin({ providers: undefined, oauthStart: { github: 'https://api.lakar.dev/api/auth/github' } });
     expect(screen.queryByRole('button', { name: 'Continue with Google' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continue with GitHub' })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('you@example.com')).toBeInTheDocument();
   });
 
-  it('Continue with Google → navigate(oauthStart.google) di tab yang sama, tanpa window.open/layar waiting', async () => {
+  it('Continue with Google → navigate(oauthStart.google) in the same tab, no window.open/waiting screen', async () => {
     const open = vi.spyOn(window, 'open');
     const { user, navigate } = renderLogin();
     await user.click(screen.getByRole('button', { name: 'Continue with Google' }));
     expect(navigate).toHaveBeenCalledWith(GOOGLE);
     expect(open).not.toHaveBeenCalled();
     expect(title()).toBe('Welcome to Lakar');
-    // Tombol tetap "Opening…" (semua metode nonaktif) sampai halaman berpindah.
+    // The button stays "Opening…" (all methods disabled) until the page moves.
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Opening…' }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send code' }).disabled).toBe(true);
   });
 
-  it('Send code → POST /oauth/login/email JSON → layar kode; berpindah ke link tidak mengirim ulang', async () => {
+  it('Send code → POST /oauth/login/email JSON → code screen; switching to link does not resend', async () => {
     dom().daemon.on('POST', '/oauth/login/email', () => ({ sent: true }));
     const { user } = renderLogin();
     await sendCode(user);
@@ -84,7 +84,7 @@ describe('LoginApp — login', () => {
     expect(dom().daemon.find('POST', '/oauth/login/email')).toHaveLength(1);
   });
 
-  it('Email me a link instead → method link → layar link', async () => {
+  it('Email me a link instead → method link → link screen', async () => {
     dom().daemon.on('POST', '/oauth/login/email', () => ({ sent: true }));
     const { user } = renderLogin();
     await user.type(screen.getByPlaceholderText('you@example.com'), 'ana@studio.id');
@@ -93,7 +93,7 @@ describe('LoginApp — login', () => {
     expect(dom().daemon.find('POST', '/oauth/login/email')[0]!.body).toMatchObject({ method: 'link' });
   });
 
-  it('400 SCHEMA_INVALID email / 429 RATE_LIMITED / jaringan putus → copy gate', async () => {
+  it('400 SCHEMA_INVALID email / 429 RATE_LIMITED / network down → gate copy', async () => {
     dom().daemon.on('POST', '/oauth/login/email', () => {
       throw fail('SCHEMA_INVALID', 400, 'email must be a valid address');
     });
@@ -112,7 +112,7 @@ describe('LoginApp — login', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(GATE_ERRORS.network));
   });
 
-  it('403 FORBIDDEN / 410 REQUEST_EXPIRED di form email → "This sign-in request is no longer valid…"', async () => {
+  it('403 FORBIDDEN / 410 REQUEST_EXPIRED on the email form → "This sign-in request is no longer valid…"', async () => {
     for (const [code, status] of [
       ['FORBIDDEN', 403],
       ['REQUEST_EXPIRED', 410],
@@ -127,7 +127,7 @@ describe('LoginApp — login', () => {
     }
   });
 
-  it('banner bootstrap `error` tampil di baris hint form email (role alert), email di-prefill', () => {
+  it('the bootstrap `error` banner shows in the email form hint line (role alert), email prefilled', () => {
     renderLogin({ error: 'That sign-in link expired. Send a new one.', email: 'ana@studio.id' });
     expect(screen.getByRole('alert').textContent).toBe('That sign-in link expired. Send a new one.');
     expect(screen.getByPlaceholderText<HTMLInputElement>('you@example.com').value).toBe('ana@studio.id');
@@ -135,7 +135,7 @@ describe('LoginApp — login', () => {
 });
 
 describe('LoginApp — OTP', () => {
-  it('kode benar → POST /oauth/login/otp → navigate(redirect); input tetap nonaktif + "Signing you in…"', async () => {
+  it('correct code → POST /oauth/login/otp → navigate(redirect); input stays disabled + "Signing you in…"', async () => {
     dom().daemon.on('POST', '/oauth/login/email', () => ({ sent: true }));
     dom().daemon.on('POST', '/oauth/login/otp', () => ({ redirect: '/oauth/resume?rid=r1' }));
     const { user, navigate } = renderLogin();
@@ -150,7 +150,7 @@ describe('LoginApp — OTP', () => {
     expect(document.body.textContent).not.toContain('You’re signed in');
   });
 
-  it('redirect bukan path same-origin → error generik, tanpa navigasi', async () => {
+  it('a redirect that is not a same-origin path → generic error, no navigation', async () => {
     dom().daemon.on('POST', '/oauth/login/otp', () => ({ redirect: 'https://evil.dev/' }));
     const { user, navigate } = renderLogin({ view: 'otp', email: 'ana@studio.id' });
     await user.type(screen.getByLabelText('Sign-in code'), '482913');
@@ -158,7 +158,7 @@ describe('LoginApp — OTP', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('OTP_INVALID membawa tries left; OTP_EXPIRED / OTP_LOCKED terminal dengan "Email me a new code"', async () => {
+  it('OTP_INVALID carries tries left; OTP_EXPIRED / OTP_LOCKED are terminal with "Email me a new code"', async () => {
     dom().daemon.on('POST', '/oauth/login/otp', () => otpError('OTP_INVALID', 401, { triesLeft: 2 }));
     const { user } = renderLogin({ view: 'otp', email: 'ana@studio.id' });
     await user.type(screen.getByLabelText('Sign-in code'), '000000');
@@ -171,7 +171,7 @@ describe('LoginApp — OTP', () => {
     expect(screen.getByRole('button', { name: 'Email me a new code' })).toBeInTheDocument();
   });
 
-  it('403/410 saat verify → copy request-invalid, terminal tanpa "Email me a new code"', async () => {
+  it('403/410 on verify → request-invalid copy, terminal without "Email me a new code"', async () => {
     dom().daemon.on('POST', '/oauth/login/otp', () => otpError('REQUEST_EXPIRED', 410));
     const { user } = renderLogin({ view: 'otp', email: 'ana@studio.id' });
     await user.type(screen.getByLabelText('Sign-in code'), '482913');
@@ -181,19 +181,19 @@ describe('LoginApp — OTP', () => {
     expect(screen.queryByRole('button', { name: 'Resend code' })).not.toBeInTheDocument();
   });
 
-  it('bootstrap view otp + email → langsung layar kode untuk email itu; banner `error` = hint danger', () => {
+  it('bootstrap view otp + email → straight to the code screen for that email; `error` banner = danger hint', () => {
     renderLogin({ view: 'otp', email: 'ana@studio.id', error: 'Enter the code we just sent.' });
     expect(title()).toBe('Enter your code');
     expect(document.querySelector('.onboarding-address')?.textContent).toBe('ana@studio.id');
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toBe('Enter the code we just sent.');
     expect(alert.className).toBe('onboarding-hint danger');
-    // Waktu kirim tak diketahui → tanpa hitung mundur palsu.
+    // Send time unknown → no fake countdown.
     expect(document.body.textContent).not.toContain('Code expired');
     expect(screen.getByRole('button', { name: 'Resend code' })).toBeInTheDocument();
   });
 
-  it('kirim ulang gagal (410 REQUEST_EXPIRED) di layar kode → issue terminal request-invalid', async () => {
+  it('a failed resend (410 REQUEST_EXPIRED) on the code screen → terminal request-invalid issue', async () => {
     const msg = 'This sign-in request is no longer valid. Go back to the app and start again.';
     dom().daemon.on('POST', '/oauth/login/email', () => {
       throw fail('REQUEST_EXPIRED', 410);
@@ -206,7 +206,7 @@ describe('LoginApp — OTP', () => {
     expect(screen.queryByRole('button', { name: 'Email me a new code' })).not.toBeInTheDocument();
   });
 
-  it('kode expired lalu "Email me a new code" dijawab 410 → copy request-invalid menggantikan pesan expired', async () => {
+  it('expired code then "Email me a new code" answered 410 → request-invalid copy replaces the expired message', async () => {
     const msg = 'This sign-in request is no longer valid. Go back to the app and start again.';
     dom().daemon.on('POST', '/oauth/login/otp', () => otpError('OTP_EXPIRED', 401));
     dom().daemon.on('POST', '/oauth/login/email', () => {
@@ -220,7 +220,7 @@ describe('LoginApp — OTP', () => {
     expect(screen.queryByRole('button', { name: 'Email me a new code' })).not.toBeInTheDocument();
   });
 
-  it('kirim ulang gagal (410) di layar link → copy request-invalid terlihat', async () => {
+  it('a failed resend (410) on the link screen → request-invalid copy visible', async () => {
     const msg = 'This sign-in request is no longer valid. Go back to the app and start again.';
     dom().daemon.on('POST', '/oauth/login/email', () => {
       throw fail('REQUEST_EXPIRED', 410);
@@ -233,7 +233,7 @@ describe('LoginApp — OTP', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(msg));
   });
 
-  it('bootstrap view otp tanpa email → layar login', () => {
+  it('bootstrap view otp without email → login screen', () => {
     renderLogin({ view: 'otp' });
     expect(title()).toBe('Welcome to Lakar');
   });
@@ -242,7 +242,7 @@ describe('LoginApp — OTP', () => {
 describe('LoginApp — consent', () => {
   const consentBoot = (consent: LoginBootstrap['consent']): Partial<LoginBootstrap> => ({ view: 'consent', clientName: 'Claude', firstParty: false, consent });
 
-  it('cimd: judul, App ID, akun, host redirect, satu form POST /oauth/decision dengan Cancel sebelum Allow', () => {
+  it('cimd: title, App ID, account, redirect host, one form POST /oauth/decision with Cancel before Allow', () => {
     renderLogin(consentBoot({ kind: 'cimd', clientId: 'https://claude.ai/oauth/mcp-client.json', redirectHost: 'claude.ai', userEmail: 'ana@studio.id', userName: 'Ana Putri' }));
     expect(title()).toBe('Allow Claude to use your Lakar account?');
     expect(document.body.textContent).toContain('App ID: https://claude.ai/oauth/mcp-client.json');
@@ -267,7 +267,7 @@ describe('LoginApp — consent', () => {
     expect(document.querySelectorAll('form')).toHaveLength(1);
   });
 
-  it('dcr: catatan belum diverifikasi, tanpa App ID', () => {
+  it('dcr: not-verified note, no App ID', () => {
     renderLogin(consentBoot({ kind: 'dcr', clientId: 'dcr_123', redirectHost: 'grok.com', userEmail: 'ana@studio.id' }));
     expect(document.body.textContent).toContain('This app registered itself and has not been verified by Lakar.');
     expect(document.body.textContent).not.toContain('App ID');
@@ -276,14 +276,14 @@ describe('LoginApp — consent', () => {
 });
 
 describe('LoginApp — error & callback', () => {
-  it('error view: judul, detail, tombol link opsional', () => {
+  it('error view: title, detail, optional link button', () => {
     renderUi(<LoginApp bootstrap={{ v: 1, view: 'error', errorPage: { title: 'Sign-in failed', detail: 'Try again.', action: { label: 'Back to Lakar', href: 'https://app.lakar.dev/' } } }} />);
     expect(title()).toBe('Sign-in failed');
     expect(document.body.textContent).toContain('Try again.');
     expect(screen.getByRole('link', { name: 'Back to Lakar' })).toHaveAttribute('href', 'https://app.lakar.dev/');
   });
 
-  it('bootstrap rusak (login tanpa rid/csrf, consent tanpa consent) → "This page didn’t load"', () => {
+  it('broken bootstrap (login without rid/csrf, consent without consent) → "This page didn’t load"', () => {
     const { unmount } = renderUi(<LoginApp bootstrap={{ v: 1, view: 'login' }} />);
     expect(title()).toBe('This page didn’t load');
     expect(document.body.textContent).toContain('Go back to the app and start again.');
@@ -292,12 +292,12 @@ describe('LoginApp — error & callback', () => {
     expect(title()).toBe('This page didn’t load');
   });
 
-  it('error view tanpa aksi → tanpa tombol', () => {
+  it('error view without action → no button', () => {
     renderUi(<LoginApp bootstrap={{ v: 1, view: 'error', errorPage: { title: 'T', detail: 'D' } }} />);
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('callback: form tersembunyi POST /oauth/login/session di-submit sekali (StrictMode)', () => {
+  it('callback: hidden form POST /oauth/login/session submitted once (StrictMode)', () => {
     const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
     renderUi(
       <StrictMode>
@@ -312,14 +312,14 @@ describe('LoginApp — error & callback', () => {
     expect(Object.fromEntries(new FormData(form))).toEqual({ rid: 'r1', csrf: 'c1', token: 'abc' });
   });
 
-  it('callback tanpa token → error "Sign-in didn’t finish", tanpa submit', () => {
+  it('callback without token → "Sign-in didn’t finish" error, no submit', () => {
     const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
     renderUi(<LoginApp bootstrap={{ ...LOGIN, view: 'callback' }} />);
     expect(title()).toBe('Sign-in didn’t finish');
     expect(submit).not.toHaveBeenCalled();
   });
 
-  it('takeHashToken: baca #token= lalu hapus hash (history.replaceState)', () => {
+  it('takeHashToken: reads #token= then removes the hash (history.replaceState)', () => {
     history.replaceState(null, '', '/oauth/ui/callback?rid=r1#token=abc&x=1');
     expect(takeHashToken(window)).toBe('abc');
     expect(location.hash).toBe('');

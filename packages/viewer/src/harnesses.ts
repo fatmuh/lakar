@@ -1,13 +1,13 @@
-// Snippet config MCP per harness untuk dialog "Manual setup" di halaman Connections (fungsi murni, tanpa React;
-// diuji di connections.test.ts). Daftar ini sama dengan tabel deteksi daemon (packages/daemon/src/harnesses.ts):
-// salin manual tetap ada sebagai fallback bila instalasi otomatis tidak bisa. `groupHarnesses` = urutan daftar
-// "Install in an agent" (spec-agent-install-acp).
-// Sengaja tanpa import relatif: modul ini juga di-typecheck oleh tsconfig.test.json (nodenext).
+// MCP config snippets per harness for the "Manual setup" dialog on the Connections page (pure functions, no React;
+// tested in connections.test.ts). This list matches the daemon detection table (packages/daemon/src/harnesses.ts):
+// manual copy stays as a fallback when automatic installation is not possible. `groupHarnesses` = the order of the
+// "Install in an agent" list (spec-agent-install-acp).
+// Deliberately no relative imports: this module is also type-checked by tsconfig.test.json (nodenext).
 
-/** Config server MCP stdio dari `GET /viewer/connections` (struktur sama dengan `McpServerConfig` di api.ts). */
+/** MCP stdio server config from `GET /viewer/connections` (same structure as `McpServerConfig` in api.ts). */
 export type McpServerConfig = { command: string; args: string[]; env: { LAKAR_URL: string } };
 
-/** Port lakard default (sama dengan DEFAULT_LAKARD_PORT @lakar/schema; disalin agar bundle tidak menarik zod). */
+/** Default lakard port (same as DEFAULT_LAKARD_PORT in @lakar/schema; copied so the bundle does not pull in zod). */
 export const DEFAULT_PORT = 7466;
 
 /** Tool MCP `lakar` (packages/mcp/src/server.ts). */
@@ -43,24 +43,24 @@ export const MCP_TOOLS = [
 ] as const;
 
 /**
- * Satu harness di katalog "Install in an agent". `file` = path config tampilan (macOS/Linux) untuk dialog
- * Manual setup; path nyata per OS datang dari daemon (`configPath`). `homepage` = tautan "Get <app> ↗" baris
- * yang tidak terdeteksi (board pe7T3/I6aHN `design/agent-install-acp.pen`).
+ * One harness in the "Install in an agent" catalog. `file` = config path shown (macOS/Linux) for the
+ * Manual setup dialog; the real per-OS path comes from the daemon (`configPath`). `homepage` = the "Get <app> ↗" link on rows
+ * not detected (board pe7T3/I6aHN `design/agent-install-acp.pen`).
  */
 export type Harness = { id: string; label: string; file: string; homepage?: string; snippet: (mcp: McpServerConfig) => string };
 
-/** String TOML (basic string, escape setara JSON untuk path Windows). */
+/** TOML string (basic string, JSON equivalent escapes for Windows paths). */
 const toml = (s: string) => JSON.stringify(s);
 
-/** Entri `{command, args, env}` standar MCP stdio. */
+/** Standard MCP stdio `{command, args, env}` entry. */
 const stdio = (m: McpServerConfig) => ({ command: m.command, args: m.args, env: m.env });
-/** Snippet JSON `{<key>: {lakar: entry}}` (key boleh datar seperti `amp.mcpServers`). */
+/** JSON snippet `{<key>: {lakar: entry}}` (the key may be flat, like `amp.mcpServers`). */
 const jsonUnder = (key: string, entry: (m: McpServerConfig) => object) => (m: McpServerConfig) => JSON.stringify({ [key]: { lakar: entry(m) } }, null, 2);
 const jsonSnippet = jsonUnder('mcpServers', stdio);
-/** Skalar YAML double-quoted (escape JSON sah di YAML). */
+/** Double-quoted YAML scalar (JSON escapes are valid in YAML). */
 const yq = (s: string) => JSON.stringify(s);
 
-/** Katalog 16 harness urut label, lalu fallback manual `other` (selalu terakhir). Sama dengan tabel daemon. */
+/** Catalog of 16 harnesses sorted by label, then the manual fallback `other` (always last). Same as the daemon table. */
 export const HARNESSES: Harness[] = [
   { id: 'amp', label: 'Amp', file: '~/.config/amp/settings.json', homepage: 'https://ampcode.com', snippet: jsonUnder('amp.mcpServers', stdio) },
   { id: 'claude-code', label: 'Claude Code', file: '~/.claude.json', homepage: 'https://www.anthropic.com/claude-code', snippet: jsonSnippet },
@@ -154,18 +154,18 @@ export const HARNESSES: Harness[] = [
   },
 ];
 
-/** Bentuk minimum baris yang diurutkan (subset `HarnessInfo` api.ts; tanpa impor supaya modul tetap murni). */
+/** Minimal shape of a sortable row (subset of api.ts `HarnessInfo`; no import so the module stays pure). */
 export type OrderableHarness = { id: string; label: string; detected: boolean; installed: boolean };
 
-/** Kelompok daftar: "Detected" (terinstal dulu, lalu terdeteksi belum terinstal) dan "Not detected". */
+/** List groups: "Detected" (installed first, then detected but not installed) and "Not detected". */
 export type HarnessGroups<T> = { detected: T[]; notDetected: T[]; other: T | undefined };
 
 const byLabel = (a: OrderableHarness, b: OrderableHarness) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' });
 
 /**
- * Urutan board I6aHN: (1) terinstal, (2) terdeteksi belum terinstal, (3) tidak terdeteksi — masing-masing
- * alfabetis. `other` dipisah (footer tersemat, tidak ikut diurutkan). Dipanggil hanya saat muat + Rescan;
- * install/remove memperbarui baris di tempat supaya baris tidak melompat di bawah pointer.
+ * Board I6aHN order: (1) installed, (2) detected but not installed, (3) not detected — each
+ * alphabetical. `other` is separate (pinned footer, not sorted). Called only on load + Rescan;
+ * install/remove updates rows in place so rows do not jump under the pointer.
  */
 export function groupHarnesses<T extends OrderableHarness>(rows: readonly T[]): HarnessGroups<T> {
   const list = rows.filter((r) => r.id !== 'other');
@@ -175,7 +175,7 @@ export function groupHarnesses<T extends OrderableHarness>(rows: readonly T[]): 
   return { detected: [...installed, ...detected], notDetected, other: rows.find((r) => r.id === 'other') };
 }
 
-/** Port URL lakard bila bukan default 7466 (aplikasi desktop memakai port lain saat 7466 terpakai), selain itu null. */
+/** lakard URL port when not the default 7466 (the desktop app uses another port when 7466 is taken), otherwise null. */
 export function nonDefaultPort(url: string): number | null {
   try {
     const port = Number(new URL(url).port || 80);

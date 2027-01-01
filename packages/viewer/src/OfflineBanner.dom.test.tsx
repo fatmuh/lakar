@@ -1,6 +1,6 @@
-// Banner offline (spec-viewer-cloud-parity): desktop/browser lokal tetap menampilkan perintah restart lakard;
-// workspace cloud (status live atau status terakhir yang diketahui saat `/status` gagal) → copy workspace tanpa
-// perintah systemctl. Retry tetap di keduanya.
+// Offline banner (spec-viewer-cloud-parity): desktop/local browser keeps showing the lakard restart command;
+// cloud workspace (live status or the last known status when `/status` fails) → workspace copy without the
+// systemctl command. Retry stays in both.
 import { waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { OfflineBanner } from './OfflineBanner';
@@ -17,7 +17,7 @@ const statusFails = () =>
   });
 
 describe('OfflineBanner', () => {
-  it('desktop: "Can\'t reach lakard" + perintah systemctl + Retry', async () => {
+  it('desktop: "Can\'t reach lakard" + systemctl command + Retry', async () => {
     statusIs(LOCAL);
     const { getByText } = renderUi(<OfflineBanner />);
     await waitFor(() => expect(dom().daemon.find('GET', '/status')).toHaveLength(1));
@@ -26,7 +26,7 @@ describe('OfflineBanner', () => {
     getByText('Retry');
   });
 
-  it('cloud (status live): copy workspace, tanpa perintah', async () => {
+  it('cloud (live status): workspace copy, no command', async () => {
     statusIs(CLOUD);
     const { getByText } = renderUi(<OfflineBanner />);
     await waitFor(() => expect(banner().textContent).toContain("Can't reach your Lakar workspace"));
@@ -36,7 +36,7 @@ describe('OfflineBanner', () => {
     getByText('Retry');
   });
 
-  it('cloud terlihat sebelumnya, lalu /status gagal saat offline → tetap copy cloud', async () => {
+  it('cloud seen before, then /status fails while offline → still cloud copy', async () => {
     statusIs(CLOUD);
     const first = renderUi(<OfflineBanner />);
     await waitFor(() => expect(banner().textContent).toContain("Can't reach your Lakar workspace"));
@@ -49,7 +49,7 @@ describe('OfflineBanner', () => {
     expect(banner().querySelector('code')).toBeNull();
   });
 
-  it('/status gagal tanpa status sebelumnya → banner desktop lama', async () => {
+  it('/status fails without a previous status → the old desktop banner', async () => {
     statusFails();
     renderUi(<OfflineBanner />);
     await waitFor(() => expect(dom().daemon.find('GET', '/status')).toHaveLength(1));

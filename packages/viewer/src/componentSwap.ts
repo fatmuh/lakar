@@ -1,21 +1,21 @@
-// Tukar komponen instance (spec-swap-instance) dan pilih semua instance komponen yang sama. Murni: dihitung dari
-// dokumen tersimpan, hasilnya `DocOp` biasa (`update` dengan patch lengkap), jadi undo satu langkah dan core tetap.
+// Swap an instance's component (spec-swap-instance) and select all instances of the same component. Pure: computed from the
+// stored document, the result is plain `DocOp` (`update` with a full patch), so undo is one step and core is unchanged.
 //
-// Aturan pindah isi: yang cocok di komponen baru ikut, sisanya dibuang (tidak ditinggal sebagai kunci yatim):
-// - props: nama dan tipe sama, dan nilainya sah (option enum);
-// - override: layer dengan jalur nama sama (`carryOverridesByNamePath`), hanya properti yang sah di layer tujuan;
-// - isi slot: nama slot sama;
-// - nama instance ikut komponen baru bila masih nama bawaan. Posisi dan kunci milik instance tidak disentuh.
+// Content carry-over rules: what matches in the new component comes along, the rest is dropped (not left as orphan keys):
+// - props: same name and type, and a valid value (enum option);
+// - overrides: layer with the same name path (`carryOverridesByNamePath`), only properties valid on the target layer;
+// - slot contents: same slot name;
+// - instance name follows the new component while it is still the default name. Position and instance-owned keys are untouched.
 import { applyLenient, carryOverridesByNamePath, masterForInstance, masterLayerIndex, type ChildNode, type DocOp, type InstanceNode, type LakarDocument } from '@lakar/schema';
 import { instanceRootOf, isComposite, type ComponentInfo } from './componentModel.js';
 import { findStored, masterDef } from './componentProps.js';
 
-/** Id instance tersimpan bila seluruh seleksi adalah instance (isi instance tidak termasuk); selain itu kosong. */
+/** Stored instance ids when the whole selection is instances (instance contents excluded); otherwise empty. */
 export function swappableInstances(info: ComponentInfo, ids: readonly string[]): string[] {
   return ids.length > 0 && ids.every((id) => info.instances.has(id)) ? [...ids] : [];
 }
 
-/** Id master yang dipakai seleksi: master itu sendiri, master sebuah instance, atau master instance pemilik isi. */
+/** Master ids used by the selection: the master itself, an instance's master, or the master of the instance owning the content. */
 export function selectionMasters(info: ComponentInfo, ids: readonly string[]): string[] {
   const out = new Set<string>();
   for (const id of ids) {
@@ -27,7 +27,7 @@ export function selectionMasters(info: ComponentInfo, ids: readonly string[]): s
   return [...out];
 }
 
-/** Master yang memuat node tersimpan `id` (termasuk lewat isi slot), sama dengan tepi siklus `componentIssues`. */
+/** Masters containing stored node `id` (including through slot contents), same as the cycle edges of `componentIssues`. */
 function enclosingMaster(info: ComponentInfo, id: string): string | undefined {
   for (let p = info.stored.get(id)?.parentId; p; p = info.stored.get(isComposite(p) ? instanceRootOf(p) : p)?.parentId) {
     const at = isComposite(p) ? instanceRootOf(p) : p;
@@ -36,11 +36,11 @@ function enclosingMaster(info: ComponentInfo, id: string): string | undefined {
   return undefined;
 }
 
-/** Komponen yang boleh dipilih untuk instance `ids`: tanpa yang akan membuat komponen memuat dirinya sendiri. */
+/** Components that may be picked for instances `ids`: without those that would make a component contain itself. */
 export function swapCandidates(info: ComponentInfo, ids: readonly string[]): readonly ComponentInfo['masters'][number][] {
   const hosts = new Set(ids.map((id) => enclosingMaster(info, id)).filter((x): x is string => x !== undefined));
   if (!hosts.size) return info.masters;
-  /** Komponen → komponen yang memakainya secara langsung. */
+  /** Component → components that use it directly. */
   const usedBy = new Map<string, Set<string>>();
   for (const inst of info.instances.values()) {
     const host = enclosingMaster(info, inst.id);
@@ -55,7 +55,7 @@ export function swapCandidates(info: ComponentInfo, ids: readonly string[]): rea
 
 const nonEmpty = <T extends object>(o: T): T | null => (Object.keys(o).length ? o : null);
 
-/** Override yang ikut ke `target`: padanan jalur nama, tanpa properti yang tidak sah di layer tujuan. */
+/** Overrides carried to `target`: name path matches, without properties that are invalid on the target layer. */
 function carryOverrides(doc: LakarDocument, inst: InstanceNode, source: ChildNode, target: ChildNode): Record<string, Record<string, unknown>> {
   const { overrides } = carryOverridesByNamePath({
     sourceMaster: source,
@@ -69,7 +69,7 @@ function carryOverrides(doc: LakarDocument, inst: InstanceNode, source: ChildNod
   const out: Record<string, Record<string, unknown>> = {};
   for (const [key, patch] of Object.entries(overrides)) {
     const layer = layers.get(key)?.node;
-    // Kunci ke dalam instance bersarang (`J/U`): komponennya sama, jadi propertinya tetap sah.
+    // Key into a nested instance (`J/U`): the component is the same, so its properties stay valid.
     if (!layer) {
       out[key] = patch;
       continue;
@@ -82,16 +82,16 @@ function carryOverrides(doc: LakarDocument, inst: InstanceNode, source: ChildNod
   return out;
 }
 
-/** Kunjungi id node tersimpan `n` dan turunannya, termasuk isi slot. */
+/** Visit the ids of stored node `n` and its descendants, including slot contents. */
 function visitIds(n: { id: string; children?: unknown; slots?: unknown }, visit: (id: string) => void): void {
   visit(n.id);
   const lists = [n.children, ...Object.values((n.slots ?? {}) as Record<string, unknown>)];
   for (const list of lists) if (Array.isArray(list)) for (const c of list) visitIds(c as { id: string }, visit);
 }
 
-export type SwapResult = { ops: DocOp[]; label: string; /** Jumlah instance yang isi slotnya tidak punya tempat di komponen baru. */ lostSlots: number };
+export type SwapResult = { ops: DocOp[]; label: string; /** Number of instances whose slot contents have no place in the new component. */ lostSlots: number };
 
-/** Op tukar komponen `ids` → `masterId`; instance yang sudah memakai komponen itu dilewati. */
+/** Ops swapping components `ids` → `masterId`; instances already using that component are skipped. */
 export function swapOps(doc: LakarDocument, info: ComponentInfo, ids: readonly string[], masterId: string): SwapResult | { error: string } {
   const target = findStored(doc, masterId) as unknown as ChildNode | undefined;
   const def = masterDef(doc, masterId);
@@ -100,7 +100,7 @@ export function swapOps(doc: LakarDocument, info: ComponentInfo, ids: readonly s
   const ops: DocOp[] = [];
   const names: string[] = [];
   let lostSlots = 0;
-  // Urut dokumen (luar dulu): patch `slots` instance luar membawa isi lama, jadi instance di dalamnya ditukar sesudahnya.
+  // Document order (outer first): the outer instance's `slots` patch carries the old contents, so instances inside are swapped after it.
   const picked = new Set(ids);
   const gone = new Set<string>();
   const forget = (n: { id: string }) => visitIds(n, (id) => gone.add(id));
@@ -136,17 +136,17 @@ export function swapOps(doc: LakarDocument, info: ComponentInfo, ids: readonly s
 }
 
 export type InstancePick = {
-  /** Halaman tujuan dan instance yang dipilih di sana. */
+  /** Target page and the instances selected there. */
   pageId: string;
   ids: string[];
-  /** Instance di halaman lain, dan yang dilewati karena tersembunyi atau terkunci (di halaman tujuan). */
+  /** Instances on other pages, and those skipped because they are hidden or locked (on the target page). */
   elsewhere: number;
   skipped: number;
 };
 
 /**
- * Semua instance komponen `masterIds` di halaman `pageId`; bila tidak ada, di halaman pertama yang punya (mis. master
- * di halaman Components). Layer tersembunyi atau terkunci dilewati, seperti "Select all".
+ * All instances of components `masterIds` on page `pageId`; if none, on the first page that has some (e.g. a master
+ * on the Components page). Hidden or locked layers are skipped, like "Select all".
  */
 export function pickInstances(doc: LakarDocument, masterIds: readonly string[], pageId: string | undefined): InstancePick | undefined {
   type Raw = Record<string, unknown> & { id: string; children?: Raw[]; slots?: Record<string, Raw[]> };
@@ -172,7 +172,7 @@ export function pickInstances(doc: LakarDocument, masterIds: readonly string[], 
   return { ...hit, elsewhere };
 }
 
-/** Pesan sesudah memilih; undefined bila semua instance terpilih di halaman yang sedang dibuka. */
+/** Message after selecting; undefined when all instances are selected on the open page. */
 export function pickText(pick: InstancePick, pageName: string, moved: boolean): string | undefined {
   const more = [pick.elsewhere ? `${pick.elsewhere} more on other pages` : '', pick.skipped ? `${pick.skipped} hidden or locked` : ''].filter(Boolean);
   if (!moved && !more.length) return undefined;

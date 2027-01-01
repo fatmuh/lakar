@@ -1,10 +1,10 @@
-// Logika murni tab History: pengelompokan per hari (Today, Yesterday, tanggal lokal), ketersediaan
-// pratinjau/Compare/Restore dari snapshot, pasangan rev Compare, dan board yang berubah antara dua versi
-// (per board, bukan diff per node). Tanpa impor relatif supaya bisa dites langsung di Node.
+// Pure logic of the History tab: grouping per day (Today, Yesterday, local date), availability of
+// preview/Compare/Restore from snapshots, Compare rev pairs, and the boards that changed between two versions
+// (per board, not a per node diff). No relative imports so it can be tested directly in Node.
 
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
-/** Label grup hari: Today, Yesterday, atau tanggal lokal; `at` tidak valid → "Unknown date". */
+/** Day group label: Today, Yesterday, or the local date; invalid `at` → "Unknown date". */
 export function dayLabel(at: string, now = new Date()): string {
   const d = new Date(at);
   if (Number.isNaN(d.getTime())) return 'Unknown date';
@@ -15,7 +15,7 @@ export function dayLabel(at: string, now = new Date()): string {
   return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
 }
 
-/** Entri (urut rev turun) dikelompokkan per hari berurutan; urutan entri dipertahankan. */
+/** Entries (descending rev) grouped per consecutive day; entry order is kept. */
 export function groupByDay<E extends { at: string }>(entries: readonly E[], now = new Date()): { label: string; entries: E[] }[] {
   const out: { label: string; entries: E[] }[] = [];
   for (const e of entries) {
@@ -27,24 +27,24 @@ export function groupByDay<E extends { at: string }>(entries: readonly E[], now 
   return out;
 }
 
-/** Bentuk minimum entri riwayat yang dipakai di sini (lihat `HistoryEntry` di api.ts). */
+/** Minimal shape of the history entry used here (see `HistoryEntry` in api.ts). */
 export type RevEntry = { rev: number; at: string; description: string; snapshot?: boolean };
 
-/** Tooltip tombol nonaktif untuk entri tanpa snapshot. */
+/** Disabled button tooltip for entries without a snapshot. */
 export const NO_SNAPSHOT = 'No snapshot for this version';
 
 /**
- * Isi versi `entry` bisa dibaca: ada snapshot, atau entri ini rev terkini (dokumen kini = versi itu).
- * Dipakai untuk pratinjau dan Compare (sisi After).
+ * The contents of version `entry` can be read: there is a snapshot, or this entry is the current rev (current document = that version).
+ * Used for preview and Compare (After side).
  */
 export const hasVersion = (entry: RevEntry, latestRev: number): boolean => entry.snapshot === true || entry.rev === latestRev;
 
-/** Restore hanya untuk versi lama yang punya snapshot (memulihkan rev terkini tidak berarti apa-apa). */
+/** Restore only for old versions with a snapshot (restoring the current rev means nothing). */
 export const canRestore = (entry: RevEntry, latestRev: number): boolean => entry.snapshot === true && entry.rev !== latestRev;
 
 /**
- * Pasangan rev Compare untuk `entry` dalam `entries` (urut rev turun): After = rev entri, Before = entri tepat
- * sebelumnya bila versinya terbaca; tidak ada entri sebelumnya / tanpa snapshot → `before` undefined.
+ * Compare rev pair for `entry` within `entries` (descending rev): After = the entry's rev, Before = the entry right
+ * before it if that version is readable; no earlier entry / no snapshot → `before` undefined.
  */
 export function comparePair(entries: readonly RevEntry[], entry: RevEntry, latestRev: number): { before?: number; after: number } {
   const older = entries.filter((e) => e.rev < entry.rev).sort((a, b) => b.rev - a.rev)[0];
@@ -52,30 +52,30 @@ export function comparePair(entries: readonly RevEntry[], entry: RevEntry, lates
 }
 
 /**
- * Jeda diam yang menutup satu checkpoint autosave (paritas Figma): perubahan di antara dua jeda digabung menjadi satu
- * versi di riwayat. Sama dengan `AUTOSAVE_IDLE_MS` daemon (store.ts), yang mem-pin snapshot checkpoint ini.
+ * Idle gap that closes one autosave checkpoint (Figma parity): changes between two gaps are merged into one
+ * version in history. Same as the daemon's `AUTOSAVE_IDLE_MS` (store.ts), which pins this checkpoint's snapshot.
  */
 export const AUTOSAVE_IDLE_MS = 30 * 60_000;
 
-/** Satu baris version history: versi terkini, versi bernama (judul + deskripsi), atau checkpoint autosave. */
+/** One version history row: current version, named version (title + description), or autosave checkpoint. */
 export type VersionItem<E> = {
   kind: 'current' | 'named' | 'autosave';
-  /** Revisi yang diwakili (terbaru di kelompoknya): dipratinjau, dibandingkan, dan dipulihkan. */
+  /** Revision it represents (latest in its group): previewed, compared, and restored. */
   entry: E;
-  /** Revisi yang digabung ke versi ini (termasuk `entry`), terbaru dulu. */
+  /** Revisions merged into this version (including `entry`), newest first. */
   revs: E[];
 };
 
 /**
- * Susun version history dari entri revisi (urut bebas): hanya versi terkini, versi bernama, dan checkpoint autosave
- * (revisi terakhir sebelum jeda diam ≥ `idleMs`) yang tampil; revisi lain digabung ke versi di atasnya.
+ * Build the version history from revision entries (any order): only the current version, named versions, and autosave
+ * checkpoints (last revision before an idle gap ≥ `idleMs`) show; other revisions are merged into the version above.
  */
 export function versionItems<E extends RevEntry & { label?: string }>(entries: readonly E[], idleMs = AUTOSAVE_IDLE_MS, now = Date.now()): VersionItem<E>[] {
   const desc = [...entries].sort((a, b) => b.rev - a.rev);
   const time = (e: E) => new Date(e.at).getTime();
   const out: VersionItem<E>[] = [];
   for (const [i, e] of desc.entries()) {
-    // Jeda sampai revisi berikutnya (lebih baru); revisi terbaru dibandingkan dengan sekarang.
+    // Gap to the next (newer) revision; the latest revision is compared with now.
     const newer = desc[i - 1];
     const checkpoint = (newer ? time(newer) : now) - time(e) >= idleMs;
     const kind = i === 0 ? 'current' : e.label !== undefined ? 'named' : checkpoint ? 'autosave' : undefined;
@@ -85,7 +85,7 @@ export function versionItems<E extends RevEntry & { label?: string }>(entries: r
   return out;
 }
 
-/** Teks banner pratinjau: `Previewing 14:29 · Tightened headline tracking`. */
+/** Preview banner text: `Previewing 14:29 · Tightened headline tracking`. */
 export function previewLabel(entry: RevEntry, time: (at: string) => string): string {
   const t = time(entry.at);
   return `Previewing ${t ? `${t} · ` : `r${entry.rev} · `}${entry.description}`;
@@ -98,8 +98,8 @@ export type BoardChange = { id: string; name: string; change: 'added' | 'removed
 const boardsOf = (doc: DocLike | undefined) => new Map((doc?.pages ?? []).flatMap((p) => p.children.map((b) => [b.id, b] as const)));
 
 /**
- * Board yang berbeda antara `before` dan `after` (dibandingkan utuh per board, urutan dokumen After lalu
- * board yang dihapus). `before` undefined → semua board After dianggap baru.
+ * Boards that differ between `before` and `after` (compared whole per board, After document order then
+ * deleted boards). `before` undefined → all After boards count as new.
  */
 export function changedBoards(before: DocLike | undefined, after: DocLike): BoardChange[] {
   const a = boardsOf(after);
@@ -115,32 +115,32 @@ export function changedBoards(before: DocLike | undefined, after: DocLike): Boar
 }
 
 // ---------------------------------------------------------------------------
-// Compare with current (spec-design-batch item 3, desain ui-polish-batch.pen kT7CL + L9M0S6): diff per node antara
-// versi `n` dan dokumen kini. Per id node: added = ada sekarang, tidak di n · removed = ada di n, tidak sekarang ·
-// changed = ada di keduanya dengan properti berbeda (geser posisi saja juga dihitung changed). Anak tidak ikut
-// dibandingkan sebagai properti induk (anak baru tidak membuat induknya "changed").
+// Compare with current (spec-design-batch item 3, design ui-polish-batch.pen kT7CL + L9M0S6): per node diff between
+// version `n` and the current document. Per node id: added = present now, not in n · removed = in n, not now ·
+// changed = in both with different properties (a position move alone also counts as changed). Children are not
+// compared as parent properties (a new child does not make its parent "changed").
 // ---------------------------------------------------------------------------
 
-/** Properti yang tidak tampil di render: perubahan hanya di sini → "No visible difference". */
+/** Properties not visible in the render: changes only here → "No visible difference". */
 export const NON_VISUAL_PROPS: ReadonlySet<string> = new Set(['name', 'locked']);
 
 export type NodeChange = { id: string; name: string; type: string; change: 'added' | 'removed' | 'changed'; detail: string; visual: boolean };
 export type ChangeCounts = { added: number; changed: number; removed: number };
 export type BoardDiff = { id: string; name: string; change: 'added' | 'removed' | 'changed' | 'unchanged'; nodes: NodeChange[]; counts: ChangeCounts };
 export type DocDiff = {
-  /** Board berubah dulu (urutan dokumen kini, lalu yang dihapus), lalu yang tidak berubah. */
+  /** Changed boards first (current document order, then deleted ones), then unchanged. */
   boards: BoardDiff[];
   counts: ChangeCounts;
-  /** Ada perubahan, tetapi tidak satu pun yang tampil di render (name, locked). */
+  /** There are changes but none visible in the render (name, locked). */
   invisibleOnly: boolean;
-  /** Tidak ada perubahan sama sekali (Restore nonaktif: "Already current"). */
+  /** No changes at all (Restore disabled: "Already current"). */
   identical: boolean;
 };
 
 type AnyNode = { id: string; name?: string; type?: string; children?: readonly AnyNode[] } & Record<string, unknown>;
 type AnyDoc = { pages: readonly { children: readonly AnyNode[] }[] };
 
-/** Semua node board (termasuk board) → id → node. */
+/** All board nodes (including the board) → id → node. */
 function nodesOf(board: AnyNode): Map<string, AnyNode> {
   const out = new Map<string, AnyNode>();
   const walk = (n: AnyNode) => {
@@ -157,7 +157,7 @@ const fmtValue = (v: unknown): string => {
   return JSON.stringify(v)?.slice(0, 24) ?? 'none';
 };
 
-/** Kunci properti berbeda (tanpa `children` dan `id`). */
+/** Differing property keys (without `children` and `id`). */
 function diffKeys(a: AnyNode, b: AnyNode): string[] {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   keys.delete('children');
@@ -165,7 +165,7 @@ function diffKeys(a: AnyNode, b: AnyNode): string[] {
   return [...keys].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])).sort();
 }
 
-/** Keterangan perubahan satu node: satu properti skalar → `letterSpacing −0.2 → −0.5`, teks → isi baru dalam kutip. */
+/** One node's change note: one scalar property → `letterSpacing −0.2 → −0.5`, text → the new content in quotes. */
 function changeDetail(a: AnyNode, b: AnyNode, keys: readonly string[]): string {
   if (keys.length === 1) {
     const k = keys[0]!;
@@ -185,7 +185,7 @@ const bump = (c: ChangeCounts, change: NodeChange['change']) => {
   c[change]++;
 };
 
-/** Diff versi `before` (rev n) terhadap `after` (dokumen kini), per board lalu per node. */
+/** Diff version `before` (rev n) against `after` (current document), per board then per node. */
 export function compareDocs(before: AnyDoc, after: AnyDoc): DocDiff {
   const boards = (doc: AnyDoc) => new Map(doc.pages.flatMap((p) => p.children.map((b) => [b.id, b] as const)));
   const was = boards(before);
@@ -210,7 +210,7 @@ export function compareDocs(before: AnyDoc, after: AnyDoc): DocDiff {
     const nodes: NodeChange[] = [];
     const bc = zero();
     if (!a || !b) {
-      // Board baru/terhapus: semua node di dalamnya ikut dihitung.
+      // New/deleted board: all nodes in it are counted.
       const change = !a ? 'added' : 'removed';
       for (const n of nodesOf(board).values()) {
         nodes.push(nodeOf(n, change, n.id === board.id ? (change === 'added' ? 'Created after this version' : 'Deleted since this version') : `${change === 'added' ? 'new' : 'removed'} ${n.type ?? 'node'}`, true));
@@ -252,19 +252,19 @@ export function compareDocs(before: AnyDoc, after: AnyDoc): DocDiff {
   return { boards: [...changed, ...same], counts, invisibleOnly: total > 0 && !visible, identical: total === 0 };
 }
 
-/** Ringkasan strip: `across 2 boards` (hanya board berubah). */
+/** Strip summary: `across 2 boards` (changed boards only). */
 export const acrossBoards = (diff: DocDiff): string => {
   const n = diff.boards.filter((b) => b.change !== 'unchanged').length;
   return `across ${n} ${n === 1 ? 'board' : 'boards'}`;
 };
 
-/** Bentuk minimum entri untuk keterangan file (lihat `HistoryEntry` di api.ts). */
+/** Minimal shape of the entry for the file note (see `HistoryEntry` in api.ts). */
 export type MetaEntry = { at: string; client?: string; agent?: string };
 
 /**
- * Keterangan di bawah nama file (desain "File Header"): belum ada revisi → `Opened 10s ago · no changes yet`;
- * satu revisi dari aplikasi (New file) → `Created just now · 1 board`; selain itu `Updated just now by Claude Code`.
- * `label` = nama harness dari agent/client (`You` untuk aplikasi), `ago` = waktu relatif.
+ * Note under the file name (design "File Header"): no revision yet → `Opened 10s ago · no changes yet`;
+ * one revision from the app (New file) → `Created just now · 1 board`; otherwise `Updated just now by Claude Code`.
+ * `label` = harness name from agent/client (`You` for the app), `ago` = relative time.
  */
 export function fileMeta(
   history: { count: number; top?: MetaEntry } | undefined,

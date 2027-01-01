@@ -1,11 +1,11 @@
-// Prototype kode di canvas (spec-code-prototype): halaman HTML/CSS/JS tulisan agen yang dimainkan langsung di tempatnya.
-// Isi berjalan di iframe `sandbox` ber-origin opaque (`buildPrototypeDocument`, @lakar/schema): tanpa akses ke
-// aplikasi, cookie, atau lakard. Diam = beku di posisi terakhir (`pause`); klik isi atau Play = jalan; Esc di dalam
-// halaman (`stop`) atau klik di luar = beku lagi. Seleksi lewat judul: geser, ubah ukuran, ganti nama, duplikat, hapus.
-// Error halaman tampil di bawahnya dengan aksi untuk agen; posisi elemen yang dikomentari dilaporkan ke Canvas
-// (spec-prototype-polish). Prototype ber-`url` menampilkan aplikasi yang sedang berjalan (`AppPreview.tsx`): tidak bisa
-// dibekukan dan Esc di dalamnya milik aplikasi, jadi klik di luar yang menghentikan. Aplikasi yang memasang skrip
-// sambungan (spec-app-bridge) mengirim pesan yang sama: elemen, error, dan halamannya.
+// Code prototypes on the canvas (spec-code-prototype): HTML/CSS/JS pages written by an agent, played in place.
+// Content runs in a `sandbox` iframe with an opaque origin (`buildPrototypeDocument`, @lakar/schema): no access to the
+// app, cookies, or lakard. At rest = frozen at the last position (`pause`); click the content or Play = run; Esc inside
+// the page (`stop`) or a click outside = freeze again. Selection through the title: move, resize, rename, duplicate, delete.
+// Page errors show below it with actions for the agent; positions of commented elements are reported to Canvas
+// (spec-prototype-polish). A prototype with a `url` shows a running application (`AppPreview.tsx`): it cannot be
+// frozen and Esc inside it belongs to the app, so a click outside stops it. An app that installs the connection
+// script (spec-app-bridge) sends the same messages: elements, errors, and its page.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { CODE_PROTOTYPE_NAME_MAX, CODE_PROTOTYPE_SANDBOX, buildPrototypeDocument, parsePrototypeMessage, prototypeAssets, type CodePrototype, type CommentPrototype, type DocOp } from '@lakar/schema';
 import type { ToastState } from './AddLayer';
@@ -18,24 +18,24 @@ import { Icon } from './icons';
 import { newId } from './newId';
 import type { Camera } from './viewState';
 
-/** Lebar layar Phone (px); tombolnya hanya ada untuk prototype yang lebih lebar dari ini. */
+/** Phone screen width (px); its button only exists for prototypes wider than this. */
 export const PHONE_WIDTH = 390;
-/** Jeda sebelum prototype yang tidak dimainkan dibekukan: animasi masuk sempat selesai. */
+/** Delay before a prototype that is not being played is frozen: entry animations get to finish. */
 export const SETTLE_MS = 1200;
 const SIZE_MIN = 120;
 const SIZE_MAX = 10000;
-/** Lebar bar (px layar) minimum supaya semua kontrol muat; di bawahnya hanya Play dan menu. */
+/** Minimum bar width (screen px) for all controls to fit; below it only Play and the menu. */
 const BAR_FULL = 230;
 const BAR_MIN = 90;
-/** Lebar baris error (px layar) di zoom jauh: pesan dan aksinya tetap terbaca. */
+/** Error line width (screen px) when zoomed far out: message and actions stay readable. */
 const ERROR_MIN = 360;
-/** Jarak salinan dari objek lain di canvas. */
+/** Distance of a copy from other objects on the canvas. */
 const GAP = 80;
-/** Iframe yang tidak menjawab `pick` (skrip macet) → komentar di titik itu tanpa elemen. */
+/** An iframe that does not answer `pick` (stuck script) → comment at that point without an element. */
 const PICK_MS = 400;
 const ERRORS_MAX = 20;
 
-/** Prompt untuk agen: prototype baru dari board. */
+/** Prompt for the agent: a new prototype from a board. */
 export const createPrototypePrompt = (slug: string, board: { id: string; name: string }): string =>
   [
     `Build a live prototype of the board "${board.name}" in Lakar.`,
@@ -46,7 +46,7 @@ export const createPrototypePrompt = (slug: string, board: { id: string; name: s
     '4. Check it with screenshot_prototype at the default width, at width 390, and after clicks. Fix every error in console.',
   ].join('\n');
 
-/** Prompt untuk agen: ubah prototype yang ada; pengguna menambahkan perubahannya di akhir. */
+/** Prompt for the agent: change an existing prototype; the user adds the change at the end. */
 export const updatePrototypePrompt = (slug: string, p: { id: string; name: string }): string =>
   [
     `Update the live prototype "${p.name}" (${p.id}) in the Lakar document "${slug}".`,
@@ -55,7 +55,7 @@ export const updatePrototypePrompt = (slug: string, p: { id: string; name: strin
     'Change: ',
   ].join('\n');
 
-/** Prompt untuk agen: perbaiki error yang tampil di prototype. */
+/** Prompt for the agent: fix the errors shown on a prototype. */
 export const fixPrototypePrompt = (slug: string, p: { id: string; name: string; url?: string | undefined }, errors: readonly string[], page?: string): string =>
   [
     ...(p.url !== undefined
@@ -71,7 +71,7 @@ export const fixPrototypePrompt = (slug: string, p: { id: string; name: string; 
   ].join('\n');
 
 const assetCache = new Map<string, Promise<string | undefined>>();
-/** Aset dokumen sebagai data URI (origin opaque tidak bisa memuat `/assets/*` di workspace ber-cookie). */
+/** Document assets as data URIs (an opaque origin cannot load `/assets/*` in a cookie-protected workspace). */
 export function prototypeAssetData(sha: string): Promise<string | undefined> {
   let hit = assetCache.get(sha);
   if (!hit) {
@@ -83,25 +83,25 @@ export function prototypeAssetData(sha: string): Promise<string | undefined> {
         return new Promise<string>((resolve, reject) => {
           const f = new FileReader();
           f.onload = () => resolve(String(f.result));
-          f.onerror = () => reject(f.error ?? new Error('aset tidak terbaca'));
+          f.onerror = () => reject(f.error ?? new Error('asset could not be read'));
           f.readAsDataURL(blob);
         });
       })
       .catch(() => undefined);
-    // Gagal tidak diingat: dicoba lagi saat prototype dimuat berikutnya.
+    // Failures are not remembered: retried the next time a prototype is loaded.
     void hit.then((v) => v === undefined && assetCache.delete(sha));
     assetCache.set(sha, hit);
   }
   return hit;
 }
 
-/** Prototype yang termuat tanpa sebagian gambarnya; dimuat ulang begitu gambarnya tiba (`arrived` dari file bersama). */
+/** Prototype loaded without some of its images; reloaded once the images arrive (`arrived` of shared files). */
 const awaiting = new Set<{ shas: readonly string[]; reload: () => void }>();
 export function prototypeAssetsArrived(ids: readonly string[]): void {
   for (const a of [...awaiting]) if (a.shas.some((s) => ids.includes(s))) a.reload();
 }
 
-/** `srcdoc` untuk `html`, dan nomor muatannya; `undefined` selama aset pertama dimuat (muatan lama tetap tampil). */
+/** `srcdoc` for `html`, and its load number; `undefined` while the first assets load (the old load stays visible). */
 function useSrcDoc(html: string, enabled: boolean): { doc: string; n: number } | undefined {
   const [state, setState] = useState<{ doc: string; n: number } | undefined>(undefined);
   useEffect(() => {
@@ -132,15 +132,15 @@ function useSrcDoc(html: string, enabled: boolean): { doc: string; n: number } |
 
 type Box = { x: number; y: number; width: number; height: number };
 type Rect = [number, number, number, number];
-/** Kotak tampil prototype (koordinat halaman), kotak elemen yang dipin di dalamnya (px halaman prototype), dan halaman aplikasinya. `away` = aplikasi pindah ke halaman tanpa skrip sambungan. */
+/** Visible box of a prototype (page coordinates), pinned element boxes inside it (prototype page px), and the app page. `away` = the app moved to a page without the connection script. */
 export type PrototypeAnchors = { box: Box; rects: Readonly<Record<string, Rect | null>>; path?: string | undefined; away?: boolean | undefined };
-/** Tanpa `selector` = latar halaman; `path` hanya dari aplikasi berjalan. */
+/** No `selector` = the page background; `path` only from running apps. */
 export type PickedElement = { selector?: string; label?: string; at?: [number, number]; path?: string };
 export type PrototypeHandle = { pick: (x: number, y: number) => Promise<PickedElement | undefined>; reveal: (to: Pick<CommentPrototype, 'selector' | 'path'>) => void };
 
 /**
- * Titik pin di prototype (koordinat halaman). Elemen yang hilang atau belum diukur → sudut kiri-atas; elemen yang
- * ter-scroll keluar layar prototype → `hidden` dengan titik terdekat di tepinya. Aplikasi sedang di halaman lain → `hidden`.
+ * Pin point on a prototype (page coordinates). A missing or unmeasured element → top left corner; an element
+ * scrolled off the prototype screen → `hidden` with the nearest edge point. App on another page → `hidden`.
  */
 export function prototypePin(anchor: CommentPrototype, box: Box, rects: PrototypeAnchors['rects'] = {}, path?: string): { x: number; y: number; hidden: boolean } {
   const [ax, ay] = anchor.at ?? [0, 0];
@@ -155,7 +155,7 @@ export function prototypePin(anchor: CommentPrototype, box: Box, rects: Prototyp
   return { x: box.x + cx, y: box.y + cy, hidden: cx !== x || cy !== y };
 }
 
-/** Tempat kosong berukuran `size` di kanan `p`, melewati setiap objek yang tertimpa. */
+/** An empty place of size `size` to the right of `p`, skipping every object it would overlap. */
 export function duplicateSpot(p: Box, others: readonly Box[], size: Pick<Box, 'width' | 'height'> = p): { x: number; y: number } {
   let x = p.x + p.width + GAP;
   for (;;) {
@@ -171,43 +171,43 @@ export type PrototypeLayerProps = {
   prototypes: readonly CodePrototype[];
   slug: string;
   cam: Camera;
-  /** Ukuran canvas (px): prototype di luar layar tidak dimuat sampai didekati. */
+  /** Canvas size (px): off-screen prototypes are not loaded until approached. */
   view: { w: number; h: number };
-  /** Prototype yang sedang dimainkan (state di Canvas: tap sentuh dan klik di luar diurus di sana). */
+  /** The prototype being played (state in Canvas: touch taps and outside clicks are handled there). */
   playing: string | undefined;
   onPlay: (id: string | undefined) => void;
-  /** Tool Select aktif: klik mouse milik layer ini; tool lain (Hand, Comment, sisip) tetap milik canvas. */
+  /** Select tool active: mouse clicks belong to this layer; other tools (Hand, Comment, insert) stay the canvas's. */
   interactive: boolean;
   editable: boolean;
   selectedId: string | undefined;
   onSelect: (id: string | undefined) => void;
   onCommit?: ((ops: DocOp[], description: string) => Promise<number | undefined>) | undefined;
   onToast?: ((t: ToastState) => void) | undefined;
-  /** Pratinjau versi: tidak ada yang ditampilkan, tetapi yang sudah dikenal tetap diingat. */
+  /** Version preview: nothing shows, but what is already known is still remembered. */
   hidden?: boolean;
-  /** Prototype baru muncul selama canvas terbuka. */
+  /** A new prototype appeared while the canvas was open. */
   onAppear?: ((p: CodePrototype) => void) | undefined;
-  /** Board halaman ini: salinan tidak menimpanya. */
+  /** Boards of this page: copies do not overlap them. */
   obstacles?: readonly Box[] | undefined;
-  /** Selektor elemen yang dikomentari per prototype. */
+  /** Selectors of commented elements per prototype. */
   watch?: Readonly<Record<string, readonly string[]>> | undefined;
   onAnchors?: ((id: string, a: PrototypeAnchors | undefined) => void) | undefined;
   handles?: RefObject<Map<string, PrototypeHandle>> | undefined;
-  /** Minta agen memperbaiki error lewat komentar; `undefined` = komentar tidak tersedia (salin prompt saja). */
+  /** Ask the agent to fix errors through a comment; `undefined` = comments unavailable (copy the prompt only). */
   onAskFix?: ((p: CodePrototype, message: string, path?: string) => void) | undefined;
-  /** Ganti alamat prototype ber-`url`. */
+  /** Change the address of a `url` prototype. */
   onEditApp?: ((p: CodePrototype) => void) | undefined;
-  /** Buka petunjuk memasang skrip sambungan di aplikasi. */
+  /** Open the instructions for installing the connection script in the app. */
   onConnectApp?: ((p: CodePrototype) => void) | undefined;
-  /** Buka dialog ekspor komponen React untuk prototype ber-`html`. */
+  /** Open the React component export dialog for an `html` prototype. */
   onExport?: ((p: CodePrototype) => void) | undefined;
-  /** `false` = lakard tidak berjalan di komputer pengguna (workspace cloud). */
+  /** `false` = lakard is not running on the user's computer (cloud workspace). */
   appsSupported?: boolean | undefined;
 };
 
 export function PrototypeLayer(props: PrototypeLayerProps) {
   const { prototypes, hidden, onAppear, obstacles, onCommit, onSelect } = props;
-  // Yang sudah ada saat canvas dibuka tidak dianimasikan.
+  // What already exists when the canvas opens is not animated.
   const known = useRef<Set<string> | null>(null);
   known.current ??= new Set(prototypes.map((p) => p.id));
   const fresh = useRef(new Set<string>());
@@ -230,7 +230,7 @@ export function PrototypeLayer(props: PrototypeLayerProps) {
     if (!onCommit) return;
     const id = newId();
     const copy = { ...p, id, name: `${p.name.slice(0, CODE_PROTOTYPE_NAME_MAX - 5)} copy`, ...duplicateSpot(p, [...(obstacles ?? []), ...prototypes]) };
-    // Salinan pengguna bukan tulisan agen: tanpa animasi build dan tanpa menggeser kamera.
+    // A user's copy is not agent writing: no build animation and no camera pan.
     known.current!.add(id);
     void onCommit([{ op: 'addCodePrototype', prototype: copy }], `Duplicate prototype ${p.name}`).then((rev) => rev !== undefined && onSelect(id));
   };
@@ -248,13 +248,13 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
   const canEdit = editable && onCommit !== undefined;
   const frame = useRef<HTMLIFrameElement>(null);
   const playBtn = useRef<HTMLButtonElement>(null);
-  /** Kotak pratinjau selama digeser/di-resize dan sampai commit termuat. */
+  /** Preview box while moving/resizing and until the commit loads. */
   const [draft, setDraft] = useState<Box | undefined>(undefined);
   const [phone, setPhone] = useState(false);
   const [nonce, setNonce] = useState(0);
   const [menu, setMenu] = useState<{ x: number; y: number } | undefined>(undefined);
   const [renaming, setRenaming] = useState(false);
-  /** Commit yang belum dijawab: selama itu pratinjau tidak dilepas (panah beruntun tidak kehilangan langkah). */
+  /** Unanswered commits: meanwhile the preview is not released (rapid arrows do not lose steps). */
   const pending = useRef(0);
   useEffect(() => {
     if (!pending.current) setDraft(undefined);
@@ -268,7 +268,7 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
   const w = width * cam.z;
   const h = box.height * cam.z;
 
-  // Muat saat pertama mendekati layar, lalu tetap terpasang (posisi scroll dan isi tidak hilang saat di-pan).
+  // Load when first near the screen, then stay mounted (scroll position and content survive panning).
   const near = view.w > 0 && left < view.w * 2 && left + w > -view.w && top < view.h * 2 && top + h > -view.h;
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
@@ -276,27 +276,27 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
   }, [near]);
   const page = useSrcDoc(p.html ?? '', mounted && p.url === undefined);
   const app = useAppState(p.url, mounted, nonce, appsSupported);
-  /** Isinya bisa dimainkan: halaman HTML, atau aplikasi yang sudah tersambung. */
+  /** Its content is playable: an HTML page, or a connected app. */
   const live = p.url === undefined || app.state.kind === 'ok';
-  // Reveal: prototype baru, atau kodenya diganti selama canvas terbuka.
+  // Reveal: a new prototype, or its code replaced while the canvas is open.
   const reveal = page !== undefined && (fresh || page.n > 1);
 
   const playingRef = useRef(playing);
   playingRef.current = playing;
   const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  // Origin iframe opaque, jadi targetOrigin hanya bisa '*'; pesannya tidak membawa data.
+  // The iframe origin is opaque, so targetOrigin can only be '*'; its messages carry no data.
   const send = (message: { lakar: string; [k: string]: unknown }) => frame.current?.contentWindow?.postMessage(message, '*');
   const post = (lakar: 'play' | 'pause') => send({ lakar });
   useEffect(() => () => clearTimeout(settle.current), []);
   const frameUrl = viewerHost().prototypeFrameUrl;
-  /** iframe yang isinya sudah dikirim (jalur `prototypeFrameUrl`). */
+  /** iframe whose content has been sent (`prototypeFrameUrl` path). */
   const filled = useRef<HTMLIFrameElement | null>(null);
-  /** Muatan iframe yang skrip pembungkusnya sudah siap menerima pesan. */
+  /** iframe load whose wrapper script is ready to receive messages. */
   const [ready, setReady] = useState(0);
   const onLoad = () => {
     clearTimeout(settle.current);
     if (frameUrl !== undefined && filled.current !== frame.current) {
-      // Halaman wadah siap; `load` kedua datang sesudah isi prototype ditulis.
+      // The wrapper page is ready; the second `load` comes after the prototype content is written.
       filled.current = frame.current;
       frame.current?.contentWindow?.postMessage({ lakarHtml: page?.doc }, '*');
       return;
@@ -314,8 +314,8 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
     if (playing) frame.current?.focus({ preventScroll: true });
     else if (document.activeElement === frame.current) playBtn.current?.focus({ preventScroll: true });
   }, [playing]);
-  // Berhenti: Esc di dalam halaman (hanya pesan dari iframe ini yang diterima), Esc di aplikasi (mis. fokus di tombol
-  // bar), dan klik di mana pun di luar prototype, termasuk panel samping.
+  // Stop: Esc inside the page (only messages from this iframe are accepted), Esc in the app (e.g. focus on a bar
+  // button), and a click anywhere outside the prototype, side panels included.
   useEffect(() => {
     if (!playing) return;
     const onKey = (e: KeyboardEvent) => {
@@ -335,7 +335,7 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
     };
   }, [playing, onPlay, p.id]);
 
-  /** Error halaman yang tampil, unik; yang ditutup (`muted`) tidak muncul lagi sampai halaman dimuat ulang. */
+  /** Page errors shown, unique; closed ones (`muted`) do not reappear until the page reloads. */
   const [errors, setErrors] = useState<readonly PageError[]>([]);
   const muted = useRef(new Set<string>());
   const clearErrors = (mute: boolean) => {
@@ -343,14 +343,14 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
     setErrors([]);
   };
   const [rects, setRects] = useState(NO_RECTS);
-  /** Halaman aplikasi kini. */
+  /** The app's current page. */
   const [path, setPath] = useState<string | undefined>(undefined);
-  /** Skrip sambungan di aplikasi: `undefined` = belum diketahui. */
+  /** Connection script in the app: `undefined` = not known yet. */
   const [linked, setLinked] = useState<boolean | undefined>(undefined);
   const [away, setAway] = useState(false);
-  /** Pernah tampil tanpa skrip: sambungan berikutnya diberi tahu, juga sesudah Reload. */
+  /** It has shown without the script before: the next connection is announced, also after Reload. */
   const wasUnlinked = useRef(false);
-  /** Elemen yang dituju sesudah aplikasi pindah halaman. */
+  /** Element to go to after the app navigates. */
   const revealNext = useRef<{ selector: string; path: string } | undefined>(undefined);
   const linkedRef = useRef(linked);
   linkedRef.current = linked;
@@ -382,7 +382,7 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
       } else if (m?.lakar === 'rects') {
         setRects(m.rects);
         setPath(m.path);
-        // Router hash: sampai di tujuan tanpa muatan baru, jadi tidak ada yang perlu diulang.
+        // Hash router: arrives without a new load, so there is nothing to repeat.
         if (m.path !== undefined && m.path === revealNext.current?.path) revealNext.current = undefined;
       } else if (m?.lakar === 'picked') {
         const { lakar: _, n, ...el } = m;
@@ -395,7 +395,7 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
         setRects(NO_RECTS);
         setPath(undefined);
       } else if (isApp && m?.lakar === 'ready') {
-        // Halaman baru di aplikasi: error lama tidak berlaku lagi, dan pantauan dikirim ulang lewat `ready`.
+        // A new page in the app: old errors no longer apply, and the watch is sent again through `ready`.
         setErrors([]);
         muted.current.clear();
         setLinked(true);
@@ -415,7 +415,7 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
   const watchKey = selectors.join('\n');
   useEffect(() => {
     if (ready) send({ lakar: 'watch', selectors });
-    // Isi selektor diwakili `watchKey`: array baru dengan isi sama tidak dikirim ulang.
+    // Selector contents are represented by `watchKey`: a new array with the same content is not resent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, watchKey]);
   const pathRef = useRef(path);
@@ -461,7 +461,7 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
     if (playing) onPlay(undefined);
     void onCommit?.([{ op: 'removeCodePrototype', id: p.id }], `Delete prototype ${p.name}`);
   };
-  // Terpilih: Delete menghapus, panah menggeser, Esc melepas. Fase capture: mendahului shortcut layer milik Viewer.
+  // Selected: Delete removes, arrows move, Esc releases. Capture phase: ahead of the Viewer's layer shortcuts.
   const keys = useRef<(e: KeyboardEvent) => boolean>(() => false);
   keys.current = (e) => {
     if (canEdit && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'd') {
@@ -500,7 +500,7 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
     return () => window.removeEventListener('keydown', onKey, true);
   }, [selected]);
 
-  /** Pointer milik layer ini (bukan pan, pinch, atau tool lain di canvas). */
+  /** Pointer owned by this layer (not pan, pinch, or another canvas tool). */
   const mine = (e: ReactPointerEvent) => interactive && e.button === 0 && e.pointerType !== 'touch';
   const gesture = useRef<{ id: number; x: number; y: number; from: Box; box?: Box; resize: boolean } | undefined>(undefined);
   const start = (e: ReactPointerEvent<HTMLElement>, resize: boolean) => {
@@ -570,10 +570,10 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
         : []),
     ];
   };
-  // Lebar ponsel di zoom jauh: bar tetap lengkap, kalau tidak tombol kembali ke lebar penuh hilang.
+  // Phone width when zoomed far out: the bar stays complete, otherwise the back-to-full-width button disappears.
   const full = w >= BAR_FULL || (phone && wide);
   const pages = new Set(errors.map((e) => e.path));
-  /** Semua error untuk disalin; halamannya ikut ditulis bila tidak sama. */
+  /** All errors to copy; their page is written too when it differs. */
   const errorLines = errors.map((e) => (pages.size > 1 && e.path !== undefined ? `${e.message} on ${e.path}` : e.message));
   const errorPage = pages.size === 1 ? errors[0]!.path : undefined;
   const hint = useConnectHint() && canConnect && linked === false && selected && !playing && errors.length === 0;
@@ -701,7 +701,7 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
               <button
                 type="button"
                 onClick={() => {
-                  // Aplikasi tidak dimuat ulang saat diperbaiki: error yang muncul lagi harus terlihat.
+                  // The app is not reloaded when fixed: an error that reappears must be visible.
                   clearErrors(!isApp);
                   if (playing) onPlay(undefined);
                   onAskFix(p, errorLines.join('\n'), errorPage);

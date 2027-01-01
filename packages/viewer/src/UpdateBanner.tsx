@@ -1,7 +1,7 @@
-// Banner update di Recents (desain Section 11 `vQY8e` ready / `mOkHY` updated), pola Offline Banner:
-// - "ready" (accent-soft): update auto-terunduh menunggu restart — What's new + Restart now.
-// - "updated" (nada success): aplikasi baru saja diperbarui — See what's new + Dismiss (permanen).
-// Di browser komponen tidak merender apa-apa (updater hanya ada di aplikasi desktop).
+// Update banner on Recents (design Section 11 `vQY8e` ready / `mOkHY` updated), Offline Banner pattern:
+// - "ready" (accent-soft): an auto-downloaded update waits for a restart — What's new + Restart now.
+// - "updated" (success tone): the app was just updated — See what's new + Dismiss (permanent).
+// In the browser the component renders nothing (the updater exists only in the desktop app).
 import { UPDATES_HASH } from './files';
 import { Icon } from './icons';
 import { dismissUpdated, displayVersion, installAndRelaunch, isDesktop, useUpdateState } from './updates';

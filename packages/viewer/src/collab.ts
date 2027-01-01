@@ -1,31 +1,31 @@
-// Logika murni presence ala Figma di room `@lakar/sync`: sanitasi payload presence peer (datang dari jaringan,
-// tidak dipercaya), kamera untuk mengikuti viewport peer (Follow), deteksi peer yang sedang Spotlight, dan
-// pemfilteran kursor/seleksi peer ke halaman yang sedang dilihat, serta lock node milik peer (sync server).
+// Pure logic of Figma-style presence in `@lakar/sync` rooms: sanitising peer presence payloads (from the network,
+// untrusted), the camera for following a peer's viewport (Follow), detecting a Spotlighting peer, and
+// filtering peer cursors/selections to the page being viewed, plus peer node locks (sync server).
 import { sanitizeDisplayText, type DocOp } from '@lakar/schema';
 
-/** Kotak di koordinat dokumen (x, y kiri-atas). */
+/** Box in document coordinates (x, y top left). */
 export type ViewRect = { x: number; y: number; w: number; h: number };
 
 /**
- * Payload presence yang disiarkan viewer. Semua field opsional — klien lama hanya mengirim cursor+selection,
- * agen MCP bisa mengirim bentuk lain.
+ * Presence payload broadcast by the viewer. All fields optional — old clients only send cursor+selection,
+ * MCP agents may send other shapes.
  */
 export type PeerPresence = {
   cursor?: { x: number; y: number } | null;
   selection?: string[];
-  /** Halaman yang sedang dilihat peer (id page). */
+  /** Page the peer is viewing (page id). */
   page?: string;
-  /** Area dokumen yang tampil di layar peer (untuk Follow). */
+  /** Document area visible on the peer's screen (for Follow). */
   view?: ViewRect;
-  /** Teks cursor chat yang sedang diketik/ditampilkan peer. */
+  /** Cursor chat text the peer is typing/showing. */
   chat?: string;
-  /** Peer meminta semua orang mengikuti layarnya. */
+  /** The peer asks everyone to follow their screen. */
   spotlight?: boolean;
-  /** peerId yang sedang diikuti peer ini (Follow atau Spotlight) — untuk penanda "following you". */
+  /** peerId this peer is following (Follow or Spotlight) — for the "following you" marker. */
   following?: string;
 };
 
-/** Batas ukuran field presence supaya peer nakal tidak bisa membanjiri UI. */
+/** Presence field size limits so a rogue peer cannot flood the UI. */
 export const CHAT_MAX = 140;
 export const PRESENCE_SELECTION_MAX = 200;
 const ID_MAX = 200;
@@ -33,12 +33,12 @@ const ID_MAX = 200;
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Bersihkan presence mentah peer: field berbentuk salah dibuang, string/array dipotong ke batas. */
+/** Clean raw peer presence: wrongly shaped fields are dropped, strings/arrays cut to the limits. */
 export function parsePresence(input: unknown): PeerPresence {
   if (!isObj(input)) return {};
-  // Daemon dan web client mengirim `{type:'presence', presence:{…}}`; sync server meneruskan sisa pesan apa adanya,
-  // jadi peer menerima payload terbungkus satu level `presence`. Isi pembungkus itu yang dibaca (field datar klien
-  // lain tetap berlaku sebagai cadangan).
+  // The daemon and web client send `{type:'presence', presence:{…}}`; the sync server forwards the rest of the message as is,
+  // so peers receive the payload wrapped one level in `presence`. The content of that wrapper is what is read (other clients'
+  // flat fields still apply as a fallback).
   const raw: Record<string, unknown> = isObj(input.presence) ? { ...input, ...input.presence } : input;
   const out: PeerPresence = {};
   const c = raw.cursor;
@@ -59,17 +59,17 @@ export function parsePresence(input: unknown): PeerPresence {
   return out;
 }
 
-/** Presence peer berlaku di halaman `page`? Peer tanpa info halaman (klien lama) dianggap di halaman yang sama. */
+/** Does peer presence apply on page `page`? A peer without page info (old client) counts as on the same page. */
 export const onPage = (p: PeerPresence, page: string | undefined): boolean => p.page === undefined || page === undefined || p.page === page;
 
-/** Area dokumen yang tampil untuk kamera `cam` di viewport `w×h` piksel. */
+/** Visible document area for camera `cam` in a `w×h` pixel viewport. */
 export function viewOf(cam: { x: number; y: number; z: number }, w: number, h: number): ViewRect {
   return { x: (0 - cam.x) / cam.z, y: (0 - cam.y) / cam.z, w: w / cam.z, h: h / cam.z };
 }
 
 /**
- * Kamera yang memperlihatkan seluruh `view` peer di viewport kita (`w×h`) dengan pusat sama — viewport beda rasio
- * tetap menampilkan semua yang dilihat peer (letterbox), zoom dijepit ke rentang canvas.
+ * Camera showing the peer's whole `view` in our viewport (`w×h`) with the same centre — a different ratio viewport
+ * still shows everything the peer sees (letterbox), zoom clamped to the canvas range.
  */
 export function followCam(view: ViewRect, w: number, h: number, clamp: (z: number) => number): { x: number; y: number; z: number } {
   const z = clamp(Math.min(w / view.w, h / view.h));
@@ -78,13 +78,13 @@ export function followCam(view: ViewRect, w: number, h: number, clamp: (z: numbe
   return { z, x: w / 2 - cx * z, y: h / 2 - cy * z };
 }
 
-/** Kamera hampir sama (hindari render ulang tiap pesan presence yang tidak menggeser apa pun). */
+/** Nearly the same camera (avoid re-rendering on every presence message that moves nothing). */
 export const sameCam = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): boolean =>
   Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.z - b.z) < 1e-4;
 
 /**
- * Peer yang sedang Spotlight (selain diri sendiri). Beberapa sekaligus → yang paling awal di daftar peer
- * (urutan join) menang, supaya semua klien sepakat tanpa koordinasi.
+ * The Spotlighting peer (other than ourselves). Several at once → the earliest in the peer list
+ * (join order) wins, so all clients agree without coordination.
  */
 export function spotlightPeer(
   peerIds: readonly string[],
@@ -95,10 +95,10 @@ export function spotlightPeer(
   return peerIds.find((id) => id !== self && access?.[id] !== 'view' && parsePresence(presence[id]).spotlight === true);
 }
 
-/** Pemilik lock satu node: peer lain yang sedang mengedit node itu (lock advisory sync server, TTL pendek). */
+/** Lock owner of one node: another peer editing that node (advisory sync server lock, short TTL). */
 export type LockOwner = { peerId: string; name: string; color: string };
 
-/** Peta node → peer pemegang lock. Satu node di-lock dua peer (seharusnya tidak terjadi) → peer pertama menang. */
+/** Node → lock holding peer map. One node locked by two peers (should not happen) → the first peer wins. */
 export function lockOwners(peers: readonly (LockOwner & { locks?: readonly string[] | undefined })[]): Map<string, LockOwner> {
   const out = new Map<string, LockOwner>();
   for (const p of peers) {
@@ -108,8 +108,8 @@ export function lockOwners(peers: readonly (LockOwner & { locks?: readonly strin
 }
 
 /**
- * Node yang diubah langsung oleh ops (`id` op), sama dengan yang dicek lock server. Alamat komposit
- * `<instance>/<node>` ikut menyertakan instance terluarnya; ref lokal `@…` (node baru) dilewati.
+ * Nodes changed directly by ops (op `id`), the same as the server lock checks. Composite address
+ * `<instance>/<node>` also includes its outermost instance; local refs `@…` (new nodes) are skipped.
  */
 export function opTargets(ops: readonly DocOp[]): string[] {
   const out = new Set<string>();
@@ -121,14 +121,14 @@ export function opTargets(ops: readonly DocOp[]): string[] {
   };
   for (const op of ops) {
     if ('id' in op && typeof op.id === 'string') addAddress(op.id);
-    // add/insert/move menulis KE parentId; composite slot `<instance>/<slot>` ikut menandai instance terluarnya.
-    // parentId null = halaman (bukan node yang bisa di-lock); alamat `@ref` node baru belum bisa dimiliki peer.
+    // add/insert/move write INTO parentId; a composite slot `<instance>/<slot>` also marks its outermost instance.
+    // parentId null = the page (not a lockable node); a `@ref` address of a new node cannot be owned by a peer yet.
     if ((op.op === 'add' || op.op === 'insert' || op.op === 'move') && typeof op.parentId === 'string') addAddress(op.parentId);
   }
   return [...out];
 }
 
-/** Peer pertama yang memegang lock pada node yang diubah ops; undefined = aman dikirim. */
+/** First peer holding a lock on a node changed by the ops; undefined = safe to send. */
 export function lockConflict(ops: readonly DocOp[], owners: ReadonlyMap<string, LockOwner>): LockOwner | undefined {
   if (owners.size === 0) return undefined;
   for (const id of opTargets(ops)) {
@@ -138,19 +138,19 @@ export function lockConflict(ops: readonly DocOp[], owners: ReadonlyMap<string, 
   return undefined;
 }
 
-/** Teks toast saat edit ditahan karena node sedang diedit peer lain (nama tak dikenal → "Someone"). */
+/** Toast text when an edit is held because another peer is editing the node (unknown name → "Someone"). */
 export const lockedText = (name: string | undefined): string => `${name?.trim() || 'Someone'} is editing this layer. Try again in a moment.`;
 
-/** Peer ringkas untuk UI kolaborasi (chip, daftar peer, penanda layer). */
+/** Compact peer for collaboration UI (chips, peer list, layer markers). */
 export type PeerRef = { peerId: string; name: string; color: string };
 
-/** Peer lain yang sedang mengikuti `self` (presence `following`), urut daftar peer. */
+/** Other peers currently following `self` (presence `following`), in peer list order. */
 export function followersOf<P extends PeerRef>(peers: readonly P[], presence: ReadonlyMap<string, PeerPresence>, self: string | undefined): P[] {
   if (!self) return [];
   return peers.filter((p) => p.peerId !== self && presence.get(p.peerId)?.following === self);
 }
 
-/** Teks penanda pengikut: satu nama, dua nama, atau jumlah. */
+/** Follower marker text: one name, two names, or a count. */
 export function followersText(names: readonly string[]): string | undefined {
   if (names.length === 0) return undefined;
   if (names.length === 1) return `${names[0]} is following you`;
@@ -158,12 +158,12 @@ export function followersText(names: readonly string[]): string | undefined {
   return `${names.length} people are following you`;
 }
 
-/** Peer pada satu baris Layers: `editing` = node di-lock peer itu (sedang diedit), selain itu sekadar dipilih. */
+/** Peer on one Layers row: `editing` = node locked by that peer (being edited), otherwise just selected. */
 export type LayerPeer = PeerRef & { editing: boolean };
 
 /**
- * Peta node → peer yang memilih atau mengeditnya (untuk titik warna di panel Layers). Satu peer muncul sekali per
- * node; yang mengedit didahulukan, lalu urut daftar peer.
+ * Node → peers selecting or editing it map (for color dots in the Layers panel). A peer appears once per
+ * node; editors first, then peer list order.
  */
 export function layerPeers(peers: readonly (PeerRef & { selection?: readonly string[] | undefined; locks?: readonly string[] | undefined })[]): Map<string, LayerPeer[]> {
   const out = new Map<string, LayerPeer[]>();

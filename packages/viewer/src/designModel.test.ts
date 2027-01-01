@@ -66,7 +66,7 @@ const t = (id: string, type: string, stored: Raw, extra: Partial<DesignTarget> =
 });
 
 describe('designModel', () => {
-  it('kelompok per tipe dan irisan multi-select', () => {
+  it('groups per type and multi-select intersection', () => {
     expect(designGroups([t('a', 'board', {})])).toEqual(['position', 'fill']);
     expect(designGroups([t('a', 'frame', {})])).toEqual(['position', 'autoLayout', 'appearance', 'fill', 'stroke', 'effects']);
     expect(designGroups([t('a', 'text', {})])).toEqual(['position', 'typography', 'appearance', 'fill', 'effects']);
@@ -76,7 +76,7 @@ describe('designModel', () => {
     expect(designGroups([])).toEqual([]);
   });
 
-  it('readField: sama → nilai + resolve; beda → mixed; keepsToken', () => {
+  it('readField: same → value + resolved; different → mixed; keepsToken', () => {
     const a = t('a', 'frame', { width: 169 });
     const b = t('b', 'frame', { width: 169 });
     const c = t('c', 'frame', { width: 200 });
@@ -90,7 +90,7 @@ describe('designModel', () => {
     expect(setProp([tok], 'gap', 20)).toEqual([{ op: 'update', id: 'd', patch: { gap: 20 } }]);
   });
 
-  it('opsFor: lewati node/kunci tanpa perubahan; null menghapus hanya bila ada', () => {
+  it('opsFor: skips unchanged nodes/keys; null removes only when present', () => {
     const a = t('a', 'frame', { width: 150 });
     const b = t('b', 'frame', { width: 169 });
     expect(setProp([a, b], 'width', 150)).toEqual([{ op: 'update', id: 'b', patch: { width: 150 } }]);
@@ -100,7 +100,7 @@ describe('designModel', () => {
     expect(describeEdit('Change width', 1)).toBe('Change width');
   });
 
-  it('sizing: hug/fill langsung; fixed = ukuran terukur; board fixed', () => {
+  it('sizing: hug/fill directly; fixed = measured size; board fixed', () => {
     const f = t('a', 'frame', { width: 298, height: 100 }, { measured: { w: 298.4, h: 120.6 } });
     expect(setSizing([f], 'width', 'hug')).toEqual([{ op: 'update', id: 'a', patch: { width: 'hug' } }]);
     expect(setSizing([f], 'width', 'fixed')).toEqual([]);
@@ -113,7 +113,7 @@ describe('designModel', () => {
     expect(readSizing([t('e', 'board', { width: 100 })], 'width')).toBe('fixed');
   });
 
-  it("board height:'hug' (v8): Hug ↔ Fixed; Fixed = tinggi terukur dibulatkan", () => {
+  it("board height:'hug' (v8): Hug ↔ Fixed; Fixed = measured height rounded", () => {
     const hug = t('b', 'board', { width: 1440, height: 'hug' }, { measured: { w: 1440, h: 4050.4 } });
     expect(readSizing([hug], 'height')).toBe('hug');
     expect(readSizing([hug], 'width')).toBe('fixed');
@@ -123,14 +123,14 @@ describe('designModel', () => {
     expect(setSizing([fixed], 'height', 'hug')).toEqual([{ op: 'update', id: 'c', patch: { height: 'hug' } }]);
   });
 
-  it('X/Y: board, absolute, anak frame none bisa diedit; anak flow tidak', () => {
+  it('X/Y: board, absolute, child of a none frame editable; flow child not', () => {
     expect(canEditXY(t('a', 'board', {}))).toBe(true);
     expect(canEditXY(t('b', 'rect', { position: 'absolute' }))).toBe(true);
     expect(canEditXY(t('c', 'rect', {}, { parentLayout: 'none' }))).toBe(true);
     expect(canEditXY(t('d', 'rect', {}, { parentLayout: 'row' }))).toBe(false);
   });
 
-  it('parentLayoutOf sejajar implicitAbsolute: board → column, frame tanpa layout/none → none, row/column apa adanya', () => {
+  it('parentLayoutOf matches implicitAbsolute: board → column, frame without layout/none → none, row/column as is', () => {
     expect(parentLayoutOf('board', undefined)).toBeUndefined();
     expect(parentLayoutOf('rect', { type: 'board' })).toBe('column');
     expect(parentLayoutOf('rect', { type: 'frame' })).toBe('none');
@@ -139,7 +139,7 @@ describe('designModel', () => {
     expect(parentLayoutOf('text', { type: 'frame', layout: 'column' })).toBe('column');
   });
 
-  it('auto layout: arah dan hapus', () => {
+  it('auto layout: direction and removal', () => {
     const f = t('a', 'frame', {});
     expect(layoutOf(f.stored)).toBe('none');
     expect(setLayout([f], 'column')).toEqual([{ op: 'update', id: 'a', patch: { layout: 'column' } }]);
@@ -147,18 +147,18 @@ describe('designModel', () => {
     expect(setLayout([f], null)).toEqual([]);
   });
 
-  it('wrap (v9): dihapus saat arah → grid/none; flex → flex mempertahankannya; boolean via setProp', () => {
+  it('wrap (v9): removed when direction → grid/none; flex → flex keeps it; boolean via setProp', () => {
     const w = t('w', 'frame', { layout: 'row', wrap: true });
     expect(setLayout([w], 'column')).toEqual([{ op: 'update', id: 'w', patch: { layout: 'column' } }]);
     expect(setLayout([w], null)).toEqual([{ op: 'update', id: 'w', patch: { layout: null, wrap: null } }]);
     expect(setLayout([w], 'grid')).toEqual([{ op: 'update', id: 'w', patch: { layout: 'grid', wrap: null } }]);
     expect(setProp([t('u', 'frame', { layout: 'row' })], 'wrap', true)).toEqual([{ op: 'update', id: 'u', patch: { wrap: true } }]);
-    // "No wrap" menulis null (hapus), bukan false — dokumen lama tetap minimal.
+    // "No wrap" writes null (remove), not false — old documents stay minimal.
     expect(setProp([w], 'wrap', null)).toEqual([{ op: 'update', id: 'w', patch: { wrap: null } }]);
     expect(setProp([t('n', 'frame', { layout: 'row' })], 'wrap', null)).toEqual([]);
   });
 
-  it('fill: urutan tampil, tambah, hapus, pindah, warna/alpha, Mixed', () => {
+  it('fill: display order, add, remove, move, color/alpha, Mixed', () => {
     const fills = [
       { type: 'solid', color: '#FFFFFF' },
       { type: 'linear', angle: 90, stops: [{ offset: 0, color: '#3B82F6' }, { offset: 1, color: '#F97316' }] },
@@ -178,12 +178,12 @@ describe('designModel', () => {
     expect(setAllFills([f, solid], [{ type: 'solid', color: '#000000' }])).toHaveLength(2);
   });
 
-  it('fill: token warna dipertahankan alpha dari nilai resolve', () => {
+  it('fill: color token keeps the alpha of the resolved value', () => {
     const tok = { ...t('a', 'rect', { fills: [{ type: 'solid', color: { $token: 'colors.bg' } }] }), resolved: { fills: [{ type: 'solid', color: '#FFFFFF80' }] } };
     expect(editFill([tok], 0, (x, r) => solidColor(x, r, '000'))[0]).toMatchObject({ patch: { fills: [{ type: 'solid', color: '#00000080' }] } });
   });
 
-  it('gradien: konversi jenis dan edit stop', () => {
+  it('gradient: kind conversion and stop editing', () => {
     const solid = { type: 'solid', color: '#3B82F6' };
     const lin = convertFill(solid, solid, 'linear');
     expect(lin).toEqual({ type: 'linear', angle: 180, stops: [{ offset: 0, color: '#3B82F6' }, { offset: 1, color: '#3B82F600' }] });
@@ -197,7 +197,7 @@ describe('designModel', () => {
     expect(editStop(lin!, lin!, 5, { offset: 0 })).toBeUndefined();
   });
 
-  it('stroke: tambah, ubah, warna, sisi, hapus', () => {
+  it('stroke: add, change, color, sides, remove', () => {
     const r = t('a', 'rect', {});
     expect(addStroke([r])).toEqual([{ op: 'update', id: 'a', patch: { stroke: { color: '#000000', width: 1, align: 'inside' } } }]);
     const s = t('b', 'rect', { stroke: { color: '#E5E5E5', width: 1, align: 'inside' } });
@@ -211,7 +211,7 @@ describe('designModel', () => {
     expect((toggleSide([back], 'top')[0] as unknown as { patch: { stroke: Raw } }).patch.stroke).toEqual({ color: '#E5E5E5', width: 1, align: 'inside' });
     expect(toggleSide([t('d', 'rect', { stroke: { color: '#000000', width: 1, align: 'inside', sides: ['top'] } })], 'top')).toEqual([]);
     expect(strokeSides(undefined)).toEqual(['top', 'right', 'bottom', 'left']);
-    // Multi bersisi campuran: sisi baru dari primer (terakhir) dipasang ke semua.
+    // Multi with mixed sides: new sides from the primary (last) applied to all.
     const m1 = t('m', 'rect', { stroke: { color: '#000000', width: 1, align: 'inside', sides: ['top'] } });
     const m2 = t('n', 'rect', { stroke: { color: '#000000', width: 1, align: 'inside' } });
     expect(toggleSide([m1, m2], 'top').map((o) => (o as unknown as { patch: { stroke: Raw } }).patch.stroke.sides)).toEqual([
@@ -221,7 +221,7 @@ describe('designModel', () => {
     expect(removeStroke([s])).toEqual([{ op: 'update', id: 'b', patch: { stroke: null } }]);
   });
 
-  it('radius: All, per sudut, mixed', () => {
+  it('radius: All, per corner, mixed', () => {
     const r = t('a', 'rect', { radius: 12 });
     expect(radiusAll(12)).toEqual({ mixed: false, value: 12 });
     expect(radiusAll([8, 8, 0, 0])).toEqual({ mixed: true });
@@ -231,7 +231,7 @@ describe('designModel', () => {
     expect(setRadiusCorner([t('b', 'rect', {})], 2, 4)).toEqual([{ op: 'update', id: 'b', patch: { radius: [0, 0, 4, 0] } }]);
   });
 
-  it('efek: properti tunggal dan daftar shadow', () => {
+  it('effects: single properties and shadow list', () => {
     const f = t('a', 'frame', {});
     expect(setProp([f], 'opacity', 0.5)).toEqual([{ op: 'update', id: 'a', patch: { opacity: 0.5 } }]);
     expect(setProp([f], 'blend', 'multiply')[0]).toMatchObject({ patch: { blend: 'multiply' } });
@@ -243,35 +243,35 @@ describe('designModel', () => {
     expect(removeShadow([s], 0)).toEqual([{ op: 'update', id: 'b', patch: { shadows: null } }]);
   });
 
-  it('efek bertipe (spec-design-panel-figma): addEffect 4 jenis, skalar maksimal 1; removeEffect', () => {
+  it('typed effects (spec-design-panel-figma): addEffect 4 kinds, scalar at most 1; removeEffect', () => {
     const f = t('a', 'frame', {});
     expect(effectKindsOf(f.stored)).toEqual(new Set());
     expect(addEffect([f], 'inner')).toEqual([{ op: 'update', id: 'a', patch: { shadows: [{ type: 'inner', x: 0, y: 4, blur: 12, color: '#00000033' }] } }]);
     expect(addEffect([f], 'blur')).toEqual([{ op: 'update', id: 'a', patch: { blur: 8 } }]);
     expect(addEffect([f], 'backdropBlur')).toEqual([{ op: 'update', id: 'a', patch: { backdropBlur: 8 } }]);
-    // Skalar yang sudah terisi (≠0) tidak menambah baris kedua.
+    // An already set scalar (≠0) does not add a second row.
     expect(addEffect([t('b', 'frame', { blur: 4 })], 'blur')).toEqual([]);
     expect(addEffect([t('c', 'frame', { blur: 0 })], 'blur')).toEqual([{ op: 'update', id: 'c', patch: { blur: 8 } }]);
     expect(effectKindsOf({ shadows: [{ type: 'drop' }, { type: 'inner' }], blur: 4, backdropBlur: 8 })).toEqual(new Set(['drop', 'inner', 'blur', 'backdropBlur']));
-    // Hapus: shadow per indeks, skalar per kunci.
+    // Removal: shadow by index, scalar by key.
     const s = t('d', 'frame', { shadows: [{ type: 'drop' }, { type: 'inner' }], blur: 4 });
     expect(removeEffect([s], 'inner', 1)).toEqual([{ op: 'update', id: 'd', patch: { shadows: [{ type: 'drop' }] } }]);
     expect(removeEffect([s], 'blur')).toEqual([{ op: 'update', id: 'd', patch: { blur: null } }]);
   });
 
-  it('efek bertipe: convertEffect shadow↔shadow, shadow→skalar, skalar→shadow, skalar↔skalar', () => {
+  it('typed effects: convertEffect shadow↔shadow, shadow→scalar, scalar→shadow, scalar↔scalar', () => {
     const drop = { type: 'drop', x: 0, y: 4, blur: 12, color: '#00000033' };
     const a = t('a', 'frame', { shadows: [drop] });
     expect(convertEffect([a], { index: 0 }, 'inner')).toEqual([{ op: 'update', id: 'a', patch: { shadows: [{ ...drop, type: 'inner' }] } }]);
     expect(convertEffect([a], { index: 0 }, 'blur')).toEqual([{ op: 'update', id: 'a', patch: { shadows: null, blur: 8 } }]);
     const b = t('b', 'frame', { blur: 6 });
     expect(convertEffect([b], 'blur', 'drop')).toEqual([{ op: 'update', id: 'b', patch: { blur: null, shadows: [{ type: 'drop', x: 0, y: 4, blur: 12, color: '#00000033' }] } }]);
-    // Nilai skalar dibawa antar kunci (blur → backdropBlur).
+    // The scalar value carries between keys (blur → backdropBlur).
     expect(convertEffect([b], 'blur', 'backdropBlur')).toEqual([{ op: 'update', id: 'b', patch: { blur: null, backdropBlur: 6 } }]);
     expect(convertEffect([a], { index: 2 }, 'inner')).toEqual([]);
   });
 
-  it('padding sumbu/sisi (spec-design-panel-figma): edges, state sumbu (mixed), set axis/edge ternormalisasi', () => {
+  it('axis/side padding (spec-design-panel-figma): edges, axis state (mixed), set axis/edge normalized', () => {
     expect(paddingEdges(8)).toEqual([8, 8, 8, 8]);
     expect(paddingEdges([4, 8])).toEqual([4, 8, 4, 8]);
     expect(paddingEdges([1, 2, 3, 4])).toEqual([1, 2, 3, 4]);
@@ -279,19 +279,19 @@ describe('designModel', () => {
     const p = t('a', 'frame', { padding: [4, 8] });
     expect(paddingAxisState([p], 'h')).toEqual({ mixed: false, value: 8, resolved: 8 });
     expect(paddingAxisState([p], 'v')).toEqual({ mixed: false, value: 4, resolved: 4 });
-    // Kedua sisi sumbu beda (tuple 4) → mixed; nilai antar node beda → mixed.
+    // The two sides of an axis differ (tuple 4) → mixed; values differ between nodes → mixed.
     expect(paddingAxisState([t('b', 'frame', { padding: [4, 8, 6, 8] })], 'v')).toEqual({ mixed: true });
     expect(paddingAxisState([p, t('c', 'frame', { padding: [4, 10] })], 'h')).toEqual({ mixed: true });
-    // Tulis sumbu mempertahankan sisi lain lalu normalisasi: [4,10] → array 2; semua sama → angka; beda → tuple 4.
+    // Writing an axis keeps the other side then normalizes: [4,10] → array of 2; all equal → number; different → tuple 4.
     expect(setPaddingAxis([p], 'h', 10)).toEqual([{ op: 'update', id: 'a', patch: { padding: [4, 10] } }]);
-    // Nilai yang sama dengan tersimpan → tanpa op (filter perubahan kosong di opsFor).
+    // A value equal to the stored one → no op (empty changes filtered in opsFor).
     expect(setPaddingAxis([t('d', 'frame', { padding: 4 })], 'h', 4)).toEqual([]);
     expect(setPaddingAxis([p], 'v', 8)).toEqual([{ op: 'update', id: 'a', patch: { padding: 8 } }]);
     expect(setPaddingEdge([t('d', 'frame', { padding: 4 })], 0, 8)).toEqual([{ op: 'update', id: 'd', patch: { padding: [8, 4, 4, 4] } }]);
     expect(setPaddingEdge([t('e', 'frame', { padding: [8, 4, 4, 4] })], 0, 4)).toEqual([{ op: 'update', id: 'e', patch: { padding: 4 } }]);
   });
 
-  it('tipografi: satu op per edit, multi dalam satu daftar', () => {
+  it('typography: one op per edit, multi in one list', () => {
     const a = t('a', 'text', { size: 16, weight: 400 });
     const b = t('b', 'text', { size: 16, weight: 700 });
     expect(setProp([a, b], 'weight', 700)).toEqual([{ op: 'update', id: 'a', patch: { weight: 700 } }]);
@@ -302,14 +302,14 @@ describe('designModel', () => {
 
 describe('designModel: grid (v4)', () => {
   const fr = { fr: 1 };
-  it('layoutOf / parentLayoutOf / canEditXY mengenal grid', () => {
+  it('layoutOf / parentLayoutOf / canEditXY know grid', () => {
     expect(layoutOf({ layout: 'grid' })).toBe('grid');
     expect(parentLayoutOf('rect', { type: 'frame', layout: 'grid' })).toBe('grid');
     expect(canEditXY(t('a', 'rect', {}, { parentLayout: 'grid' }))).toBe(false);
     expect(canEditXY(t('a', 'rect', { position: 'absolute' }, { parentLayout: 'grid' }))).toBe(true);
   });
 
-  it('enterGrid: kolom fr = min(max(anak,1),3) bila template belum ada; template ada → hanya layout; wrap (v9) dihapus', () => {
+  it('enterGrid: fr columns = min(max(children,1),3) when no template yet; template present → layout only; wrap (v9) removed', () => {
     expect(enterGrid([t('a', 'frame', { layout: 'row', children: [{}, {}] })])).toEqual([{ op: 'update', id: 'a', patch: { layout: 'grid', gridTemplateColumns: [fr, fr] } }]);
     expect(enterGrid([t('a', 'frame', { children: [] })])[0]!).toMatchObject({ patch: { gridTemplateColumns: [fr] } });
     expect(enterGrid([t('a', 'frame', { children: [{}, {}, {}, {}, {}] })])[0]!).toMatchObject({ patch: { gridTemplateColumns: [fr, fr, fr] } });
@@ -318,7 +318,7 @@ describe('designModel: grid (v4)', () => {
     expect(enterGrid([t('w', 'frame', { layout: 'row', wrap: true, children: [{}, {}] })])).toEqual([{ op: 'update', id: 'w', patch: { layout: 'grid', wrap: null, gridTemplateColumns: [fr, fr] } }]);
   });
 
-  it('setTrackCount: naik menambah default, turun memangkas, 0 menghapus, di luar batas tanpa op', () => {
+  it('setTrackCount: up adds defaults, down trims, 0 removes, out of range no op', () => {
     const g = t('g', 'frame', { layout: 'grid', gridTemplateColumns: [80, fr, fr] });
     expect(trackCount(g.stored, 'gridTemplateColumns')).toBe(3);
     expect(setTrackCount([g], 'gridTemplateColumns', 4)).toEqual([{ op: 'update', id: 'g', patch: { gridTemplateColumns: [80, fr, fr, fr] } }]);
@@ -333,19 +333,19 @@ describe('designModel: grid (v4)', () => {
     expect(setTrackCount([g], 'gridTemplateColumns', -1)).toEqual([]);
   });
 
-  it('setLayout keluar dari grid menghapus columnGap/rowGap (template tetap); ke grid / dari flex hanya layout; wrap ikut dihapus ke grid/none', () => {
+  it('setLayout leaving grid removes columnGap/rowGap (template stays); to grid / from flex only layout; wrap also removed to grid/none', () => {
     const g = t('g', 'frame', { layout: 'grid', gridTemplateColumns: [fr], columnGap: 8, rowGap: 4 });
     expect(setLayout([g], 'row')).toEqual([{ op: 'update', id: 'g', patch: { layout: 'row', columnGap: null, rowGap: null } }]);
     expect(setLayout([g], null)).toEqual([{ op: 'update', id: 'g', patch: { layout: null, columnGap: null, rowGap: null } }]);
     expect(setLayout([t('h', 'frame', { layout: 'grid' })], 'column')).toEqual([{ op: 'update', id: 'h', patch: { layout: 'column' } }]);
     expect(setLayout([t('r', 'frame', { layout: 'row', columnGap: 8 })], 'column')).toEqual([{ op: 'update', id: 'r', patch: { layout: 'column' } }]);
-    // Grid basi ber-wrap → flex: wrap bertahan (bermakna di flex); → none: wrap ikut terhapus.
+    // Stale grid with wrap → flex: wrap stays (meaningful in flex); → none: wrap removed too.
     const gw = t('gw', 'frame', { layout: 'grid', gridTemplateColumns: [fr], wrap: true, columnGap: 8 });
     expect(setLayout([gw], 'row')).toEqual([{ op: 'update', id: 'gw', patch: { layout: 'row', columnGap: null } }]);
     expect(setLayout([gw], null)).toEqual([{ op: 'update', id: 'gw', patch: { layout: null, wrap: null, columnGap: null } }]);
   });
 
-  it('parse Columns/Rows panel: Columns 0/abc/25 batal; Rows kosong = 0 (hapus), format 0 = kosong', () => {
+  it('Columns/Rows panel parse: Columns 0/abc/25 cancel; empty Rows = 0 (remove), format 0 = empty', () => {
     expect(parseColumnCount('4')).toBe(4);
     for (const s of ['0', 'abc', '25', '-1', '']) expect(parseColumnCount(s)).toBeUndefined();
     expect(parseRowCount('')).toBe(0);
@@ -357,7 +357,7 @@ describe('designModel: grid (v4)', () => {
     expect(GRID_TRACKS_MAX).toBe(24);
   });
 
-  it('axisGapOf: gap sumbu, lalu gap ≥ 0; gap negatif tampil 0 (diabaikan render grid)', () => {
+  it('axisGapOf: axis gap, then gap ≥ 0; negative gap shows 0 (ignored by grid render)', () => {
     expect(axisGapOf({ columnGap: 6, gap: 12 }, 'columnGap')).toBe(6);
     expect(axisGapOf({ gap: 12 }, 'rowGap')).toBe(12);
     expect(axisGapOf({ gap: -4 }, 'rowGap')).toBe(0);
@@ -365,7 +365,7 @@ describe('designModel: grid (v4)', () => {
     expect(axisGapOf({}, 'columnGap')).toBe(0);
   });
 
-  it('gap sumbu: setProp columnGap tidak menyentuh gap', () => {
+  it('axis gap: setProp columnGap does not touch gap', () => {
     const g = t('g', 'frame', { layout: 'grid', gap: 12 });
     expect(setProp([g], 'columnGap', 20)).toEqual([{ op: 'update', id: 'g', patch: { columnGap: 20 } }]);
     expect(readField([g], (n) => n.columnGap ?? n.gap ?? 0)).toMatchObject({ value: 12 });

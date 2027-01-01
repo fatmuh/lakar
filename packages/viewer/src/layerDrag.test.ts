@@ -1,4 +1,4 @@
-// Drag baris Layers (paritas Figma): op move/update dari geometri halaman.
+// Dragging Layers rows (Figma parity): move/update ops from page geometry.
 import { describe, expect, it } from 'vitest';
 import type { GeoNode } from './gesture.js';
 import { dropZone, layerDropOps } from './layerDrag.js';
@@ -16,7 +16,7 @@ const node = (id: string, type: string, box: [number, number, number, number], o
   children: [],
   ...o,
 });
-/** Board B1 (absolute) berisi a, b, c dan frame flow F berisi f1; board B2 kosong. */
+/** Board B1 (absolute) holds a, b, c and flow frame F with f1; board B2 is empty. */
 function scene(): GeoNode[] {
   const b1 = node('B1', 'board', [0, 0, 400, 300]);
   const kids = ['a', 'b', 'c'].map((id, i) =>
@@ -39,7 +39,7 @@ function scene(): GeoNode[] {
 }
 
 describe('dropZone', () => {
-  it('kontainer: atas/tengah/bawah; non-kontainer: dua bagian', () => {
+  it('container: top/middle/bottom; non-container: two halves', () => {
     expect(dropZone(0.1, true)).toBe('before');
     expect(dropZone(0.5, true)).toBe('inside');
     expect(dropZone(0.9, true)).toBe('after');
@@ -49,18 +49,18 @@ describe('dropZone', () => {
 });
 
 describe('layerDropOps', () => {
-  it('urutan di parent sama: index akhir memperhitungkan posisi asal', () => {
+  it('order in the same parent: the final index accounts for the origin position', () => {
     expect(layerDropOps(scene(), 'a', 'c', 'after')).toEqual([{ op: 'move', id: 'a', parentId: 'B1', index: 2 }]);
     expect(layerDropOps(scene(), 'c', 'a', 'before')).toEqual([{ op: 'move', id: 'c', parentId: 'B1', index: 0 }]);
     expect(layerDropOps(scene(), 'a', 'b', 'before')).toEqual([]);
   });
-  it('ke kontainer flow: move + posisi absolute dilepas', () => {
+  it('into a flow container: move + absolute position removed', () => {
     expect(layerDropOps(scene(), 'a', 'F', 'inside')).toEqual([
       { op: 'move', id: 'a', parentId: 'F' },
       { op: 'update', id: 'a', patch: { position: null, x: null, y: null } },
     ]);
   });
-  it('ke board lain: move + absolute di posisi visual relatif board baru', () => {
+  it('to another board: move + absolute at the visual position relative to the new board', () => {
     expect(layerDropOps(scene(), 'b', 'B2', 'before')).toEqual([
       { op: 'move', id: 'b', parentId: 'B2' },
       {
@@ -70,7 +70,7 @@ describe('layerDropOps', () => {
       },
     ]);
   });
-  it('anak flow keluar ke board: jadi absolute di posisinya', () => {
+  it('a flow child moved out to the board: becomes absolute where it is', () => {
     expect(layerDropOps(scene(), 'f1', 'c', 'after')).toEqual([
       { op: 'move', id: 'f1', parentId: 'B1', index: 3 },
       {
@@ -80,7 +80,7 @@ describe('layerDropOps', () => {
       },
     ]);
   });
-  it('board diurutkan di antara board; node ke dalam dirinya sendiri / board ke dalam node ditolak', () => {
+  it('boards are ordered among boards; a node into itself / a board into a node is rejected', () => {
     expect(layerDropOps(scene(), 'B1', 'B2', 'after')).toEqual([{ op: 'move', id: 'B1', parentId: null, index: 1 }]);
     expect(layerDropOps(scene(), 'B1', 'a', 'before')).toBeUndefined();
     expect(layerDropOps(scene(), 'F', 'f1', 'before')).toBeUndefined();
@@ -88,16 +88,16 @@ describe('layerDropOps', () => {
   });
 });
 
-describe('layerDropOps — node bebas di halaman (v20)', () => {
-  /** scene() + node bebas R (rect di halaman 1000,0) setelah B2. */
+describe('layerDropOps — free nodes on the page (v20)', () => {
+  /** scene() + free node R (rect at page 1000,0) after B2. */
   const withFree = () => [...scene(), node('R', 'rect', [1000, 0, 60, 30], { x: 1000, y: 0 })];
 
-  it('node bebas diurutkan di antara akar halaman; board boleh sebelum/sesudah node bebas', () => {
+  it('free nodes are ordered among page roots; a board may go before/after a free node', () => {
     expect(layerDropOps(withFree(), 'R', 'B1', 'before')).toEqual([{ op: 'move', id: 'R', parentId: null, index: 0 }]);
     expect(layerDropOps(withFree(), 'B1', 'R', 'after')).toEqual([{ op: 'move', id: 'B1', parentId: null, index: 2 }]);
   });
 
-  it('anak board diletakkan sebelum node bebas → keluar ke halaman di posisi visualnya', () => {
+  it('a board child placed before a free node → goes out to the page at its visual position', () => {
     expect(layerDropOps(withFree(), 'a', 'R', 'before')).toEqual([
       { op: 'move', id: 'a', parentId: null, index: 2 },
       {
@@ -108,7 +108,7 @@ describe('layerDropOps — node bebas di halaman (v20)', () => {
     ]);
   });
 
-  it('node bebas ke dalam board → move + absolute relatif board', () => {
+  it('free node into a board → move + absolute relative to the board', () => {
     expect(layerDropOps(withFree(), 'R', 'B2', 'inside')).toEqual([
       { op: 'move', id: 'R', parentId: 'B2' },
       { op: 'update', id: 'R', patch: { position: 'absolute', x: 500, y: 0 } },

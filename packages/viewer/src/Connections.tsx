@@ -1,17 +1,17 @@
-// Settings → Connections (desain `lakar-ui.pen` node e7hIme + section 11 "Install in an agent" story 8.11):
-// "Connected agents" (sesi MCP dari stream aktivitas, Live/Idle), lalu "Install in an agent"
-// — katalog 16 harness (spec-agent-install-acp, board `design/agent-install-acp.pen` di lakar-meta): logo produk,
-// urutan terinstal → terdeteksi → tidak terdeteksi dengan header grup sticky, viewport scroll ber-fade tepi, dan
-// "Other MCP client" sebagai footer tersemat. Baris memasang entri MCP `lakar` lewat `/viewer/connections/harnesses*`
-// dengan backup `.bak` (Undo di toast memulihkannya). Dialog Confirm menampilkan pratinjau entri; "Set up
-// manually" membuka Setup Card (pemilih harness + blok kode + Copy).
-// Data dari `GET /viewer/connections` (URL lakard + entri MCP),
-// `GET /viewer/connections/harnesses` (Rescan), dan `GET /viewer/events` (sesi).
-// Workspace cloud (AD-C3, `/status` `cloud:true`): tanpa "Install in an agent" (tanpa request `/viewer/connections*`),
-// tanpa Sign out lokal dan form sign-in — akun workspace dikelola web app: kartu Lakar Cloud memakai Sign out form POST
-// `/auth/signout` dan link Sign in `/auth/signin` gateway (`CloudAccount.tsx`). Sebagai gantinya "Connect to AI" +
-// "Personal access tokens" (AD-C8, `ConnectToAI.tsx`) memakai `/status` `mcpUrl`. Tile "Connected agents" memakai mark
-// merek harness (`HarnessMark`).
+// Settings → Connections (`lakar-ui.pen` design node e7hIme + section 11 "Install in an agent" story 8.11):
+// "Connected agents" (MCP sessions from the activity stream, Live/Idle), then "Install in an agent"
+// — a catalog of 16 harnesses (spec-agent-install-acp, board `design/agent-install-acp.pen` in lakar-meta): product logo,
+// order installed → detected → not detected with sticky group headers, scroll viewport with edge fade, and
+// "Other MCP client" as a pinned footer. A row installs the `lakar` MCP entry through `/viewer/connections/harnesses*`
+// with a `.bak` backup (Undo in the toast restores it). The Confirm dialog shows an entry preview; "Set up
+// manually" opens the Setup Card (harness picker + code block + Copy).
+// Data from `GET /viewer/connections` (lakard URL + MCP entry),
+// `GET /viewer/connections/harnesses` (Rescan), and `GET /viewer/events` (sessions).
+// Cloud workspace (AD-C3, `/status` `cloud:true`): no "Install in an agent" (no `/viewer/connections*` requests),
+// no local Sign out or sign-in form — the workspace account is managed by the web app: the Lakar Cloud card uses a Sign out form POST
+// to `/auth/signout` and a Sign in link to the `/auth/signin` gateway (`CloudAccount.tsx`). Instead, "Connect to AI" +
+// "Personal access tokens" (AD-C8, `ConnectToAI.tsx`) use `/status` `mcpUrl`. "Connected agents" tiles use the
+// harness brand mark (`HarnessMark`).
 import {
   useCallback,
   useEffect,
@@ -53,26 +53,26 @@ import { OtpCodeInput } from './OtpCodeInput';
 import { agentRows } from './live';
 import { Modal } from './NewFileDialog';
 
-// `copyText`/`CopyButton` pindah ke `copy.tsx` (dipakai juga bundle login); re-export agar importir lama tetap.
+// `copyText`/`CopyButton` moved to `copy.tsx` (also used by the login bundle); re-export so old importers keep working.
 export { copyText, CopyButton };
 
-// ---- Lakar Cloud (spec-cloud-auth story D): blok sign-in di Connections. ----
+// ---- Lakar Cloud (spec-cloud-auth story D): sign-in block in Connections. ----
 
-/** Pola email longgar untuk mengaktifkan tombol magic link (validasi penuh tetap di daemon/service). */
+/** Loose email pattern to enable the magic link button (full validation stays in the daemon/service). */
 const EMAIL_OK = /^\S+@\S+\.\S+$/;
 
-/** Label tombol OAuth per provider yang diiklankan. */
+/** OAuth button label per advertised provider. */
 const OAUTH_LABEL: Record<'google' | 'github', string> = { google: 'Continue with Google', github: 'Continue with GitHub' };
 
 /**
- * Kartu "Lakar Cloud" (story D): status sign-in + aksi per state —
- * `configured:false` → pesan env; signed-out → tombol provider yang diiklankan + form magic link;
- * `waiting` → menunggu callback browser; `sent` → link terkirim + Resend; signed-in → akun + Sign out.
- * Event SSE `auth` (sign-in/out dari callback browser atau jendela lain) memicu muat ulang status.
- * Alur OAuth/magic link dibagi lewat `useCloudSignIn` (spec-first-run-signin task C).
- * `cloud` (AD-C3): Sign out lokal dan form sign-in hanya bila `cloud === false`; workspace cloud → Sign out form POST
- * gateway / catatan web app + link Sign in gateway;
- * `/status` belum terjawab (undefined) + signed-out → skeleton (kontrol desktop tidak sempat berkedip).
+ * "Lakar Cloud" card (story D): sign-in status + actions per state —
+ * `configured:false` → env message; signed-out → buttons for advertised providers + magic link form;
+ * `waiting` → waiting for the browser callback; `sent` → link sent + Resend; signed-in → account + Sign out.
+ * The SSE `auth` event (sign in/out from the browser callback or another window) reloads the status.
+ * The OAuth/magic link flow is shared through `useCloudSignIn` (spec-first-run-signin task C).
+ * `cloud` (AD-C3): local Sign out and sign-in form only when `cloud === false`; cloud workspace → gateway Sign out form
+ * POST / web app note + gateway Sign in link;
+ * `/status` not answered yet (undefined) + signed-out → skeleton (desktop controls do not get to flicker).
  */
 function CloudAuthCard({ cloud }: { cloud: boolean | undefined }) {
   const [status, setStatus] = useState<AuthStatus | undefined>(undefined);
@@ -96,12 +96,12 @@ function CloudAuthCard({ cloud }: { cloud: boolean | undefined }) {
       (e) => setLoadError(errorText(e)),
     );
   }, []);
-  // `load` mengembalikan Promise — effect callback harus sinkron, jadi dibungkus (bukan `useEffect(load, …)`).
+  // `load` returns a Promise — the effect callback must be synchronous, so it is wrapped (not `useEffect(load, …)`).
   useEffect(() => {
     void load();
   }, [load]);
   useRetry(load);
-  // SSE `auth` dari daemon: session dibuat/dihapus di luar UI ini (callback browser, jendela lain) → refresh.
+  // SSE `auth` from the daemon: session created/removed outside this UI (browser callback, another window) → refresh.
   useEffect(
     () =>
       activityHub.listen({
@@ -138,7 +138,7 @@ function CloudAuthCard({ cloud }: { cloud: boolean | undefined }) {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 };
 
-  /** Kirim ulang dari kartu compact — method menentukan layar yang tetap ditampilkan. */
+  /** Resend from the compact card — the method decides which screen stays shown. */
   const sendEmail = async (method: 'otp' | 'link') => {
     const r = method === 'otp' ? await sendCode(email) : await sendLink(email);
     if (r.ok) {
@@ -164,8 +164,8 @@ function CloudAuthCard({ cloud }: { cloud: boolean | undefined }) {
 
   const providers = status?.providers;
   const offered = (p: 'google' | 'github' | 'email') => providers === undefined || providers.includes(p);
-  // Hanya iklan kosong yang berarti "tanpa metode" — provider yang belum dikenal (forward-compat)
-  // tetap dianggap ada, hanya belum ada tombolnya di versi ini.
+  // Only an empty advertisement means "no methods" — a provider not known yet (forward compat)
+  // still counts as present, it just has no button in this version.
   const noProviders = providers !== undefined && providers.length === 0;
 
   let body: ReactElement | undefined;
@@ -220,7 +220,7 @@ function CloudAuthCard({ cloud }: { cloud: boolean | undefined }) {
             {signingOut ? 'Signing out…' : 'Sign out'}
           </button>
         )}
-        {/* Workspace cloud: sesi akun milik gateway web → form POST same-origin `/auth/signout`. */}
+        {/* Cloud workspace: the account session belongs to the web gateway → same-origin form POST `/auth/signout`. */}
         {cloud === true && <CloudSignOutButton />}
       </div>
     );
@@ -233,7 +233,7 @@ function CloudAuthCard({ cloud }: { cloud: boolean | undefined }) {
     );
     pill = <span className="status-pill">Checking…</span>;
   } else if (cloud === true) {
-    // Workspace cloud: sign-in lewat web app (runner menulis session akun), bukan browser lokal daemon.
+    // Cloud workspace: sign in through the web app (the runner writes the account session), not the local daemon's browser.
     sub = status.host ?? 'configured';
     pill = <span className="status-pill muted">Signed out</span>;
     body = (
@@ -431,9 +431,9 @@ function lastCall(at: string | undefined, now: number): string {
   return ago === 'now' ? 'Last call just now' : `Last call ${ago} ago`;
 }
 
-/** "Connected agents" (desain "Agents Card"): sesi MCP yang dikenal lakard sejak mulai, Live dulu. */
+/** "Connected agents" ("Agents Card" design): MCP sessions lakard has known since start, Live first. */
 function ConnectedAgents({ cloud }: { cloud: boolean | undefined }) {
-  // Stream dibagi lewat `activityHub` (satu koneksi per jendela).
+  // The stream is shared through `activityHub` (one connection per window).
   const activity = useSyncExternalStore(activityHub.subscribeState, activityHub.getState);
   const now = useNow(10_000);
   const rows = useMemo(() => agentRows(activity, now), [activity, now]);
@@ -482,7 +482,7 @@ function ConnectedAgents({ cloud }: { cloud: boolean | undefined }) {
   );
 }
 
-/** Kartu snippet config per harness (dipakai dialog Manual setup). Pemilih harness = `Select` (17 entri). */
+/** Config snippet card per harness (used by the Manual setup dialog). Harness picker = `Select` (17 entries). */
 function SetupCard({ mcp, url, initial, paths }: { mcp: McpServerConfig | null; url: string; initial?: string; paths?: ReadonlyMap<string, string> }) {
   const [id, setId] = useState(initial && HARNESS_BY_ID.has(initial) ? initial : HARNESSES[0]!.id);
   const harness = HARNESS_BY_ID.get(id) ?? HARNESSES[0]!;
@@ -520,14 +520,14 @@ function SetupCard({ mcp, url, initial, paths }: { mcp: McpServerConfig | null; 
   );
 }
 
-/** Baris hasil scan + overlay klien (`failed`/`justInstalled` dari hasil POST; `state` GET tak pernah `failed`). */
+/** Scan result row + client overlay (`failed`/`justInstalled` from the POST result; GET `state` is never `failed`). */
 type HarnessRow = Omit<HarnessInfo, 'state'> & { state: HarnessState | 'failed'; message?: string; justInstalled?: boolean };
 
 const HARNESS_BY_ID = new Map(HARNESSES.map((h) => [h.id, h]));
 
 const baseName = (path: string | null): string => (path ?? 'config').split(/[\\/]/).pop() ?? 'config';
 
-/** Dialog Confirm (desain "Install · Confirm", salinan pola dialog Import from URL): file, "Adds N lines", pratinjau, catatan backup+restart. */
+/** Confirm dialog ("Install · Confirm" design, copy of the Import from URL dialog pattern): file, "Adds N lines", preview, backup+restart note. */
 function ConfirmInstallDialog({ row, onStart, onDone, onClose }: { row: HarnessRow; onStart: () => void; onDone: (res: HarnessResult) => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const install = async () => {
@@ -583,7 +583,7 @@ function ConfirmInstallDialog({ row, onStart, onDone, onClose }: { row: HarnessR
   );
 }
 
-/** Dialog Manual setup: Setup Card (fallback salin config), terbuka pada harness baris pemanggilnya. */
+/** Manual setup dialog: Setup Card (copy-config fallback), opened on the harness of the calling row. */
 function ManualSetupDialog({ mcp, url, initial, paths, onClose }: { mcp: McpServerConfig | null; url: string | undefined; initial?: string; paths?: ReadonlyMap<string, string>; onClose: () => void }) {
   return (
     <Modal label="Manual setup" onClose={onClose} className="manual-setup">
@@ -601,7 +601,7 @@ function ManualSetupDialog({ mcp, url, initial, paths, onClose }: { mcp: McpServ
   );
 }
 
-/** Path config satu baris dengan elipsis di tengah: direktori terpotong, nama file selalu tampil; path penuh di tooltip. */
+/** One-line config path with middle ellipsis: the directory is cut, the file name always shows; full path in the tooltip. */
 function ConfigPath({ path, note }: { path: string; note?: string }) {
   const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1;
   return (
@@ -613,19 +613,19 @@ function ConfigPath({ path, note }: { path: string; note?: string }) {
   );
 }
 
-/** Buka halaman produk: browser → tab baru (perilaku `<a>` bawaan); desktop → opener Tauri (window.open no-op). */
+/** Open a product page: browser → new tab (native `<a>` behaviour); desktop → Tauri opener (window.open is a no-op). */
 const openProductPage = (e: ReactMouseEvent<HTMLAnchorElement>) => {
   if (!isDesktop()) return;
   e.preventDefault();
   void openExternal(e.currentTarget.href);
 };
 
-/** Urutan id per kelompok (dihitung saat muat + Rescan saja; install/remove memperbarui baris di tempat). */
+/** Id order per group (computed on load + Rescan only; install/remove update rows in place). */
 type Order = { detected: string[]; notDetected: string[] };
 
 /**
- * Viewport scroll daftar (board 02): tinggi maks `min(480px, 100vh − 320px)`, fade tepi 24px hanya ke arah
- * yang masih bisa discroll. Fade atas diletakkan di bawah header grup sticky (28px) bila header tampil.
+ * List scroll viewport (board 02): max height `min(480px, 100vh − 320px)`, 24px edge fade only toward the direction
+ * that can still scroll. The top fade sits under the sticky group header (28px) when the header shows.
  */
 function ScrollList({ children, headers }: { children: ReactNode; headers: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -653,7 +653,7 @@ function ScrollList({ children, headers }: { children: ReactNode; headers: boole
   );
 }
 
-/** "Install in an agent" (board 01–04 `design/agent-install-acp.pen`): katalog harness ter-scroll + footer Other. */
+/** "Install in an agent" (board 01–04 `design/agent-install-acp.pen`): scrollable harness catalog + Other footer. */
 function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; url: string | undefined }) {
   const [rows, setRows] = useState<HarnessRow[] | undefined>(undefined);
   const [order, setOrder] = useState<Order | undefined>(undefined);
@@ -699,7 +699,7 @@ function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; 
     }
   };
 
-  /** Undo toast: pulihkan `.bak` lalu Rescan (state berubah menurut daemon). */
+  /** Undo toast: restore `.bak`, then Rescan (the state changes according to the daemon). */
   const undo = async (id: string) => {
     setToast(undefined);
     try {
@@ -741,7 +741,7 @@ function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; 
     }
   };
 
-  /** "Try again" di baris Failed: langsung install ulang tanpa dialog Confirm. */
+  /** "Try again" on a Failed row: install again directly without the Confirm dialog. */
   const retryInstall = async (r: HarnessRow) => {
     setBusy(r.id);
     try {
@@ -771,7 +771,7 @@ function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; 
     if (r.state === 'manual') return 'Any MCP-compatible client';
     if (r.justInstalled) return `Added just now · restart ${r.label} to connect`;
     if (!r.configPath) return null;
-    // configExists tidak ada (daemon lama) → anggap file ada (tanpa catatan "will be created").
+    // configExists absent (old daemon) → assume the file exists (no "will be created" note).
     const willCreate = r.state === 'not-installed' && r.configExists === false;
     return <ConfigPath path={r.configPath} {...(willCreate ? { note: ' · will be created' } : {})} />;
   };
@@ -900,7 +900,7 @@ function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; 
 
   let list: ReactElement;
   if (rows === undefined) {
-    // Muat pertama: baris skeleton (Rescan berikutnya mempertahankan baris dan memutar ikon).
+    // First load: skeleton rows (later Rescans keep the rows and spin the icon).
     list = (
       <div className="conn-install-skeletons" aria-busy="true" aria-label="Loading harnesses">
         {[0, 1, 2, 3].map((i) => (
@@ -915,7 +915,7 @@ function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; 
       </div>
     );
   } else if (detected.length === 0) {
-    // Tidak ada harness terdeteksi (board 04): ajakan Rescan + daftar dukungan bisa dibuka.
+    // No harness detected (board 04): prompt to Rescan + the supported list can be opened.
     list = (
       <>
         <div className="conn-install-empty">
@@ -964,7 +964,7 @@ function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; 
         </div>
       )}
       <div className="conn-card conn-installs">
-        {/* Gagal muat tanpa data sebelumnya: hanya footer Other yang tersisa (tetap bisa dipakai). */}
+        {/* Failed to load without previous data: only the Other footer remains (still usable). */}
         {!(loadFailed && rows === undefined) && list}
         <div className="conn-install-footer">{renderRow(other)}</div>
       </div>
@@ -979,7 +979,7 @@ function InstallAgents({ mcp, url }: { mcp: McpServerConfig | null | undefined; 
 export function Connections() {
   const [info, setInfo] = useState<ConnectionsInfo | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
-  // Workspace cloud (AD-C3): bagian install dan `/viewer/connections*` baru dimuat setelah `/status` bilang bukan cloud.
+  // Cloud workspace (AD-C3): the install section and `/viewer/connections*` only load after `/status` says it is not cloud.
   const cloudStatus = useCloudStatus();
   const cloud = cloudStatus?.cloud;
 

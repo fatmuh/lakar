@@ -10,14 +10,14 @@ const T = {
 };
 
 describe('variablesModel', () => {
-  it('collections dari segmen pertama (Ungrouped terakhir) + collection kosong lokal', () => {
+  it('collections from the first segment (Ungrouped last) + local empty collections', () => {
     expect(collections(T, ['brand'])).toEqual([
       { key: 'brand', label: 'Brand', count: 0 },
       { key: 'dimension', label: 'Dimension', count: 4 },
       { key: '', label: 'Ungrouped', count: 1 },
     ]);
   });
-  it('groups dari segmen tengah; sections urut alami, tanpa group lebih dulu; search & filter group', () => {
+  it('groups from the middle segments; sections in natural order, ungrouped first; search & group filter', () => {
     expect(groups(T, 'dimension').map((g) => [g.key, g.count])).toEqual([['radius', 1], ['spacing', 2]]);
     const s = sections(T, 'dimension', undefined);
     expect(s.map((x) => x.group)).toEqual(['', 'radius', 'spacing']);
@@ -25,7 +25,7 @@ describe('variablesModel', () => {
     expect(sections(T, 'dimension', 'spacing').map((x) => x.group)).toEqual(['spacing']);
     expect(sections(T, 'dimension', undefined, 'SM').flatMap((x) => x.rows.map((r) => r.name))).toEqual(['dimension.radius.sm']);
   });
-  it('nama baru unik; rename prefix menolak bentrok', () => {
+  it('new names are unique; prefix rename rejects clashes', () => {
     expect(newVariableName({ ...T, 'dimension.spacing.new': T['dimension.base'] }, 'dimension', 'spacing')).toBe('dimension.spacing.new-2');
     expect(renamePrefixOps(T, 'dimension.spacing', 'dimension.radius', 'group')).toEqual({ ops: [{ op: 'renameToken', from: 'dimension.spacing.10', to: 'dimension.radius.10' }, { op: 'renameToken', from: 'dimension.spacing.4', to: 'dimension.radius.4' }], label: 'Rename group dimension.spacing to dimension.radius' });
     expect(renamePrefixOps({ ...T, 'dimension.radius.4': T['dimension.base'] }, 'dimension.spacing', 'dimension.radius', 'group')).toEqual({ error: 'dimension.radius.4 already exists.' });

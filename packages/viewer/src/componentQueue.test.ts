@@ -4,7 +4,7 @@ import { createActionQueue, type QueueDeps } from './componentQueue.js';
 
 type Doc = { rev: number; names: string[] };
 
-/** Daemon palsu: apply menaikkan rev dan menambah nama; dokumen "dimuat" baru saat `load()` dipanggil. */
+/** Fake daemon: apply raises rev and adds a name; the new document is "loaded" when `load()` is called. */
 function harness(opts: { fail?: (ops: DocOp[]) => boolean; editable?: boolean } = {}) {
   let stored: Doc = { rev: 1, names: [] };
   let loaded: Doc | undefined = stored;
@@ -25,7 +25,7 @@ function harness(opts: { fail?: (ops: DocOp[]) => boolean; editable?: boolean } 
       log.push(`apply ${label} @${loaded?.rev}`);
       if (opts.fail?.(ops)) return undefined;
       stored = { rev: stored.rev + 1, names: [...stored.names, label] };
-      // Muat ulang tiba sesudah respons (seperti loadDoc async).
+      // The reload arrives after the response (like async loadDoc).
       setTimeout(load, 5);
       return { rev: stored.rev, refs: { slotted: `node${stored.rev}` } };
     },
@@ -37,8 +37,8 @@ function harness(opts: { fail?: (ops: DocOp[]) => boolean; editable?: boolean } 
 }
 const op = (id: string): DocOp[] => [{ op: 'remove', id }];
 
-describe('antrean aksi komponen', () => {
-  it('aksi kedua dibangun dari dokumen yang sudah memuat rev aksi pertama; seleksi sesudah rev termuat', async () => {
+describe('component action queue', () => {
+  it('the second action is built from a document already holding the first action\'s rev; selection after the rev loads', async () => {
     const { q, log, doc } = harness();
     const seen: string[] = [];
     const a = q('A', (d, info) => (seen.push(`${d.names.join('+') || '-'}|${info}`), op('a')), (refs) => refs.slotted);
@@ -49,7 +49,7 @@ describe('antrean aksi komponen', () => {
     expect(doc().rev).toBe(3);
   });
 
-  it('error pembangun → toast tanpa request; [] / undefined → tanpa request; aksi berikutnya tetap jalan', async () => {
+  it('builder error → toast without a request; [] / undefined → no request; the next action still runs', async () => {
     const { q, log } = harness();
     await q('Bad', () => ({ error: 'Name taken' }));
     await q('Empty', () => []);
@@ -61,7 +61,7 @@ describe('antrean aksi komponen', () => {
     expect(log).toEqual(['toast Name taken', 'toast boom', 'apply Ok @1']);
   });
 
-  it('request gagal → tanpa seleksi, antrean lanjut; tidak bisa diedit → tanpa request', async () => {
+  it('failed request → no selection, the queue continues; not editable → no request', async () => {
     const failing = harness({ fail: () => true });
     await failing.q('A', () => op('a'), () => 'x');
     await failing.q('B', () => op('b'));

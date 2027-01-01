@@ -1,5 +1,5 @@
-// Panel Activity (spec-canvas-agent-effects): baris yang tiba sesudah panel terbuka masuk dengan `chunk-in`; baris
-// yang sudah ada saat dibuka atau tiba lewat snapshot saat (ulang) tersambung tidak dianimasikan.
+// Activity panel (spec-canvas-agent-effects): rows arriving after the panel opens enter with `chunk-in`; rows
+// already there when opened, or arriving through the snapshot on (re)connect, are not animated.
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ActivityCall, SessionView } from './activity';
@@ -22,7 +22,7 @@ const call = (callId: string, tool: string, extra: Partial<ActivityCall> = {}): 
   ...extra,
 });
 
-/** Sesi Live dengan call terbaru dulu (bentuk `sessionsForSlug`). */
+/** Live session with the newest call first (`sessionsForSlug` shape). */
 const view = (calls: ActivityCall[]): SessionView => ({
   session: { id: 's1', client: 'lakar-mcp', agent: 'claude-code', createdAt: iso(60_000), executes: 0 },
   calls,
@@ -33,11 +33,11 @@ const view = (calls: ActivityCall[]): SessionView => ({
 
 const panel = (views: SessionView[], connected = true) => <ActivityPanel views={views} connected={connected} follow={false} onFollow={vi.fn()} nameOf={() => undefined} />;
 
-/** Baris Tool Call berdasarkan judul (`callTitle`). */
+/** Tool Call row by title (`callTitle`). */
 const row = (title: string) => screen.getByText(title).closest('.tool-call') as HTMLElement;
 
-describe('ActivityPanel — entri baris (terminal-chunk-in)', () => {
-  it('baris yang sudah ada saat panel dibuka tidak dianimasikan; baris yang tiba sesudahnya dianimasikan', () => {
+describe('ActivityPanel — row entry (terminal-chunk-in)', () => {
+  it('rows already there when the panel opens are not animated; rows arriving afterwards are', () => {
     const first = call('c1', 'read_skill', { target: 'core' });
     const { rerender } = renderUi(panel([view([first])]));
     expect(row('Load core skill')).not.toHaveClass('chunk-in');
@@ -48,10 +48,10 @@ describe('ActivityPanel — entri baris (terminal-chunk-in)', () => {
     expect(row('Load core skill')).not.toHaveClass('chunk-in');
   });
 
-  it('call yang tiba lewat snapshot saat tersambung ulang tidak dianimasikan', () => {
+  it('calls arriving through the reconnect snapshot are not animated', () => {
     const first = call('c1', 'read_skill', { target: 'core' });
     const { rerender } = renderUi(panel([view([first])], false));
-    // Snapshot `hello` membawa call yang terjadi selama putus, dirender saat masih belum tersambung.
+    // The `hello` snapshot carries the calls made while disconnected, rendered while still not connected.
     const missed = call('c2', 'layout_check');
     rerender(panel([view([missed, first])], false));
     rerender(panel([view([missed, first])], true));
@@ -62,7 +62,7 @@ describe('ActivityPanel — entri baris (terminal-chunk-in)', () => {
     expect(row('Inspect Card')).toHaveClass('chunk-in');
   });
 
-  it('sesi Live menampilkan nama harness dan badge Live; Follow agent memanggil onFollow', async () => {
+  it('a Live session shows the harness name and Live badge; Follow agent calls onFollow', async () => {
     const onFollow = vi.fn();
     const { user } = renderUi(<ActivityPanel views={[view([call('c1', 'read_skill')])]} connected follow={false} onFollow={onFollow} nameOf={() => undefined} />);
     const card = screen.getByText('Claude Code').closest('section')!;

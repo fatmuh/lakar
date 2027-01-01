@@ -24,8 +24,8 @@ const TOKENS = {
   'color.brand.primary': { type: 'color', value: '#3B82F6' },
 };
 
-describe('VariablesModal (Collections + Groups ala Figma)', () => {
-  it('collection, group, tabel per group; pilih group menyaring; edit nilai = satu commit setTokens', async () => {
+describe('VariablesModal (Figma-style Collections + Groups)', () => {
+  it('collections, groups, a table per group; picking a group filters; editing a value = one setTokens commit', async () => {
     const user = userEvent.setup();
     const onCommit = vi.fn(async () => true);
     render(<VariablesModal doc={doc(TOKENS)} rev={1} editable onCommit={onCommit} onClose={() => {}} />);
@@ -62,7 +62,7 @@ describe('VariablesModal (Collections + Groups ala Figma)', () => {
     );
   });
 
-  it('Create variable di group aktif; rename group = renameToken massal; Escape menutup', async () => {
+  it('Create variable in the active group; rename group = bulk renameToken; Escape closes', async () => {
     const user = userEvent.setup();
     const onCommit = vi.fn(async () => true);
     const onClose = vi.fn();
@@ -84,7 +84,7 @@ describe('VariablesModal (Collections + Groups ala Figma)', () => {
       ],
       'Add token dimension.spacing.new',
     );
-    // Edit nama yang otomatis terbuka: batal.
+    // Name edit opens by itself: cancel.
     await user.keyboard('{Escape}');
     rerender(<VariablesModal doc={doc(TOKENS)} rev={2} editable onCommit={onCommit} onClose={onClose} />);
     await user.dblClick(
