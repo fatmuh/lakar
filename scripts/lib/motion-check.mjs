@@ -75,12 +75,16 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
   const ids = new Map();
   const has = new Map();
   const loops = new Set();
+  const carried = new Set();
   const walk = (n, above) => {
     const list = (n.animations ?? []).map((a) => a.trigger ?? 'load');
     const loop = above || (n.animations ?? []).some((a) => a.iterations === 'infinite');
     if (loop) loops.add(n.id);
     has.set(n.id, new Set(list));
-    for (const c of n.children ?? []) walk(c, loop);
+    for (const c of n.children ?? []) {
+      if (list.length || carried.has(n.id)) carried.add(c.id);
+      walk(c, loop);
+    }
   };
   walk(doc.pages[0].children[0], false);
   for (const [ref, list] of imported.elements ?? []) ids.set(ref, list);
@@ -123,7 +127,7 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
         const board = doc.pages[0].children[0];
         Player.startMotion(root, Player.motionSpecs(board, doc.keyframes, Player.ANIMATION_PRESETS, { inView: true }).map((s) => ({ ...s, smooth: 0 })), { board: boardId });
       },
-      timed: () => document.getAnimations().filter((a) => a instanceof CSSAnimation),
+      timed: () => document.getAnimations().filter((a) => a instanceof CSSAnimation && a.timeline === document.timeline),
     };
     // Resting places come from the layers themselves, without any of their animations.
     const still = structuredClone(doc);
@@ -147,11 +151,17 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
   const data = JSON.parse(gunzipSync(Buffer.from(payload, 'base64')).toString('utf8'));
   const rough = new Set(data.recording.animations.filter((a) => a.how === 'rough').map((a) => a.ref));
   const missed = new Map();
+  // Several things laid out elsewhere by the same distance: the page moved them, not a motion.
+  const shifts = new Map();
+  for (const s of truth) if (s.kind === 'load' && rest.has(s.ref)) {
+    const by = Math.round(s.l - rest.get(s.ref).l);
+    if (Math.abs(by) > 3) shifts.set(`${s.t} ${by}`, (shifts.get(`${s.t} ${by}`) ?? 0) + 1);
+  }
   const note = (kind, s, got, was) => {
     const [a, b] = [rest.get(s.ref), was ?? home.get(s.ref)];
     if (!a || !b || !got) return;
     // While the page is still finding its height, places say nothing about motion.
-    if (kind === 'load' && Math.abs(s.tall - a.tall) > 3) return;
+    if (kind === 'load' && (Math.abs(s.tall - a.tall) > 3 || shifts.get(`${s.t} ${Math.round(s.l - a.l)}`) >= 5)) return;
     const own = rough.has(s.ref) ? `${kind}~` : kind;
     const site = [s.x - a.x, s.top - a.top, s.x + s.w - a.x - a.w, s.top + s.h - a.top - a.h];
     const board = [0, 1, 2, 3].map((i) => got[i] - b[i]);
@@ -177,7 +187,7 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
     if (kind !== 'load' && list.some((id) => loops.has(id))) return false;
     if (list.some((id) => KIND[kind].some((t) => has.get(id)?.has(t)))) return true;
     const a = rest.get(s.ref);
-    if (a && (Math.abs(s.x - a.x) > 3 || Math.abs(s.top - a.top) > 3) && !list.some((id) => has.get(id)?.size)) missed.set(s.ref, kind);
+    if (a && (Math.abs(s.x - a.x) > 3 || Math.abs(s.top - a.top) > 3) && /^(load|stop|back)$/.test(s.kind) && !list.some((id) => has.get(id)?.size || carried.has(id))) missed.set(s.ref, kind);
     return false;
   };
   /** Reveals that never began although the page was scrolled all the way. */

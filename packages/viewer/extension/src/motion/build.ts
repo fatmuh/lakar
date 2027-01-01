@@ -109,11 +109,11 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
     }
     return { source: 'page', range: [Math.round(lo * 10) / 10, Math.round(hi * 10) / 10] };
   };
-  const scrollAnimation = (el: Element, steps: OutStep[], lo: number, hi: number, startsAtRest: boolean, extra: { how: How; names: string[]; smoothMs?: number }) => {
+  const scrollAnimation = (el: Element, steps: OutStep[], lo: number, hi: number, startsAtRest: boolean, extra: { how: How; names: string[]; smoothMs?: number; adds?: boolean }) => {
     const at = place(el, lo, hi);
     // At rest Lakar shows the end of a scroll animation, so the end is the pose the layer has.
     const range: [number, number] = startsAtRest ? [at.range[1], at.range[0]] : at.range;
-    const moves = extra.names.includes('translate') && pinned.has(el);
+    const moves = extra.names.includes('translate') && (pinned.has(el) || extra.adds);
     return { how: extra.how, names: extra.names, trigger: 'scroll' as const, steps: startsAtRest ? flip(steps) : steps, scroll: { source: at.source, range, ...(extra.smoothMs ? { smoothMs: Math.min(5000, Math.round(extra.smoothMs)) } : {}) }, ...(moves ? { composition: 'add' as const } : {}) };
   };
 
@@ -136,6 +136,9 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
   const without = (channels: Channel[], own: ReadonlySet<string>) => channels.filter((c) => !(own.size && (own.has(c.name.split(' ')[0]!) || (MOVES.test(c.name) && (own.has('m') || own.has('at'))))));
 
   const again = rec.phases.filter((p) => p.kind === 'again');
+  const alone = new Set<Element>();
+  /** Already under way at `t`, so what starts there is not the cause. */
+  const under = (el: Element, list: readonly Moment[], t: number) => alone.has(el) || list.filter((m) => m.t > t - 120 && m.t <= t).length > 3;
   const lookAt = (list: readonly Moment[], t: number) => {
     let hit: Moment | undefined;
     for (const m of list) if (m.t <= t + 0.01) hit = m;
@@ -180,7 +183,10 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
     const follows: Channel[] = [];
     const jumps: Channel[] = [];
     const strays = straying(channels, ys.length);
-    if (strays.size) rec.skip(names(el), reason.own);
+    if (strays.size) {
+      rec.skip(names(el), reason.own);
+      alone.add(el);
+    }
     for (const c of channels) {
       if (strays.has(c.name)) continue;
       const kinds: number[][] = [];
@@ -213,7 +219,7 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
       for (const s of spans.values()) {
         const fits = s.list.map(({ c, part }) => ({ name: c.name, c, fit: fitScroll(part, c.tol) }));
         const starts = fits.every(({ c, fit }) => near(fit.steps[0]!.v, c.rest, c.tol, 3)) && !fits.every(({ c, fit }) => near(fit.steps.at(-1)!.v, c.rest, c.tol, 3));
-        for (const p of merge(fits.map(({ name, fit }) => ({ name, steps: fit.steps, how: fit.error <= 1.6 ? 'near' : 'rough' })), s.lo, s.hi - s.lo)) add(el, '', [scrollAnimation(el, p.steps, s.lo, s.hi, starts, { how: p.how, names: p.names, ...(smoothMs ? { smoothMs } : {}) })], origin);
+        for (const p of merge(fits.map(({ name, fit }) => ({ name, steps: fit.steps, how: fit.error <= 1.6 && visits.length ? 'near' : 'rough' })), s.lo, s.hi - s.lo)) add(el, '', [scrollAnimation(el, p.steps, s.lo, s.hi, starts, { how: p.how, names: p.names, ...(smoothMs ? { smoothMs } : {}) })], origin);
       }
     }
     if (jumps.length) toggled.set(el, { channels: jumps, fast: rec.slow.get(el) ?? 0 });
@@ -245,7 +251,7 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
       const { channels } = channelsOf(d.times, d.looks, rest.v, d.size, d.names, rest.frame);
       const back = d.direction === 'reverse';
       const starts = channels.every((c) => near(c.points[back ? c.points.length - 1 : 0]!.v, c.rest, c.tol, 3));
-      for (const p of parts) add(d.el, d.which, [scrollAnimation(d.el, back ? flip(p.steps) : p.steps, Math.min(y0, y1), Math.max(y0, y1), starts, { how: p.how, names: p.names })], origin);
+      for (const p of parts) add(d.el, d.which, [scrollAnimation(d.el, back ? flip(p.steps) : p.steps, Math.min(y0, y1), Math.max(y0, y1), starts, { how: p.how, names: p.names, adds: d.adds })], origin);
       continue;
     }
     const loop = d.iterations === 'infinite';
@@ -255,7 +261,7 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
     const since = phase.kind === 'load' ? zero : phase.t;
     const late = k.at - since;
     const trigger = phase.kind === 'load' || (loop && phase.kind === 'back') ? ('load' as const) : phase.kind === 'hover' ? ('hover' as const) : ('inView' as const);
-    if (phase.kind === 'back' && !loop) continue;
+    if ((phase.kind === 'back' || phase.kind === 'again') && !loop) continue;
     if (!loop && trigger !== 'hover') {
       const turns = d.iterations as number;
       const odd = Math.ceil(turns) % 2 === 1;
@@ -276,7 +282,7 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
     add(d.el, d.which, parts.map((p) => ({
       how: p.how, names: p.names, trigger, steps: p.steps, durationMs: Math.max(1, Math.round(cut ? cut.turn : d.duration)),
       delayMs: Math.max(0, Math.round(d.delay > 0 ? d.delay : 0) + (late > 60 && !(loop && trigger === 'load') ? Math.round(late) : 0)),
-      iterations: d.iterations, direction: cut ? 'normal' : d.direction,
+      iterations: d.iterations, direction: cut ? 'normal' : d.direction, ...(d.adds && p.names.every((n) => n === 'translate') ? { composition: 'add' as const } : {}),
       // Transitions and delayed entrances show their first step until they start.
       fillMode: d.transition || (late > 60 && !loop && trigger !== 'hover') ? 'backwards' : d.fill === 'both' || d.fill === 'backwards' ? 'backwards' : d.fill === 'forwards' ? 'none' : d.fill,
       ...(trigger === 'hover' && k.on ? { from: from(k.on) } : {}),
@@ -309,7 +315,8 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
     return out;
   };
   const quietEnd = (phase: number) => rec.phases[phase]!.end;
-  const downEnd = Math.max(0, ...rec.phases.filter((p) => p.kind === 'stop').map((p) => p.end));
+  const seen = (p: { kind: string }) => p.kind === 'stop' || p.kind === 'again';
+  const downEnd = Math.max(0, ...rec.phases.filter(seen).map((p) => p.end));
 
   const timed = (el: Element, list: readonly Moment[], a: number, b: number, trigger: 'load' | 'inView', own: ReadonlySet<string>, skip: ReadonlySet<string>) => {
     const s = series(list, a, b);
@@ -351,7 +358,7 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
     const tail = all.slice(Math.min(Math.floor(all.length * 0.15), 120));
     const found = tail.length > 30 ? findPeriod(tail, c.tol) : undefined;
     const spun = c.name === 'rotate' && tail.length > 60 ? fitSteps(tail, c.tol, { linear: true, max: 3 }) : undefined;
-    let steps, span, direction: 'normal' | 'alternate' = 'normal', how: How;
+    let steps, span = 0, direction: 'normal' | 'alternate' = 'normal', how: How;
     if (spun && spun.error <= 1.5 && spun.steps.length === 2) {
       // A steady turn never returns to an old value, only to an old angle.
       const perMs = (tail.at(-1)!.v[0]! - tail[0]!.v[0]!) / (tail.at(-1)!.t - tail[0]!.t);
@@ -365,6 +372,13 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
       steps = fit.steps;
       span = turn;
       how = fit.error <= 1.6 ? 'near' : 'rough';
+    } else if (c.name === 'translate' && tail.length > 30 && (span = lapOf(el, tail, c)) && span > 0) {
+      // A steady run that was never seen to start over: its repeated content says after how far it can.
+      const k = (tail.length - 1) * FRAME;
+      const by = tail.at(-1)!.v.map((v, i) => ((v - tail[0]!.v[i]!) * span) / k);
+      const from = c.points[0]!.v;
+      steps = [{ t: 0, v: [...from], ease: 'linear' as const }, { t: span, v: from.map((v, i) => v + by[i]!) }];
+      how = 'near';
     } else {
       // A first jump into place is not part of the motion.
       const jump = all.findIndex((p, i) => i > 0 && i < all.length * 0.3 && p.v.some((x, k) => Math.abs(x - all[i - 1]!.v[k]!) > c.tol[k]! * 120));
@@ -394,19 +408,33 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
     return out;
   };
 
+  /** End of the stretch in which a loop kept going: many stop while they are off screen. */
+  const runEnd = (list: readonly Moment[], a: number) => {
+    let end = a;
+    for (const m of list) if (m.t > end && m.t <= downEnd) {
+      if (m.t - end > 1500 && end > a) break;
+      end = m.t;
+    }
+    return end;
+  };
   const loadEnd = rec.phases[0] ? quietEnd(0) : 0;
   for (const { el, list } of rec.tracks.values()) {
     if (!el.isConnected) continue;
     const follows = scrubbed.get(el) ?? new Set<string>();
     if (list.some((m) => m.t <= loadEnd)) timed(el, list, zero, loadEnd, 'load', drop(el, [0]), new Set());
     const done = new Set<string>();
+    if (rec.endless.has(el) && !list.some((m) => m.t <= loadEnd - 200 && m.t > zero)) {
+      // It ran whenever it was on screen: the longest run tells most.
+      let best: { a: number; b: number; i: number } | undefined;
+      rec.phases.forEach((p, i) => {
+        if (!seen(p) || !list.some((m) => m.t > p.t && m.t <= p.end)) return;
+        const b = runEnd(list, p.t);
+        if (!best || b - p.t > best.b - best.a) best = { a: p.t, b, i };
+      });
+      if (best) timed(el, list, best.a, best.b, 'inView', drop(el, [best.i]), follows);
+    }
     rec.phases.forEach((p, i) => {
-      if (p.kind !== 'stop' || !list.some((m) => m.t > p.t && m.t <= p.end)) return;
-      if (rec.endless.has(el)) {
-        if (!list.some((m) => m.t <= loadEnd - 200 && m.t > zero) && !done.has('endless')) timed(el, list, p.t, downEnd, 'inView', drop(el, [i]), follows);
-        done.add('endless');
-        return;
-      }
+      if (rec.endless.has(el) || p.kind !== 'stop' || !list.some((m) => m.t > p.t && m.t <= p.end)) return;
       timed(el, list, p.t, p.end, 'inView', drop(el, [i]), new Set([...follows, ...done]));
       for (const n of revealed.get(el) ?? []) done.add(n);
     });
@@ -440,7 +468,10 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
       const q = MOVES.test(c.name) ? (h.timing.get('m') ?? h.timing.get('at')) : ['blur', 'brightness', 'contrast', 'saturate', 'grayscale', 'hueRotate'].includes(c.name) ? h.timing.get('filter') : h.timing.get(c.name.split(' ')[0]!);
       const id = `${rec.ref(h.el)}${h.which} ${c.name}`;
       // One element reacts to the nearest thing under the pointer only.
-      if (hovered.has(id)) continue;
+      if (hovered.has(id)) {
+        rec.skip('hover', 'this layer reacts to another place already');
+        continue;
+      }
       hovered.add(id);
       const k = JSON.stringify(q ?? null);
       const g = groups.get(k) ?? { t: q, list: [] };
@@ -459,7 +490,7 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
   rec.phases.forEach((phase, i) => {
     if (phase.kind !== 'hover' || !phase.on?.isConnected) return;
     for (const { el, list } of rec.tracks.values()) {
-      if (!el.isConnected || rec.endless.has(el) || !list.some((m) => m.t > phase.t && m.t <= phase.end)) continue;
+      if (!el.isConnected || rec.endless.has(el) || !list.some((m) => m.t > phase.t && m.t <= phase.end) || under(el, list, phase.t)) continue;
       const s = series(list, phase.t, phase.end);
       if (s.length < 2) continue;
       const frame = restOf(el).frame;
@@ -497,7 +528,7 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
   for (const [on, phases] of sweeps) {
     const first = rec.phases[phases[0]!]!, last = rec.phases[phases.at(-1)!]!;
     for (const { el, list } of rec.tracks.values()) {
-      if (!el.isConnected || rec.endless.has(el) || followed.has(el) || !list.some((m) => m.t > first.t && m.t <= last.end)) continue;
+      if (!el.isConnected || rec.endless.has(el) || followed.has(el) || !list.some((m) => m.t > first.t && m.t <= last.end) || under(el, list, first.t)) continue;
       const at = (i: number) => [...list].reverse().find((m) => m.t <= rec.phases[i]!.end + 0.01) ?? list[0]!;
       const mid = phases.filter((i) => rec.phases[i]!.at![0] === 0.5 && rec.phases[i]!.at![1] === 0.5);
       const center = values(el, at(mid[1] ?? mid[0]!));
@@ -572,6 +603,25 @@ export function buildRecording(rec: Recording, hover: HoverResult): { recording:
       return pseudo.has(ref) ? ref : undefined;
     },
   };
+}
+
+/** How long a steadily moving row takes until its repeated content covers the start again; 0 = it has none, or is not steady. */
+function lapOf(el: Element, run: readonly Point[], c: Channel): number {
+  const fit = fitSteps(run, c.tol, { linear: true, max: 2 });
+  if (fit.error > 2 || fit.steps.length !== 2) return 0;
+  const [a, b] = [run[0]!, run.at(-1)!];
+  const axis = Math.abs(b.v[0]! - a.v[0]!) >= Math.abs(b.v[1]! - a.v[1]!) ? 0 : 1;
+  const speed = Math.abs(b.v[axis]! - a.v[axis]!) / (b.t - a.t);
+  let row: Element = el;
+  while (row.children.length === 1) row = row.children[0]!;
+  const list = [...row.children].filter((k): k is HTMLElement => k instanceof HTMLElement).slice(0, 200);
+  const look = list.map((k) => `${k.offsetWidth} ${k.offsetHeight} ${k.textContent!.length} ${k.querySelectorAll('*').length}`);
+  for (let n = 1; n <= list.length / 2; n++) {
+    if (!look.every((s, i) => i < n || s === look[i - n])) continue;
+    const by = axis ? list[n]!.offsetTop - list[0]!.offsetTop : list[n]!.offsetLeft - list[0]!.offsetLeft;
+    return speed > 0 ? Math.abs(by) / speed : 0;
+  }
+  return 0;
 }
 
 const names = (el: Element) => `${el.localName}${el.classList[0] ? `.${el.classList[0]}` : ''}`.slice(0, 60);

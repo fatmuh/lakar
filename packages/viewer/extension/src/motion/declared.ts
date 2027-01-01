@@ -23,6 +23,8 @@ export type Declared = {
   iterations: number | 'infinite';
   direction: PlaybackDirection;
   fill: FillMode;
+  /** Adds to what moves the element otherwise (`animation-composition: add`). */
+  adds: boolean;
 };
 
 const SETS: [RegExp, string][] = [
@@ -114,9 +116,10 @@ export function readDeclared(a: Animation, lost: (css: string) => void): Declare
   const looks: Values[] = [];
   let size: Size = { w: 0, h: 0 };
   // A keyframe that is left out is the element's own look, which this animation must not hide while it is read.
-  const aside = !(a instanceof CSSTransition);
+  // Others on the same element are in the way as well: each one is read on its own.
+  const aside = a instanceof CSSTransition ? [] : el.getAnimations({ subtree: !!which }).flatMap((o) => (o.effect instanceof KeyframeEffect && !(o instanceof CSSTransition) && o.effect.target === el && (o.effect.pseudoElement ?? '') === which ? [[o, o.effect] as const] : []));
   try {
-    if (aside) a.effect = null;
+    for (const [o] of aside) o.effect = null;
     probe.pause();
     for (const t of times) {
       probe.currentTime = t * 1000;
@@ -126,7 +129,7 @@ export function readDeclared(a: Animation, lost: (css: string) => void): Declare
     }
   } finally {
     probe.cancel();
-    if (aside) a.effect = effect;
+    for (const [o, e] of aside) o.effect = e;
   }
   const name = a instanceof CSSAnimation ? a.animationName : a instanceof CSSTransition ? a.transitionProperty : a.id || [...all][0]!;
   const steady = copied && !unknown;
@@ -135,6 +138,7 @@ export function readDeclared(a: Animation, lost: (css: string) => void): Declare
     ...(steady ? { keys: keys.map((k, i) => ({ offset: k.offset, ease: eased[i]!, names: k.names })) } : {}),
     duration, delay: Number(computed.delay ?? 0), iterations: computed.iterations === Infinity ? 'infinite' : (computed.iterations ?? 1),
     direction: timing.direction ?? 'normal', fill: timing.fill === 'auto' ? 'none' : (timing.fill ?? 'none'),
+    adds: frames.every((f) => (f.composite === 'auto' ? effect.composite : f.composite) !== 'replace'),
   };
 }
 

@@ -20,7 +20,14 @@ export type Phase = { kind: 'load' | 'stop' | 'back' | 'again' | 'hover' | 'poin
 export type Kept = { d: Declared; at: number; phase: number; anim: Animation; /** Tied to the scroll position by the browser. */ scroll?: { y: number; p: number }[]; on?: Element; done?: boolean };
 /** Where pinned (`fixed`, `sticky`) elements are on the page at scroll positions. */
 export type Pin = { el: Element; list: { y: number; top: number }[] };
-export type Truth = { kind: Phase['kind'] | 'rest'; t: number; y: number; on?: string; at?: [number, number]; ref: string; x: number; top: number; w: number; h: number; tall: number; o: number };
+export type Truth = { kind: Phase['kind'] | 'rest'; t: number; y: number; on?: string; at?: [number, number]; ref: string; x: number; top: number; w: number; h: number; tall: number; /** Distance from the top without transforms. */ l: number; o: number };
+
+/** Where the page's layout puts an element. */
+function laidAt(el: Element): number {
+  let top = 0;
+  for (let e = (el instanceof HTMLElement ? el : el.closest('svg')?.parentElement) as HTMLElement | null; e; e = e.offsetParent as HTMLElement | null) top += e.offsetTop;
+  return top;
+}
 
 export const now = () => performance.now();
 const raf = () => Promise.race([new Promise<void>((r) => requestAnimationFrame(() => r())), new Promise<void>((r) => setTimeout(r, 200))]);
@@ -346,12 +353,20 @@ export class Recording {
     while (this.t < end && now() < until) await this.frames(this.clock ? this.per(20, 60) : 1);
   }
 
+  /** Stay where a loop was found, to see it come round. */
+  private async lap(until: number): Promise<void> {
+    const end = this.t + 25_000, real = Math.min(until, now() + 1800), was = this.settling;
+    this.settling = false;
+    while (this.t < end && now() < real) await this.frames(this.clock ? this.per(20, 60) : 1);
+    this.settling = was;
+  }
+
   async record(budget: number): Promise<void> {
     const start = now();
     const share = (k: number) => start + budget * k;
     this.ready?.();
     await this.opened;
-    await this.fastForward(18_000, now() + budget * 0.12);
+    await this.fastForward(18_000, now() + budget * 0.22);
     this.leave();
     this.send('mark');
     this.hidden = watchHidden();
@@ -371,7 +386,12 @@ export class Recording {
       scrollTo({ top: Math.min(y, max), behavior: 'instant' });
       this.enter({ kind: 'stop' });
       await this.settle({ quiet: 300, min: 400, max: 2600, until: until + 500 });
-      for (const el of this.moving(this.t - 60)) if (this.t - this.phases.at(-1)!.t > 2500) this.endless.add(el);
+      if (this.t - this.phases.at(-1)!.t > 2000) {
+        const before = this.endless.size;
+        for (const el of this.moving(this.t - 60)) this.endless.add(el);
+        // It only moves while it is on screen, so its loop has to be found here.
+        if (this.endless.size > before) await this.lap(until);
+      }
       this.hidden?.look();
     }
     this.enter({ kind: 'end' });
@@ -411,12 +431,22 @@ export class Recording {
       step = Math.max(step, Math.min(innerHeight / 3, y / Math.max(4, (until - now()) / spent)));
     }
     // The same places once more, in another order: what only happened to change while scrolling looks different now.
-    for (const k of max > 200 ? [0.7, 0.2, 0.5, 0.05] : []) {
-      if (now() > until + 500) break;
-      scrollTo({ top: Math.round(max * k), behavior: 'instant' });
+    // Things that changed at almost every step are looked at where they are on screen.
+    const steps = this.phases.filter((p) => p.kind === 'back');
+    const often = [...this.tracks.values()].filter((t) => t.el.isConnected && !this.endless.has(t.el) && !this.pins.has(t.el) && steps.filter((p) => t.list.some((m) => m.t > p.t && m.t <= p.end)).length > Math.max(5, steps.length / 4));
+    const places = often.map((t) => Math.round(Math.max(0, Math.min(max, t.el.getBoundingClientRect().top + scrollY - innerHeight * 0.4)))).filter((y, i, all) => all.findIndex((o) => Math.abs(o - y) < innerHeight * 0.4) === i).slice(0, 5);
+    for (const y of max > 200 ? [...places, ...[0.7, 0.2, 0.5, 0.05].map((k) => Math.round(max * k))] : []) {
+      if (now() > until + 1500) break;
+      scrollTo({ top: y, behavior: 'instant' });
       this.enter({ kind: 'again' });
       this.lastChange = this.t;
-      await this.settle({ quiet: 120, min: 100, max: 1500, until: now() + 500, per: 4 });
+      await this.settle({ quiet: 120, min: 100, max: 1500, until: now() + 1200, per: 4 });
+      // Still going after more than a second in one place: that is not the way to a new pose.
+      if (this.t - this.phases.at(-1)!.t >= 1200) {
+        const before = this.endless.size;
+        for (const el of this.moving(this.t - 60)) this.endless.add(el);
+        if (this.endless.size > before) await this.lap(until + 3000);
+      }
     }
     scrollTo({ top: 0, behavior: 'instant' });
     this.enter({ kind: 'end' });
@@ -481,7 +511,7 @@ export class Recording {
       if (!r.width && !r.height) continue;
       let o = 1;
       for (let e: Element | null = el; e && e !== document.documentElement; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
-      this.truth.push({ kind, t: 0, y: scrollY, ...more, ref: this.ref(el), x: r.left + scrollX, top: r.top + scrollY, w: r.width, h: r.height, tall: document.documentElement.scrollHeight, o: getComputedStyle(el).visibility === 'hidden' ? 0 : o });
+      this.truth.push({ kind, t: 0, y: scrollY, ...more, ref: this.ref(el), x: r.left + scrollX, top: r.top + scrollY, w: r.width, h: r.height, tall: document.documentElement.scrollHeight, l: laidAt(el), o: getComputedStyle(el).visibility === 'hidden' ? 0 : o });
     }
   }
   sampleRest(more: Iterable<Element>): void {
