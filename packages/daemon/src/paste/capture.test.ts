@@ -71,6 +71,24 @@ describe('importCapture', () => {
     expect(r.node.children![0]!.children!.map((n) => n.name)).toEqual(['Latar', 'Isi']);
   });
 
+  it('a layer with a negative z-index stays at the back, and the label above it gets a frame of its own', async () => {
+    const back = (z: string) => el({ cls: `back${z.slice(1)}`, box: [0, 0, 120, 40], style: { position: 'absolute', 'z-index': z, 'background-color': 'rgb(1, 2, 3)' } });
+    const button = el({ tag: 'a', cls: 'button', box: [0, 0, 120, 40], style: { display: 'flex', position: 'relative', 'z-index': '0' }, children: [back('-1'), back('-2'), { k: 'text', content: 'Start', box: [10, 10, 100, 20], lines: 1 }] });
+    const r = await importCapture(page([button, text('x', [0, 60, 100, 20])]), { fonts });
+    const kids = all(r.node).find((n) => n.name === 'Button')!.children!;
+    expect(kids.map((n) => n.type)).toEqual(['frame', 'frame', 'frame']);
+    expect(kids.map((n) => n.name).slice(0, 2)).toEqual(['Back2', 'Back1']);
+    expect(kids[2]).toMatchObject({ layout: 'column', children: [{ type: 'text', content: 'Start' }] });
+  });
+
+  it('rounded box with one thick side: the side is cut to the corners, unless something sticks out', async () => {
+    const card = (kid: SnapElement['box']) =>
+      el({ cls: 'card', box: [0, 0, 200, 80], style: { 'border-top-left-radius': '12px', 'border-top-right-radius': '12px', 'border-bottom-left-radius': '12px', 'border-bottom-right-radius': '12px', 'background-color': 'rgb(250, 250, 250)', ...Object.fromEntries(['top', 'right', 'bottom', 'left'].flatMap((s) => [[`border-${s}-width`, s === 'left' ? '6px' : '1px'], [`border-${s}-style`, 'solid'], [`border-${s}-color`, s === 'left' ? 'rgb(0, 0, 255)' : 'rgb(200, 200, 200)']])) }, children: [text('In', kid)] });
+    const made = async (kid: SnapElement['box']) => all((await importCapture(page([card(kid), text('x', [0, 100, 100, 20])]), { fonts })).node).find((n) => n.name === 'Card')!;
+    expect((await made([20, 20, 100, 20])).clip).toBe(true);
+    expect((await made([20, -10, 100, 20])).clip).toBeUndefined();
+  });
+
   it('SVG dari <img> seukuran kotak tampilnya; cover memotong di tengah', async () => {
     const src = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect x="40" y="40" width="20" height="20"/></svg>').toString('base64')}`;
     const img = (box: SnapElement['box'], style: Record<string, string> = {}) => page([el({ tag: 'img', box, img: { src: 'capture:0' }, style }), text('x', [0, 400, 100, 20])], { images: [{ src }] });

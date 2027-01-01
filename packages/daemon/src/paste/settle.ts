@@ -119,6 +119,7 @@ function pinSize(n: ImportedNode, o: Origin, k: 'width' | 'height'): void {
  * auto layout-nya dilepas.
  */
 export async function settleCapture(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, size: { width: number; height: number }, measure: CaptureMeasure, flat = false): Promise<number> {
+  if (flat) holdWidths(root, origins);
   let pinned = 0;
   let m!: BoardMeasure;
   let fresh = false;
@@ -195,6 +196,31 @@ export async function settleCapture(root: ImportedNode, origins: ReadonlyMap<Imp
     pinned += moved.pinned;
   }
   return pinned;
+}
+
+/**
+ * Wrapped text that fills a box which itself takes the width of its contents would spread out on one line: such a box
+ * keeps its original width. (Measuring cannot show it, as text in the page's own font is measured as a fixed box.)
+ */
+function holdWidths(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>): void {
+  const path: ImportedNode[] = [];
+  const visit = (n: ImportedNode) => {
+    const o = origins.get(n);
+    if (o?.exact && o.lines > 1 && n.width === 'fill') {
+      for (let i = path.length - 1; i > 0; i--) {
+        const [box, up] = [path[i]!, path[i - 1]!];
+        if (num(box.width) || !origins.has(box)) break;
+        const stretched = up.type === 'board' || up.layout === 'grid' || (up.layout === 'column' && (up.align === undefined || up.align === 'stretch'));
+        if (box.width === 'fill' || (box.width === undefined && box.position !== 'absolute' && stretched)) continue;
+        pinSize(box, origins.get(box)!, 'width');
+        break;
+      }
+    }
+    path.push(n);
+    for (const c of n.children ?? []) visit(c);
+    path.pop();
+  };
+  visit(root);
 }
 
 /**

@@ -31,6 +31,18 @@ const GENERIC = /^(serif|ui-serif|cursive|fantasy|math|emoji|inherit|initial)$/;
 /** Characters without a shape of their own never decide the font. */
 const BLANK = /[\s\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufe00-\ufe0f\ufeff]/;
 const LIMIT = 60_000;
+/** Line breaks, joiners and direction marks: fonts have no glyph for them, but text in the font contains them. */
+const INVISIBLE = 'U+9-D,U+20,U+A0,U+AD,U+200B-200F,U+2028-202E,U+2060-2064,U+FE00-FE0F,U+FEFF';
+/** Each weight and style of a family also has to accept line breaks when its faces limit their letters. */
+function withBreaks(faces: readonly DocumentFontFace[]): DocumentFontFace[] {
+  const cut = (f: DocumentFontFace) => `${String(f.weight)} ${f.style}`;
+  const fine = new Set(faces.filter((f) => f.unicodeRange === undefined || covers(rangesOf(f.unicodeRange), 10)).map(cut));
+  return faces.map((f) => {
+    if (fine.has(cut(f)) || f.unicodeRange!.length + INVISIBLE.length >= 8000) return f;
+    fine.add(cut(f));
+    return { ...f, unicodeRange: `${f.unicodeRange},${INVISIBLE}` };
+  });
+}
 
 const rangesOf = (css: string): CharRanges =>
   mergeRanges(
@@ -158,7 +170,9 @@ export function pageFonts(capture: CaptureFonts, opts: { host?: string; system: 
         continue;
       }
       const broken = failed.has(key) || faces.has(key);
-      if (SANS.test(key)) steps.push({ link: last, asked });
+      // Browsers draw plain `sans-serif` with Arial or Helvetica; `system-ui` is closer to Inter.
+      if (key === 'sans-serif') steps.push({ link: systemFamily('arial')?.link ?? last, asked });
+      else if (SANS.test(key)) steps.push({ link: last, asked });
       else if (!broken && capture.system[key] === false) continue;
       else {
         const link = (broken ? undefined : systemFamily(key)?.link) ?? registered(asked) ?? (MONO.test(key) ? (registered(opts.fallback.mono) ?? last) : undefined);
@@ -203,7 +217,7 @@ export function pageFonts(capture: CaptureFonts, opts: { host?: string; system: 
       const at = steps.findIndex((s) => s.link === main);
       for (const s of steps.slice(0, at)) if (s.lost) note(s.asked);
       const asked = steps[at]!.asked;
-      if (main.family.toLowerCase() !== asked.toLowerCase() && system.get(main.family)?.link === main && !GENERIC.test(asked.toLowerCase()) && !MONO.test(asked.toLowerCase())) note(asked, main.family);
+      if (main.family.toLowerCase() !== asked.toLowerCase() && system.get(main.family)?.link === main && !GENERIC.test(asked.toLowerCase()) && !SANS.test(asked.toLowerCase()) && !MONO.test(asked.toLowerCase())) note(asked, main.family);
       return { main, parts };
     },
     owns: (family) => [...site.values(), ...system.values()].some((f) => f?.link.family === family),
@@ -215,7 +229,7 @@ export function pageFonts(capture: CaptureFonts, opts: { host?: string; system: 
         const loaded = [...f.files.values()];
         const open = loaded.every((l) => l.info.open);
         const text = (loaded.find((l) => !l.info.open) ?? loaded[0])?.info.license;
-        fonts[f.link.family] = { faces: f.faces, license: open ? 'open' : 'check', ...(text ? { licenseNote: text } : {}), ...(f.source ? { source: f.source } : {}) };
+        fonts[f.link.family] = { faces: withBreaks(f.faces), license: open ? 'open' : 'check', ...(text ? { licenseNote: text } : {}), ...(f.source ? { source: f.source } : {}) };
         for (const l of loaded) out.set(l.sha, { sha: l.sha, bytes: l.bytes });
       }
       return { fonts, files: [...out.values()] };

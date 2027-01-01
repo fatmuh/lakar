@@ -231,7 +231,10 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
   // Capture: inline backgrounds, padding and gradient letters become run styles; borders, shadows and images cannot.
   const clipsText = (cs) => /(^|,\s*)text/.test(cs.getPropertyValue('background-clip')) && cs.getPropertyValue('background-image') !== 'none';
   const num = (cs, k) => parseFloat(cs.getPropertyValue(k)) || 0;
+  // A link underlined with its bottom border, wrapped over several lines: no single box fits it, an underline does.
+  const ruled = (el, cs) => num(cs, 'border-bottom-width') > 0 && !['top', 'right', 'left'].some((s) => num(cs, 'border-' + s + '-width') > 0) && num(cs, 'padding-left') === 0 && num(cs, 'padding-right') === 0 && linesOf(el.getClientRects()) > 1;
   const highlight = (el, cs) => {
+    if (ruled(el, cs)) return cs.getPropertyValue('box-shadow') === 'none' && (cs.getPropertyValue('background-image') === 'none' || clipsText(cs));
     if (cs.getPropertyValue('box-shadow') !== 'none' || ['top', 'right', 'bottom', 'left'].some((s) => num(cs, 'border-' + s + '-width') > 0)) return false;
     if (cs.getPropertyValue('background-image') !== 'none' && !clipsText(cs)) return false;
     const left = num(cs, 'padding-left');
@@ -329,10 +332,11 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
   const linesIn = (n) => Math.max(1, rowsOf(textRects(n)).length);
   // Text that starts mid-line (after a badge or link) does not fit in one box: split it per line.
   // Inline boxes are as tall as the letters, not as the line: widen them to whole lines so the text keeps its line height.
+  // Browsers round the space above the letters down.
   const lineBox = (box, cs, lines) => {
     const line = parseFloat(cs.lineHeight);
     if (!opts.capture || !(line > 0)) return box;
-    return [box[0], r2(box[1] - (line - (box[3] - (lines - 1) * line)) / 2), box[2], r2(lines * line)];
+    return [box[0], r2(box[1] - Math.floor((line - (box[3] - (lines - 1) * line)) / 2)), box[2], r2(lines * line)];
   };
   const brokenLines = (n, how) => {
     const rows = rowsOf(textRects(n));
@@ -550,7 +554,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
         if (SKIP.has(n.localName)) return;
         const c = getComputedStyle(n);
         if (c.display === 'none' || c.visibility !== 'visible') return;
-        const own = /,\s*0\)$/.test(c.textDecorationColor) ? 'none' : c.textDecorationLine;
+        const own = ruled(n, c) ? 'underline' : /,\s*0\)$/.test(c.textDecorationColor) ? 'none' : c.textDecorationLine;
         const marked = hasBox(c) ? Object.fromEntries(MARK.map((k) => [k, plain(c.getPropertyValue(k))])) : mark;
         for (const k of n.childNodes) walk(k, c, own !== 'none' ? own : deco, marked, shift + shiftOf(c, num(cs, 'font-size')));
       }
@@ -694,6 +698,8 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
         if (!content.trim()) continue;
         const range = document.createRange();
         range.selectNodeContents(n);
+        // Spaces at the edges are not part of the content, so they are not part of its box either.
+        if (opts.capture && !pre) { range.setStart(n, n.data.search(/\S/)); range.setEnd(n, n.data.trimEnd().length); }
         const r = range.getBoundingClientRect();
         if (r.width <= 0 && r.height <= 0) continue;
         const broken = opts.capture && !pre ? brokenLines(n, cs.textTransform) : undefined;

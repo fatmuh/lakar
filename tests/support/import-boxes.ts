@@ -56,8 +56,11 @@ export async function boardTexts(browser: Browser, doc: LakarDocument, boardId: 
     await page.goto('http://render.test/');
     const resolved = resolveDocument(doc);
     const fonts = Object.entries((doc as { fonts?: Record<string, { faces: { assetId: string; weight: unknown; style: string; unicodeRange?: string }[] }> }).fonts ?? {});
-    const css = fonts.flatMap(([family, f]) => f.faces.map((x) => `@font-face{font-family:${JSON.stringify(family)};src:url(/assets/${x.assetId});font-weight:${Array.isArray(x.weight) ? x.weight.join(' ') : String(x.weight)};font-style:${x.style}${x.unicodeRange ? `;unicode-range:${x.unicodeRange}` : ''}}`));
-    await page.addStyleTag({ content: css.join('') });
+    const faces = fonts.flatMap(([family, f]) => f.faces.map((x) => ({ family, rule: `src:url(/assets/${x.assetId});font-weight:${Array.isArray(x.weight) ? x.weight.join(' ') : String(x.weight)};font-style:${x.style}${x.unicodeRange ? `;unicode-range:${x.unicodeRange}` : ''}` })));
+    // A renderer that knows document fonts draws them under a name of its own.
+    await page.evaluate(
+      `(async () => { const { documentFamily } = await import('/index.js'); const style = document.createElement('style'); style.textContent = ${JSON.stringify(faces)}.map((f) => '@font-face{font-family:' + JSON.stringify(documentFamily ? documentFamily(${JSON.stringify(Object.fromEntries(fonts))}, f.family) : f.family) + ';' + f.rule + '}').join(''); document.head.append(style); })()`,
+    );
     await page.evaluate(
       `(async () => { const { mountBoard } = await import('/index.js'); mountBoard(${JSON.stringify(resolved)}, ${JSON.stringify(boardId)}, document.getElementById('root'), { assetBase: '/assets/' }); await Promise.all([...document.fonts].map((f) => f.load().catch(() => {}))); await document.fonts.ready; })()`,
     );

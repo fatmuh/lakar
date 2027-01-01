@@ -91,7 +91,13 @@ describe('pageFonts', () => {
   it('unicode-range on the page limits the face', () => {
     const fonts = open(capture({ faces: [face('Part', 0, { range: 'U+41-5A' })], files: [sans.toString('base64')] }));
     expect(fonts.assign(['Part'], 'ABc').parts.map((p) => p.link.family)).toEqual(['Part', 'Inter']);
-    expect(fonts.used().fonts.Part!.faces[0]!.unicodeRange).toBe('U+41-5A');
+    expect(fonts.used().fonts.Part!.faces[0]!.unicodeRange).toMatch(/^U\+41-5A,U\+9-D,/);
+  });
+
+  it('every weight accepts line breaks, once', () => {
+    const fonts = open(capture({ faces: [face('W', 0, { range: 'U+41-5A' }), face('W', 0, { range: 'U+61-7A' }), face('W', 0, { weight: '700', range: 'U+0-7F' })], files: [sans.toString('base64')] }));
+    fonts.assign(['W'], 'A\nb');
+    expect(fonts.used().fonts.W!.faces.map((f) => f.unicodeRange!.includes('U+9-D'))).toEqual([true, false, false]);
   });
 
   it('a font that could not be loaded falls back and is reported; an absent system font is skipped silently', () => {

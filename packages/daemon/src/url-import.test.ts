@@ -193,6 +193,24 @@ describe('POST /viewer/docs/:slug/import-url', () => {
     }
   });
 
+  it('reads the page at the given window height and color scheme', async () => {
+    const viewerDir = await mkdtemp(join(root, 'viewer-'));
+    await writeFile(join(viewerDir, 'page-capture.js'), 'READER');
+    const seen: unknown[] = [];
+    const capturePage = async (_p: unknown, o: { width: number; height?: number; colorScheme?: string }) => {
+      seen.push([o.width, o.height, o.colorScheme]);
+      throw new Error('enough');
+    };
+    const t = await setup({ viewerDir, pageFetch: pageFetch(), render: { ...htmlRender, capturePage } });
+    try {
+      const slug = await t.create('Sized Import');
+      for (const more of [{}, { height: 1080, colorScheme: 'dark' }]) expect((await t.post(`/viewer/docs/${slug}/import-url`, { url: 'https://example.com/', width: 1900, ...more })).statusCode).toBe(200);
+      expect(seen).toEqual([[1900, undefined, undefined], [1900, 1080, 'dark']]);
+    } finally {
+      await t.app.close();
+    }
+  });
+
   it('URL non-publik → 400 walau pageFetch diinjeksikan (checkPageUrl di route, bukan hanya di fetcher)', async () => {
     let called = 0;
     const t = await setup({ pageFetch: async (raw) => (called++, { ...PAGE, finalUrl: raw }) });
@@ -284,6 +302,8 @@ describe('POST /viewer/docs/:slug/import-url', () => {
         [{ url: 'x'.repeat(2100) }, 400, 'SCHEMA_INVALID'],
         [{ url: 'https://example.com/', width: 0 }, 400, 'SCHEMA_INVALID'],
         [{ url: 'https://example.com/', screen: 'watch' }, 400, 'SCHEMA_INVALID'],
+        [{ url: 'https://example.com/', height: 10 }, 400, 'SCHEMA_INVALID'],
+        [{ url: 'https://example.com/', colorScheme: 'sepia' }, 400, 'SCHEMA_INVALID'],
         [{ url: 'https://example.com/', extra: 1 }, 400, 'SCHEMA_INVALID'],
         [{ url: 'https://example.com/', pageId: 'Page9999' }, 404, 'NOT_FOUND'],
       ] as const) {

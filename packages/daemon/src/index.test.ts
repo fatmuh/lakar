@@ -86,6 +86,13 @@ describe('@lakar/daemon', () => {
     expect(() => loadConfig({ LAKAR_PORT: 'abc' })).toThrow(/LAKAR_PORT/);
   });
 
+  it('import_scripts: auto by default, on/off from the environment, anything else refused', () => {
+    expect(loadConfig({}).importScripts).toBeUndefined();
+    expect(loadConfig({ LAKAR_IMPORT_SCRIPTS: 'on' } as NodeJS.ProcessEnv).importScripts).toBe('on');
+    expect(loadConfig({ LAKAR_IMPORT_SCRIPTS: 'off' } as NodeJS.ProcessEnv).importScripts).toBe('off');
+    expect(() => loadConfig({ LAKAR_IMPORT_SCRIPTS: 'yes' } as NodeJS.ProcessEnv)).toThrow(/LAKAR_IMPORT_SCRIPTS/);
+  });
+
   it('dist render tanpa impor non-relatif (dimuat apa adanya di Chromium)', async () => {
     const files = readdirSync(RENDER_DIST_DIR).filter((f) => f.endsWith('.js'));
     expect(files).toContain('index.js');

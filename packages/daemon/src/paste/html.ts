@@ -26,6 +26,8 @@ import {
   letterSpacingFromCss,
   lineHeightFromCss,
   maskFromCss,
+  parsePath,
+  pathBounds,
   placedGradientFromCss,
   placementFromCss,
   radiusFromCss,
@@ -342,8 +344,7 @@ function paint(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
 
   const bw = borderW(s);
   const active = SIDES.map((d, i) => ({ side: d, w: bw[i]!, color: cssColorHex(s[`border-${d}-color`] ?? '') })).filter((b) => b.w > 0);
-  if (ctx.capture) pageBorder(node, el, active, ctx);
-  else if (active.length) {
+  if (!ctx.capture && active.length) {
     const first = active[0]!;
     const same = active.filter((b) => b.w === first.w && b.color === first.color);
     if (same.length !== active.length) rep.drop('value', 'border');
@@ -359,6 +360,7 @@ function paint(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
   );
   if (radius.lossy) rep.drop('value', 'border-radius');
   if (radius.radius !== undefined) node.radius = radius.radius;
+  if (ctx.capture) pageBorder(node, el, active, ctx); // needs the radius
   const shadows = boxShadowsFromCss(s['box-shadow'] ?? 'none');
   if (shadows === undefined) rep.drop('value', 'box-shadow');
   else if (shadows.length) node.shadows = shadows;
@@ -404,7 +406,9 @@ function pageBorder(node: ImportedNode, el: SnapElement, active: readonly Side[]
     node.stroke = { color: first.color, width: r2(first.w), align: 'inside', ...(same.length < 4 ? { sides: same.map((b) => b.side) } : {}), ...styled(lineOf(first)) };
     return;
   }
-  // The box keeps its rounded corners through a clip, so uneven sides still follow them.
+  // Rounded corners cut the sides off, when nothing inside reaches past the box.
+  const inside = (c: SnapNode) => c.box[0] >= el.box[0] - EPS && c.box[1] >= el.box[1] - EPS && c.box[0] + c.box[2] <= el.box[0] + w + EPS && c.box[1] + c.box[3] <= el.box[1] + h + EPS;
+  if (node.radius !== undefined && el.children.every(inside)) node.clip = true;
   const edges: ImportedNode[] = seen.map((b) => {
     const across = b.side === 'top' || b.side === 'bottom';
     const name = `${b.side[0]!.toUpperCase()}${b.side.slice(1)} border`;
@@ -553,6 +557,9 @@ function textRuns(node: ImportedNode, style: SnapStyle, runs: readonly SnapRun[]
       const v = own[k] ?? DEFAULTS[k];
       if (v !== undefined && v !== (node[k] ?? DEFAULTS[k])) set[k] = v;
     }
+    // A smaller line height (superscripts often have 0) keeps the line from growing; the schema wants more than 0.
+    const line = cssPx(css['line-height'] ?? 'normal');
+    if (ctx.pageFonts && line !== undefined && typeof node.lineHeight === 'number' && Math.abs(line - node.lineHeight) > 0.01) set.lineHeight = r2(Math.max(1, line));
     Object.assign(set, extra, own.fills && extra.ink ? { fills: own.fills } : {});
     delete set.ink;
     const last = out[out.length - 1];
@@ -972,6 +979,21 @@ function fieldNode(el: SnapElement, field: { content: string; color: string }, c
   return node;
 }
 
+/** Does a drawing reach outside its viewBox? Browsers cut it off there. */
+function spills(node: ImportedNode): boolean {
+  return (node.children ?? []).some((c) => {
+    const box = c.viewBox as [number, number, number, number] | undefined;
+    if (c.type !== 'path' || typeof c.d !== 'string' || !box) return false;
+    try {
+      const [x, y, w, h] = pathBounds(parsePath(c.d)) ?? [box[0], box[1], 0, 0];
+      const half = (((c.stroke as { width?: number } | undefined)?.width ?? 0) as number) / 2;
+      return x - half < box[0] - 0.5 || y - half < box[1] - 0.5 || x + w + half > box[0] + box[2] + 0.5 || y + h + half > box[1] + box[3] + 0.5;
+    } catch {
+      return false;
+    }
+  });
+}
+
 /** SVG (inline atau data URI) → importer SVG story 3, nama dari elemen bila ada. */
 function vectorNode(xml: string, el: SnapElement, ctx: Ctx): ImportedNode | undefined {
   const explicit = el.label?.trim() || el.id?.trim() || (el.cls && humanize(el.cls));
@@ -986,6 +1008,7 @@ function vectorNode(xml: string, el: SnapElement, ctx: Ctx): ImportedNode | unde
   const node = imported.node as ImportedNode;
   node.width = r2(el.box[2]);
   node.height = r2(el.box[3]);
+  if (ctx.capture && (el.style['overflow-x'] ?? 'hidden') !== 'visible' && spills(node)) node.clip = true;
   effects(node, el, ctx);
   return node;
 }
@@ -1047,8 +1070,29 @@ function frameNode(el: SnapElement, ctx: Ctx): ImportedNode {
     if (it.text) captureText(it, el, ctx);
     ctx.origins?.set(it.node, { box: it.snap.box, text: it.text, lines: it.lines, absolute: it.absolute, ...(it.text ? { ...inkOf(it, el), ...(exactFont(it.node, ctx) ? { exact: true } : {}) } : {}) });
   }
-  node.children = [...paintOrder(items).map((i) => i.node), ...((node.extra as ImportedNode[] | undefined) ?? [])];
+  const order = paintOrder(items);
+  if (ctx.capture && pc.layout !== 'none') order.forEach((it, i) => it.text && !it.absolute && order.slice(0, i).some((b) => b.absolute && overlaps(b.snap.box, it.snap.box)) && lift(it, ctx));
+  node.children = [...order.map((i) => i.node), ...((node.extra as ImportedNode[] | undefined) ?? [])];
   return node;
+}
+
+const overlaps = (a: SnapBox, b: SnapBox) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+
+/**
+ * Text in an auto layout is drawn under absolute layers, whatever the layer order says; a frame is not. Text with a
+ * background layer behind it (a button made with ::before) therefore gets a frame of its own.
+ */
+function lift(it: Item, ctx: Ctx): void {
+  const text = it.node;
+  const frame: ImportedNode = { type: 'frame', name: text.name ?? 'Text', layout: 'column', ...(text.width === 'fill' ? { width: 'fill' } : {}), children: [text] };
+  for (const k of ['gridColumn', 'gridRow'])
+    if (text[k] !== undefined) {
+      frame[k] = text[k];
+      delete text[k];
+    }
+  ctx.origins?.set(frame, { box: it.snap.box, text: false, lines: 1, absolute: false });
+  it.node = frame;
+  it.text = false;
 }
 
 /**
@@ -1098,7 +1142,11 @@ export function hugLine(n: ImportedNode): void {
  * sesudahnya berkata lain (mis. gambar latar `absolute` di bawah isi `relative z-10`). Urutan anak flow tetap.
  */
 function paintOrder(items: readonly Item[]): Item[] {
-  const level = (i: Item): number => Math.max(own(i.snap, !!i.flexItem), i.snap.k === 'el' ? lifted(i.snap) : 0);
+  const level = (i: Item): number => {
+    const z = own(i.snap, !!i.flexItem);
+    // A negative `z-index` (backgrounds made with ::before) stays below, whatever is inside.
+    return z < 0 || i.snap.k !== 'el' ? z : Math.max(z, lifted(i.snap));
+  };
   const own = (snap: SnapNode, flexItem: boolean): number => {
     const s = snap.k === 'el' ? snap.style : {};
     const positioned = (s.position ?? 'static') !== 'static';

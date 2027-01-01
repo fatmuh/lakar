@@ -93,7 +93,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Exact import of a whole page'
   it('keeps every text in place, with its fonts, and undoes in one step', async () => {
     const { before, data, doc, board } = await imported();
     const page = await openSite();
-    const wanted = await pageTexts(page, 'header a, h1, h2, section p, li, blockquote, #boxes > div:not(.depth), .card3d', '.moved');
+    const wanted = await pageTexts(page, 'header a, h1, h2, section p, li, blockquote, .layered, .links, #boxes > div:not(.depth), .card3d', '.moved');
     await page.close();
     const got = await boardTexts(browser, doc as unknown as LakarDocument, board.id, join(tmp, 'data'));
     expect(wanted.length).toBeGreaterThan(30);
@@ -125,10 +125,17 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Exact import of a whole page'
     expect(byText(board, 'Gradient heading').runs).toBeUndefined();
     expect(byText(board, 'Inherited two').fills).toMatchObject([{ placement: { size: [300, 58], position: [0, -32] } }]);
     expect(byText(board, 'Sale → now')).toMatchObject({ family: 'Site Sans', runs: [{ start: 5, length: 2 }] });
+    expect(byText(board, 'Only these words shine2').runs).toMatchObject([{ start: 5, length: 11, style: { fills: [{ type: 'linear' }] } }, { start: 22, length: 1, style: { size: 11, lineHeight: 1 } }]);
+    expect(byName(board, 'chart').clip).toBe(true);
     expect(all(board).find((n) => n.maxLines === 2)).toBeDefined();
     expect(all(board).find((n) => n.maxLines === 1)).toBeDefined();
     expect(byText(board, 'Balanced lines look calmer in short headings like this')).toMatchObject({ wrapStyle: 'balance' });
     expect(byText(board, 'Feature 0123')).toMatchObject({ features: { tnum: 1, ss01: 1 } });
+    // A link underlined by its border wraps with the text around it.
+    expect(byText(board, 'Some words before a link that wraps to the next line').runs).toMatchObject([{ start: 18, style: { decoration: 'underline' } }]);
+    // Backgrounds with a negative z-index stay below the words.
+    expect(byName(board, 'Layered').children!.map((n) => n.name)).toEqual(['Before', 'After', 'Get started']);
+    expect(byName(board, 'Layered').children![2]).toMatchObject({ type: 'frame', children: [{ type: 'text', content: 'Get started' }] });
     const box = (name: string) => byName(board, name);
     expect(box('Tilt')).toMatchObject({ rotation: 12, width: 120, height: 60 });
     expect(box('Skew')).toMatchObject({ width: 120, height: 60, transform: { origin: [0, 0] } });
