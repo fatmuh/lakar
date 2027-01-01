@@ -5,7 +5,7 @@
 // sumbernya), bila tidak seragam tetap px + `vector-effect="non-scaling-stroke"`.
 import type { ResolvedChildNode, ResolvedFrameNode, ResolvedPathNode } from '@lakar/schema';
 import { effectiveSizing, frameLayout, vectorSvgAttrs, type SvgAttr } from './css.js';
-import { evaluateAnimations, resolveAnimation, type AnimationPose, type PresetTable } from './animation.js';
+import { evaluateAnimations, resolveAnimation, restPose, type AnimationPose, type PresetTable } from './animation.js';
 import { trimDash } from './animation-css.js';
 
 export type SvgDropped = { nodeId: string; prop: string };
@@ -33,7 +33,7 @@ function animationPose(ctx: Ctx, n: AnimatedNode, box: Box): SvgPose {
   const list = (n.animations ?? []).map((a) => resolveAnimation(a, ctx.keyframes, ctx.presets ?? {})).filter((a): a is NonNullable<typeof a> => !!a);
   if (!list.length) return { transform: [], values: {} };
   if (list.some((a) => a.perspective !== undefined)) drop(ctx, n.id, 'animations.perspective');
-  const pose = evaluateAnimations(list);
+  const pose = evaluateAnimations(list, undefined, restPose(n as never));
   const out: SvgPose = { transform: [], values: pose };
   for (const k of Object.keys(pose)) if (!(n.type === 'path' ? POSED_PATH : POSED).has(k)) drop(ctx, n.id, `animations.${k}`);
   const origin = list.find((a) => a.origin)?.origin;
@@ -330,7 +330,7 @@ export function vectorToSvg(node: ResolvedPathNode | ResolvedFrameNode, opts: { 
     const s = pathSize(node, undefined, 0, 0);
     const k: [number, number] = [s.w / node.viewBox[2], s.h / node.viewBox[3]];
     // Colours and the visible stroke follow the poster; movement does not, because the root fills the viewBox.
-    const values = evaluateAnimations((node.animations ?? []).flatMap((a) => resolveAnimation(a, ctx.keyframes, ctx.presets ?? {}) ?? []));
+    const values = evaluateAnimations((node.animations ?? []).flatMap((a) => resolveAnimation(a, ctx.keyframes, ctx.presets ?? {}) ?? []), undefined, restPose(node as never));
     const body = pathElements(ctx, posedPath(node, values, k), k);
     return { svg: svgDocument(ctx, s, node.viewBox, body), dropped: ctx.dropped };
   }

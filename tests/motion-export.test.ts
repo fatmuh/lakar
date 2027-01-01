@@ -114,6 +114,28 @@ describe('exported files', () => {
     expect(tsx).toContain('data-lakar-id="Inst0002"');
     expect(tsx).toContain('{"id":"Inst0002","i":0,"type":"pointer"');
   });
+
+  it('a layer shown by a component prop keeps its motion, described once', () => {
+    const badge = (id: string, more: Loose) => rect({ id, width: 10, height: 10, ...more });
+    const master = frame(
+      { id: 'Master01', name: 'Card', width: 100, height: 40, animations: [{ keyframesRef: 'tint', trigger: 'hover', revert: true }], component: { props: [{ name: 'isNew', type: 'boolean', default: false, binds: [{ nodeId: 'Badge001', prop: 'visible' }] }], slots: [] } },
+      [badge('Badge001', { animations: [{ keyframesRef: 'slide', trigger: 'pointer', pointer: { axis: 'x' } }] }), badge('Always01', { animations: [{ keyframesRef: 'rise' }] })],
+    );
+    const made = make([master, { type: 'instance', id: 'Inst0001', name: 'Card', componentId: 'Master01', props: { isNew: true } }, { type: 'instance', id: 'Inst0002', name: 'Card', componentId: 'Master01' }]);
+    const r = code(made);
+    expect(file(r.files, 'Uji.tsx')).toContain('{"id":"Badge001","i":0,"type":"pointer"');
+    expect(file(r.files, 'Uji.module.css').match(/^\[data-lakar-id="Always01"\]\{/gm)).toHaveLength(1);
+  });
+
+  it('a component that reacts to hovering something around it is written inline', () => {
+    const master = frame({ id: 'Master01', name: 'Arrow', width: 10, height: 10, animations: [{ keyframesRef: 'tint', trigger: 'hover', revert: true, hoverUp: 1 }], component: { props: [], slots: [] } }, []);
+    const made = make([frame({ id: 'CardA001', width: 100, height: 40 }, [master]), frame({ id: 'CardB001', width: 100, height: 40 }, [{ type: 'instance', id: 'Inst0001', name: 'Arrow', componentId: 'Master01' } as never])]);
+    const r = code(made);
+    const css = file(r.files, 'Uji.module.css');
+    expect(css).toContain('[data-lakar-id="CardA001"]:hover [data-lakar-id="Master01"]');
+    expect(css).toContain('[data-lakar-id="CardB001"]:hover [data-lakar-id="Inst0001"]');
+    expect(file(r.files, 'Uji.tsx')).not.toContain('<Arrow');
+  });
 });
 
 /** Build the export with Vite, as an app would, and open it. */

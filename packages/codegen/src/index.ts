@@ -76,7 +76,7 @@ export type ExportModel = {
   source: string;
   /** Node ter-ekspansi yang diekspor (dipakai stylesheet animasi). */
   animationNode: import('@lakar/schema').AnyNode;
-  /** Default look of each component in `components`, for exports with v26 motion. */
+  /** Looks of each exported component that together show all its animated layers, for exports with v26 motion. */
   motionNodes: import('@lakar/schema').AnyNode[];
 };
 
@@ -99,6 +99,7 @@ export function exportModel(doc: LakarDocument, opts: Omit<CodegenOptions, 'targ
   if (tree.node.type !== 'board' && ex.isMaster(tree.node.id) && !tree.node.id.includes('/')) {
     // Berkas utama = komponen master itu sendiri (nama dari componentName bila ada).
     if (opts.componentName !== undefined) names.take(pascalName(opts.componentName));
+    ex.exportRoot = tree.node.id;
     main = ex.component(tree.node.id) ?? undefined;
     if (main && opts.componentName !== undefined) main.name = pascalName(opts.componentName);
     if (main) name = main.name;
@@ -111,7 +112,7 @@ export function exportModel(doc: LakarDocument, opts: Omit<CodegenOptions, 'targ
   const comps = main ? componentsOf(main.root).filter((c) => c !== main) : componentsOf(root!);
   const warnings = [...docWarnings, ...warningsOf(root ? [root] : [])];
   for (const c of main ? [main, ...comps] : comps) warnings.push(...c.warnings, ...warningsOf([c.root]));
-  return { name, root, main, components: comps, warnings: ex.dedupe(warnings), source: layerName(tree.node.name), animationNode: tree.node as import('@lakar/schema').AnyNode, motionNodes: comps.flatMap((c) => (ex.motionNodes.get(c.masterId) as import('@lakar/schema').AnyNode | undefined) ?? []) };
+  return { name, root, main, components: comps, warnings: ex.dedupe(warnings), source: layerName(tree.node.name), animationNode: tree.node as import('@lakar/schema').AnyNode, motionNodes: (main ? [main, ...comps] : comps).flatMap((c) => (ex.motionNodes.get(c.masterId) as import('@lakar/schema').AnyNode[] | undefined) ?? []) };
 }
 
 const headerOf = (source: string, css: boolean, what: string) => {

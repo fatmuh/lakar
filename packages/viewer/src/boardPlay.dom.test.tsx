@@ -55,6 +55,25 @@ describe('Play on the canvas', () => {
     expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
     rerender(<Canvas {...props({ doc: playDoc({ interactions: [{ id: 'IntOpen1', trigger: 'click', action: { kind: 'navigate', boardId: NEXT } }] }) })} />);
     await waitFor(() => expect(play()).toHaveAccessibleName('Play'));
+    // Hover navigation only works in Present, so Play would do nothing here.
+    rerender(<Canvas {...props({ doc: playDoc({ interactions: [{ id: 'IntOver1', trigger: 'hover', action: { kind: 'navigate', boardId: NEXT } }] }) })} />);
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Hero playback' })).toBeNull());
+  });
+
+  it('an interaction on an instance makes the board playable, and its timer fires once', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    onTestFinished(() => open.mockRestore());
+    const doc = playDoc({}) as unknown as { pages: { children: Loose[] }[] };
+    const [hero, detail] = doc.pages[0]!.children as [Loose, Loose];
+    const layer = (id: string) => ({ type: 'rect', id, name: id, width: 10, height: 10 });
+    detail.children.push({ type: 'frame', id: 'Master01', name: 'Banner', layout: 'row', width: 40, height: 20, component: { props: [], slots: [] }, children: [layer('Layer001'), layer('Layer002')] });
+    hero.children.push({ type: 'instance', id: 'Inst0001', name: 'Banner', componentId: 'Master01', interactions: [{ id: 'IntTime1', trigger: 'afterDelay', delayMs: 5, action: { kind: 'openLink', url: 'https://example.com' } }] });
+    renderUi(<Canvas {...props({ doc: doc as unknown as LakarDocument })} />);
+    await node('Inst0001/Layer001');
+    fireEvent.click(play());
+    await waitFor(() => expect(open).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it('runs a tall board in a 900 px frame without selection, and Esc brings back exactly what was there', async () => {
@@ -76,6 +95,9 @@ describe('Play on the canvas', () => {
     onTestFinished(() => window.removeEventListener('keydown', shortcut));
     fireEvent.keyDown(document.body, { key: 'Delete' });
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+    window.addEventListener('paste', shortcut);
+    onTestFinished(() => window.removeEventListener('paste', shortcut));
+    fireEvent.paste(document.body);
     fireEvent.pointerDown(await node(CARD), { button: 0, composed: true });
     expect(shortcut).not.toHaveBeenCalled();
 
@@ -83,7 +105,7 @@ describe('Play on the canvas', () => {
     await stopped();
     expect(shortcut).not.toHaveBeenCalled();
     expect(frame()).not.toHaveClass('playing');
-    expect({ frame: frame().getAttribute('style'), host: host().getAttribute('style'), css: host().shadowRoot!.innerHTML.replace(' tabindex="-1"', '') }).toEqual(before);
+    expect({ frame: frame().getAttribute('style'), host: host().getAttribute('style'), css: host().shadowRoot!.innerHTML }).toEqual(before);
     expect(p.onCommit).not.toHaveBeenCalled();
     expect(p.onSelectIds).not.toHaveBeenCalled();
     expect(p.onSelect).not.toHaveBeenCalled();

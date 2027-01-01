@@ -141,6 +141,8 @@ export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: str
   const el = mountBoard(doc, boardId, root, { assetBase: viewerHost().assetBase ?? LIVE_ASSET_BASE, icons: deps.icons, presets: ANIMATION_PRESETS, animationMode: opts.animationMode ?? 'canvas', posterWhenReduced: true });
   (host as MotionHost)[PLAYING] = playing;
   installAnimationPlayback(host, shadow, el, doc, boardId);
+  // Set while playing so the board can take the keyboard; editing must find the markup as it was.
+  if (!playing) root.removeAttribute('tabindex');
   if (playing) {
     root.scrollTop = 0;
     const board = doc.pages.flatMap((p) => p.children).find((b) => b.id === boardId);
@@ -291,14 +293,14 @@ export function boardKeyframeDeps(board: ResolvedBoardNode | undefined, keyframe
   return deps;
 }
 
-type MotionNode = { animations?: readonly { trigger?: string | undefined }[] | undefined; interactions?: readonly unknown[] | undefined; children?: readonly MotionNode[] | undefined };
+type MotionNode = { id: string; animations?: readonly { trigger?: string | undefined }[] | undefined; children?: readonly MotionNode[] | undefined };
 const someNode = (n: MotionNode, test: (n: MotionNode) => boolean): boolean => test(n) || (n.children ?? []).some((c) => someNode(c, test));
 
 /** Whether anything on the board follows the scroll position. */
 export const followsScroll = (board: ResolvedBoardNode): boolean => someNode(board as unknown as MotionNode, (n) => n.animations?.some((a) => a.trigger === 'scroll') ?? false);
 
-/** Whether the board has something to play: an animation or an interaction. */
-export const playable = (board: ResolvedBoardNode): boolean => someNode(board as unknown as MotionNode, (n) => !!n.animations?.length || !!n.interactions?.length);
+/** Whether the board has something to play: an animation, or an interaction that runs in place (`interactive`). */
+export const playable = (board: ResolvedBoardNode, interactive: (id: string) => boolean): boolean => someNode(board as unknown as MotionNode, (n) => !!n.animations?.length || interactive(n.id));
 
 /** Ikon dokumen yang dipakai board; ganti SVG sebuah ikon me-mount ulang hanya board yang memakainya. */
 export const boardIconDeps = (board: ResolvedBoardNode | undefined, icons: Readonly<Record<string, unknown>> | undefined): unknown =>

@@ -4,7 +4,7 @@
 import type { AnyNode, KeyframeProps, KeyframeStep, KeyframesDef, LayerAnimation } from '@lakar/schema';
 import { frameLayout, type CssDecl, type ParentLayout } from './css.js';
 import { contextFree, freeDecls, motionNeeds, MOTION_PARTS, NodeMotion, originCss, PART_ATTR, type CssStep, type MotionNeeds, type MotionPart } from './animation-css.js';
-import { sampleProp } from './animation-values.js';
+import { matrix16, sampleProp } from './animation-values.js';
 import type { MotionSpec } from './motion-driver.js';
 
 export type AnimationCompileMode = 'canvas' | 'present' | 'static' | 'measure';
@@ -242,23 +242,35 @@ export function compileAnimationCss(board: AnyNode, opts: AnimationCompileOption
           const t = (transitions[part] ??= new Map());
           for (const [p] of decls) t.set(p, `${p} ${a.durationMs}ms ${easingCss(a.easing)} ${a.delayMs}ms`);
           hover.push(`${partSel(part, hovered(a))}{${important(decls)}}`);
-          for (const [p, v] of base[part] ?? []) if (motion.needsRest(p, v)) (rest[part] ??= []).push([p, v]);
+          // The renderer writes a static filter inline, which beats a plain rule. `!important` would also beat a running
+          // animation, so a layer that animates its filter as well keeps the inline value.
+          const inline = (p: string) => p === 'filter' && !timed.some((t) => motion.keyframes(t.animation)[part]?.some((s) => s.decls.some(([q]) => q === p)));
+          for (const [p, v] of base[part] ?? []) if (motion.needsRest(p, v)) (rest[part] ??= []).push([p, inline(p) ? `${v}!important` : v]);
         }
       }
     }
 
     /** Names of the CSS animations of each timed entry, per part. */
+    const taken = new Set<string>();
+    /** Two animations of one layer never share a name, so the script can tell them apart. Released CSS keeps its names. */
+    const unique = (part: MotionPart, name: string): string => {
+      let out = name;
+      if (motion) for (let i = 2; taken.has(`${part} ${out}`); i++) out = `${name}-n${i}`;
+      taken.add(`${part} ${out}`);
+      return out;
+    };
     const names = timed.map((e): Partial<Record<MotionPart, string>> => {
       const a = e.animation;
       const shared = cssName(a.keyframesName);
       if (!motion || contextFree(a.steps)) {
-        rules.set(shared, { from: a.keyframesName, css: keyframesCss(shared, a.steps.map((s) => ({ offset: s.offset, easing: s.easing, decls: freeDecls(s.props) }))) });
-        return { self: shared };
+        const name = unique('self', shared);
+        rules.set(name, { from: a.keyframesName, css: keyframesCss(name, a.steps.map((s) => ({ offset: s.offset, easing: s.easing, decls: freeDecls(s.props) }))) });
+        return { self: name };
       }
       const out: Partial<Record<MotionPart, string>> = {};
       for (const [part, steps] of Object.entries(motion.keyframes(a)) as [MotionPart, CssStep[]][]) {
         // The steps carry values of this node, so nodes share a rule only when the result is the same.
-        const name = `${shared}-${hash(JSON.stringify(steps))}`;
+        const name = unique(part, `${shared}-${hash(JSON.stringify(steps))}`);
         rules.set(name, { from: a.keyframesName, css: keyframesCss(name, steps) });
         out[part] = name;
       }
@@ -299,8 +311,11 @@ export function compileAnimationCss(board: AnyNode, opts: AnimationCompileOption
       }
       if (opts.mode === 'static') for (const part of parts) chunks.push(`${partSel(part)}{animation-play-state:paused}`);
       if (live) {
-        const held = prop((a) => (isProgress(a) || a.trigger === 'hover' ? delay(a) : `${a.delayMs - animationPosterTime(a)}ms`));
+        const poster = (a: ResolvedAnimation) => `${a.delayMs - animationPosterTime(a)}ms`;
+        // A hover animation waits on its first frame and jumps to its poster pose while hovered.
+        const held = prop((a, e) => (isProgress(a) ? delay(a) : a.trigger === 'hover' ? `var(--${e.hash}-at,${delay(a)})` : poster(a)));
         reduced.push(`${parts.map((p) => partSel(p)).join(',')}{animation-delay:${held}!important}`);
+        for (const e of timed) if (e.animation.trigger === 'hover') reduced.push(`${hovered(e.animation)}{--${e.hash}-at:${poster(e.animation)}}`);
       }
       const scrolled = opts.scrollTimelines ? timed.filter((e) => e.animation.scroll && !e.animation.scroll.smoothMs) : [];
       if (scrolled.length) timelines.push(...scrollTimelineCss(timed, parts.map((p) => partSel(p)), sel));
@@ -416,8 +431,11 @@ function directedProgress(a: ResolvedAnimation, at: { local: number; iteration: 
 
 /** Evaluasi satu animasi pada waktu poster. Undefined berarti pose dasar tetap dipakai untuk properti itu. */
 export function evaluateAnimation(a: ResolvedAnimation, timeMs?: number): AnimationPose {
-  // A hover that comes back is at rest in a still image.
-  if (a.revert) return {};
+  // A hover that comes back is at rest in a still image; a line it draws starts where its first step says.
+  if (a.revert) {
+    const first = a.steps[0]!;
+    return a.steps.length > 1 && first.offset === 0 && first.props.trim ? { trim: first.props.trim } : {};
+  }
   let p: number;
   if (isProgress(a)) {
     p = REST_PROGRESS[a.trigger];
@@ -454,8 +472,35 @@ function addTurns(a: number | Turn, b: number | Turn): number | Turn {
 }
 const pair = (v: number | readonly [number, number]): [number, number] => (typeof v === 'number' ? [v, v] : [v[0], v[1]]);
 
+
+/** `a` then `b` as one 4x4 matrix (column-major, as in CSS). */
+function multiply(a: readonly number[], b: readonly number[]): number[] {
+  const [m, n] = [matrix16(a), matrix16(b)];
+  return Array.from({ length: 16 }, (_, i) => [0, 1, 2, 3].reduce((sum, k) => sum + m[k * 4 + (i % 4)]! * n[Math.floor(i / 4) * 4 + k]!, 0));
+}
+/** What the browser shows when a filter function follows the same function: blurs widen, gains multiply. */
+const addFilter: Record<string, (a: number, b: number) => number> = {
+  blur: Math.hypot,
+  brightness: (a, b) => a * b,
+  contrast: (a, b) => a * b,
+  saturate: (a, b) => a * b,
+  grayscale: (a, b) => 1 - (1 - a) * (1 - b),
+  hueRotate: (a, b) => a + b,
+};
+const corners = (r: number | readonly number[]): readonly number[] => (typeof r === 'number' ? [r, r, r, r] : r);
+
+/** The layer's own values that an added animation starts from when nothing below it sets them. */
+export function restPose(n: AnyNode): AnimationPose {
+  const b = n as unknown as Record<string, unknown>;
+  const out: AnimationPose = { opacity: finite(b.opacity) ? b.opacity : 1 };
+  for (const k of ['width', 'height', 'letterSpacing'] as const) if (finite(b[k])) out[k] = b[k];
+  if (finite(b.radius) || (Array.isArray(b.radius) && b.radius.every(finite))) out.radius = b.radius as never;
+  if (Array.isArray(b.shadows)) out.shadows = b.shadows as never;
+  return out;
+}
+
 /** Pose gabungan beberapa animasi: urutan array menang (cascade CSS). `composition: 'add'` adds to what is below it. */
-export function evaluateAnimations(list: readonly ResolvedAnimation[], timeMs?: number): AnimationPose {
+export function evaluateAnimations(list: readonly ResolvedAnimation[], timeMs?: number, rest: AnimationPose = {}): AnimationPose {
   const out: AnimationPose = {};
   for (const a of list) {
     const pose = evaluateAnimation(a, timeMs);
@@ -464,6 +509,19 @@ export function evaluateAnimations(list: readonly ResolvedAnimation[], timeMs?: 
       if (pose.rotate !== undefined && out.rotate !== undefined) pose.rotate = addTurns(out.rotate, pose.rotate);
       if (pose.scale !== undefined && out.scale !== undefined) pose.scale = [pair(out.scale)[0] * pair(pose.scale)[0], pair(out.scale)[1] * pair(pose.scale)[1]];
       if (pose.skew && out.skew) pose.skew = [out.skew[0] + pose.skew[0], out.skew[1] + pose.skew[1]];
+      if (pose.matrix && out.matrix) {
+        const m = multiply(out.matrix, pose.matrix);
+        pose.matrix = (out.matrix.length === 16 || pose.matrix.length === 16 ? m : [m[0]!, m[1]!, m[4]!, m[5]!, m[12]!, m[13]!]) as never;
+      }
+      const under = { ...rest, ...out };
+      if (pose.opacity !== undefined && under.opacity !== undefined) pose.opacity = Math.min(1, Math.max(0, under.opacity + pose.opacity));
+      for (const k of ['width', 'height', 'letterSpacing'] as const) if (pose[k] !== undefined && under[k] !== undefined) pose[k] = under[k]! + pose[k]!;
+      if (pose.radius !== undefined && under.radius !== undefined) pose.radius = corners(under.radius).map((v, i) => v + corners(pose.radius!)[i]!) as never;
+      if (pose.shadows && under.shadows) pose.shadows = [...under.shadows, ...pose.shadows] as never;
+      for (const [k, join] of Object.entries(addFilter)) {
+        const key = k as 'blur';
+        if (pose[key] !== undefined && out[key] !== undefined) pose[key] = join(out[key]!, pose[key]!);
+      }
     }
     Object.assign(out, pose);
   }

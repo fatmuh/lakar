@@ -33,6 +33,13 @@ function sourceIds(root: AnyNode): Set<string> {
   return ids;
 }
 
+/** Ids of the layers that have animations, in document order. */
+export const animatedIds = (n: AnyNode): string[] => [...(n.animations?.length ? [n.id] : []), ...childrenOf(n).flatMap(animatedIds)];
+
+/** Whether a hover animation in `n` starts from a layer above `n`. */
+export const hoversOutside = (n: AnyNode, depth = 0): boolean =>
+  (n.animations ?? []).some((a) => a.trigger === 'hover' && (a.hoverUp ?? 0) > depth) || childrenOf(n).some((c) => hoversOutside(c, depth + 1));
+
 /** Context for exporting `root`, or undefined when it has no v26 motion. `like`: a component of an export that has. */
 export function motionContext(doc: LakarDocument, root: AnyNode, like?: Pick<MotionContext, 'clip'>): MotionContext | undefined {
   if (!like && !isRich(doc, root)) return undefined;

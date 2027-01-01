@@ -26,7 +26,7 @@ import {
   type Varying,
 } from './jsx.js';
 import { NameAllocator, pascalName } from './names.js';
-import { motionContext, type MotionContext } from './motion.js';
+import { animatedIds, hoversOutside, motionContext, type MotionContext } from './motion.js';
 import { makeCtx, nodeElement, type CodeElement, type CodeNode, type CodegenWarning, type InstanceMark, type StoredIndex, type TreeCtx } from './tree.js';
 
 /** Batas kombinasi nilai prop per elemen komponen; lebih dari ini → komponen tidak diekspor (instance di-inline). */
@@ -155,8 +155,14 @@ export class Exporter {
   private readonly failed = new Map<string, CodegenWarning>();
   private readonly used = new Set<string>();
   private synthN = 0;
-  /** Default look of each master, for the animation stylesheet. */
-  readonly motionNodes = new Map<string, ExpandedChildNode>();
+  /**
+   * Looks of each master, for the animation stylesheet: the default one, then each that shows an animated layer the
+   * earlier ones hide.
+   */
+  readonly motionNodes = new Map<string, ExpandedChildNode[]>();
+  private readonly motionSeen = new Map<string, Set<string>>();
+  /** The exported layer itself. Nothing above it reaches the code, so its hover sources may stop at its root. */
+  exportRoot: string | undefined;
 
   constructor(
     private readonly doc: LakarDocument,
@@ -175,6 +181,15 @@ export class Exporter {
       this.used.add(p.id);
       for (const b of p.children) this.used.add(b.id);
     }
+  }
+
+  private keepMotion(masterId: string, n: ExpandedChildNode): void {
+    const looks = this.motionNodes.get(masterId) ?? this.motionNodes.set(masterId, []).get(masterId)!;
+    const seen = this.motionSeen.get(masterId) ?? this.motionSeen.set(masterId, new Set()).get(masterId)!;
+    const fresh = animatedIds(n as AnyNode).filter((id) => !seen.has(id));
+    if (looks.length && !fresh.length) return;
+    for (const id of fresh) seen.add(id);
+    looks.push(n);
   }
 
   isMaster(id: string): boolean {
@@ -264,6 +279,8 @@ export class Exporter {
     const cache = new Map<string, StateMap>();
     const flats = new Map<string, CodeElement | null>();
     let perCall = 1;
+    /** A layer that reacts to hovering something around the component cannot be written inside the component's file. */
+    let outside = false;
     const expand = (list: Record<string, PropValue>[]) => {
       const todo = list.filter((p, i) => !cache.has(fullKey(p)) && list.findIndex((q) => fullKey(q) === fullKey(p)) === i);
       for (let i = 0; i < todo.length; i += perCall) {
@@ -271,7 +288,8 @@ export class Exporter {
         this.expandMaster(master, chunk).forEach((n, j) => {
           if (this.motion && n) {
             ctx.motion = motionContext(this.doc, n as AnyNode, this.motion);
-            if (!this.motionNodes.has(master.id)) this.motionNodes.set(master.id, n);
+            this.keepMotion(master.id, n);
+            outside ||= master.id !== this.exportRoot && hoversOutside(n as AnyNode);
           }
           const flat = n ? nodeElement(ctx, n, 'column', 0, undefined) : null;
           flats.set(fullKey(chunk[j]!), flat);
@@ -280,6 +298,7 @@ export class Exporter {
       }
     };
     expand([d0]);
+    if (outside) return null;
     perCall = Math.max(1, Math.floor(SYNTH_NODES_PER_CALL / Math.max(1, cache.get(fullKey(d0))!.size)));
 
     // Driver per node (titik tetap): bind langsung ke node + warisan driver parent; lalu setiap prop lain yang,
@@ -339,6 +358,7 @@ export class Exporter {
       }
       for (const k of keysNow) if (combos(dsOf(k)).length > COMBOS_MAX) return null;
     }
+    if (outside) return null;
     const drivers = new Map([...driverSets.keys()].map((k): [string, Driver[]] => [k, dsOf(k)]));
 
     const childLists = new Map<string, string[][]>();

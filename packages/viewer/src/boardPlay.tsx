@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import type { Interaction, InteractionTrigger } from '@lakar/schema';
 import { Icon } from './icons';
+import { timedInteractions } from './interactions';
 
 /** Tallest a board stays while it plays; the rest scrolls inside, as in a browser window. */
 export const PLAY_HEIGHT = 900;
@@ -26,6 +27,9 @@ export function BoardPlayTools({ name, playing, left, top, onPlay, onPause, onRe
     </div>
   );
 }
+
+/** Interactions that run while a board plays in place. Hover and drag ones need the full Present view. */
+export const PLAY_TRIGGERS: ReadonlySet<InteractionTrigger> = new Set(['click', 'tap', 'press', 'key', 'afterDelay']);
 
 type Lookup = (id: string, trigger: InteractionTrigger) => Interaction[];
 const ZOOM_KEYS = new Set(['=', '+', '-', '0']);
@@ -92,12 +96,21 @@ export function useBoardPlay({
       const hit = at(e, 'click');
       if (hit) latest.current.onInteraction(hit);
     };
+    // Pasting arrives as its own event, whatever happened to the key press.
+    const onPaste = (e: Event) => {
+      const t = e.composedPath()[0];
+      if (t instanceof HTMLElement && (t.isContentEditable || t.matches('input, textarea, select'))) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
     window.addEventListener('keydown', onKey, true);
+    window.addEventListener('paste', onPaste, true);
     window.addEventListener('pointerdown', onDown, true);
     window.addEventListener('click', onClick, true);
-    const timers = latest.current.nodeIds().flatMap((id) => latest.current.lookup(id, 'afterDelay').map((i) => setTimeout(() => latest.current.onInteraction(i), i.delayMs ?? 1)));
+    const timers = timedInteractions(latest.current.nodeIds(), (id) => latest.current.lookup(id, 'afterDelay')).map((i) => setTimeout(() => latest.current.onInteraction(i), i.delayMs ?? 1));
     return () => {
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('paste', onPaste, true);
       window.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('click', onClick, true);
       timers.forEach(clearTimeout);

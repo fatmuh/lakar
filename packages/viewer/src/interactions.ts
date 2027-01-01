@@ -4,6 +4,15 @@ import type { Interaction, InteractionTrigger } from '@lakar/schema';
 export type NodeEntry = { type?: string | undefined; name?: string | undefined; interactions?: Interaction[] | undefined };
 
 /**
+ * The timed interactions of everything in `ids`, each once per layer or instance: every layer inside an instance answers
+ * for the instance, but its timer must not start once per layer.
+ */
+export function timedInteractions(ids: readonly string[], lookup: (id: string) => readonly Interaction[]): Interaction[] {
+  const seen = new Set<string>();
+  return ids.flatMap((id) => lookup(id).filter((i) => !seen.has(`${id.split('/')[0]} ${i.id}`) && seen.add(`${id.split('/')[0]} ${i.id}`)));
+}
+
+/**
  * Interactions of the rendered node `id` (optionally for one trigger; `tap` counts as `click`). Nodes inside an
  * instance also answer for the stored instance itself, which has no node of its own once expanded.
  */

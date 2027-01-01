@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { KeyframesDef, ResolvedBoardNode } from '@lakar/schema';
 import { ANIMATION_PRESETS } from '@lakar/schema';
-import { compileAnimationCss, evaluateAnimations, motionSpecs, resolveAnimation, usesRichMotion, vectorToSvg } from '../src/index.js';
+import { compileAnimationCss, evaluateAnimations, motionSpecs, resolveAnimation, restPose, usesRichMotion, vectorToSvg } from '../src/index.js';
 import { boardDoc, browserInstalled, ellipse, frame, freshPage, icon, ICON_GLYPHS, path, pixels, rect, start, stop, text } from './harness.js';
 
 type Loose = Record<string, any>;
@@ -144,6 +144,13 @@ describe('compiled CSS', () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion:reduce\)\{.*\[data-lakar-id="Calm0001"\]\{animation-delay:-400ms!important\}\}$/);
   });
 
+  it('two animations of one layer never share a keyframes name on v26 boards', () => {
+    const keyframes = { move: kf([[0, { translate: [-10, 0] }], [1, { translate: [10, 0] }]]) };
+    const { css } = compile([rect({ id: 'Twice001', animations: [{ keyframesRef: 'move' }, { keyframesRef: 'move', trigger: 'scroll' }] })], keyframes);
+    expect(css).toContain('animation-name:lakar-kf-move,lakar-kf-move-n2;');
+    expect(css.match(/@keyframes/g)).toHaveLength(2);
+  });
+
   it('knows which boards need v26 motion', () => {
     const keyframes = { old: kf([[1, { opacity: 0 }]]), rich: kf([[1, { blur: 4 }]]) };
     const on = (animations: Loose[]) => usesRichMotion(board([rect({ animations })]).node as never, keyframes, ANIMATION_PRESETS);
@@ -178,6 +185,24 @@ describe('poster pose', () => {
     const keyframes = { x: kf([[1, { translate: [10, 0], rotate: 5 }]]), y: kf([[1, { translate: [0, 7], rotate: 10 }]]) };
     expect(poster([{ keyframesRef: 'x' }, { keyframesRef: 'y', composition: 'add' }], keyframes)).toEqual({ translate: [10, 7], rotate: 15 });
     expect(poster([{ keyframesRef: 'x' }, { keyframesRef: 'y' }], keyframes)).toEqual({ translate: [0, 7], rotate: 10 });
+  });
+
+  it('adds matrices, filters, and sizes too, starting from the layer itself', () => {
+    const keyframes = {
+      a: kf([[1, { matrix: [2, 0, 0, 2, 10, 0], blur: 3, brightness: 0.5, opacity: 0.25, width: 20 }]]),
+      b: kf([[1, { matrix: [1, 0, 0, 1, 5, 1], blur: 4, brightness: 0.5, opacity: 0.25, width: 30, radius: 2 }]]),
+    };
+    const list = [{ keyframesRef: 'a' }, { keyframesRef: 'b', composition: 'add' }];
+    const at = (l: Loose[], n: Loose) => evaluateAnimations(l.map((a) => resolveAnimation(a as never, keyframes, ANIMATION_PRESETS)!), undefined, restPose(n as never));
+    expect(at(list, { radius: [1, 2, 3, 4] })).toEqual({ matrix: [2, 0, 0, 2, 20, 2], blur: 5, brightness: 0.25, opacity: 0.5, width: 50, radius: [3, 4, 5, 6] });
+    expect(at([list[1]!], { width: 100, opacity: 0.5 })).toMatchObject({ width: 130, opacity: 0.75, radius: 2 });
+  });
+
+  it('a line drawn on hover is hidden at rest in PNG and SVG alike', () => {
+    const keyframes = { draw: kf([[0, { trim: [0, 0] }], [1, { trim: [0, 1] }]]) };
+    const line = path('M0 0H100', [0, 0, 100, 10], { id: 'Line0001', width: 100, height: 10, stroke: { color: '#FF0000', width: 2, align: 'center' }, animations: [{ keyframesRef: 'draw', trigger: 'hover', revert: true }] });
+    expect(compile([line], keyframes, 'static').css).toContain('visibility:hidden');
+    expect(vectorToSvg(line as never, { keyframes, presets: ANIMATION_PRESETS }).svg).not.toContain('stroke="#FF0000"');
   });
 
   it('SVG export bakes colour, visible stroke, and shear, and reports the rest', () => {
@@ -316,6 +341,25 @@ describe.skipIf(!browserInstalled)('in Chromium', () => {
     await expect.poll(y).toBe(-40);
   });
 
+  it('hover shadows blend with the static blur instead of jumping', async () => {
+    const shadow = (y: number) => ({ x: 0, y, blur: 4, color: '#000000' });
+    const keyframes = { glow: kf([[1, { shadows: [shadow(2), shadow(12)] }]]) };
+    await mount([path('M0 0H50V50H0Z', [0, 0, 50, 50], { id: 'CGlow001', width: 50, height: 50, fills: [{ type: 'solid', color: '#FF0000' }], blur: 4, shadows: [shadow(2)], animations: [{ keyframesRef: 'glow', trigger: 'hover', revert: true, durationMs: 300, easing: 'linear' }] })], keyframes);
+    await page.mouse.move(20, 20);
+    await page.evaluate(`document.getAnimations().filter((a) => a.transitionProperty === 'filter').forEach((a) => { a.pause(); a.currentTime = 150; })`);
+    // Halfway, the second shadow is halfway down: the two filter lists line up.
+    expect(await css('CGlow001', 'filter')).toMatch(/drop-shadow\([^)]*\) 0px 6px/);
+  });
+
+  it('the same keyframes can follow the scroll and run on load without mixing', async () => {
+    const keyframes = { fade: kf([[0, { opacity: 0 }], [1, { opacity: 1 }]]) };
+    await mount([rect({ id: 'CTwin001', width: 50, height: 2000, animations: [{ keyframesRef: 'fade', durationMs: 60000 }, { keyframesRef: 'fade', trigger: 'scroll', scroll: { source: 'page', range: [0, 800] } }] })], keyframes, { size: { width: 400, height: 2000 }, drive: true, height: 500 });
+    await page.evaluate(`document.getElementById('root').scrollTop = 400`);
+    await expect.poll(async () => Number(await css('CTwin001', 'opacity')), SLOW).toBeCloseTo(0.5, 1);
+    const times = (await page.evaluate(`document.querySelector('[data-lakar-id="CTwin001"]').getAnimations().map((a) => a.playState)`)) as string[];
+    expect(times).toEqual(['running', 'paused']);
+  });
+
   it('a hovered ancestor moves the layer', async () => {
     await mount([frame({ id: 'CCard001', width: 200, height: 200, padding: 20 }, [frame({ width: 60, height: 60 }, [rect({ id: 'CCard002', width: 20, height: 20, animations: [{ keyframesRef: 'g', trigger: 'hover', revert: true, hoverUp: 2, durationMs: 1 }] })])])], { g: kf([[1, { scale: 2 }]]) });
     expect(await css('CCard002', 'scale')).toBe('none');
@@ -380,6 +424,11 @@ describe.skipIf(!browserInstalled)('in Chromium', () => {
     await mount([rect({ id: 'CCalm001', width: 50, height: 50, animations: [{ keyframesRef: 'in', durationMs: 5000 }] }), rect({ id: 'CCalm002', width: 50, height: 50, animations: [{ keyframesRef: 'slide', trigger: 'scroll' }] })], { in: kf([[0, { opacity: 0, blur: 9 }], [1, { opacity: 1, blur: 0 }]]), ...slide }, { drive: true });
     expect(await css('CCalm001', 'opacity')).toBe('1');
     expect(await x('CCalm002')).toBe(100);
+    // Something that only shows on hover can still be revealed.
+    await mount([rect({ id: 'CCalm003', width: 50, height: 50, animations: [{ keyframesRef: 'in', trigger: 'hover', durationMs: 5000 }] })], { in: kf([[0, { opacity: 0, blur: 9 }], [1, { opacity: 1, blur: 0 }]]) });
+    expect(await css('CCalm003', 'opacity')).toBe('0');
+    await page.mouse.move(20, 20);
+    await expect.poll(() => css('CCalm003', 'opacity'), SLOW).toBe('1');
     await page.emulateMedia({ reducedMotion: null });
   });
 });

@@ -7,7 +7,7 @@ import { docHash } from './files';
 import { activityHub } from './activity';
 import { boardDepKeys, ensureFaces, followsScroll, liveScroller, mountLive, RenderDepsCache, repaintAssets, stopLiveMotion } from './liveBoard';
 import { Icon } from './icons';
-import { interactionsAt, type NodeEntry } from './interactions';
+import { interactionsAt, timedInteractions, type NodeEntry } from './interactions';
 import { runTransitionPreset, wait } from './prototypeTransitions';
 import { runSmartAnimate } from './prototypeSmart';
 
@@ -163,13 +163,15 @@ export function PresentView({ slug, flowId, onExit }: { slug: string; flowId?: s
     if (!resolved || !current || !indexRef.current) return;
     const root = indexRef.current.resolved.get(current.boardId) as ({ children?: unknown[] } & NodeEntry) | undefined;
     if (!root) return;
-    const timers: ReturnType<typeof setTimeout>[] = [];
+    const ids: string[] = [];
     const walk = (n: NodeEntry & { id?: string; children?: unknown[]; slots?: Record<string, unknown[]> }) => {
-      if (n.id) for (const i of interactionsAt(indexRef.current!.resolved, indexRef.current!.stored, n.id, 'afterDelay')) timers.push(setTimeout(() => go(i), i.delayMs ?? 1));
+      if (n.id) ids.push(n.id);
       for (const c of n.children ?? []) walk(c as never);
       for (const list of Object.values(n.slots ?? {})) for (const c of list) walk(c as never);
     };
     walk(root as never);
+    const { resolved: now, stored } = indexRef.current;
+    const timers = timedInteractions(ids, (id) => interactionsAt(now, stored, id, 'afterDelay')).map((i) => setTimeout(() => go(i), i.delayMs ?? 1));
     return () => timers.forEach(clearTimeout);
   }, [resolved, current, go]);
 

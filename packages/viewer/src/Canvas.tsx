@@ -23,9 +23,9 @@
 // live: DOM lama tetap tampil sampai mount baru siap.
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { findBoard } from '@lakar/render';
-import { findRoot, resolveDocument, type CodePrototype, type CommentPrototype, type DocOp, type Interaction, type LakarDocument, type ResolvedBoardNode, type ResolvedDocument } from '@lakar/schema';
+import { findRoot, resolveDocument, type CodePrototype, type CommentPrototype, type DocOp, type Interaction, type InteractionTrigger, type LakarDocument, type ResolvedBoardNode, type ResolvedDocument } from '@lakar/schema';
 import { boardDepKeys, boardIconDeps, boardKeyframeDeps, boardSignature, boardSource, ensureFaces, getPlayMotion, liveScroller, mountLive, playable, RenderDepsCache, setEditMotionSuppressed, setPlayMotion, stopLiveMotion, subscribePlayMotion } from './liveBoard';
-import { BoardPlayTools, PLAY_HEIGHT, PLAY_TOOLS_MIN, scrollsInside, useBoardPlay, type BoardPlay } from './boardPlay';
+import { BoardPlayTools, PLAY_HEIGHT, PLAY_TRIGGERS, PLAY_TOOLS_MIN, scrollsInside, useBoardPlay, type BoardPlay } from './boardPlay';
 import { interactionsAt, type NodeEntry } from './interactions';
 import { api, errorText } from './api';
 import type { CommentThread } from './api';
@@ -1577,7 +1577,11 @@ export function Canvas({
     if (liveActive && live?.ok) for (const b of live.doc.pages.flatMap((p) => p.children)) if (b.type === 'board') m.set(b.id, b as ResolvedBoardNode);
     return m;
   }, [live, liveActive]);
-  const playableIds = useMemo(() => new Set([...liveBoards.values()].filter(playable).map((b) => b.id)), [liveBoards]);
+  const interactionsOf = (id: string, trigger?: InteractionTrigger) => (connIndex ? interactionsAt(connIndex.resolved as Map<string, NodeEntry>, connIndex.stored as Map<string, NodeEntry>, id, trigger) : []);
+  const playableIds = useMemo(
+    () => new Set([...liveBoards.values()].filter((b) => playable(b, (id) => interactionsOf(id).some((i) => PLAY_TRIGGERS.has(i.trigger)))).map((b) => b.id)),
+    [liveBoards, connIndex],
+  );
   // The playing board was deleted, moved to another page, or is hidden behind an old version.
   useEffect(() => {
     if (playing && (!liveActive || !boards.some((b) => b.id === playing.id) || !playableIds.has(playing.id))) stopPlaying();
@@ -1595,7 +1599,7 @@ export function Canvas({
   useBoardPlay({
     play: playing,
     nodeIds: () => playingIds,
-    lookup: (id, trigger) => (connIndex ? interactionsAt(connIndex.resolved as Map<string, NodeEntry>, connIndex.stored as Map<string, NodeEntry>, id, trigger) : []),
+    lookup: interactionsOf,
     onInteraction: (i) => {
       if (!playing) return;
       if (i.action.kind === 'openLink') {

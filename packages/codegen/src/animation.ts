@@ -48,7 +48,7 @@ export type MotionExport = { css: string; warnings: CodegenWarning[]; specs: Mot
 
 /**
  * Stylesheet and script input for an export with v26 motion, or undefined when it has none. `node` is the exported
- * layer and `components` the default look of each React component next to it; `ids` are the layer ids that were really
+ * layer and `components` the looks of each React component next to it; `ids` are the layer ids that were really
  * written, so a layer that became part of a component is described once, by that component.
  */
 export function exportMotion(doc: LakarDocument, node: AnyNode, components: readonly AnyNode[], ids: ReadonlySet<string>): MotionExport | undefined {
@@ -58,8 +58,9 @@ export function exportMotion(doc: LakarDocument, node: AnyNode, components: read
   const css: string[] = [];
   const specs: MotionSpec[] = [];
   const rules = new Set<string>();
+  const done = new Set<string>();
   for (const root of [node, ...components]) {
-    const kept = written(root, ids, warnings);
+    const kept = written(root, ids, done, warnings);
     const compiled = compileAnimationCss(kept, { keyframes, presets: ANIMATION_PRESETS, mode: 'present', strokeAfter: true, scrollTimelines: true });
     for (const w of compiled.warnings) warnings.push({ code: 'prop-unsupported', nodeId: w.nodeId, message: w.message });
     // Shared keyframes and the reduced-motion block repeat per root; one of each is enough.
@@ -73,15 +74,16 @@ export function exportMotion(doc: LakarDocument, node: AnyNode, components: read
   return { css: css.length ? `${css.join('\n')}\n` : '', warnings, specs };
 }
 
-/** The tree with only the animations that reach the exported code. */
-function written(n: AnyNode, ids: ReadonlySet<string>, warnings: CodegenWarning[]): AnyNode {
+/** The tree with only the animations that reach the exported code and were not described yet (`done`). */
+function written(n: AnyNode, ids: ReadonlySet<string>, done: Set<string>, warnings: CodegenWarning[]): AnyNode {
   const out: Record<string, unknown> = { ...(n as Record<string, unknown>) };
-  const all = ids.has(n.id) ? (n.animations ?? []) : [];
+  const all = ids.has(n.id) && !done.has(n.id) ? (n.animations ?? []) : [];
+  if (all.length) done.add(n.id);
   const animations = all.filter((a) => a.trigger !== 'prototype');
   if (animations.length < all.length) warnings.push({ code: 'prop-unsupported', nodeId: n.id, message: `Prototype-triggered animation on ${n.name} is skipped in production export.` });
   if (animations.length) out.animations = animations;
   else delete out.animations;
-  if ('children' in n) out.children = n.children.map((c) => written(c as AnyNode, ids, warnings));
+  if ('children' in n) out.children = n.children.map((c) => written(c as AnyNode, ids, done, warnings));
   return out as AnyNode;
 }
 

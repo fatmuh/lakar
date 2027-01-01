@@ -146,6 +146,7 @@ export {
   hasInViewAnimations,
   motionSpecs,
   resolveAnimation,
+  restPose,
   usesRichMotion,
   type AnimationCompileMode,
   type AnimationCompileOptions,
