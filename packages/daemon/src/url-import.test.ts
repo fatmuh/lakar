@@ -122,7 +122,7 @@ describe('POST /viewer/docs/:slug/import-url', () => {
     const many = (width: number): HtmlSnapshot => {
       const s = snapshot(width);
       const one = s.body!.children[0]!;
-      s.body!.children = Array.from({ length: 1500 }, (_, i) => ({ ...one, box: [0, i * 40, 200, 40], text: { content: `Baris ${i}`, lines: 1, mixed: [] } })) as typeof s.body.children;
+      s.body!.children = Array.from({ length: 1500 }, (_, i) => ({ ...one, box: [0, i * 40, 200, 40], text: { content: `Row ${i}`, lines: 1, mixed: [] } })) as typeof s.body.children;
       s.body!.box = [0, 0, width, 60_000];
       return s;
     };
@@ -173,10 +173,10 @@ describe('POST /viewer/docs/:slug/import-url', () => {
       // The reader is not built yet.
       expect(JSON.stringify((await run()).board)).toContain('Hello');
       expect(seen).toEqual([]);
-      await writeFile(join(viewerDir, 'page-capture.js'), 'PEMBACA');
+      await writeFile(join(viewerDir, 'page-capture.js'), 'READER');
       const full = await run();
       expect(full.r.statusCode, full.r.body).toBe(200);
-      expect(seen).toEqual([['https://example.com/', 768, 'PEMBACA', true]]);
+      expect(seen).toEqual([['https://example.com/', 768, 'READER', true]]);
       expect(full.board).toMatchObject({ name: 'Cool Site', width: 768, height: 900, fills: [{ color: '#0A141E' }] });
       expect(JSON.stringify(full.board)).toContain('From capture');
       expect(full.r.json().data.nodeId).toBe(full.board.children[0].id);

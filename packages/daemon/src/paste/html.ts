@@ -1,10 +1,10 @@
-// Importer paste HTML (AD-15, AD-5, AD-13, epic paste-vektor story 4): snapshot halaman terisolasi (`html-page.ts`)
-// → NodeInput Lakar. Murni dan deterministik (tanpa IO; byte gambar data URI dikembalikan sebagai aset tertunda).
-// - Gaya: computed style → skema lewat tabel kebalikan `@lakar/render` (`css-reverse.ts`).
-// - Struktur: flex/grid → auto layout bertipe; blok bertumpuk rata kiri → kolom; selain itu `layout:'none'` dengan
-//   posisi tetap (tampilan persis, dilaporkan sebagai `layout`).
-// - Teks → node `text`; `<img>` data raster → rect + fill image; SVG (inline / data URI) → importer SVG story 3.
-// - Yang tidak terpetakan dibuang dan dilaporkan. HTML/CSS mentah tidak pernah masuk ke node (AD-1).
+// HTML paste importer (AD-15, AD-5, AD-13, epic paste-vektor story 4): isolated page snapshot (`html-page.ts`)
+// → Lakar NodeInput. Pure and deterministic (no IO; data URI image bytes are returned as pending assets).
+// - Style: computed style → schema through the reverse tables of `@lakar/render` (`css-reverse.ts`).
+// - Structure: flex/grid → typed auto layout; left-aligned stacked blocks → a column; otherwise `layout:'none'` with
+//   fixed positions (looks exact, reported as `layout`).
+// - Text → `text` node; `<img>` with raster data → rect + image fill; SVG (inline / data URI) → story 3 SVG importer.
+// - What cannot be mapped is dropped and reported. Raw HTML/CSS never goes into a node (AD-1).
 import { UI_FAMILY, UI_MONO_FAMILY } from './generic-names.js';
 import { createHash } from 'node:crypto';
 import {
@@ -46,35 +46,35 @@ import type { Layers, LiveReport, MotionReport } from './motion.js';
 import type { FontAsset, PageFonts } from './page-fonts.js';
 import { PASTE_NAME_MAX, SvgImportError, importSvg } from './svg.js';
 
-/** Node hasil impor (NodeInput + `children`), di-commit sebagai op `add` berantai oleh `paste.ts`. */
+/** An imported node (NodeInput + `children`), committed as chained `add` ops by `paste.ts`. */
 export type ImportedNode = { type: string; name: string; children?: ImportedNode[] } & Record<string, unknown>;
 
 export type HtmlDropKind = 'element' | 'attribute' | 'request' | 'property' | 'value' | 'font' | 'layout';
 export type HtmlDropped = { kind: HtmlDropKind; name: string; count: number; /** Font used instead (`kind: 'font'`). */ with?: string };
 /** A font the import added to the document. `check` = its license is not known to be open. */
 export type ImportedFont = { family: string; license: 'open' | 'check'; source?: string };
-/** Laporan impor HTML (respons route paste `report`). */
-export type HtmlReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: HtmlDropped[]; /** Dari ekstensi browser (spec-browser-capture), bukan HTML tempelan. */ source?: 'capture'; /** Fonts added to the document. */ fonts?: ImportedFont[]; /** Repeated parts that became components, and the instances that follow them. */ components?: { masters: number; instances: number }; /** Playable import: how much of the motion came along. */ motion?: MotionReport; /** Playable import: drawings that stand still here but move on the page. */ live?: LiveReport[] };
+/** HTML import report (`report` in the paste route response). */
+export type HtmlReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: HtmlDropped[]; /** From the browser extension (spec-browser-capture), not pasted HTML. */ source?: 'capture'; /** Fonts added to the document. */ fonts?: ImportedFont[]; /** Repeated parts that became components, and the instances that follow them. */ components?: { masters: number; instances: number }; /** Playable import: how much of the motion came along. */ motion?: MotionReport; /** Playable import: drawings that stand still here but move on the page. */ live?: LiveReport[] };
 export type PendingAsset = { sha: string; bytes: Buffer };
-/** `x`/`y`/`width`/`height` = kotak akar di halaman (untuk menengahkan akar hug di parent). */
-export type HtmlImport = { node: ImportedNode; report: HtmlReport; assets: PendingAsset[]; x: number; y: number; width: number; height: number; /** Hanya capture. */ origins?: Map<ImportedNode, Origin>; /** Capture with motion: layers by recorded element. */ layers?: Layers; /** Document fonts the text uses, with their files. */ fonts?: Record<string, DocumentFont>; fontFiles?: FontAsset[] };
-/** Kotak asli di halaman untuk satu node impor (capture), pembanding hasil ukur di `settle.ts`. */
-export type Origin = { box: SnapBox; text: boolean; lines: number; absolute: boolean; /** Teks: lebar terpasang dan kunci font asli. */ ink?: number; face?: string; /** The text keeps the page's own font, so its size is exact. */ exact?: boolean };
-/** Famili terdaftar (registry font daemon). */
+/** `x`/`y`/`width`/`height` = the root's box on the page (to center a hug root in its parent). */
+export type HtmlImport = { node: ImportedNode; report: HtmlReport; assets: PendingAsset[]; x: number; y: number; width: number; height: number; /** Captures only. */ origins?: Map<ImportedNode, Origin>; /** Capture with motion: layers by recorded element. */ layers?: Layers; /** Document fonts the text uses, with their files. */ fonts?: Record<string, DocumentFont>; fontFiles?: FontAsset[] };
+/** An imported node's original box on the page (captures), compared with the measured result in `settle.ts`. */
+export type Origin = { box: SnapBox; text: boolean; lines: number; absolute: boolean; /** Text: the laid out width and the original font key. */ ink?: number; face?: string; /** The text keeps the page's own font, so its size is exact. */ exact?: boolean };
+/** Registered families (daemon font registry). */
 export type FontLookup = (family: string) => { family: string; weights: readonly number[]; styles: readonly string[]; unicodeRange?: Readonly<Record<string, string>> } | undefined;
 
-/** HTML tidak bisa diimpor (tanpa elemen/teks terlihat). */
+/** HTML that cannot be imported (no visible elements or text). */
 export class HtmlImportError extends Error {}
 
-/** Famili default Lakar (render `DEFAULT_FONT`): tidak ditulis ke node. */
+/** Lakar's default family (render `DEFAULT_FONT`): not written to nodes. */
 export const DEFAULT_FAMILY = 'Inter';
 export const MONO_FAMILY = 'JetBrains Mono';
 const SANS_GENERIC = new Set(['sans-serif', 'system-ui', 'ui-sans-serif', '-apple-system', 'blinkmacsystemfont']);
 const MONO_GENERIC = new Set(['monospace', 'ui-monospace']);
-/** Elemen ganti yang tidak punya layer Lakar: menjadi rect berpaint kotaknya dan dilaporkan. */
+/** Replaced elements with no Lakar layer: they become a rect with their box paint and are reported. */
 const BOX_ONLY = new Set(['iframe', 'video', 'audio', 'canvas', 'object', 'embed', 'input', 'textarea', 'select', 'progress', 'meter']);
 const TAGS = new Set<string>(HTML_TAGS);
-/** Tag yang hanya boleh berisi teks (konten frasa); tidak pernah dipasang pada frame. */
+/** Tags that may only hold text (phrasing content); never put on a frame. */
 const TEXT_ONLY_TAGS = /^(p|h[1-6])$/;
 const TAG_NAMES: Record<string, string> = {
   nav: 'Nav',
@@ -97,7 +97,7 @@ const TAG_NAMES: Record<string, string> = {
   form: 'Form',
   p: 'Paragraph',
 };
-/** Panjang nama layer teks dari kontennya. */
+/** Length of a text layer's name taken from its content. */
 const TEXT_NAME_MAX = 40;
 const EPS = 0.5;
 
@@ -115,18 +115,18 @@ class Report {
   }
 }
 
-type Ctx = { report: Report; fonts: FontLookup; assets: Map<string, Buffer>; /** Snapshot dari ekstensi browser: dekorasi teks dan rentang gaya ikut. */ capture?: boolean; origins?: Map<ImportedNode, Origin>; layers?: Layers; /** Fonts of the captured page; absent in older captures. */ pageFonts?: PageFonts; /** Natural image sizes (CSS px) by data URI, before downscaling. */ sizes?: ReadonlyMap<string, readonly [number, number]>; /** Gradient letters inherited from a parent with `background-clip: text`. */ ink?: Ink };
+type Ctx = { report: Report; fonts: FontLookup; assets: Map<string, Buffer>; /** Snapshot from the browser extension: text decoration and style ranges come along. */ capture?: boolean; origins?: Map<ImportedNode, Origin>; layers?: Layers; /** Fonts of the captured page; absent in older captures. */ pageFonts?: PageFonts; /** Natural image sizes (CSS px) by data URI, before downscaling. */ sizes?: ReadonlyMap<string, readonly [number, number]>; /** Gradient letters inherited from a parent with `background-clip: text`. */ ink?: Ink };
 /** Letter paint of an ancestor: its background layers and its box on the page. */
 type Ink = { style: SnapStyle; box: SnapBox };
 type Layout = 'row' | 'column' | 'grid' | 'none';
-/** Konteks parent untuk ukuran anak flow. */
+/** Parent context for the size of flow children. */
 type ParentCtx = { layout: Layout | 'root'; box: SnapBox; contentW: number; contentH: number; align: string; block: boolean };
 
 const px = (s: SnapStyle, k: string) => cssPx(s[k]) ?? 0;
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
 const borderW = (s: SnapStyle) => SIDES.map((d) => (/^(none|hidden)$/.test(s[`border-${d}-style`] ?? 'none') ? 0 : px(s, `border-${d}-width`)));
 const padW = (s: SnapStyle) => SIDES.map((d) => px(s, `padding-${d}`));
-/** Padding Lakar = padding + lebar border (stroke Lakar tidak memakan ruang layout). */
+/** Lakar padding = padding + border width (a Lakar stroke takes no layout space). */
 const insets = (s: SnapStyle) => {
   const b = borderW(s);
   return padW(s).map((p, i) => r2(p + b[i]!)) as [number, number, number, number];
@@ -138,7 +138,7 @@ function paddingValue(p: readonly number[]): number | [number, number] | [number
   if (t === b && r === l) return [t, r];
   return [t, r, b, l];
 }
-/** Nilai tertulis berupa panjang (bukan auto/kata kunci intrinsik). */
+/** The declared value is a length (not auto or an intrinsic keyword). */
 const isLength = (v: string | undefined) => !!v && !/^(auto|none|initial|inherit|unset|revert|normal|fit-content|max-content|min-content|stretch)$/.test(v.trim());
 const isFull = (v: string | undefined) => v?.trim() === '100%';
 
@@ -157,7 +157,7 @@ function nameOf(el: SnapElement): string {
 }
 const textName = (content: string) => content.replace(/\s+/g, ' ').trim().slice(0, TEXT_NAME_MAX) || 'Text';
 
-/** Efek bersama (opacity, blend, blur, backdrop, rotasi) + properti tanpa padanan yang dilaporkan. */
+/** Shared effects (opacity, blend, blur, backdrop, rotation) + reporting of properties with no equivalent. */
 function effects(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
   const s = el.style;
   const rep = ctx.report;
@@ -171,7 +171,7 @@ function effects(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
   }
   if (ctx.capture) pageEffects(node, el, ctx);
   else plainEffects(node, s, rep);
-  // Capture: urutan tumpukan sudah diterapkan lewat urutan layer (`paintOrder`).
+  // Capture: the stacking order is already applied through the layer order (`paintOrder`).
   if (!ctx.capture && (s.position ?? 'static') !== 'static' && (s['z-index'] ?? 'auto') !== 'auto') rep.drop('property', 'z-index');
   if (!ctx.capture && s.position === 'relative' && ['top', 'left', 'right', 'bottom'].some((k) => (cssPx(s[k]) ?? 0) !== 0)) rep.drop('value', 'position');
   for (const h of el.handlers ?? []) rep.drop('attribute', h);
@@ -281,7 +281,7 @@ const clipsText = (s: SnapStyle, i = 0) => {
 };
 const hasInk = (s: SnapStyle) => (s['background-image'] ?? 'none') !== 'none' && clipsText(s);
 
-/** Data URI → byte + MIME; bukan data URI/rusak → undefined. */
+/** Data URI → bytes + MIME; not a data URI or broken → undefined. */
 function decodeDataUri(src: string): { mime: string; bytes: Buffer } | undefined {
   const m = /^data:([^,]*?),(.*)$/s.exec(src.trim());
   if (!m) return undefined;
@@ -295,7 +295,7 @@ function decodeDataUri(src: string): { mime: string; bytes: Buffer } | undefined
   }
 }
 
-/** Byte raster → assetId (sha256) tertunda; bukan raster → undefined. */
+/** Raster bytes → pending assetId (sha256); not a raster → undefined. */
 function rasterAsset(bytes: Buffer, ctx: Ctx): string | undefined {
   if (!rasterType(bytes)) return undefined;
   const sha = createHash('sha256').update(bytes).digest('hex');
@@ -303,10 +303,10 @@ function rasterAsset(bytes: Buffer, ctx: Ctx): string | undefined {
   return sha;
 }
 
-/** `url("…")` dari satu lapisan background-image. */
+/** `url("…")` of one background-image layer. */
 const urlOf = (layer: string) => /^url\((['"]?)(.*)\1\)$/s.exec(layer.trim())?.[2];
 
-/** Paint kotak (frame/rect): fills, stroke inside, radius, bayangan. */
+/** Box paint (frame/rect): fills, inside stroke, radius, shadows. */
 function paint(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
   const s = el.style;
   const rep = ctx.report;
@@ -325,7 +325,7 @@ function paint(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
     layers.forEach((layer, i) => {
       const url = urlOf(layer);
       if (url !== undefined) {
-        if (!url.startsWith('data:')) return; // permintaan jaringan dilaporkan dari log
+        if (!url.startsWith('data:')) return; // network requests are reported from the log
         const data = decodeDataUri(url);
         const sha = data && rasterAsset(data.bytes, ctx);
         if (!sha) return rep.drop('value', 'background-image');
@@ -346,7 +346,7 @@ function paint(node: ImportedNode, el: SnapElement, ctx: Ctx): void {
       if (g) own.push(g);
       else rep.drop('value', 'background-image');
     });
-    // CSS: lapisan pertama paling atas; skema: fills[0] paling bawah (warna latar di bawah semua gambar).
+    // CSS: the first layer is on top; schema: fills[0] is at the bottom (the background color under all images).
     fills.push(...own.reverse());
   }
   if (fills.length) node.fills = fills;
@@ -479,7 +479,7 @@ function pageColor(s: SnapStyle, color: string, [, , w, h]: SnapBox): Record<str
   return { type: 'linear', angle: 180, stops: [{ offset: 0, color }, { offset: 1, color }], placement: { size: [r2(Math.max(1, w - left - right)), r2(Math.max(1, h - top - bottom))], position: [r2(left), r2(top)], repeat: 'none' } };
 }
 
-/** Kotak yang terlihat sebagai frame (latar, border, padding, bayangan, clip). */
+/** A box that shows as a frame (background, border, padding, shadow, clip). */
 function hasBox(s: SnapStyle): boolean {
   const bg = cssColorHex(s['background-color'] ?? 'transparent');
   return (
@@ -493,15 +493,15 @@ function hasBox(s: SnapStyle): boolean {
   );
 }
 
-/** Properti teks dari computed style elemen (teks anonim memakai gaya parent-nya). */
+/** Text properties from an element's computed style (anonymous text uses its parent's style). */
 function textNode(content: string, s: SnapStyle, ctx: Ctx, mixed: readonly string[] = [], box?: SnapBox): ImportedNode {
   const rep = ctx.report;
-  // `font-size:0` (trik spasi inline-block) tidak sah di skema (Positive): pakai 16 dan laporkan.
+  // `font-size:0` (the inline-block spacing trick) is not valid in the schema (Positive): use 16 and report it.
   const fs = cssPx(s['font-size']);
   if (fs !== undefined && fs <= 0) rep.drop('value', 'font-size');
   const size = fs !== undefined && fs > 0 ? fs : 16;
   const node: ImportedNode = { type: 'text', name: textName(content), content, size: r2(size) };
-  // Famili: pertama yang terdaftar atau generik sans/mono; famili tak terpasang diganti Inter dan dilaporkan.
+  // Family: the first registered one or a generic sans/mono; a family that is not installed becomes Inter and is reported.
   const list = familiesOf(s);
   const known = (f: string): string | undefined => {
     const low = f.toLowerCase();
@@ -516,7 +516,7 @@ function textNode(content: string, s: SnapStyle, ctx: Ctx, mixed: readonly strin
     family = known(f);
     if (family) break;
   }
-  // Famili pertama (pilihan penulis) tidak terpasang: diganti famili terdaftar berikutnya atau Inter, dilaporkan.
+  // The first family (the author's choice) is not installed: replaced by the next registered one or Inter, and reported.
   if (!picked && list[0] && !known(list[0])) rep.drop('font', list[0]);
   family ??= DEFAULT_FAMILY;
   const entry = ctx.fonts(family);
@@ -631,7 +631,7 @@ function mainStyle(el: SnapElement, ctx: Ctx): void {
   t.runs = runs.map((r) => ({ ...r, style: { ...was, ...r.style } }));
 }
 
-/** Rentang gaya capture → `runs` skema: tiap rentang dipetakan seperti node teks, lalu hanya bedanya yang ditulis. */
+/** Captured style ranges → schema `runs`: each range is mapped like a text node, and only its differences are written. */
 function textRuns(node: ImportedNode, style: SnapStyle, runs: readonly SnapRun[], ctx: Ctx): void {
   const quiet: Ctx = { ...ctx, report: new Report(), ink: undefined };
   const DEFAULTS: Record<string, unknown> = { family: DEFAULT_FAMILY, weight: 400, style: 'normal', letterSpacing: 0, decoration: 'none' };
@@ -690,16 +690,16 @@ function markStyle(s: SnapStyle): Record<string, unknown> {
   return out;
 }
 
-type Item = { snap: SnapNode; node: ImportedNode; text: boolean; lines: number; absolute: boolean; /** Anak flex/grid: `z-index` berlaku walau tidak terposisi. */ flexItem?: boolean };
+type Item = { snap: SnapNode; node: ImportedNode; text: boolean; lines: number; absolute: boolean; /** Flex/grid child: `z-index` applies even when not positioned. */ flexItem?: boolean };
 
-/** Ukuran dan posisi anak di konteks parent-nya. */
+/** Size and position of a child in its parent context. */
 function place(it: Item, pc: ParentCtx): void {
   const n = it.node;
   const b = it.snap.box;
   const el = it.snap.k === 'el' ? it.snap : undefined;
   const s = el?.style ?? {};
   const spec = el?.spec ?? {};
-  // Lebar teks tetap diberi kelonggaran 0.02px (kotak snapshot dibulatkan 2 desimal) supaya baris tidak patah lebih awal.
+  // Fixed text width gets 0.02px of slack (snapshot boxes are rounded to 2 decimals) so lines do not break early.
   const fixedText = () => {
     n.width = r2(b[2] + 0.02);
     n.wrap = it.lines > 1 ? 'wrap' : 'auto';
@@ -715,7 +715,7 @@ function place(it: Item, pc: ParentCtx): void {
     }
     return;
   }
-  // Gambar dan vektor: ukuran tampil tetap.
+  // Images and vectors: fixed display size.
   if (n.type === 'rect' || n.type === 'path' || el?.tag === 'svg' || el?.tag === 'img') {
     n.width = r2(b[2]);
     n.height = r2(b[3]);
@@ -745,7 +745,7 @@ function place(it: Item, pc: ParentCtx): void {
     if (/^(nowrap|pre)$/.test(s['white-space'] ?? '') && n.width === 'fill') n.wrap = 'auto';
     return;
   }
-  // Frame (dan elemen kotak lain).
+  // Frames (and other box elements).
   const lenOrFill = (v: string | undefined, used: number, fullIsFill: boolean): number | 'fill' | undefined => {
     if (!isLength(v)) return undefined;
     return fullIsFill && isFull(v) ? 'fill' : r2(used);
@@ -760,7 +760,7 @@ function place(it: Item, pc: ParentCtx): void {
       const m = lenOrFill(spec[mainKey], used(mainKey), false) ?? (isLength(basis) && basis !== '0%' && basis !== '0px' ? r2(used(mainKey)) : undefined);
       if (m !== undefined) n[mainKey] = m;
     }
-    // Blok turunan: lebar 100% sama dengan auto (meregang).
+    // Derived block: width 100% is the same as auto (stretches).
     const c = lenOrFill(spec[crossKey], used(crossKey), true);
     if (c !== undefined && !(pc.block && c === 'fill')) n[crossKey] = c;
     else if (selfStart) n[crossKey] = 'hug';
@@ -774,7 +774,7 @@ function place(it: Item, pc: ParentCtx): void {
       if (v !== undefined) n[k] = v;
     }
   }
-  // Frame berlayout `none`: anak absolute tidak memberi ukuran, jadi ukurannya tetap (kecuali yang meregang `fill`).
+  // Frame with layout `none`: absolute children give it no size, so its size is fixed (except a stretching `fill`).
   if (n.fixedSize) {
     if (n.width !== 'fill' && !(pc.layout === 'column' && pc.block && n.width === undefined)) n.width = r2(b[2]);
     if (n.height !== 'fill') n.height = r2(b[3]);
@@ -808,10 +808,10 @@ function flexLayout(el: SnapElement, flow: readonly SnapNode[]): LayoutResult {
   const s = el.style;
   const dir = s['flex-direction'] ?? 'row';
   if (dir !== 'row' && dir !== 'column') return { fail: 'flex-direction' };
-  // `flex-wrap: wrap` → frame `wrap:true` (v9); `wrap-reverse` tetap di luar skema.
+  // `flex-wrap: wrap` → frame `wrap:true` (v9); `wrap-reverse` stays outside the schema.
   const wrap = s['flex-wrap'] ?? 'nowrap';
   if (wrap !== 'nowrap' && wrap !== 'wrap') return { fail: 'flex-wrap' };
-  // `align-content` mengatur distribusi antarbaris dan di luar skema — hanya bermakna saat wrap (nowrap: no-op CSS).
+  // `align-content` distributes the lines and is outside the schema; it only matters with wrap (nowrap: a CSS no-op).
   if (wrap === 'wrap' && s['align-content'] !== undefined && !/^(normal|stretch)$/.test(s['align-content'])) return { fail: 'align-content' };
   const justify = justifyFromCss(s['justify-content'] ?? 'normal');
   if (!justify) return { fail: 'justify-content' };
@@ -823,12 +823,12 @@ function flexLayout(el: SnapElement, flow: readonly SnapNode[]): LayoutResult {
     const self = c.style['align-self'] ?? 'auto';
     if (self === 'auto' || self === 'normal') continue;
     const a = alignFromCss(self);
-    // `align-self:start` di parent stretch = ukuran silang hug (fit-content di awal sumbu).
+    // `align-self:start` in a stretch parent = hug cross size (fit-content at the start of the axis).
     if (a !== align && a !== 'stretch' && !(a === 'start' && align === 'stretch')) return { fail: 'align-self' };
   }
   const cb = contentBox(el);
   const gap = cssPx(dir === 'row' ? s['column-gap'] : s['row-gap']) ?? 0;
-  // Gap sumbu silang (gap antarbaris saat wrap) → rowGap/columnGap sesuai arah.
+  // Cross-axis gap (gap between lines when wrapping) → rowGap/columnGap by direction.
   const crossGap = cssPx(dir === 'row' ? s['row-gap'] : s['column-gap']) ?? 0;
   const props: Record<string, unknown> = { layout: dir };
   if (wrap === 'wrap') props.wrap = true;
@@ -888,7 +888,7 @@ function gridLayout(el: SnapElement, flow: readonly SnapNode[], ctx: Ctx): Layou
   return { props, ctx: { layout: 'grid', box: el.box, contentW: cb.w, contentH: cb.h, align, block: false } };
 }
 
-/** Blok: anak flow bertumpuk vertikal, rata kiri konten, jarak seragam → kolom dengan padding/gap dari kotak. */
+/** Block: flow children stacked vertically, left-aligned in the content, evenly spaced → a column with padding/gap from the boxes. */
 function blockLayout(el: SnapElement, flow: readonly SnapNode[]): LayoutResult {
   const cb = contentBox(el);
   for (const c of flow) {
@@ -921,7 +921,7 @@ function blockLayout(el: SnapElement, flow: readonly SnapNode[]): LayoutResult {
   return { props, ctx: { layout: 'column', box: el.box, contentW: cb.w, contentH: cb.h, align: 'stretch', block: true } };
 }
 
-/** Teks anonim sintetis untuk elemen teks berkotak (kotak = kotak konten elemen). */
+/** Synthetic anonymous text for a boxed text element (box = the element's content box). */
 function innerText(el: SnapElement): SnapText {
   const cb = contentBox(el);
   const at = el.text!.at;
@@ -931,7 +931,7 @@ function innerText(el: SnapElement): SnapText {
   return { k: 'text', content: el.text!.content, box, lines: el.text!.lines };
 }
 
-/** Node untuk satu snapshot elemen (tanpa ukuran/posisi; itu diatur `place` di konteks parent). */
+/** Node for one element snapshot (without size/position; `place` sets those in the parent context). */
 function elementNode(el: SnapElement, ctx: Ctx): { node: ImportedNode; text: boolean; lines: number } | undefined {
   const made = plainNode(el, ctx);
   if (made && el.ref && ctx.layers) ctx.layers.set(el.ref, [{ node: made.node }]);
@@ -944,7 +944,7 @@ function plainNode(el: SnapElement, ctx: Ctx): { node: ImportedNode; text: boole
   if (el.tag === 'img' || (el.img?.src && (el.tag === 'video' || el.tag === 'canvas' || (ctx.capture && !el.children.length && !el.text))) || (el.svgComplex && el.img?.raster)) {
     let data = el.img?.src ? decodeDataUri(el.img.src) : undefined;
     if (data?.mime === 'image/svg+xml' || !data) {
-      // SVG yang kehilangan gradien/filter saat menjadi vektor memakai gambar penggantinya (capture).
+      // An SVG that would lose gradients/filters as a vector uses its replacement image (capture).
       const raster = el.img?.raster ? decodeDataUri(el.img.raster) : undefined;
       const probe: Ctx = raster ? { ...ctx, report: new Report() } : ctx;
       const xml = data && data.bytes.toString('utf8');
@@ -1019,7 +1019,7 @@ function objectFit(el: SnapElement, css: string, ctx: Ctx): { fit: string; place
   return { fit: 'fill', placement: { size: size.map(r2), position: at.map(r2), repeat: 'none' } };
 }
 
-/** Elemen flex yang lebih tinggi dari teksnya (tautan `min-h-11 items-center`): tetap frame supaya perataannya ikut. */
+/** A flex element taller than its text (a `min-h-11 items-center` link): stays a frame so its alignment comes along. */
 function roomy(el: SnapElement): boolean {
   if (!/flex$/.test(el.style.display ?? '')) return false;
   const size = Number.parseFloat(el.style['font-size'] ?? '') || 16;
@@ -1027,7 +1027,7 @@ function roomy(el: SnapElement): boolean {
   return el.box[3] > el.text!.lines * line + 2;
 }
 
-/** Ikon `<svg>` dengan latar atau padding sendiri (capture): frame berlatar dengan vektor di kotak isinya. */
+/** An `<svg>` icon with its own background or padding (capture): a frame with that background and the vector in its content box. */
 function boxedIcon(el: SnapElement, ctx: Ctx): ImportedNode {
   const node: ImportedNode = { type: 'frame', name: nameOf(el), fixedSize: true, clip: true };
   paint(node, el, ctx);
@@ -1035,7 +1035,7 @@ function boxedIcon(el: SnapElement, ctx: Ctx): ImportedNode {
   const c = contentBox(el);
   const size = { w: Math.max(1, c.w), h: Math.max(1, c.h) };
   const xml = el.svg!.replace(/<svg\b[^>]*>/i, (tag) => rootSize(tag, size.w, size.h));
-  // Efek dan nama sudah dipasang di frame.
+  // Effects and name are already set on the frame.
   const icon = vectorNode(xml, { ...el, style: {}, box: [c.x, c.y, size.w, size.h] }, ctx);
   if (!icon) ctx.report.drop('element', '<svg>');
   else node.children = [{ ...icon, position: 'absolute', x: r2(c.x - el.box[0]), y: r2(c.y - el.box[1]) }];
@@ -1043,7 +1043,7 @@ function boxedIcon(el: SnapElement, ctx: Ctx): ImportedNode {
 }
 
 const attrOf = (tag: string, name: string) => new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`, 'i').exec(tag)?.[1];
-/** Tag `<svg …>` dengan ukuran tampil baru; tanpa `viewBox`, ukuran lamanya menjadi viewBox supaya isinya ikut berskala. */
+/** An `<svg …>` tag with a new display size; without a `viewBox` the old size becomes the viewBox so the content scales. */
 function rootSize(tag: string, w: number, h: number, viewBox?: string): string {
   const old = [attrOf(tag, 'width'), attrOf(tag, 'height')].map((v) => (v && /^\s*[\d.]+(px)?\s*$/.test(v) ? Number.parseFloat(v) : 0));
   const box = viewBox ?? attrOf(tag, 'viewBox') ?? (old[0] && old[1] ? `0 0 ${old[0]} ${old[1]}` : undefined);
@@ -1051,7 +1051,7 @@ function rootSize(tag: string, w: number, h: number, viewBox?: string): string {
   return bare.replace(/^<svg/i, (t) => `${t}${box ? ` viewBox="${box}"` : ''} width="${r2(w)}" height="${r2(h)}"`);
 }
 
-/** SVG dari `<img>` seukuran kotak tampilnya; `object-fit: cover` memotong viewBox di tengah. */
+/** SVG from an `<img>` at the size of its display box; `object-fit: cover` crops the viewBox at the center. */
 function sizedSvg(xml: string, el: SnapElement): string {
   const [, , w, h] = el.box;
   if (w <= 0 || h <= 0) return xml;
@@ -1063,7 +1063,7 @@ function sizedSvg(xml: string, el: SnapElement): string {
   });
 }
 
-/** Kolom formulir (capture): kotak dengan isi atau placeholder-nya sebagai teks. */
+/** Form field (capture): a box with its value or placeholder as text. */
 function fieldNode(el: SnapElement, field: { content: string; color: string }, ctx: Ctx): ImportedNode {
   const node: ImportedNode = { type: 'frame', name: nameOf(el) === 'Frame' ? 'Field' : nameOf(el), fixedSize: true, clip: true, layout: 'row' };
   paint(node, el, ctx);
@@ -1096,7 +1096,7 @@ function spills(node: ImportedNode): boolean {
   });
 }
 
-/** SVG (inline atau data URI) → importer SVG story 3, nama dari elemen bila ada. */
+/** SVG (inline or data URI) → story 3 SVG importer, named after the element if it has a name. */
 function vectorNode(xml: string, el: SnapElement, ctx: Ctx): ImportedNode | undefined {
   const explicit = el.label?.trim() || el.id?.trim() || (el.cls && humanize(el.cls));
   let imported;
@@ -1116,11 +1116,11 @@ function vectorNode(xml: string, el: SnapElement, ctx: Ctx): ImportedNode | unde
   return node;
 }
 
-/** Frame dari elemen kontainer (atau elemen teks berkotak). */
+/** A frame from a container element (or a boxed text element). */
 function frameNode(el: SnapElement, ctx: Ctx): ImportedNode {
   const node: ImportedNode = { type: 'frame', name: nameOf(el) };
-  // p/h1–h6 hanya untuk teks: anak frame diekspor sebagai <div>, yang tidak sah di dalam <p>/<hN>. Elemen teks berkotak
-  // memberi tag itu ke teks di dalamnya.
+  // p/h1–h6 are for text only: frame children export as <div>, which is invalid inside <p>/<hN>. A boxed text element
+  // gives that tag to the text inside it.
   const textTag = TEXT_ONLY_TAGS.test(el.tag);
   if (TAGS.has(el.tag) && !textTag) node.tag = el.tag;
   paint(node, el, ctx);
@@ -1200,8 +1200,8 @@ function lift(it: Item, ctx: Ctx): void {
 }
 
 /**
- * Teks capture diukur dengan font situs, lalu tampil dengan font Lakar yang bisa lebih lebar: satu baris tidak boleh
- * patah, dan tinggi baris `normal` memakai tinggi aslinya.
+ * Captured text was measured with the site's font and then shows in a Lakar font that can be wider: a single line must
+ * not break, and a `normal` line height uses the original height.
  */
 function captureText(it: Item, parent: SnapElement, ctx: Ctx): void {
   const n = it.node;
@@ -1232,13 +1232,13 @@ function exactFont(n: ImportedNode, ctx: Ctx, generic?: SnapStyle): boolean {
   if (generic && [UI_FAMILY, UI_MONO_FAMILY].some((f) => familiesOf(generic).includes(f))) return true;
   return own(n.family) || ((n.runs as { style: { family?: unknown } }[] | undefined) ?? []).some((r) => own(r.style.family));
 }
-/** Lebar teks dan font di halaman asli, untuk menyamakan lebar font pengganti. */
+/** Text width and font on the original page, to match the width of the replacement font. */
 function inkOf(it: Item, parent: SnapElement): { ink?: number; face: string } {
   const own = it.snap.k === 'el' ? it.snap : parent;
   const ink = own.text ? own.text.w : it.snap.box[2];
   return { ...(ink ? { ink } : {}), face: [splitTopLevel(own.style['font-family'] ?? '', ',')[0], it.node.family, it.node.weight, it.node.size, it.node.letterSpacing, it.node.style].join('|') };
 }
-/** Teks satu baris rata kiri mengikuti isinya, bukan lebar font asli. */
+/** Left-aligned single-line text follows its content, not the original font's width. */
 export function hugLine(n: ImportedNode): void {
   // Gradient letters span the whole box, so that box keeps its width.
   if (n.fills) return;
@@ -1329,7 +1329,7 @@ function stacking(items: readonly Item[]): { order(free: boolean): Item[]; /** A
   };
 }
 
-/** Jumlah node dan rincian laporan. */
+/** Node count and report details. */
 function tally(node: ImportedNode, r: HtmlReport): void {
   r.layers++;
   if (node.type === 'text') r.texts++;
@@ -1339,7 +1339,7 @@ function tally(node: ImportedNode, r: HtmlReport): void {
   for (const c of node.children ?? []) tally(c, r);
 }
 
-/** Hapus penanda internal (`fixedSize`) dan anak kosong. */
+/** Removes the internal marker (`fixedSize`) and empty children. */
 function finish(node: ImportedNode): void {
   delete node.fixedSize;
   delete node.extra;
@@ -1347,14 +1347,14 @@ function finish(node: ImportedNode): void {
   for (const c of node.children ?? []) finish(c);
 }
 
-/** Nama laporan untuk snapshot terpotong (batas elemen/kedalaman); viewer memberinya alasan sendiri. */
+/** Report name for a truncated snapshot (element/depth limit); the viewer gives its own reason. */
 export const TRUNCATED_NAME = 'elements beyond the import limit';
 
 const REQUEST_LABELS: Record<string, string> = { image: 'external image', stylesheet: 'external stylesheet', font: 'external font' };
 
 /**
- * Impor snapshot HTML → node akar Lakar + laporan + aset tertunda. Tanpa elemen/teks terlihat → HtmlImportError.
- * `name` = nama layer akar.
+ * Imports an HTML snapshot → Lakar root node + report + pending assets. No visible element/text → HtmlImportError.
+ * `name` = the root layer's name.
  */
 export function importHtml(snap: HtmlSnapshot, opts: { name?: string; fonts: FontLookup; capture?: boolean; pageFonts?: PageFonts; sizes?: ReadonlyMap<string, readonly [number, number]> }): HtmlImport {
   const ctx: Ctx = { report: new Report(), fonts: opts.fonts, assets: new Map(), ...(opts.capture ? { capture: true, origins: new Map(), layers: new Map(), ...(opts.pageFonts ? { pageFonts: opts.pageFonts } : {}), ...(opts.sizes ? { sizes: opts.sizes } : {}) } : {}) };
@@ -1362,7 +1362,7 @@ export function importHtml(snap: HtmlSnapshot, opts: { name?: string; fonts: Fon
   const body = snap.body;
   const kids = body.children;
   let rootSnap: SnapElement | undefined;
-  /** Akar = body (frame "HTML" atau teks body): tinggi tertulis body (`height:100%`) bukan tinggi isi. */
+  /** Root = body (the "HTML" frame or the body text): the body's declared height (`height:100%`) is not the content height. */
   let bodyRoot = false;
   let made: { node: ImportedNode; text: boolean; lines: number } | undefined;
   if (body.text && !(ctx.capture && hasBox(body.style))) {
@@ -1378,11 +1378,11 @@ export function importHtml(snap: HtmlSnapshot, opts: { name?: string; fonts: Fon
     bodyRoot = true;
     made = { node: frameNode(rootSnap, ctx), text: false, lines: 1 };
   }
-  if (!rootSnap || !made) throw new HtmlImportError('HTML tidak berisi elemen atau teks yang terlihat');
+  if (!rootSnap || !made) throw new HtmlImportError('the HTML has no visible elements or text');
   for (const r of snap.requests) ctx.report.drop('request', REQUEST_LABELS[r.type] ?? 'network request');
   if (snap.truncated) ctx.report.drop('element', TRUNCATED_NAME);
   const node = made.node;
-  // Akar: lebar tetap; tinggi hanya bila tetap atau layout `none` (selain itu hug, mengikuti isinya).
+  // Root: fixed width; height only when fixed or layout `none` (otherwise hug, following the content).
   const b = rootSnap.box;
   if (made.text) {
     if (made.lines > 1) {
