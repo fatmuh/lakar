@@ -72,7 +72,7 @@ export const fixPrototypePrompt = (slug: string, p: { id: string; name: string; 
 
 const assetCache = new Map<string, Promise<string | undefined>>();
 /** Aset dokumen sebagai data URI (origin opaque tidak bisa memuat `/assets/*` di workspace ber-cookie). */
-function assetData(sha: string): Promise<string | undefined> {
+export function prototypeAssetData(sha: string): Promise<string | undefined> {
   let hit = assetCache.get(sha);
   if (!hit) {
     hit = viewerHost()
@@ -112,7 +112,7 @@ function useSrcDoc(html: string, enabled: boolean): { doc: string; n: number } |
     const shas = prototypeAssets(html);
     if (!shas.length) setDoc(buildPrototypeDocument(html));
     else {
-      const load = () => void Promise.all(shas.map(async (s) => [s, await assetData(s)] as const)).then((all) => {
+      const load = () => void Promise.all(shas.map(async (s) => [s, await prototypeAssetData(s)] as const)).then((all) => {
         if (stale) return;
         setDoc(buildPrototypeDocument(html, { assets: new Map(all.flatMap(([s, d]) => (d ? [[s, d] as const] : []))) }));
         if (waiting) awaiting.delete(waiting);
@@ -199,6 +199,8 @@ export type PrototypeLayerProps = {
   onEditApp?: ((p: CodePrototype) => void) | undefined;
   /** Buka petunjuk memasang skrip sambungan di aplikasi. */
   onConnectApp?: ((p: CodePrototype) => void) | undefined;
+  /** Buka dialog ekspor komponen React untuk prototype ber-`html`. */
+  onExport?: ((p: CodePrototype) => void) | undefined;
   /** `false` = lakard tidak berjalan di komputer pengguna (workspace cloud). */
   appsSupported?: boolean | undefined;
 };
@@ -240,7 +242,7 @@ const NO_SELECTORS: readonly string[] = [];
 const NO_RECTS: PrototypeAnchors['rects'] = {};
 type PageError = { message: string; path?: string | undefined };
 
-function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay, interactive, editable, selectedId, onSelect, onCommit, onToast, watch, onAnchors, handles, onAskFix, onEditApp, onConnectApp, appsSupported, onDuplicate }: PrototypeLayerProps & { p: CodePrototype; fresh: boolean; onDuplicate: () => void }) {
+function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay, interactive, editable, selectedId, onSelect, onCommit, onToast, watch, onAnchors, handles, onAskFix, onEditApp, onConnectApp, onExport, appsSupported, onDuplicate }: PrototypeLayerProps & { p: CodePrototype; fresh: boolean; onDuplicate: () => void }) {
   const playing = playingId === p.id;
   const selected = selectedId === p.id;
   const canEdit = editable && onCommit !== undefined;
@@ -556,7 +558,8 @@ function PrototypeFrame({ p, fresh, slug, cam, view, playing: playingId, onPlay,
           ]
         : [
             ...(canEdit ? [{ label: 'Copy prompt to update', icon: 'copy' as const, run: run(() => copy(updatePrototypePrompt(slug, p), 'Prompt copied. Paste it to your agent and add your change.')) }] : []),
-            { label: 'Copy code', icon: 'code' as const, run: run(() => copy(p.html ?? '', 'Prototype code copied')) },
+            { label: 'Copy HTML', icon: 'code' as const, run: run(() => copy(p.html ?? '', 'Prototype HTML copied')) },
+            ...(onExport ? [{ label: 'Export React component…', icon: 'codeXml' as const, run: run(() => onExport(p)) }] : []),
           ]),
       ...(canEdit
         ? [

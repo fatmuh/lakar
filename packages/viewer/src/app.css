@@ -8382,12 +8382,44 @@ button.panel-tab:hover {
   display: flex;
   flex-direction: column;
   width: 1040px;
+  max-width: calc(100vw - 32px);
   height: min(680px, calc(100vh - 32px));
   padding: 0;
   overflow: hidden;
 }
 .modal.css-import-dialog {
   width: 1000px;
+}
+.modal.prototype-export {
+  width: 860px;
+}
+.prototype-export .code-preview {
+  min-height: 0;
+}
+.prototype-export-warnings {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 30%;
+  margin: 0;
+  padding: 12px 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  list-style: none;
+}
+.prototype-export-warnings li {
+  display: flex;
+  gap: 8px;
+}
+.prototype-export-warnings svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning);
 }
 .code-header {
   flex: none;

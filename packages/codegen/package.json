@@ -11,6 +11,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./prototype": {
+      "types": "./dist/prototype/index.d.ts",
+      "default": "./dist/prototype/index.js"
     }
   },
   "types": "./dist/index.d.ts",
@@ -23,6 +27,8 @@
   "dependencies": {
     "@lakar/ports": "workspace:*",
     "@lakar/render": "workspace:*",
-    "@lakar/schema": "workspace:*"
+    "@lakar/schema": "workspace:*",
+    "acorn": "8.19.2",
+    "parse5": "8.1.1"
   }
 }

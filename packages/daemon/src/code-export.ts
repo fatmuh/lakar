@@ -5,6 +5,7 @@
 // Target `flutter` (spec-flutter-codegen) ditambahkan secara aditif: widget Dart + `lakar_tokens.dart`, glyph sama.
 import type { FastifyInstance } from 'fastify';
 import { dtcgTokensJson, generateCode, iconRefs, type CodegenOptions } from '@lakar/codegen';
+import { exportPrototype } from '@lakar/codegen/prototype';
 import type { IconCatalogPort } from '@lakar/ports';
 import { vectorToSvg } from '@lakar/render';
 import { ANIMATION_PRESETS, ICON_LIBS, LakarError, SESSION_HEADER, resolveDocument, type IconGlyph, type IconLib, type LakarDocument } from '@lakar/schema';
@@ -30,6 +31,21 @@ export const EXPORT_CODE_HINT =
   "kirim {id?, target?, components?, tokens?, typescript?}: id board/node (default board pertama), target 'react-tailwind' (default), 'react-css', 'flutter' (widget Dart + lakar_tokens.dart), atau 'dtcg' (seluruh token dokumen sebagai tokens.json W3C DTCG), components/tokens/typescript boolean (default true; typescript diabaikan untuk flutter)";
 
 export type CodeExportOptions = Omit<CodegenOptions, 'icons' | 'assetBase' | 'componentName'>;
+
+/**
+ * `export_code` dengan id prototype kode → satu komponen React `.tsx` (spec-prototype-tsx-export). Bukan id prototype →
+ * undefined. Gambar tetap `/assets/<id>` seperti ekspor board.
+ */
+export function exportPrototypeCode(doc: LakarDocument, slug: string, body: z.infer<typeof ExportCodeBody>) {
+  const p = body.id === undefined || body.target === 'dtcg' ? undefined : doc.codePrototypes?.find((x) => x.id === body.id);
+  if (!p) return undefined;
+  const refuse = (message: string, hint: string) => new LakarError('SCHEMA_INVALID', message, { hint });
+  if (p.html === undefined) throw refuse(`prototype ${p.id} adalah aplikasi di ${p.url}, bukan kode yang disimpan Lakar`, 'kode aplikasinya ada di proyeknya sendiri');
+  if (body.target === 'flutter') throw refuse('prototype kode tidak bisa diekspor ke Flutter', "pakai target 'react-css' atau kosongkan target");
+  const r = exportPrototype({ name: p.name, html: p.html });
+  const files = [{ ...r.file, bytes: Buffer.byteLength(r.file.contents, 'utf8') }];
+  return { docId: doc.id, slug, rev: doc.rev, id: p.id, name: p.name, target: 'react' as const, files, warnings: r.warnings };
+}
 
 export const ExportSvgBody = z.object({ id: z.string().min(1).optional() }).strict();
 export const EXPORT_SVG_HINT = "kirim {id?}: id board/node vektor (default board pertama); yang bisa diekspor: path, frame, board — layer lain dilaporkan di dropped; pakai export/screenshot untuk PNG";
@@ -114,6 +130,8 @@ export function registerCodeExportRoutes(app: FastifyInstance, { docs, sessions,
     }
     const body = parsed.data;
     const stored = (docs.get(slug) ?? rooms?.doc(slug))!;
+    const prototype = exportPrototypeCode(stored, slug, body);
+    if (prototype) return reply.code(200).send({ ok: true, data: prototype });
     const target = body.target ?? 'react-tailwind';
     if (target === 'dtcg') {
       // Token tingkat dokumen: satu berkas tokens.json W3C DTCG (tanpa resolusi node).

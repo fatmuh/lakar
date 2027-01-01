@@ -38,7 +38,7 @@ import { z } from 'zod';
 import { CLUSTERS_HINT, ClustersBody, SCOPE_HINT, ScopeBody, analyzeClusters, analyzeColors, analyzeTypography, requireBoard } from './analyze.js';
 import { CreateBody as PageCreateBody, SwitchBody, TreeBody, outlineNode, pageSummary, resolvePageRef } from './agent-pages.js';
 import { AgentSteps, BODY_HINT as STEPS_HINT, FIX_FORWARD, StepsBody } from './agent-undo.js';
-import { EXPORT_CODE_HINT, EXPORT_SVG_HINT, ExportCodeBody, ExportSvgBody, exportGlyphs, exportSvgNode, type CodeExportOptions } from './code-export.js';
+import { EXPORT_CODE_HINT, EXPORT_SVG_HINT, ExportCodeBody, ExportSvgBody, exportGlyphs, exportPrototypeCode, exportSvgNode, type CodeExportOptions } from './code-export.js';
 import {
   CreateBody as CommentCreateBody,
   DeleteBody,
@@ -771,6 +771,8 @@ export class DocTransport {
     const slug = this.#active();
     const body = this.#parse(ExportCodeBody, rawBody ?? {}, EXPORT_CODE_HINT);
     const stored = this.#doc();
+    const prototype = exportPrototypeCode(stored, slug, body);
+    if (prototype) return prototype;
     const target = body.target ?? 'react-tailwind';
     if (target === 'dtcg') {
       const contents = dtcgTokensJson(stored);

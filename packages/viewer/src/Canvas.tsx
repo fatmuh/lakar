@@ -774,6 +774,7 @@ export function Canvas({
   onPrototypeError,
   onEditApp,
   onConnectApp,
+  onExportPrototype,
   appsSupported,
   revealPrototype,
   outline,
@@ -904,6 +905,8 @@ export function Canvas({
   onEditApp?: ((p: CodePrototype) => void) | undefined;
   /** Buka petunjuk memasang skrip sambungan di aplikasi berjalan. */
   onConnectApp?: ((p: CodePrototype) => void) | undefined;
+  /** Buka dialog ekspor komponen React untuk prototype kode. */
+  onExportPrototype?: ((p: CodePrototype) => void) | undefined;
   /** `false` = lakard tidak berjalan di komputer pengguna (workspace cloud): aplikasi berjalan tidak dimuat. */
   appsSupported?: boolean | undefined;
   /** Prototype yang baru ditambahkan pengguna: dipilih dan didekati kamera begitu muncul. */
@@ -1975,6 +1978,7 @@ export function Canvas({
           onAskFix={canComment ? onPrototypeError : undefined}
           onEditApp={onEditApp}
           onConnectApp={onConnectApp}
+          onExport={onExportPrototype}
           appsSupported={appsSupported}
           onAppear={(p) => {
             if (p.id === revealPrototype) selectProto(p.id);

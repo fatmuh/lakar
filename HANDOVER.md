@@ -2,6 +2,11 @@
 
 Catatan serah-terima untuk melanjutkan di ADE atau IDE lain. Aturan dan jebakan repo ada di [AGENTS.md](AGENTS.md).
 
+## Update 2027-01-01 — prototype menjadi komponen React (`.tsx`)
+
+- Menu prototype di canvas punya **Export React component…**, dan `export_code` menerima id prototype. Hasilnya satu berkas `.tsx`: markup JSX, CSS yang dibatasi ke komponen, dan skrip yang berhenti saat komponen dilepas. Konverternya di `packages/codegen/src/prototype/` (subpath `@lakar/codegen/prototype`, dimuat malas oleh viewer).
+- `tests/prototype-export.test.ts` menjalankan hasilnya di browser dan membandingkan gambarnya dengan prototype asli. Detail dan batasannya di `lakar-meta`, `spec-prototype-tsx-export.md`.
+
 ## Update 2027-01-01 — kanvas terisi lebih cepat (`create_board`)
 
 - Tool MCP baru `create_board`: agen memanggilnya sebelum membaca skill, jadi kerangka muncul ±6–8 detik sesudah prompt (sebelumnya 51–57 detik kanvas kosong). Mobile kini satu blok per execute seperti landing. Detail dan angka ukur di `lakar-meta`, `spec-fast-first-paint.md`.
