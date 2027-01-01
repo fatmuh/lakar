@@ -20,8 +20,8 @@ const find = (doc: LakarDocument, id: string): any => {
   return doc.pages.flatMap((p) => p.children).map(walk).find(Boolean);
 };
 
-describe('animasi v17: core ops', () => {
-  it('setKeyframes menambah/mengganti/menghapus; invers hanya nama berubah', async () => {
+describe('animation v17: core ops', () => {
+  it('setKeyframes adds/replaces/removes; the inverse only has the changed names', async () => {
     const { doc } = fixture();
     const a = await transact(doc, { sessionId: 's', description: 'kf' }, (tx) => {
       tx.setKeyframes({ rise, pulse2: rise });
@@ -33,7 +33,7 @@ describe('animasi v17: core ops', () => {
     expect(undo.doc.keyframes ?? {}).toEqual({});
   });
 
-  it('satu definisi invalid menolak seluruh map sebelum dokumen berubah', async () => {
+  it('one invalid definition refuses the whole map before the document changes', async () => {
     const { doc } = fixture();
     const before = structuredClone(doc);
     await expect(
@@ -42,7 +42,7 @@ describe('animasi v17: core ops', () => {
     expect(doc).toEqual(before);
   });
 
-  it('animasi keyframes hilang gagal commit KEYFRAME_UNKNOWN dan dokumen asli utuh', () => {
+  it('an animation with missing keyframes fails the commit with KEYFRAME_UNKNOWN and the original document stays intact', () => {
     const { doc, rect } = fixture();
     const before = structuredClone(doc);
     const tx = beginTransaction(doc, { sessionId: 's' });
@@ -51,7 +51,7 @@ describe('animasi v17: core ops', () => {
     expect(doc).toEqual(before);
   });
 
-  it('delete tanpa referensi idempoten; delete yang dirujuk → CONFLICT dengan pemakai', () => {
+  it('delete without references is idempotent; deleting a referenced one → CONFLICT with its users', () => {
     const { doc, rect } = fixture();
     const tx = beginTransaction(doc, { sessionId: 's' });
     tx.setKeyframes({ rise });
@@ -65,11 +65,11 @@ describe('animasi v17: core ops', () => {
     try { del.setKeyframes({ rise: null }); } catch (e) { err = e as LakarError; }
     expect(err).toMatchObject({ code: 'CONFLICT' });
     expect(err!.hint).toContain(rect);
-    expect(err!.hint).toContain('Hapus atau ganti keyframesRef');
+    expect(err!.hint).toContain('Remove or replace keyframesRef');
     expect(animated.keyframes).toEqual({ rise });
   });
 
-  it('renameKeyframe memindahkan referensi board/node/slot/override atomically dan inversnya balik', async () => {
+  it('renameKeyframe moves board/node/slot/override references atomically and its inverse restores them', async () => {
     const tx0 = beginTransaction(createDocument(), { sessionId: 's' });
     const board = tx0.add(null, boardIn());
     const master = tx0.add(board, { type: 'frame', name: 'Master', width: 100, height: 100, animations: [{ keyframesRef: 'rise' }] });
@@ -91,7 +91,7 @@ describe('animasi v17: core ops', () => {
     expect(Object.keys(undo.doc.keyframes!)).toEqual(['rise']);
   });
 
-  it('renameKeyframe: sumber hilang KEYFRAME_UNKNOWN, target ada CONFLICT, from===to tanpa efek', () => {
+  it('renameKeyframe: missing source KEYFRAME_UNKNOWN, existing target CONFLICT, from===to no effect', () => {
     const { doc } = fixture();
     const tx = beginTransaction({ ...doc, keyframes: { rise, other: rise } }, { sessionId: 's' });
     expect(code(() => tx.renameKeyframe('missing', 'new'))).toBe('KEYFRAME_UNKNOWN');
@@ -100,7 +100,7 @@ describe('animasi v17: core ops', () => {
     expect(tx.commit('noop').inverse).toEqual([]);
   });
 
-  it('animasi instance dan override akar ikut ekspansi sesuai prioritas', () => {
+  it('instance animations and root overrides expand by priority', () => {
     const tx = beginTransaction(createDocument(), { sessionId: 's' });
     const board = tx.add(null, boardIn());
     const master = tx.add(board, { type: 'frame', name: 'Master', animations: [{ presetId: 'fade' }] });
@@ -116,7 +116,7 @@ describe('animasi v17: core ops', () => {
     expect(nodes.find((n) => n.id === replace).animations).toEqual([{ keyframesRef: 'custom' }]);
   });
 
-  it('applyOps/recordOps mengenali op keyframes', async () => {
+  it('applyOps/recordOps know the keyframes ops', async () => {
     const { doc } = fixture();
     const first = await transact(doc, { sessionId: 's', description: 'ops' }, (tx) => applyOps(tx, [
       { op: 'setKeyframes', keyframes: { rise } },
