@@ -1,17 +1,17 @@
-// Adaptor penyedia foto stok: Unsplash (pakai key; penyedia utama, foto jarak jauh), Pexels (pakai key; hanya lookup
-// ref lama), Wikimedia Commons (tanpa key) dan Openverse (tanpa key; cadangan, CC0/PDM/CC BY dari Flickr/Wikimedia).
-// Respons API dipetakan ke `PhotoCandidate`. Key hanya dikirim di header Authorization ke api.unsplash.com / api.pexels.com.
+// Stock photo provider adapters: Unsplash (with a key; primary, remote photos), Pexels (with a key; only old
+// ref lookups), Wikimedia Commons (no key) and Openverse (no key; fallback, CC0/PDM/CC BY from Flickr/Wikimedia).
+// API responses are mapped to `PhotoCandidate`. Keys are only sent in the Authorization header to api.unsplash.com / api.pexels.com.
 import { NetError, type SafeNet } from './net.js';
 
 export type ProviderName = 'unsplash' | 'pexels' | 'wikimedia' | 'openverse';
 export type Orientation = 'landscape' | 'portrait' | 'square';
 
-/** Batas body JSON API. */
+/** Limit of API JSON bodies. */
 export const API_MAX_BYTES = 2 * 1024 * 1024;
 export const API_TIMEOUT_MS = 8000;
-/** Batas ukuran unduhan gambar (juga dipakai untuk menyaring `filesize` Openverse). */
+/** Image download size limit (also used to filter Openverse `filesize`). */
 export const IMAGE_MAX_BYTES = 12 * 1024 * 1024;
-/** Lebar unduhan Pexels: cukup untuk board 1440 skala 2. */
+/** Pexels download width: enough for a 1440 board at scale 2. */
 export const PEXELS_DOWNLOAD_WIDTH = 2880;
 
 export const REF_PATTERN = /^(unsplash|pexels|wikimedia|openverse):([A-Za-z0-9_-]{1,64})$/;
@@ -20,7 +20,7 @@ const PEXELS_ID = /^\d{1,20}$/;
 const WIKIMEDIA_ID = /^\d{1,12}$/;
 const OPENVERSE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** Kandidat foto ternormalisasi (cache hasil cari + sumber metadata impor). */
+/** Normalized photo candidate (search result cache + source of import metadata). */
 export type PhotoCandidate = {
   ref: string;
   provider: ProviderName;
@@ -34,11 +34,11 @@ export type PhotoCandidate = {
   licenseUrl?: string;
   sourcePageUrl: string;
   credit: string;
-  /** Teks atribusi penyedia (Openverse) bila ada. */
+  /** Provider attribution text (Openverse) if any. */
   attribution?: string;
   downloadUrl: string;
   thumbUrl: string;
-  /** Unsplash: endpoint pemicu unduhan (dipanggil saat foto dipakai; wajib menurut pedoman API Unsplash). */
+  /** Unsplash: download trigger endpoint (called when the photo is used; required by the Unsplash API guidelines). */
   downloadLocation?: string;
 };
 
@@ -50,7 +50,7 @@ export interface PhotoProvider {
   byId(id: string): Promise<PhotoCandidate | undefined>;
 }
 
-/** Ref valid secara format dan per penyedia. */
+/** Ref valid in format and per provider. */
 export function parseRef(ref: string): { provider: ProviderName; id: string } | undefined {
   const m = REF_PATTERN.exec(ref);
   if (!m) return undefined;
@@ -68,11 +68,11 @@ function parseJson(body: Buffer, what: string): unknown {
   try {
     return JSON.parse(body.toString('utf8')) as unknown;
   } catch {
-    throw new NetError('bad-response', `respons ${what} bukan JSON`, { retryable: true });
+    throw new NetError('bad-response', `${what} response is not JSON`, { retryable: true });
   }
 }
 
-/** Tambah query ke URL (tanpa menimpa query yang sudah ada). */
+/** Add a query to a URL (without overwriting an existing one). */
 function withQuery(raw: string, params: Record<string, string>): string {
   const u = new URL(raw);
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
@@ -86,7 +86,7 @@ function withQuery(raw: string, params: Record<string, string>): string {
 export const UNSPLASH_API = 'https://api.unsplash.com';
 export const UNSPLASH_LICENSE = 'Unsplash License';
 export const UNSPLASH_LICENSE_URL = 'https://unsplash.com/license';
-/** Lebar foto jarak jauh Unsplash: cukup untuk board 1440 skala 2. */
+/** Unsplash remote photo width: enough for a 1440 board at scale 2. */
 export const UNSPLASH_WIDTH = 2880;
 const UNSPLASH_ORIENTATION: Record<Orientation, string> = { landscape: 'landscape', portrait: 'portrait', square: 'squarish' };
 
@@ -104,12 +104,12 @@ type UnsplashPhoto = {
   user?: { name?: unknown; links?: { html?: unknown } };
 };
 
-/** Tambah `utm_source=<app>&utm_medium=referral` (pedoman atribusi Unsplash). */
+/** Add `utm_source=<app>&utm_medium=referral` (Unsplash attribution guidelines). */
 export function unsplashUtm(raw: string, appName: string): string {
   return withQuery(raw, { utm_source: appName, utm_medium: 'referral' });
 }
 
-/** Pemetaan + filter: tanpa premium/Unsplash+ (`plus.unsplash.com`), URL gambar/thumbnail wajib host allowlist. */
+/** Mapping + filter: no premium/Unsplash+ (`plus.unsplash.com`), image/thumbnail URLs must be on allowlisted hosts. */
 export function mapUnsplash(p: UnsplashPhoto, net: SafeNet, appName: string): PhotoCandidate | undefined {
   const id = str(p.id);
   const raw = str(p.urls?.raw);
@@ -118,7 +118,7 @@ export function mapUnsplash(p: UnsplashPhoto, net: SafeNet, appName: string): Ph
   if (!id || !UNSPLASH_ID.test(id) || !raw || !thumb || !dl || p.premium === true || p.plus === true) return undefined;
   let downloadUrl: string;
   try {
-    // urls.raw sudah memuat `ixid` (wajib dipertahankan): parameter ukuran ditambahkan, bukan menimpa.
+    // urls.raw already carries `ixid` (must be kept): size parameters are added, not replacing.
     downloadUrl = withQuery(raw, { w: String(UNSPLASH_WIDTH), q: '80', fm: 'jpg', fit: 'max' });
     net.check('image', downloadUrl);
     net.check('thumb', thumb);
@@ -163,7 +163,7 @@ export class UnsplashProvider implements PhotoProvider {
   readonly #key: string;
   readonly #app: string;
   readonly #base: string;
-  /** `X-Ratelimit-Remaining` respons API terakhir (undefined = belum tahu). */
+  /** `X-Ratelimit-Remaining` of the last API response (undefined = unknown yet). */
   remaining: number | undefined;
 
   constructor(net: SafeNet, key: string, appName: string, base = UNSPLASH_API) {
@@ -203,10 +203,10 @@ export class UnsplashProvider implements PhotoProvider {
     }
   }
 
-  /** Panggil `download_location` (pemicu unduhan Unsplash) dengan key; hanya host API Unsplash. */
+  /** Call `download_location` (Unsplash download trigger) with the key; only the Unsplash API host. */
   async trackDownload(downloadLocation: string): Promise<void> {
     const u = this.#net.check('api', downloadLocation);
-    if (u.hostname !== new URL(this.#base).hostname) throw new NetError('blocked', `download_location di luar ${new URL(this.#base).hostname}`, { retryable: false });
+    if (u.hostname !== new URL(this.#base).hostname) throw new NetError('blocked', `download_location is outside ${new URL(this.#base).hostname}`, { retryable: false });
     await this.#net.fetch(u.toString(), {
       kind: 'api',
       maxBytes: API_MAX_BYTES,
@@ -311,7 +311,7 @@ export class PexelsProvider implements PhotoProvider {
 // ---------------------------------------------------------------------------
 
 export const OPENVERSE_API = 'https://api.openverse.org/v1';
-/** Filter tetap: hanya foto, lisensi CC0/PDM/CC BY, sumber Flickr/Wikimedia, tanpa konten dewasa. */
+/** Fixed filters: photos only, CC0/PDM/CC BY licenses, Flickr/Wikimedia sources, no adult content. */
 export const OPENVERSE_FILTER = { source: 'flickr,wikimedia', license: 'cc0,pdm,by', category: 'photograph', mature: 'false' } as const;
 const OPENVERSE_LICENSES = new Set(['cc0', 'pdm', 'by']);
 const ASPECT: Record<Orientation, string> = { landscape: 'wide', portrait: 'tall', square: 'square' };
@@ -349,7 +349,7 @@ export function mapOpenverse(img: OpenverseImage, net: SafeNet): PhotoCandidate 
   } catch {
     return undefined;
   }
-  const creator = str(img.creator) ?? 'tidak diketahui';
+  const creator = str(img.creator) ?? 'unknown';
   const label = licenseLabel(license, str(img.license_version));
   const attribution = str(img.attribution);
   const creatorUrl = str(img.creator_url);
@@ -388,7 +388,7 @@ export class OpenverseProvider implements PhotoProvider {
   }
 
   async search(q: SearchQuery): Promise<PhotoCandidate[]> {
-    // Minta sedikit lebih banyak: sebagian kandidat bisa dibuang (host di luar allowlist / file terlalu besar).
+    // Ask for a few more: some candidates may be dropped (host not allowlisted / file too large).
     const params = new URLSearchParams({ q: q.query, ...OPENVERSE_FILTER, page_size: String(Math.min(20, q.limit * 2)) });
     if (q.orientation) params.set('aspect_ratio', ASPECT[q.orientation]);
     const data = (await this.#get(`/images/?${params}`)) as { results?: unknown };
@@ -412,11 +412,11 @@ export class OpenverseProvider implements PhotoProvider {
 // ---------------------------------------------------------------------------
 
 export const WIKIMEDIA_API = 'https://commons.wikimedia.org/w/api.php';
-/** Lebar thumbnail pratinjau (bucket standar Wikimedia). */
+/** Preview thumbnail width (a standard Wikimedia bucket). */
 export const WIKIMEDIA_PREVIEW_WIDTH = 330;
-/** Bucket thumbnail standar Wikimedia: ukuran lain dijawab HTTP 400. */
+/** Standard Wikimedia thumbnail buckets: other sizes are answered with HTTP 400. */
 export const WIKIMEDIA_BUCKETS = [20, 40, 60, 120, 250, 330, 500, 960, 1280, 1920, 3840] as const;
-/** Lebar impor maksimum per jenis (target ≥ 2880 untuk board 1440 skala 2; PNG lebih berat → 1920). */
+/** Maximum import width per type (target ≥ 2880 for a 1440 board at scale 2; PNG is heavier → 1920). */
 const WIKIMEDIA_IMPORT_MAX = { jpeg: 3840, png: 1920 } as const;
 const WIKIMEDIA_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const WIKIMEDIA_PROPS = {
@@ -426,32 +426,32 @@ const WIKIMEDIA_PROPS = {
   iiurlwidth: String(WIKIMEDIA_PREVIEW_WIDTH),
   maxlag: '5',
 } as const;
-/** Judul/kategori bukan foto (diagram, peta, logo, karya seni reproduksi, pindaian, …). */
+/** Titles/categories that are not photos (diagrams, maps, logos, reproduced artworks, scans, …). */
 export const WIKIMEDIA_NON_PHOTO =
   /\b(?:maps?|diagrams?|charts?|logos?|icons?|screenshots?|infographics?|coats? of arms|flags? of|drawings?|illustrations?|paintings?|artworks?|PD-Art|engravings?|lithographs?|posters?|scans?|scanned|plans? of|svg)\b/i;
 const WIKIMEDIA_QUALITY = /Featured pictures|Quality images|Valued images/i;
 const WIKIMEDIA_STOCKISH = /Files from Pexels|Images from Unsplash|Food photography|Portrait photographs/i;
 const WIKIMEDIA_OLD = /Black and white|PD-old|Library of Congress|Fortepan|19th century|Historical/i;
-/** Maks kandidat per pembuat (seri satu pengunggah tidak memenuhi hasil). */
+/** Max candidates per creator (one uploader's series does not fill the results). */
 export const WIKIMEDIA_PER_CREATOR = 2;
-const UNKNOWN_CREATOR = 'tidak diketahui';
+const UNKNOWN_CREATOR = 'unknown';
 const MIN_LONG_SIDE = 1200;
 const MIN_SHORT_SIDE = 800;
 const MAX_ASPECT = 2.2;
 
-/** Galat `maxlag` API MediaWiki (HTTP 200 + `Retry-After`): diperlakukan sebagai 503 retryable. */
+/** MediaWiki API `maxlag` error (HTTP 200 + `Retry-After`): treated as a retryable 503. */
 export class WikimediaMaxlagError extends NetError {
   constructor() {
-    super('http', 'Wikimedia Commons sedang sibuk (maxlag)', { status: 503, retryable: true });
+    super('http', 'Wikimedia Commons is busy (maxlag)', { status: 503, retryable: true });
   }
 }
 
 type LicenseClass = 'free' | 'by' | 'by-sa';
 
-/** Kelas lisensi aman dari kode `License` / `LicenseShortName`; NC/ND/GFDL-saja/tak dikenal → undefined. */
+/** Safe license classes from the `License` / `LicenseShortName` code; NC/ND/GFDL-only/unknown → undefined. */
 export function wikimediaLicenseClass(code: string | undefined, short: string | undefined): LicenseClass | undefined {
   const restricted = (raw: string | undefined) => /\bnc\b|-nc\b|\bnd\b|-nd\b|non-?commercial|no ?deriv/.test(raw?.trim().toLowerCase() ?? '');
-  // NC/ND pada kode ATAU nama pendek → tolak (jangan jatuh ke nama pendek yang tampak bebas).
+  // NC/ND in the code OR the short name → reject (do not fall through to a short name that looks free).
   if (restricted(code) || restricted(short)) return undefined;
   const one = (raw: string | undefined): LicenseClass | undefined => {
     const v = raw?.trim().toLowerCase();
@@ -464,7 +464,7 @@ export function wikimediaLicenseClass(code: string | undefined, short: string | 
   return one(code) ?? one(short);
 }
 
-/** Teks polos dari HTML extmetadata (tag dibuang, entitas didekode, spasi dirapikan). */
+/** Plain text from extmetadata HTML (tags dropped, entities decoded, spaces tidied). */
 export function plainText(html: string): string {
   const named: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
   return html
@@ -481,23 +481,23 @@ export function plainText(html: string): string {
     .trim();
 }
 
-/** Buang parameter `utm_*` dari URL. */
+/** Drop `utm_*` parameters from a URL. */
 export function stripUtm(raw: string): string {
   const u = new URL(raw);
   for (const k of [...u.searchParams.keys()]) if (k.toLowerCase().startsWith('utm_')) u.searchParams.delete(k);
   return u.toString();
 }
 
-/** Bucket standar terbesar yang ≤ `max` dan < lebar asli (Wikimedia tidak memperbesar thumbnail). */
+/** Largest standard bucket ≤ `max` and < original width (Wikimedia does not upscale thumbnails). */
 function importBucket(width: number, max: number): number | undefined {
   const fit = WIKIMEDIA_BUCKETS.filter((b) => b <= max && b < width);
   return fit.at(-1);
 }
 
 /**
- * URL impor: selalu thumbnail bucket standar (turunan path thumbnail pratinjau, `/330px-` → bucket terbesar < lebar asli,
- * maks 3840 JPEG/WebP, 1920 PNG). File asli `upload.wikimedia.org` tidak pernah diunduh: Wikimedia menjawab klien
- * otomatis dengan 429 dan meminta thumbnail ukuran standar (https://w.wiki/GHai). Turunan gagal → undefined.
+ * Import URL: always a standard bucket thumbnail (derived from the preview thumbnail path, `/330px-` → largest bucket < original width,
+ * max 3840 JPEG/WebP, 1920 PNG). The original `upload.wikimedia.org` file is never downloaded: Wikimedia answers automated
+ * clients with 429 and asks for standard size thumbnails (https://w.wiki/GHai). Derivation failed → undefined.
  */
 export function wikimediaImportUrl(info: { url: string; thumbUrl: string; width: number; size: number; mime: string }): string | undefined {
   const max = info.mime === 'image/png' ? WIKIMEDIA_IMPORT_MAX.png : WIKIMEDIA_IMPORT_MAX.jpeg;
@@ -529,7 +529,7 @@ type WikimediaPage = {
   }[];
 };
 
-/** Kandidat Wikimedia + data ranking (internal). */
+/** Wikimedia candidate + ranking data (internal). */
 export type WikimediaHit = { candidate: PhotoCandidate; index: number; licenseClass: LicenseClass; categories: string; mime: string };
 
 const extStr = (m: Record<string, Ext | undefined> | undefined, k: string): string | undefined => {
@@ -537,7 +537,7 @@ const extStr = (m: Record<string, Ext | undefined> | undefined, k: string): stri
   return typeof v === 'string' ? str(v) : undefined;
 };
 
-/** Pemetaan + filter keamanan (mime, NonFree, lisensi, URL allowlist). Filter mutu ada di `wikimediaQualityOk`. */
+/** Mapping + safety filters (mime, NonFree, license, URL allowlist). Quality filters are in `wikimediaQualityOk`. */
 export function mapWikimedia(page: WikimediaPage, net: SafeNet): WikimediaHit | undefined {
   const id = typeof page.pageid === 'number' || typeof page.pageid === 'string' ? String(page.pageid) : undefined;
   const ii = Array.isArray(page.imageinfo) ? page.imageinfo[0] : undefined;
@@ -581,7 +581,7 @@ export function mapWikimedia(page: WikimediaPage, net: SafeNet): WikimediaHit | 
     try {
       sourcePageUrl = stripUtm(desc);
     } catch {
-      // URL halaman sumber tak valid → pakai curid.
+      // Invalid source page URL → use curid.
     }
   }
   const index = typeof page.index === 'number' && page.index > 0 ? page.index : Number.MAX_SAFE_INTEGER;
@@ -597,7 +597,7 @@ export function mapWikimedia(page: WikimediaPage, net: SafeNet): WikimediaHit | 
       ...(licenseUrl ? { licenseUrl } : {}),
       sourcePageUrl,
       credit: `Photo: ${creator} / Wikimedia Commons (${license})`,
-      attribution: `"${alt}" oleh ${creator}, ${license}, via Wikimedia Commons`,
+      attribution: `"${alt}" by ${creator}, ${license}, via Wikimedia Commons`,
       downloadUrl,
       thumbUrl,
     },
@@ -608,7 +608,7 @@ export function mapWikimedia(page: WikimediaPage, net: SafeNet): WikimediaHit | 
   };
 }
 
-/** Filter mutu pencarian: resolusi, rasio, orientation, dan pola bukan-foto pada judul/kategori. */
+/** Search quality filter: resolution, ratio, orientation, and non-photo patterns in title/categories. */
 export function wikimediaQualityOk(h: WikimediaHit, orientation: Orientation | undefined): boolean {
   const { width: w, height: hh, alt } = h.candidate;
   if (!w || !hh) return false;
@@ -621,7 +621,7 @@ export function wikimediaQualityOk(h: WikimediaHit, orientation: Orientation | u
   return true;
 }
 
-/** Skor ranking: relevansi Cirrus + lisensi + kategori mutu − foto lama/hitam-putih − PNG. */
+/** Ranking score: Cirrus relevance + license + quality categories − old/black-and-white photos − PNG. */
 export function wikimediaScore(h: WikimediaHit, total: number): number {
   const n = Math.max(1, total);
   const relevance = h.index === Number.MAX_SAFE_INTEGER ? 0 : 1 - (h.index - 1) / n;
@@ -633,7 +633,7 @@ export function wikimediaScore(h: WikimediaHit, total: number): number {
   return s;
 }
 
-/** Saring, ranking, dan batasi per pembuat; ambil `limit` teratas. */
+/** Filter, rank, and limit per creator; take the top `limit`. */
 export function rankWikimedia(hits: readonly WikimediaHit[], total: number, orientation: Orientation | undefined, limit: number): PhotoCandidate[] {
   const scored = hits
     .filter((h) => wikimediaQualityOk(h, orientation))
@@ -644,7 +644,7 @@ export function rankWikimedia(hits: readonly WikimediaHit[], total: number, orie
   for (const { h } of scored) {
     if (out.length >= limit) break;
     const who = h.candidate.creator.toLowerCase();
-    // Pembuat tak diketahui bukan satu orang: tidak dibatasi per pembuat.
+    // An unknown creator is not one person: no per-creator limit.
     if (who === UNKNOWN_CREATOR) {
       out.push(h.candidate);
       continue;
@@ -661,7 +661,7 @@ export class WikimediaProvider implements PhotoProvider {
   readonly name = 'wikimedia' as const;
   readonly #net: SafeNet;
   readonly #base: string;
-  /** Antrean: satu permintaan API Wikimedia berjalan pada satu waktu (kebijakan API: permintaan serial). */
+  /** Queue: one Wikimedia API request runs at a time (API policy: serial requests). */
   #queue: Promise<unknown> = Promise.resolve();
 
   constructor(net: SafeNet, base = WIKIMEDIA_API) {
