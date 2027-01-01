@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { ApiError, type ImportUrlBody } from './api';
-import { IMPORT_PRESETS, IMPORT_STEPS, validPageUrl, type ImportPresetId } from './importUrl';
+import { IMPORT_PRESETS, IMPORT_STEPS, importView, presetWidth, validPageUrl, type ImportPresetId } from './importUrl';
 import { Modal } from './NewFileDialog';
 
 /** Penyebab dari `detailCode` daemon (pesan daemon sendiri ditujukan ke agen). */
@@ -44,7 +44,7 @@ export function ImportUrlDialog({
   onCapture?: () => void;
 }) {
   const [url, setUrl] = useState('');
-  const [preset, setPreset] = useState<ImportPresetId>('desktop');
+  const [preset, setPreset] = useState<ImportPresetId>('auto');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -56,10 +56,9 @@ export function ImportUrlDialog({
 
   const doSubmit = () => {
     if (!canSubmit) return;
-    const p = IMPORT_PRESETS.find((x) => x.id === preset) ?? IMPORT_PRESETS[0];
     setError(null);
     setSubmitting(true);
-    void onSubmit({ url: url.trim(), width: p.width, screen: p.screen })
+    void onSubmit({ url: url.trim(), ...importView(preset, window.screen, !!window.matchMedia?.('(prefers-color-scheme: dark)').matches) })
       .then(() => onClose())
       .catch((err) => {
         setSubmitting(false);
@@ -128,11 +127,11 @@ export function ImportUrlDialog({
                 onKeyDown={(e) => presetKey(e, i)}
               >
                 <span className="preset-name">{p.label}</span>
-                <span className="preset-size">{p.width} px</span>
+                <span className="preset-size">{presetWidth(p.id, window.screen)} px</span>
               </button>
             ))}
           </div>
-          <p className="field-hint">Loads the page with its styles and images. Page scripts don’t run, so parts they add are left out.</p>
+          <p className="field-hint">{preset === 'auto' ? 'Loads the page as it looks on your screen, with its images and fonts.' : 'Loads the page at this width, with its images and fonts.'}</p>
         </div>
         {onCapture && !locked && (
           <p className="field-hint">

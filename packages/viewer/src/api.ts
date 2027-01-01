@@ -212,7 +212,7 @@ export type PasteResult = OpsResult & { nodeId: string; report: PasteReport; /**
 /** Hasil `POST /viewer/app-check`: `blocked` = `header` melarang aplikasi ditampilkan di dalam bingkai. */
 export type AppCheck = { state: 'ok' } | { state: 'down' } | { state: 'blocked'; header: string };
 
-export type ImportUrlBody = { url: string; pageId?: string; x?: number; y?: number; name?: string; description?: string; width?: number; screen?: 'landing' | 'app' | 'mobile' };
+export type ImportUrlBody = { url: string; pageId?: string; x?: number; y?: number; name?: string; description?: string; width?: number; /** Window height while the page loads. */ height?: number; /** Theme the site is read in. */ colorScheme?: 'light' | 'dark'; screen?: 'landing' | 'app' | 'mobile' };
 /** Hasil impor URL: seperti paste + `boardId` board baru dan metadata halaman yang diambil. */
 export type ImportUrlResult = OpsResult & { nodeId: string; boardId: string; report: PasteReport; page: { url: string; finalUrl: string; title?: string } };
 

@@ -7,9 +7,9 @@ import { containsPoint, type GeoNode, type Point } from './gesture.js';
 
 /** Laporan importer (bentuk respons route paste daemon). */
 export type PasteDropKind = 'element' | 'attribute' | 'value' | 'request' | 'property' | 'font' | 'layout';
-export type PasteDrop = { kind: PasteDropKind; name: string; count: number; reason?: string };
+export type PasteDrop = { kind: PasteDropKind; name: string; count: number; reason?: string; /** Font used instead (`kind: 'font'`). */ with?: string };
 export type SvgPasteReport = { kind: 'svg'; paths: number; kept: string[]; dropped: PasteDrop[] };
-export type HtmlPasteReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: PasteDrop[]; /** Dari ekstensi Lakar Capture, bukan kode HTML. */ source?: 'capture' };
+export type HtmlPasteReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: PasteDrop[]; /** Fonts added to the file; `check` = its license is not known to be open. */ fonts?: { family: string; license: 'open' | 'check'; source?: string }[]; /** Dari ekstensi Lakar Capture, bukan kode HTML. */ source?: 'capture' };
 export type ToolPasteReport = { kind: 'figma' | 'pen' | 'lakar'; layers: number; autoLayout: number; texts: number; images?: number; vectors?: number; dropped: PasteDrop[] };
 export type ImagePasteReport = { kind: 'image'; layers: number; images: number; dropped: PasteDrop[] };
 export type PasteReport = SvgPasteReport | HtmlPasteReport | ToolPasteReport | ImagePasteReport;
@@ -350,7 +350,10 @@ const SYMBOLS = 'symbols and emoji';
 const SCRIPT_WHY = 'Scripts never run and are not stored';
 const REQUEST_PLURAL: Record<string, string> = { 'external image': 'external images', 'external stylesheet': 'external stylesheets', 'external font': 'external fonts', 'network request': 'network requests' };
 
-/** Baris "Not imported" laporan HTML: elemen/permintaan/font per baris; properti, nilai, dan layout digabung satu baris. */
+/** Lines that say how something was kept, not that it was lost. */
+const isNote = (d: PasteDrop) => d.kind === 'layout' || (d.kind === 'font' && d.with !== undefined);
+
+/** "Not imported" lines of an HTML report: one per element, request or font; properties and values share a line. */
 function htmlItems(r: HtmlPasteReport): PasteReportItem[] {
   const captured = r.source === 'capture';
   const out: PasteReportItem[] = [];
@@ -365,6 +368,7 @@ function htmlItems(r: HtmlPasteReport): PasteReportItem[] {
     }
   };
   for (const d of r.dropped) {
+    if (isNote(d)) continue;
     switch (d.kind) {
       case 'element':
         if (d.name === TRUNCATED_NAME) out.push({ icon: 'code', what: 'Elements beyond the import limit', why: captured ? 'Too many elements. Capture one part of the page instead' : 'Too many elements — paste a smaller snippet' });
@@ -390,14 +394,27 @@ function htmlItems(r: HtmlPasteReport): PasteReportItem[] {
       case 'property':
         group('property', d.name, 'No matching Lakar property');
         break;
-      case 'layout':
-        group('layout', d.name, 'Kept with fixed positions');
-        break;
       default:
         group('value', d.name, 'Value not supported');
     }
   }
   return out;
+}
+
+/** Fonts whose license the user should check before using the file elsewhere. */
+export function fontsToCheck(r: PasteReport): PasteReportItem | undefined {
+  const names = r.kind === 'html' ? (r.fonts ?? []).filter((f) => f.license === 'check').map((f) => f.family) : [];
+  return names.length ? { icon: 'type', what: names.join(', '), why: 'From the site. Make sure you’re allowed to use them' } : undefined;
+}
+
+/** Folded details: kept, but in another way than on the page. */
+export function pasteReportNotes(r: PasteReport): PasteReportItem[] {
+  if (r.kind !== 'html') return [];
+  const fixed = r.dropped.filter((d) => d.kind === 'layout').map((d) => d.name);
+  return [
+    ...(fixed.length ? [{ icon: 'paintbrush' as const, what: fixed.join(', '), why: 'Kept with fixed positions' }] : []),
+    ...r.dropped.filter((d) => d.kind === 'font' && d.with !== undefined).map((d) => ({ icon: 'type' as const, what: d.name, why: `Shown in ${d.with}, which has the same letter widths` })),
+  ];
 }
 
 /** Baris "Not imported" Paste Report (w2am0). */
@@ -431,6 +448,10 @@ export function pasteReportText(r: PasteReport, layer: string): string {
   const items = pasteReportItems(r);
   const lines = r.kind === 'svg' ? [pasteTitle(r), pasteReportDescription(r, layer), pasteDescription(r)] : [pasteTitle(r), pasteReportDescription(r, layer)];
   if (items.length) lines.push(`Not imported (${items.length}):`, ...items.map((i) => `- ${i.what}: ${i.why}`));
+  const check = fontsToCheck(r);
+  if (check) lines.push(`Fonts to check: ${check.what} (${check.why})`);
+  const notes = pasteReportNotes(r);
+  if (notes.length) lines.push('Details:', ...notes.map((i) => `- ${i.what}: ${i.why}`));
   return lines.join('\n');
 }
 

@@ -1,7 +1,7 @@
 // Paste SVG viewer (epic paste-vektor story 3): deteksi clipboard, target parent, teks toast dan report (desain
 // G0vf1/nE6dL, r69qO, w2am0).
 import { describe, expect, it } from 'vitest';
-import { PASTE_NO_TARGET, canUndoPaste, canvasPasteTarget, clipboardPaste, clipboardSvg, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, silentPaste, svgFromText, type PasteReport, pickPaste } from './paste.js';
+import { PASTE_NO_TARGET, canUndoPaste, canvasPasteTarget, clipboardPaste, clipboardSvg, fontsToCheck, pasteReportNotes, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, silentPaste, svgFromText, type PasteReport, pickPaste } from './paste.js';
 import { captureHtml } from '@lakar/codegen/capture';
 import type { GeoNode } from './gesture.js';
 
@@ -199,11 +199,20 @@ describe('paste HTML (story 4, desain rkIyP/GXHxW)', () => {
       { icon: 'paintbrush', what: 'backdrop-filter, outline', why: 'No matching Lakar property' },
       { icon: 'type', what: 'font “Satoshi”', why: 'Not installed — replaced with Inter' },
       { icon: 'code', what: 'onclick', why: 'Scripts never run and are not stored' },
-      { icon: 'paintbrush', what: 'margins', why: 'Kept with fixed positions' },
       { icon: 'paintbrush', what: 'border-style', why: 'Value not supported' },
       { icon: 'imageOff', what: '2 external stylesheets', why: 'Network is blocked while importing' },
     ]);
-    expect(pasteReportText(html, 'Card').split('\n').slice(0, 3)).toEqual(['Pasted 14 layers from HTML', 'Auto layout, text and 2 images kept as layers · 1 change in History', 'Not imported (8):']);
+    expect(pasteReportText(html, 'Card').split('\n').slice(0, 3)).toEqual(['Pasted 14 layers from HTML', 'Auto layout, text and 2 images kept as layers · 1 change in History', 'Not imported (7):']);
+  });
+
+  it('layout that kept fixed positions and swapped fonts are details, fonts without a known license are listed to check', () => {
+    expect(pasteReportNotes(html)).toEqual([{ icon: 'paintbrush', what: 'margins', why: 'Kept with fixed positions' }]);
+    expect(fontsToCheck(html)).toBeUndefined();
+    const r: PasteReport = { ...html, dropped: [{ kind: 'font', name: 'Arial', count: 1, with: 'Liberation Sans' }], fonts: [{ family: 'Site Sans', license: 'open' }, { family: 'Brand', license: 'check' }, { family: 'Brand Mono', license: 'check' }] } as PasteReport;
+    expect(pasteReportItems(r)).toEqual([]);
+    expect(pasteReportNotes(r)).toEqual([{ icon: 'type', what: 'Arial', why: 'Shown in Liberation Sans, which has the same letter widths' }]);
+    expect(fontsToCheck(r)).toMatchObject({ what: 'Brand, Brand Mono' });
+    expect(pasteReportText(r, 'Card')).toMatch(/Fonts to check: Brand, Brand Mono .*\nDetails:\n- Arial: /);
   });
 });
 

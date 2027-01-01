@@ -81,6 +81,9 @@ export type LakarTransport = {
   publicOrigin?(): string | undefined;
 };
 
+/** Importing a page: 15 s to fetch it, up to 60 s to open and read it, plus placing the layers. */
+const IMPORT_TIMEOUT_MS = 120_000;
+
 export class DaemonClient {
   readonly url: string;
   /** Promise sesi dibagi semua pemanggil paralel; direset bila gagal atau 401. */
@@ -113,7 +116,7 @@ export class DaemonClient {
         method,
         headers: method === 'POST' ? { 'content-type': 'application/json', ...(session ? { [SESSION_HEADER]: session } : {}), ...extra, ...this.#auth } : { ...this.#auth },
         ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(path === '/viewer/import-url' ? IMPORT_TIMEOUT_MS : 60_000),
       });
     } catch (e) {
       throw new DaemonUnavailableError(this.url, (e as { cause?: unknown }).cause ?? e);

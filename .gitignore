@@ -16,3 +16,4 @@ design/
 tests/.flutter-parity/
 tests/flutter-parity/.dart_tool/
 tests/flutter-parity/build/
+import-fidelity/
