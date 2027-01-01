@@ -298,7 +298,7 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
       [296, 212], // below right of the big star right leg tip
     ]);
     expectColor(fullCenter!, WHITE, 'radial: pusat putih', 16);
-    expect(fullEdge![2]).toBeGreaterThan(fullEdge![0] + 60); // tepi biru
+    expect(fullEdge![2]).toBeGreaterThan(fullEdge![0] + 60); // blue edge
     expectColor(strokeOut!, PINK, 'outside stroke beyond the ellipse edge', 30);
     expectColor(negTL!, RED, 'sweep −90: top left quadrant');
     expectColor(negTR!, WHITE, 'sweep −90: top right quadrant empty');
@@ -341,9 +341,9 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
       [25, 55], // cover: red quadrant (cut vertically), away from the diagonal
       [137, 24], // cover: top right green
       [162, 60], // contain: empty left band (background)
-      [175, 50], // contain: merah
-      [305, 55], // fill: kuadran merah
-      [410, 65], // fill: kuadran kuning
+      [175, 50], // contain: red
+      [305, 55], // fill: red quadrant
+      [410, 65], // fill: yellow quadrant
       [440 + 66 + 8, 22], // tile: second tile red again
       [440 + 55, 20 + 30], // tile: first tile bottom right quadrant yellow
       [601, 21], // avatar: corner outside the circle
@@ -457,12 +457,12 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
     const [door, doorInside, starFill, checkMid, ghRing, outside, fadedDoor, scatterDot, h24Door] = await pixels(png, [
       [Math.floor(20 + 15 * s), Math.floor(20 + 17 * s)], // right door post of the house (x=15)
       [Math.floor(20 + 12 * s), Math.floor(20 + 17 * s)], // inside the door: empty
-      [Math.floor(70 + 12 * s), Math.floor(20 + 12 * s)], // pusat bintang filled
+      [Math.floor(70 + 12 * s), Math.floor(20 + 12 * s)], // center of the filled star
       [126, 38], // middle of the checkmark left stroke (grid 6.5,14.5)
       [Math.floor(260 + 12 * s), Math.floor(20 + 1.5 * s)], // top ring of the github logo
       [400, 140],
       [Math.floor(120 + 15 * s), Math.floor(84 + 17 * s)],
-      [Math.floor(360 + 11.5 * s), Math.floor(20 + 11.5 * s)], // titik fill currentColor
+      [Math.floor(360 + 11.5 * s), Math.floor(20 + 11.5 * s)], // currentColor fill point
       [212 + 15, 24 + 17],
     ]);
     expectColor(door!, RED, 'stroke lucide = color');
@@ -495,7 +495,7 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
   });
 
   // ---------------------------------------------------------------------------
-  // Fill efek (story 22): conic, noise ber-seed, mesh (canvas 2D). Deterministik: render ganda byte-identik.
+  // Effect fills (story 22): conic, seeded noise, mesh (canvas 2D). Deterministic: two renders are byte-identical.
   // ---------------------------------------------------------------------------
 
   const NIGHT = '#0B1020';
@@ -531,12 +531,12 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
     const { children } = conicBoard();
     const { png } = await run('efek-conic-donut', children, { width: 440, height: 200 });
     const [donutTop, donutBottom, donutHole, cardRight, cardBottom, cardLeft] = await pixels(png, [
-      [100, 32], // jam 12 pita donut → stop 0 (hijau)
-      [100, 168], // jam 6 → stop 0,5 (biru)
+      [100, 32], // 12 o'clock on the donut band → stop 0 (green)
+      [100, 168], // 6 o'clock → stop 0.5 (blue)
       [100, 100], // hole → white background
       [390, 150], // conic from 90°: ±122° (between 3 and 6 o clock) = first quarter (red)
-      [250, 160], // ±230° → biru
-      [320, 30], // jam 12 (360°) → biru
+      [250, 160], // ±230° → blue
+      [320, 30], // 12 o'clock (360°) → blue
     ]);
     expectColor(donutTop!, GREEN, 'donut jam 12', 24);
     expectColor(donutBottom!, BLUE, 'donut jam 6', 24);
@@ -560,7 +560,7 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
     const row = await pixels(png, Array.from({ length: 30 }, (_, i) => [60 + i, 100] as const));
     const jumps = row.slice(1).filter((p, i) => Math.abs(luma(p) - luma(row[i]!)) > 3).length;
     expect(jumps).toBeGreaterThan(5);
-    // Seed berbeda → PNG berbeda.
+    // A different seed → a different PNG.
     const a = boardDoc([tile(7, 20)], { width: 240, height: 200 });
     const b = boardDoc([tile(8, 20)], { width: 240, height: 200 });
     const ra = await render(a.doc, a.boardId, faces);
@@ -593,7 +593,7 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
     const [blobCorner, arcGap, arcBand, pathOutside] = await pixels(png, [
       [24, 24], // outside the circle (box corner) → white background
       [240 + 40, 20 + 40], // empty arc quadrant (270° → 360°) → white
-      [240 + 100 + 80, 20 + 100], // pita jam 3 → terisi
+      [240 + 100 + 80, 20 + 100], // band at 3 o'clock → filled
       [460 + 10, 20 + 10], // outside the path → white
     ]);
     expectColor(blobCorner!, WHITE, 'mesh ellipse dipotong lingkaran');
@@ -669,7 +669,7 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
       const med = (xs: number[]) => xs.sort((a, b) => a - b)[2]!;
       return { render: med(render), shot: med(shot) };
     };
-    await time(() => [{ type: 'solid', color: NIGHT }]); // pemanasan
+    await time(() => [{ type: 'solid', color: NIGHT }]); // warm-up
     const plain = await time(() => [{ type: 'solid', color: NIGHT }]);
     // The mesh color is shifted each render so the cache is not used (full cost every time).
     const fx = await time((i) => [{ type: 'solid', color: NIGHT }, meshHero(5, 4, i + 1), grain(9, 0.08)]);

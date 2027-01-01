@@ -297,7 +297,7 @@ describe('staleFixes', () => {
     expect(s.stale[0]).toMatchObject({ reason: 'stale', detail: 'board of Txt00001 changed since the check' });
     const rm = item([{ op: 'remove', id: 'Rct00001' }]);
     expect(staleFixes([rm], base, docWith({ weight: 200 })).stale).toHaveLength(1);
-    // Target hilang → stale.
+    // Target gone → stale.
     expect(staleFixes([fix], base, docOf([{ children: [] }]).doc).stale).toHaveLength(1);
     // Another board changes (a new board added) → the target board is the same → fresh.
     const other = { ...base, pages: [{ ...base.pages[0]!, children: [...base.pages[0]!.children, { ...base.pages[0]!.children[0]!, id: 'Brd00002', children: [] }] }] } as ResolvedDocument;

@@ -136,7 +136,7 @@ export const WIKI = {
   spam1: 1005,
   spam2: 1006,
   spam3: 1007, // same creator a third time → dropped (max 2 per creator)
-  png: 1008, // PNG 20 MiB → impor turunan 1920px
+  png: 1008, // 20 MiB PNG → the 1920px derivative is imported
   portrait: 1009,
   square: 1010,
   svg: 2001,

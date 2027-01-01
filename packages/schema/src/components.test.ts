@@ -484,7 +484,7 @@ describe('masterForInstance', () => {
       { type: 'frame', id: 'Mmmmmmm2', name: 'Button/ghost', layout: 'row', component: { props: [{ name: 'kind', type: 'enum', options: ['primary', 'ghost'], default: 'primary', binds: [] }], slots: [] }, variantOf: { set: 'Button', props: { kind: 'ghost' } }, children: [] },
     ];
     const doc = parse(docOf(variants));
-    // Kecocokan penuh → master variant ghost.
+    // Full match → the ghost variant master.
     const ghost = masterForInstance(doc, { componentId: 'Mmmmmmm1', variant: { kind: 'ghost' } });
     expect(ghost?.id).toBe('Mmmmmmm2');
     // No variant / no match → anchor Mmmmmmm1.

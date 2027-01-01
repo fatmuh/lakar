@@ -228,7 +228,7 @@ async function parity(label: string, ref: Buffer, exp: Buffer, artifacts = true)
   const r = await comparePngs(exp, ref, PARITY_TOLERANCE, 0);
   const ratio = r.ratio ?? 1;
   const ok = r.ratio !== undefined && withinParity(r.ratio);
-  if (process.env.LAKAR_PARITY_LOG === '1') console.info(`paritas ${label}: ${((r.ratio ?? 1) * 100).toFixed(4)}%`);
+  if (process.env.LAKAR_PARITY_LOG === '1') console.info(`parity ${label}: ${((r.ratio ?? 1) * 100).toFixed(4)}%`);
   if (!ok && artifacts) {
     mkdirSync(PARITY_OUT, { recursive: true });
     const safe = label.replace(/[^A-Za-z0-9.-]+/g, '_');
@@ -258,7 +258,7 @@ async function runCase(c: Case, mutate?: (files: CodegenFile[]) => CodegenFile[]
   return { parity: await parity(c.label, ref, exp, !mutate && !regress.dropFramePadding), warnings: out.warnings.map((w) => `${w.code} ${w.nodeId ?? '-'}`), files: out.files, ref };
 }
 
-const failMessage = (c: Case, r: CaseResult) => `${c.label}: ${(r.parity.ratio * 100).toFixed(3)}% piksel berbeda (ambang < ${PARITY_MAX_RATIO * 100}%) ${r.parity.reason ?? ''}`;
+const failMessage = (c: Case, r: CaseResult) => `${c.label}: ${(r.parity.ratio * 100).toFixed(3)}% of pixels differ (threshold < ${PARITY_MAX_RATIO * 100}%) ${r.parity.reason ?? ''}`;
 
 /**
  * Node export (master and instance as the main file): the root is a flow child, so it is wrapped in an element that mimics

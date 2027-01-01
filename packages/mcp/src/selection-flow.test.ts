@@ -53,7 +53,7 @@ async function subscribe(base: string) {
         w.forEach((f) => f());
       }
     } catch {
-      // dibatalkan
+      // cancelled
     }
   })();
   const waitFor = async (pred: (e: StreamEvent) => boolean, label: string): Promise<StreamEvent> => {

@@ -24,7 +24,7 @@ describe.skipIf(!browserInstalled)('korpus dokumen: render setiap akar halaman',
     await start();
     for (const f of readdirSync(DOC_CORPUS_ASSETS_DIR).filter((n) => n.endsWith('.png'))) {
       const id = addAsset(readFileSync(join(DOC_CORPUS_ASSETS_DIR, f)));
-      // Nama file aset = sha256 isinya; fixture merujuknya lewat assetId.
+      // Asset file name = sha256 of its content; fixtures refer to it by assetId.
       expect(`${id}.png`, `aset korpus ${f}`).toBe(f);
     }
   }, 60_000);
@@ -49,9 +49,9 @@ describe.skipIf(!browserInstalled)('korpus dokumen: render setiap akar halaman',
     expect(ids).not.toContain('InsCard2/InsBadg0');
   }, 30_000);
 
-  // v6 vektor (AD-14): ikon dirender sama dengan SVG sumbernya, dan ekspor `vectorToSvg` dirender sama dengan Lakar.
+  // v6 vectors (AD-14): an icon renders the same as its source SVG, and the `vectorToSvg` export renders the same as Lakar.
   const v6 = () => cases.filter((x) => x.label.startsWith('v6/ikon-vektor'));
-  /** Render SVG mentah di kotak putih ukuran board, screenshot elemennya. */
+  /** Render raw SVG in a white box the size of the board and screenshot its element. */
   const renderSvg = async (svg: string, w: number, h: number): Promise<Buffer> => {
     const p = currentPage();
     await p.setViewportSize({ width: w, height: h });
@@ -91,7 +91,7 @@ describe.skipIf(!browserInstalled)('korpus dokumen: render setiap akar halaman',
     const frame = board.children[0] as ResolvedFrameNode;
     const out = vectorToSvg(frame);
     expect(out.dropped).toEqual([]);
-    // Setiap atribut bertipe dan setiap entri `svg` fixture keluar lagi di SVG ekspor (AC story).
+    // Every typed attribute and every fixture `svg` entry comes out again in the exported SVG (story AC).
     const TYPED = { fillRule: 'fill-rule', strokeLinecap: 'stroke-linecap', strokeLinejoin: 'stroke-linejoin', strokeMiterlimit: 'stroke-miterlimit', strokeDasharray: 'stroke-dasharray' } as const;
     for (const p of frame.children as Record<string, unknown>[]) {
       for (const [prop, attr] of Object.entries(TYPED)) if (p[prop] !== undefined) expect(out.svg, `${String(p.id)} ${attr}`).toContain(` ${attr}="`);

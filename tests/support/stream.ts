@@ -1,7 +1,7 @@
 // `claude -p` stream-json transcript fixtures for bench tests (not part of the bench dist).
 import type { TimedLine } from '../../bench/src/stream-metrics.ts';
 
-/** Event → baris bercap waktu `i * stepMs`. */
+/** Events → lines stamped with time `i * stepMs`. */
 export const timedLines = (evs: unknown[], stepMs: number): TimedLine[] => evs.map((e, i) => ({ t: i * stepMs, line: JSON.stringify(e) }));
 
 /** An `assistant` message with one `tool_use` block. */

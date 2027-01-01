@@ -179,7 +179,7 @@ describe.skipIf(!browserInstalled)('render layout (Chromium, no daemon)', () => 
     const at = await run('grid', [g], { width: 420, height: 120 });
     near(at(g.id).width, 400);
     near(at(g.id).height, 10 + 40 + 8 + 30 + 10);
-    // Kolom: 80 | (380 - 80 - 20) / 3 = 93.33 | 186.67.
+    // Columns: 80 | (380 - 80 - 20) / 3 = 93.33 | 186.67.
     near(at(a.id).x, 10);
     near(at(a.id).y, 10);
     near(at(a.id).width, 80);
@@ -212,11 +212,11 @@ describe.skipIf(!browserInstalled)('render layout (Chromium, no daemon)', () => 
     const { result } = await render(doc, boardId, faces);
     if (!result.ok) throw new Error(JSON.stringify(result));
     const at = (id: unknown) => result.measure.nodes.find((n) => n.id === id)!;
-    // gap -8 diabaikan (tanpa margin): kolom 0 / 100 / 200, baris 0 / 30.
+    // gap -8 is ignored (no margin): columns 0 / 100 / 200, rows 0 / 30.
     near(at(tall.id).x, 0);
     near(at(tall.id).height, 60);
     near(at(plain.id).x, 100);
-    near(at(plain.id).width, 100); // tanpa width → regang selebar sel
+    near(at(plain.id).width, 100); // no width → stretches to the cell width
     near(at(plain.id).y, 0);
     near(at(hug.id).x, 200);
     near(at(hug.id).width, 30); // hug = content, not stretched
@@ -247,7 +247,7 @@ describe.skipIf(!browserInstalled)("render board height:'hug' (Chromium)", () =>
     const { result, png } = await render(doc, boardId, faces);
     if (!result.ok || !png) throw new Error(JSON.stringify(result));
     const at = (id: unknown) => result.measure.nodes.find((n) => n.id === id)!;
-    // nav 72 + hero (40 + 20 + 8 + 20 + 40 = 128) + fill (isi 30) = 230.
+    // nav 72 + hero (40 + 20 + 8 + 20 + 40 = 128) + fill (content 30) = 230.
     near(at(hero.id).height, 128);
     near(at(fill.id).height, 30);
     near(result.measure.height, 230);

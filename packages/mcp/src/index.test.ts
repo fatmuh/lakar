@@ -420,13 +420,13 @@ describe('@lakar/mcp', () => {
     const pinned = await c.callTool({ name: 'add_comment', arguments: { text: 'cek padding', nodeId: 'Bbbbbbbb' } });
     expect(JSON.parse((pinned.content as any)[0].text).thread.nodeId).toBe('Bbbbbbbb');
     expect(fake.seen.findLast((s) => s.path === '/comments/create')!.body).toEqual({ text: 'cek padding', nodeId: 'Bbbbbbbb' });
-    // Titik bebas: x,y (+pageId) diteruskan.
+    // Free point: x,y (+pageId) are forwarded.
     await c.callTool({ name: 'add_comment', arguments: { text: 'this area', x: 10, y: 20, pageId: 'Pppppppp' } });
     expect(fake.seen.findLast((s) => s.path === '/comments/create')!.body).toEqual({ text: 'this area', x: 10, y: 20, pageId: 'Pppppppp' });
     // A pin on an element inside a prototype (v22) is forwarded as it is.
     await c.callTool({ name: 'add_comment', arguments: { text: 'button', prototype: { id: 'Proto001', selector: '#cta' } } });
     expect(fake.seen.findLast((s) => s.path === '/comments/create')!.body).toEqual({ text: 'button', prototype: { id: 'Proto001', selector: '#cta' } });
-    // Error daemon terformat.
+    // Formatted daemon error.
     const bad = await c.callTool({ name: 'add_comment', arguments: { text: 'x', nodeId: 'ZZzzzz99' } });
     expect(bad.isError).toBe(true);
     expect((bad.content as any)[0].text).toContain('NOT_FOUND');
@@ -592,7 +592,7 @@ describe('@lakar/mcp', () => {
     expect(bad.isError).toBe(true);
     expect((bad.content as any[])[0].text).toContain('NOT_FOUND: paste: node Zzzzzzzz is not in document a');
     expect(PASTE_DESCRIPTION).toContain('NO_ACTIVE_DOC');
-    // kind html + width diteruskan apa adanya (story 4).
+    // kind html + width forwarded as is (story 4).
     fake.seen.length = 0;
     await c.callTool({ name: 'paste', arguments: { content: '<nav>x</nav>', parentId: 'Bbbbbbbb', kind: 'html', width: 640 } });
     expect(fake.seen.find((s) => s.path === '/viewer/paste')!.body).toEqual({ content: '<nav>x</nav>', parentId: 'Bbbbbbbb', kind: 'html', width: 640 });

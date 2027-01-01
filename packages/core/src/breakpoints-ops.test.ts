@@ -117,7 +117,7 @@ describe('update at a breakpoint address → stored override', () => {
     expect(board(r.doc, TABLET).breakpoint!.overrides!.Title001).toEqual({ color: '#FF0000' });
     expect(effective(r.doc, PHONE, `${PHONE}/Title001`)).toMatchObject({ content: 'Mobile', color: '#0000FF', size: 28 });
     expect(effective(r.doc, PHONE, `${PHONE}/Hero0001`)).toMatchObject({ layout: 'column', gap: 12 });
-    // Invers op mengembalikan map override persis.
+    // The inverse op restores the override map exactly.
     const back = await runOps(r.doc, r.inverse);
     expect({ ...back.doc, rev: doc.rev }).toEqual(doc);
   });

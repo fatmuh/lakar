@@ -21,7 +21,7 @@ describe('planSections', () => {
 
   it('zona: Sidebar hanya app, bilah bawah hanya mobile; tinggi eksplisit menang', () => {
     expect(plan('app', ['Sidebar', 'Header', 'KPI', { name: 'Tabel', height: 400 }]).map((s) => [s.zone, s.height])).toEqual([['sidebar', 280], ['flow', 56], ['flow', 140], ['flow', 400]]);
-    // Status bar mobile ditambahkan sendiri bila tidak disebut.
+    // A mobile status bar is added automatically when not named.
     expect(plan('mobile', ['Sidebar', 'Overlay / Tab bar']).map((s) => [s.key, s.zone])).toEqual([['statusBar', 'flow'], ['sidebar', 'flow'], ['tabBar', 'bottom']]);
     expect(plan('mobile', ['Status bar', 'Daftar']).map((s) => s.key)).toEqual(['statusBar', 'daftar']);
     expect(plan('landing', ['Tab bar']).map((s) => s.zone)).toEqual(['flow']);
@@ -90,7 +90,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('create_board against a real d
     expect(list).toHaveLength(2);
     const [x, y] = [list.find((b) => b.id === a), list.find((b) => b.id === second.board)];
     expect(x).toMatchObject({ name: '[WIP] Kasir / Ringkasan · app', width: 1440, height: 900, screen: 'app' });
-    // Kerangka mobile direntang sampai layar pertama penuh.
+    // The mobile skeleton stretches until the first screen is full.
     expect(y.height).toBeGreaterThanOrEqual(844);
     expect(y.height).toBeLessThanOrEqual(848);
     expect(y.x >= x.x + x.width || x.x >= y.x + y.width || y.y >= x.y + x.height).toBe(true);
@@ -129,7 +129,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('create_board against a real d
     } else if (height === 'hug') expect(b.heightMode).toBe('hug');
     else expect(b.height).toBe(height);
     expect(await tool(c, 'layout_check', {})).toContain('0 error (0 gate), 0 warning');
-    // Semua kerangka terlihat utuh: bounds terukur tidak keluar board.
+    // Every skeleton is visible in full: measured bounds stay inside the board.
     for (const s of made.sections) {
       const info = JSON.parse(await tool(c, 'inspect', { id: s.id }));
       const [x, y, w, h] = (info.node ?? info).bounds as number[];
