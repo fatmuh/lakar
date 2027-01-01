@@ -1,6 +1,6 @@
 // Design panel model for the v26 styles: filters, mask, clip shape, transform, fill position and size, highlight behind
 // text, and the file's own fonts. Pure: stored nodes in, ops out (same rules as designModel.ts).
-import type { DocOp, DocumentFont, DocumentFonts } from '@lakar/schema';
+import type { DocOp, DocumentFont, DocumentFonts, LakarDocument } from '@lakar/schema';
 import { opsFor, type DesignTarget, type FillLike, type Raw } from './designModel.js';
 import { formatNumber, parseNumber, splitHex } from './designValues.js';
 
@@ -149,17 +149,20 @@ export function parseBoxLength(text: string, size = false): number | { pct: numb
   return n === undefined ? undefined : { pct: n / 100 };
 }
 
+/** Where a fill sits without `position`: pictures that keep their proportions are centred, the rest starts top left. */
+export const defaultPosition = (fill: FillLike): 0 | { pct: number } => (fill.type === 'image' && (fill.fit === undefined || fill.fit === 'cover' || fill.fit === 'contain') ? { pct: 0.5 } : 0);
+
 /** Changes one part of `placement`; `null` takes a value away, and an empty placement is removed. */
 export function editPlacement(fill: FillLike, change: { size?: [0 | 1, unknown]; position?: [0 | 1, unknown]; repeat?: string | null }): FillLike {
   const now = { ...((fill.placement as Raw | undefined) ?? {}) };
   const pair = (key: 'size' | 'position', [i, v]: [0 | 1, unknown], other: unknown) => {
     const cur = Array.isArray(now[key]) ? [...(now[key] as unknown[])] : [other, other];
     cur[i] = v ?? other;
-    if (cur.every((x) => x === other)) delete now[key];
+    if (cur.every((x) => JSON.stringify(x) === JSON.stringify(other))) delete now[key];
     else now[key] = cur;
   };
   if (change.size) pair('size', change.size, 'auto');
-  if (change.position) pair('position', change.position, 0);
+  if (change.position) pair('position', change.position, defaultPosition(fill));
   if (change.repeat !== undefined) change.repeat === null ? delete now.repeat : (now.repeat = change.repeat);
   const { placement: _old, ...rest } = fill;
   return Object.keys(now).length ? { ...rest, placement: now } : rest;
@@ -223,6 +226,52 @@ export const parseMaxLines = (text: string): number | null | undefined => (text.
 export function fileFont(fonts: DocumentFonts | undefined, family: string | undefined): [string, DocumentFont] | undefined {
   return Object.entries(fonts ?? {}).find(([name]) => name.toLowerCase() === family?.toLowerCase());
 }
+/**
+ * Removes a font from the file. Everything that uses it moves to an installed font in the same step (the one with the same
+ * name when there is one, otherwise Inter) at the nearest weight, because text without an installed font cannot be exported.
+ */
+export function removeFontOps(doc: LakarDocument, name: string, installed: readonly { family: string; weights: readonly number[] }[]): DocOp[] {
+  const same = (v: unknown) => typeof v === 'string' && v.toLowerCase() === name.toLowerCase();
+  const to = installed.find((f) => same(f.family)) ?? installed.find((f) => f.family === 'Inter') ?? { family: 'Inter', weights: [100, 200, 300, 400, 500, 600, 700, 800, 900] };
+  const nearest = (w: number) => to.weights.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a), to.weights[0] ?? 400);
+  /** Style changes for `style`; `inherited` = the text around it uses the font. */
+  const moved = (style: Raw, inherited = false): Raw | undefined => {
+    const uses = same(style.family);
+    if (!uses && !(inherited && style.family === undefined)) return undefined;
+    const out: Raw = { ...(uses ? { family: to.family } : {}), ...(typeof style.weight === 'number' ? { weight: nearest(style.weight) } : {}) };
+    const changed = Object.entries(out).filter(([k, v]) => style[k] !== v);
+    return changed.length ? Object.fromEntries(changed) : undefined;
+  };
+  const ops: DocOp[] = [];
+  const tokens: Raw = {};
+  for (const [k, t] of Object.entries((doc.tokens ?? {}) as Record<string, { value?: unknown; modes?: Raw }>)) {
+    const modes = Object.entries(t.modes ?? {});
+    if (!same(t.value) && !modes.some(([, v]) => same(v))) continue;
+    tokens[k] = { ...t, value: same(t.value) ? to.family : t.value, ...(t.modes ? { modes: Object.fromEntries(modes.map(([m, v]) => [m, same(v) ? to.family : v])) } : {}) };
+  }
+  if (Object.keys(tokens).length) ops.push({ op: 'setTokens', tokens });
+  const walk = (n: Raw): void => {
+    const patch: Raw = { ...(n.type === 'text' ? moved(n) : undefined) };
+    const runs = runsOf(n);
+    const next = runs.map((r) => {
+      const m = moved(r.style, same(n.family));
+      return m ? { ...r, style: { ...r.style, ...m } } : r;
+    });
+    if (next.some((r, i) => r !== runs[i])) patch.runs = next;
+    const overrides = (n.overrides ?? {}) as Record<string, Raw>;
+    const changed = Object.entries(overrides).flatMap(([id, o]) => {
+      const m = o && typeof o === 'object' ? moved(o) : undefined;
+      return m ? [[id, { ...o, ...m }] as const] : [];
+    });
+    if (changed.length) patch.overrides = { ...overrides, ...Object.fromEntries(changed) };
+    if (Object.keys(patch).length) ops.push({ op: 'update', id: n.id as string, patch });
+    for (const c of listOf(n.children)) walk(c as Raw);
+    for (const list of Object.values((n.slots ?? {}) as Record<string, unknown>)) for (const c of listOf(list)) walk(c as Raw);
+  };
+  for (const p of doc.pages) for (const b of p.children) walk(b as unknown as Raw);
+  return [...ops, { op: 'setFonts', fonts: { [name]: null } }];
+}
+
 /** Weights a file font has: a range (any number in it works) or a list. */
 export function fileFontWeights(font: DocumentFont): { range: [number, number] } | { list: number[] } {
   const ranges = font.faces.flatMap((f) => (typeof f.weight === 'number' ? [] : f.weight));

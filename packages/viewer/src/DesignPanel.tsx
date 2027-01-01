@@ -14,6 +14,8 @@ import {
   clipSummary,
   editFilter,
   editMask,
+  defaultPosition,
+  removeFontOps,
   editPlacement,
   editTransform,
   fileFont,
@@ -1582,7 +1584,7 @@ function TypographyGroup({ targets, ctx, fonts, doc }: { targets: DesignTarget[]
             icon="ellipsis"
             title="Fonts in this file"
             disabled={ctx.disabled}
-            items={() => own.map((name) => ({ label: `Remove ${name}`, icon: 'trash' as const, run: () => ctx.run(() => [{ op: 'setFonts', fonts: { [name]: null } }], 'Remove font') }))}
+            items={() => own.map((name) => ({ label: `Remove ${name}`, icon: 'trash' as const, run: () => ctx.run(() => removeFontOps(doc, name, fonts), 'Remove font') }))}
           />
         )}
       </div>
@@ -1805,7 +1807,7 @@ function PlacementFields({ fill, disabled, onEdit }: { fill: FillLike; disabled:
       state={{ mixed: false, value: p[key]?.[i], resolved: p[key]?.[i] }}
       format={formatBoxLength}
       parse={(t) => parseBoxLength(t, key === 'size')}
-      placeholder={key === 'size' ? 'Auto' : '0'}
+      placeholder={key === 'size' ? 'Auto' : formatBoxLength(defaultPosition(fill))}
       disabled={disabled}
       onCommit={(v) => onEdit({ [key]: [i, v] }, key === 'size' ? 'Change fill size' : 'Change fill position')}
     />

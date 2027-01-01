@@ -26,6 +26,7 @@ import {
   pathShape,
   radiusCss,
   shapeFillLayerDecls,
+  runPaint,
   strokeOverlayDecls,
   strokeSvgSpec,
   tagResetDecls,
@@ -297,7 +298,7 @@ function liftedBackground(fills: readonly unknown[], base: string): { decls: Css
 /** Box (frame/rect/ellipse penuh): latar, radius, box-shadow, overlay stroke dalam sebagai `::after`. */
 function paintBox(ctx: TreeCtx, e: CodeElement, n: { id: string; fills?: unknown; stroke?: unknown; shadows?: unknown }, radius: string | undefined): void {
   e.decls.push(...background(ctx, e, n.fills, ctx.motion?.needs(n as AnyNode)?.liftFill), ...boxPaintDecls(n as Parameters<typeof boxPaintDecls>[0], radius));
-  const after = strokeOverlayDecls(n.stroke as Parameters<typeof strokeOverlayDecls>[0], radius);
+  const after = strokeOverlayDecls(n.stroke as Parameters<typeof strokeOverlayDecls>[0], radius, (n as { clip?: unknown }).clip === true);
   if (after) e.after = after;
 }
 
@@ -369,8 +370,9 @@ export function nodeElement(ctx: TreeCtx, n: ExpandedChildNode, parent: ParentLa
       for (const run of runs) {
         if (run.start > pos) kids.push({ kind: 'text', text: n.content.slice(pos, run.start) });
         const fam = run.style.family !== undefined ? fontFamilyCss(run.style.family) : undefined;
-        const span = el('span', `${camelName(n.name, 'text')}Run`, n.id, textRunDecls(run.style, fam), [{ kind: 'text', text: n.content.slice(run.start, run.start + run.length) }]);
-        const own = textFill(ctx, span, run.style);
+        const style = runPaint(run.style, n);
+        const span = el('span', `${camelName(n.name, 'text')}Run`, n.id, textRunDecls(style, fam), [{ kind: 'text', text: n.content.slice(run.start, run.start + run.length) }]);
+        const own = textFill(ctx, span, style);
         // The paint carries the run's background as its bottom layer.
         if (own.length) span.decls = mergeDecls([...span.decls.filter(([p]) => p !== 'background-color'), ...own]);
         kids.push(span);

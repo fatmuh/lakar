@@ -120,7 +120,7 @@ async function bundleDocumentFont(dataDir: string, dir: string, f: FlutterFontFa
   const own = typeof source.weight === 'number' ? source.weight : undefined;
   // pubspec weights are hundreds; a variable file is listed at the weight the text uses (`fontVariations` sets the exact one).
   const weight = Math.min(900, Math.max(100, Math.round((own ?? f.weight) / 100) * 100));
-  const name = `${fileSafe(f.family.toLowerCase())}-${own ?? 'variable'}-${source.style}.${source.format === 'opentype' ? 'otf' : 'ttf'}`;
+  const name = `${fileSafe(f.family.toLowerCase())}-${own ?? `variable-${(source.weight as readonly number[]).join('-')}`}-${source.style}-${face.url.slice(0, 8)}.${source.format === 'opentype' ? 'otf' : 'ttf'}`;
   const path = join(dir, 'fonts', name);
   await mkdir(join(dir, 'fonts'), { recursive: true });
   await writeFileAtomic(path, source.format === 'woff' ? woffToSfnt(asset.body) : asset.body);

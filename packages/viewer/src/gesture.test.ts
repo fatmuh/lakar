@@ -160,6 +160,13 @@ describe('resize', () => {
     expect(committedBox(node('a', s, { absolute: true }), to)).toEqual(to);
     expect(committedBox(node('i', s, { type: 'icon', absolute: true }), to)).toEqual({ x: 0, y: 5, w: 30, h: 30 });
   });
+  it('resizeOp of a stretched layer stores the size before the stretch', () => {
+    // 100 wide at x 50, drawn 1.5 times as wide around its centre: 25 to 175.
+    const n = node('n', { x: 25, y: 0, w: 150, h: 75 }, { absolute: true, x: 50, y: 12, scale: { x: 1.5, y: 1.5 } });
+    const op = resizeOp(n, n.box, { x: 25, y: 0, w: 180, h: 75 });
+    // The left edge that shows stays at 25: 55 + 60 - 180 / 2.
+    expect(op).toEqual({ op: 'update', id: 'n', patch: { width: 120, x: 55 } });
+  });
   it('resizeOp icon → size', () => {
     const n = node('i', { x: 0, y: 0, w: 24, h: 24 }, { type: 'icon' });
     expect(resizeOp(n, n.box, { x: 0, y: 0, w: 30, h: 28 })).toEqual({ op: 'update', id: 'i', patch: { size: 30 } });

@@ -1,7 +1,7 @@
 // Tes unit @lakar/codegen (matriks spec kode-2): murni, tanpa IO. Golden korpus + typecheck ada di tests/codegen.test.ts.
 import { describe, expect, it } from 'vitest';
 import { SCHEMA_VERSION, type IconGlyph, type LakarDocument } from '@lakar/schema';
-import { buildTree, declToTailwind, generateCode, iconRefs, tailwindThemeCss, tokensCss, type CodeElement } from './index.js';
+import { declDiff, buildTree, declToTailwind, generateCode, iconRefs, tailwindThemeCss, tokensCss, type CodeElement } from './index.js';
 import { camelName, pascalName } from './names.js';
 
 type AnyNode = Record<string, unknown>;
@@ -389,5 +389,13 @@ describe('breakpoint v19: media query react-css', () => {
     const comps = generateCode(responsiveDoc(), { nodeId: BOARD, target: 'react-css' });
     expect(file(comps, 'LandingHero.module.css')).toContain('@media (max-width: 390px)');
     expect(comps.warnings).toContainEqual(expect.objectContaining({ code: 'breakpoint-text-override', nodeId: 'Bp390001/Text0001' }));
+  });
+});
+
+describe('breakpoints', () => {
+  it('a new gradient on text keeps its clipping, because the shorthand resets it', () => {
+    const paint = (background: string) => [['background', background], ['-webkit-background-clip', 'text'], ['background-clip', 'text'], ['color', 'transparent']] as [string, string][];
+    expect(declDiff(paint('red'), paint('blue'))).toEqual(paint('blue').slice(0, 3));
+    expect(declDiff(paint('red'), paint('red'))).toEqual([]);
   });
 });

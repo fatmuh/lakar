@@ -10,12 +10,14 @@ const declMap = (decls: readonly CssDecl[]) => new Map(mergeDecls(decls));
 /**
  * Beda nilai akhir per properti CSS. Properti yang hilang di breakpoint ditulis `revert`: bukan replikasi
  * sempurna untuk warisan non-bawaan, tetapi perilaku paling setia yang tersedia pada CSS murni.
+ * A new `background` shorthand resets its longhands, so those are written again after it.
  */
 export function declDiff(base: readonly CssDecl[], variant: readonly CssDecl[]): CssDecl[] {
   const a = declMap(base);
   const b = declMap(variant);
   const out: CssDecl[] = [];
-  for (const [prop, value] of b) if (a.get(prop) !== value) out.push([prop, value]);
+  const repaint = b.has('background') && a.get('background') !== b.get('background');
+  for (const [prop, value] of b) if (a.get(prop) !== value || (repaint && /^(-webkit-)?background-/.test(prop))) out.push([prop, value]);
   for (const prop of a.keys()) if (!b.has(prop)) out.push([prop, 'revert']);
   return out;
 }

@@ -65,8 +65,8 @@ export const dropShadowFilters = (shadows: readonly Shadow[] | undefined): strin
  * Overlay stroke box bagian dalam: div internal dengan deklarasi `strokeOverlayDecls`, ditambahkan terakhir
  * (di atas anak). Tanpa bagian dalam → undefined.
  */
-export function strokeOverlay(d: Document, s: StrokeLike, radius: string | undefined): HTMLElement | undefined {
-  const decls = strokeOverlayDecls(s, radius);
+export function strokeOverlay(d: Document, s: StrokeLike, radius: string | undefined, clipped = false): HTMLElement | undefined {
+  const decls = strokeOverlayDecls(s, radius, clipped);
   if (!decls) return undefined;
   const el = d.createElement('div');
   applyDecls(el.style, decls);

@@ -283,6 +283,8 @@ export function uncoveredGlyphs(board: BoardNode, faces: readonly FontFaceSource
     ranges.set(k, list);
   }
   const out: UncoveredGlyph[] = [];
+  // Line breaks, other control characters, and invisible format characters draw nothing, whatever the font covers.
+  const blank = /[\p{Cc}\p{Cf}\u00A0\u2028\u2029]/u;
   for (const n of textNodes(board)) {
     const byFont = new Map<string, Set<number>>();
     for (const { text, request } of textSegments(n)) {
@@ -292,7 +294,7 @@ export function uncoveredGlyphs(board: BoardNode, faces: readonly FontFaceSource
       byFont.set(fontKey(request), seen);
       for (const ch of text) {
         const cp = ch.codePointAt(0)!;
-        if (seen.has(cp) || allow.has(cp)) continue;
+        if (seen.has(cp) || allow.has(cp) || blank.test(ch)) continue;
         seen.add(cp);
         if (!r.some(([lo, hi]) => cp >= lo && cp <= hi)) out.push({ nodeId: n.id, char: ch, codePoint: cp, request });
       }

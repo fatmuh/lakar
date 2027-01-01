@@ -1,7 +1,7 @@
 // Design panel model for v26 styles: what the fields show, and the ops they write.
 import { describe, expect, it } from 'vitest';
 import type { DesignTarget, Raw } from './designModel.js';
-import { addTextFill, CLIP_PRESETS, clipSummary, editFilter, editMask, editPlacement, editTransform, fileFont, fileFontWeights, formatBoxLength, formatFilter, highlightOf, is3d, licenseTip, MASK_START, maskSummary, parseBoxLength, parseFilter, parseMaxLines, parseScale, parseSkew, readTransform, removeFilter, setHighlight, writeTransform } from './visualModel.js';
+import { addTextFill, CLIP_PRESETS, clipSummary, editFilter, editMask, editPlacement, editTransform, fileFont, fileFontWeights, formatBoxLength, formatFilter, highlightOf, is3d, licenseTip, MASK_START, maskSummary, parseBoxLength, parseFilter, parseMaxLines, parseScale, parseSkew, readTransform, removeFilter, removeFontOps, setHighlight, writeTransform } from './visualModel.js';
 
 const t = (stored: Raw, resolved: Raw = stored): DesignTarget => ({ id: 'a', type: 'text', name: 'a', stored, resolved, parentLayout: 'column' });
 const patch = (ops: unknown[]) => (ops[0] as { patch: Raw } | undefined)?.patch;
@@ -69,6 +69,11 @@ describe('fill position and size', () => {
     expect(sized).toEqual({ ...fill, placement: { size: [24, 'auto'] } });
     expect(editPlacement(sized, { position: [1, { pct: 0.5 }], repeat: 'x' })).toEqual({ ...fill, placement: { size: [24, 'auto'], position: [0, { pct: 0.5 }], repeat: 'x' } });
     expect(editPlacement(sized, { size: [0, null] })).toEqual(fill);
+    // A picture that keeps its proportions is centred by default, so 0 is a real choice there.
+    const photo = { type: 'image', fit: 'cover', placement: { position: [{ pct: 0.3 }, 0] } };
+    expect(editPlacement(photo, { position: [0, 0] })).toEqual({ ...photo, placement: { position: [0, 0] } });
+    expect(editPlacement({ type: 'image', fit: 'cover' }, { position: [0, 10] })).toMatchObject({ placement: { position: [10, { pct: 0.5 }] } });
+    expect(editPlacement({ type: 'image', fit: 'cover', placement: { position: [10, { pct: 0.5 }] } }, { position: [0, null] })).toEqual({ type: 'image', fit: 'cover' });
   });
 });
 
@@ -109,5 +114,32 @@ describe('fonts of the file', () => {
   it('the license note names the site it came from', () => {
     expect(licenseTip({ license: 'check', source: 'example.com', faces: [] })).toBe('This font came from example.com. Make sure you’re allowed to use it.');
     expect(licenseTip({ license: 'check', faces: [] })).toMatch(/^This font was added to this file\./);
+  });
+});
+
+describe('removing a font of the file', () => {
+  const doc = (children: unknown[], tokens = {}) => ({ tokens, pages: [{ id: 'P', name: 'P', children: [{ type: 'board', id: 'B', children }] }] }) as never;
+  const installed = [{ family: 'Inter', weights: [400, 500, 700] }];
+  it('moves text, ranges, and instance overrides to an installed font in the same step', () => {
+    const ops = removeFontOps(
+      doc([
+        { type: 'text', id: 'a', content: 'abc', family: 'site sans', weight: 510, runs: [{ start: 0, length: 1, style: { weight: 800 } }] },
+        { type: 'text', id: 'b', content: 'abc', family: 'Other', runs: [{ start: 0, length: 1, style: { family: 'Site Sans' } }] },
+        { type: 'instance', id: 'c', overrides: { x: { family: 'Site Sans', color: '#000000' } } },
+        { type: 'text', id: 'd', content: 'abc' },
+      ], { 'font.sans': { type: 'fontFamily', value: 'Site Sans', modes: { Dark: 'Lora' } }, size: { type: 'fontSize', value: 12 } }),
+      'Site Sans',
+      installed,
+    );
+    expect(ops).toEqual([
+      { op: 'setTokens', tokens: { 'font.sans': { type: 'fontFamily', value: 'Inter', modes: { Dark: 'Lora' } } } },
+      { op: 'update', id: 'a', patch: { family: 'Inter', weight: 500, runs: [{ start: 0, length: 1, style: { weight: 700 } }] } },
+      { op: 'update', id: 'b', patch: { runs: [{ start: 0, length: 1, style: { family: 'Inter' } }] } },
+      { op: 'update', id: 'c', patch: { overrides: { x: { family: 'Inter', color: '#000000' } } } },
+      { op: 'setFonts', fonts: { 'Site Sans': null } },
+    ]);
+  });
+  it('keeps the name when the same font is installed', () => {
+    expect(removeFontOps(doc([{ type: 'text', id: 'a', content: 'a', family: 'Inter', weight: 510 }]), 'Inter', installed)[0]).toEqual({ op: 'update', id: 'a', patch: { weight: 500 } });
   });
 });

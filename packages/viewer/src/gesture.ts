@@ -33,6 +33,8 @@ export type GeoNode = {
   locked?: boolean | undefined;
   flipX?: boolean | undefined;
   flipY?: boolean | undefined;
+  /** How much the layer's v26 `transform` stretches it: `box` is what shows, the stored size is `box / scale`. */
+  scale?: { x: number; y: number } | undefined;
   /** Rotasi tersimpan (derajat) — titik awal gestur putar di sudut seleksi. */
   rotation?: number | undefined;
 };
@@ -377,8 +379,8 @@ export function reparentOps(node: GeoNode, box: Box, plan: DropPlan): DocOp[] {
   if (plan.kind === 'page') {
     // Node bebas: koordinat halaman; `fill` dibekukan ke ukuran terukur, constraints dilepas (tanpa parent).
     const patch: Record<string, unknown> = { position: 'absolute', x: rnd(box.x), y: rnd(box.y), constraints: null };
-    if (node.fill?.w) patch.width = rnd(box.w);
-    if (node.fill?.h) patch.height = rnd(box.h);
+    if (node.fill?.w) patch.width = rnd(box.w / (node.scale?.x ?? 1));
+    if (node.fill?.h) patch.height = rnd(box.h / (node.scale?.y ?? 1));
     return [
       { op: 'move', id: node.id, parentId: null },
       { op: 'update', id: node.id, patch },
@@ -454,18 +456,21 @@ export function moveOps(nodes: readonly GeoNode[], dx: number, dy: number): DocO
  */
 export function resizeOp(n: GeoNode, from: Box, to: Box): DocOp | undefined {
   const patch: Record<string, number> = {};
-  const w = Math.max(1, rnd(to.w));
-  const h = Math.max(1, rnd(to.h));
+  const k = n.scale ?? { x: 1, y: 1 };
+  const w = Math.max(1, rnd(to.w / k.x));
+  const h = Math.max(1, rnd(to.h / k.y));
   if (n.type === 'icon') {
     const size = Math.max(w, h);
-    if (size !== rnd(Math.max(from.w, from.h))) patch.size = size;
+    if (size !== rnd(Math.max(from.w / k.x, from.h / k.y))) patch.size = size;
   } else {
-    if (w !== rnd(from.w)) patch.width = w;
-    if (h !== rnd(from.h)) patch.height = h;
+    if (w !== rnd(from.w / k.x)) patch.width = w;
+    if (h !== rnd(from.h / k.y)) patch.height = h;
   }
   if (n.absolute) {
-    const x = rnd(n.x + to.x - from.x);
-    const y = rnd(n.y + to.y - from.y);
+    // The layer is stretched around its centre, so its stored edge moves less than the edge that shows.
+    const edge = (at: number, was: number, size: number, old: number, s: number) => at - was + ((size - old) * (1 - 1 / s)) / 2;
+    const x = rnd(n.x + edge(to.x, from.x, to.w, from.w, k.x));
+    const y = rnd(n.y + edge(to.y, from.y, to.h, from.h, k.y));
     if (x !== n.x) patch.x = x;
     if (y !== n.y) patch.y = y;
   }

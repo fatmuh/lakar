@@ -62,6 +62,7 @@ export {
   textPaint,
   frameDecls,
   frameLayout,
+  runPaint,
   strokeOverlayDecls,
   textDecls,
   textRunDecls,

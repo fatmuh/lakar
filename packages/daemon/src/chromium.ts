@@ -273,7 +273,7 @@ export class ChromiumRenderer implements RenderPort<ResolvedDocument> {
       // A document font whose file cannot be loaded (not a character outside its range, which the message already names).
       if (ownMissing.length && !result.glyphs) {
         throw new LakarError('FONT_MISSING', `The font file for ${ownMissing.map((f) => `"${f}"`).join(', ')} is missing from this file's assets or can't be read.`, {
-          hint: `Import the page again, add the font file again with setFonts, or remove the font with setFonts({${JSON.stringify(ownMissing[0])}: null}) to use an installed font.`,
+          hint: `Import the page again, add the font file again with setFonts, or change \`family\` on those texts to an installed font (${this.#opts.fonts.families().join(', ')}) and remove this one with setFonts({${JSON.stringify(ownMissing[0])}: null}).`,
           retryable: false,
         });
       }

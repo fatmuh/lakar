@@ -151,8 +151,8 @@ describe('exported code with document fonts', () => {
     const ask = (family: string, weight: number) => ({ family, weight, style: 'normal' as const, text: 'Hi there' });
     const { bundle, warnings } = await writeFlutterBundle({ dataDir: dir, registry, slug: 's', id: 'Board001', rev: 1, fonts: [ask('Woffy', 400), ask('Woffy', 700), ask('Two', 400), ask('Plain', 510), ask('Lost', 400), ask('Inter', 400)], assets: [], documentFonts });
     expect(bundle.fonts.map((f) => [f.family, f.weight, f.path.split('/').pop()])).toEqual([
-      ['Woffy', 400, 'woffy-400-normal.ttf'],
-      ['Plain', 500, 'plain-variable-normal.ttf'],
+      ['Woffy', 400, `woffy-400-normal-${w1.sha.slice(0, 8)}.ttf`],
+      ['Plain', 500, `plain-variable-100-900-normal-${t.sha.slice(0, 8)}.ttf`],
       ['Inter', 400, 'inter-400-normal.ttf'],
     ]);
     expect(await readFile(bundle.fonts[0]!.path)).toEqual(ttf);

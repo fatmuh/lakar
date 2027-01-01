@@ -111,6 +111,9 @@ function geoChild(
   if (st.locked === true) g.locked = true;
   if (st.flipX === true) g.flipX = true;
   if (st.flipY === true) g.flipY = true;
+  if ((n as { transform?: unknown }).transform !== undefined && el instanceof HTMLElement && el.offsetWidth > 0 && el.offsetHeight > 0 && g.box.w > 0 && g.box.h > 0) {
+    g.scale = { x: g.box.w / el.offsetWidth, y: g.box.h / el.offsetHeight };
+  }
   const rot = (n as { rotation?: unknown }).rotation;
   if (typeof rot === 'number' && rot) g.rotation = rot;
   // Master/instance dari dokumen tersimpan (epic komponen story 4): akar instance hasil ekspansi bertipe node master.

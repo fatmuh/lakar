@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DocumentFonts, ResolvedBoardNode } from '@lakar/schema';
 import {
-  boxPaintDecls, clipPathCss, codeTextFillDecls, documentFaces, documentFamily, effectDecls, fillLayerCss, fontFaceInit, fontRequests, maskDecls,
+  boxPaintDecls, clipPathCss, codeTextFillDecls, documentFaces, documentFamily, effectDecls, fillLayerCss, fontFaceInit, fontFamilyCss, runPaint, fontRequests, maskDecls,
   strokeOverlayDecls, textDecls, textRunDecls, uncoveredGlyphs, usedFaces,
 } from './index.js';
 
@@ -66,10 +66,31 @@ describe('v26 fills and strokes', () => {
     expect(JSON.stringify(strokeOverlayDecls(stroke, undefined))).toContain('2px dashed #2563EB');
     expect(css(boxPaintDecls({ stroke: { ...stroke, align: 'outside' } }, undefined))).toEqual({ outline: '2px dashed #2563EB', 'outline-offset': '0' });
     expect(strokeOverlayDecls({ ...stroke, align: 'outside' }, undefined)).toBeUndefined();
+    // One side only: past the edge, or wholly inside when the box clips.
+    const bottom = { ...stroke, align: 'outside' as const, sides: ['bottom' as const] };
+    expect(css(strokeOverlayDecls(bottom, undefined) ?? [])).toMatchObject({ inset: '-2px' });
+    expect(css(strokeOverlayDecls(bottom, undefined, true) ?? [])).toMatchObject({ inset: '0', 'border-bottom': '2px dashed #2563EB' });
   });
 });
 
 describe('v26 text', () => {
+  it('a highlight without its own paint keeps the gradient of the text', () => {
+    const text = { fills: [linear()] };
+    expect(runPaint({ background: '#FFFF00' }, text)).toEqual({ background: '#FFFF00', fills: text.fills });
+    expect(runPaint({ background: '#FFFF00', color: '#000000' }, text)).toEqual({ background: '#FFFF00', color: '#000000' });
+    expect(runPaint({}, text)).toEqual({});
+  });
+
+  it('font names that are not plain identifiers are quoted in code', () => {
+    expect(['Inter', 'Inter.var', '42dot', 'Proxima+Nova', 'Site Sans', 'a"b'].map((v) => fontFamilyCss(v))).toEqual(['Inter', '"Inter.var"', '"42dot"', '"Proxima+Nova"', '"Site Sans"', '"a\\"b"']);
+  });
+
+  it('line breaks and invisible characters never count as missing glyphs', () => {
+    const board = { type: 'board', id: 'B', children: [{ type: 'text', id: 'T', content: 'Hello\nyou\u200B\u00A0\u00E9', size: 10, family: 'Site Sans' }] } as unknown as ResolvedBoardNode;
+    const { faces } = documentFaces(fontRequests(board), { 'Site Sans': { license: 'check', faces: [{ assetId: 'a'.repeat(64), format: 'woff2', weight: 400, style: 'normal', unicodeRange: 'U+20-7E' }] } } as never, '/assets/');
+    expect(uncoveredGlyphs(board, faces).map((g) => g.char)).toEqual(['\u00E9']);
+  });
+
   const t = { content: 'abc', size: 16 };
   it('gradient text is clipped to the glyphs; empty fills keep the colour', () => {
     const fills = [linear()];

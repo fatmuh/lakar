@@ -593,10 +593,11 @@ describe('DesignPanel — styles from web pages (v26)', () => {
     await expectPatch(onCommit, { weight: 510 }, 'Change font weight');
     expect(onCommit).toHaveBeenCalledTimes(1);
   });
-  it('Remove takes the font out of the file', async () => {
-    const onCommit = panel([text({ family: 'Site Sans' })], true, withFonts);
+  it('Remove takes the font out of the file and moves its text to an installed one', async () => {
+    const used = { ...withFonts.doc, pages: [{ id: 'P', name: 'P', children: [{ type: 'board', id: 'B', children: [{ type: 'text', id: 'a', content: 'a', family: 'Site Sans' }] }] }] } as unknown as LakarDocument;
+    const onCommit = panel([text({ family: 'Site Sans' })], true, { ...withFonts, doc: used });
     fireEvent.click(screen.getByRole('button', { name: 'Fonts in this file' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove Site Sans' }));
-    await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'setFonts', fonts: { 'Site Sans': null } }], 'Remove font'));
+    await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { family: 'Inter' } }, { op: 'setFonts', fonts: { 'Site Sans': null } }], 'Remove font'));
   });
 });

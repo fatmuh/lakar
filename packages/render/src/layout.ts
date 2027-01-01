@@ -15,7 +15,7 @@ import type {
   ResolvedTextNode as TextNode,
 } from '@lakar/schema';
 import { cssFamily, documentFamily, textFont } from './fonts.js';
-import { boardDecls, BOARD_DEFAULT_BACKGROUND, boxPaintDecls, childLayoutDecls, frameDecls, hugBoardChild, frameLayout, isClipText, radiusCss, textDecls, textRunDecls, type ParentLayout } from './css.js';
+import { boardDecls, BOARD_DEFAULT_BACKGROUND, boxPaintDecls, childLayoutDecls, frameDecls, hugBoardChild, frameLayout, isClipText, radiusCss, runPaint, textDecls, textRunDecls, type ParentLayout } from './css.js';
 import { applyDecls, applyEffects, applyTextFills, DEFAULT_ASSET_BASE, dropShadowFilters, applyFills, strokeOverlay } from './paint.js';
 import { ellipseShape, fillLayer, pathShape, strokeSvg, type Shape } from './shape.js';
 import { iconKey, renderIconElement } from './icon.js';
@@ -194,7 +194,7 @@ function paintBox(
   const needs = needsOf(n, ctx);
   paintFills(el.style, n.fills, fillContext(el.ownerDocument, n, ctx), needs);
   applyDecls(el.style, boxPaintDecls(n, radius));
-  const overlay = n.stroke ? strokeOverlay(el.ownerDocument, n.stroke, radius) : undefined;
+  const overlay = n.stroke ? strokeOverlay(el.ownerDocument, n.stroke, radius, (n as { clip?: unknown }).clip === true) : undefined;
   if (needs?.strokePart) markPart(overlay, 'stroke');
   return overlay;
 }
@@ -263,8 +263,9 @@ function renderText(d: Document, n: TextNode, ctx: RenderContext): HTMLElement {
     if (run.start > pos) el.appendChild(d.createTextNode(n.content.slice(pos, run.start)));
     const span = d.createElement('span');
     const fam = typeof run.style.family === 'string' ? family(run.style.family) : undefined;
-    applyDecls(span.style, textRunDecls(run.style, fam));
-    applyTextFills(span.style, run.style, { assetBase: ctx.assetBase, doc: d });
+    const style = runPaint(run.style, n);
+    applyDecls(span.style, textRunDecls(style, fam));
+    applyTextFills(span.style, style, { assetBase: ctx.assetBase, doc: d });
     span.textContent = n.content.slice(run.start, run.start + run.length);
     el.appendChild(span);
     pos = run.start + run.length;

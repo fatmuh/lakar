@@ -226,13 +226,13 @@ export function fontWeightCss(v: unknown): string | undefined {
 }
 
 /**
- * font-family untuk kode: kutip minimal (nama berspasi/koma/kutip → `"…"`), token → var(). Render tidak memakai
+ * font-family untuk kode: quotes unless the name is a plain CSS identifier, token → var(). Render tidak memakai
  * ini (render memakai `cssFamily` di fonts.ts: satu keluarga terdaftar, selalu dikutip).
  */
 export function fontFamilyCss(v: unknown): string | undefined {
   if (isTokenRef(v)) return tokenVar(v);
   if (typeof v !== 'string') return undefined;
-  return /[\s,'"]/.test(v) ? `"${v}"` : v;
+  return /^-?[A-Za-z_][\w-]*$/.test(v) ? v : `"${v.replace(/["\\]/g, '\\$&')}"`;
 }
 
 /** align flex (skema) → `align-items`. */
@@ -699,6 +699,13 @@ export type TextRunLike = {
   readonly backgroundRadius?: unknown;
   readonly baselineShift?: unknown;
 };
+/**
+ * The style a formatted range is painted with. A highlight covers the gradient of the text behind it, so a range with a
+ * highlight and no paint of its own gets the text's gradient for itself.
+ */
+export const runPaint = <R extends { readonly background?: unknown; readonly color?: unknown; readonly fills?: unknown }>(style: R, text: { readonly fills?: unknown }): R =>
+  style.background !== undefined && style.color === undefined && style.fills === undefined && Array.isArray(text.fills) && text.fills.length ? { ...style, fills: text.fills } : style;
+
 export function textRunDecls(r: TextRunLike, family: string | undefined): CssDecl[] {
   const out: CssDecl[] = [];
   if (r.family !== undefined && family) out.push(['font-family', family]);
@@ -941,10 +948,11 @@ export function boxPaintDecls(
  * Overlay stroke box bagian dalam (render: div internal terakhir; kode: `::after`): absolute inset 0, border hanya
  * pada `sides`, radius sama, di atas anak. Tanpa bagian dalam → undefined.
  */
-export function strokeOverlayDecls(s: StrokeLike | undefined, radius: string | undefined): CssDecl[] | undefined {
+export function strokeOverlayDecls(s: StrokeLike | undefined, radius: string | undefined, clipped = false): CssDecl[] | undefined {
   if (!s) return undefined;
   const { inside, outside } = strokeSplit(s);
   // A dashed line past the edge is drawn whole: every side through the outline, partial sides through a widened overlay.
+  // A clipped box would cut the overlay off, so there the whole line moves inside.
   const spill = isDashed(s) ? outside : undefined;
   if (spill && strokeSides(s).length === 4) return undefined;
   const w = spill ? { css: lengthCss(s.width)! } : inside;
@@ -952,7 +960,7 @@ export function strokeOverlayDecls(s: StrokeLike | undefined, radius: string | u
   if (!w || !c) return undefined;
   const out: CssDecl[] = [
     ['position', 'absolute'],
-    ['inset', spill ? negLen(spill) : '0'],
+    ['inset', spill && !clipped ? negLen(spill) : '0'],
     ['box-sizing', 'border-box'],
     ['pointer-events', 'none'],
     ['margin', '0'],
