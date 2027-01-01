@@ -9,6 +9,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SKILL_NAMES, SKILLS_DIR, splitCode, type SkillName } from '@lakar/skills';
+import { CreateBoardInput, createBoardCode } from '../../mcp/src/create-board.ts';
 import { PhotoService, SafeNet, loadConfig, startDaemon, type RunningDaemon } from './index.js';
 import { chromiumInstalled } from '../../../tests/support/browser.ts';
 import { postJson } from '../../../tests/support/http.ts';
@@ -43,7 +44,14 @@ async function freshDoc(slug: string): Promise<string> {
   return sid;
 }
 
-const jsBlocks = async (name: SkillName) => splitCode(await readFile(join(SKILLS_DIR, `${name}.md`), 'utf8')).blocks.filter((b) => b.lang === 'js').map((b) => b.code);
+/** Blok contoh teruji; panggilan tool `create_board({json})` (pagar text) dijalankan sebagai snippet yang dibuat tool itu. */
+const CREATE_BOARD = /^create_board\((\{[^]*\})\)$/;
+const jsBlocks = async (name: SkillName) =>
+  splitCode(await readFile(join(SKILLS_DIR, `${name}.md`), 'utf8')).blocks.flatMap((b) => {
+    if (b.lang === 'js') return [b.code];
+    const call = CREATE_BOARD.exec(b.code);
+    return call ? [createBoardCode(CreateBoardInput.parse(JSON.parse(call[1]!)))] : [];
+  });
 
 /** Jalankan satu blok; kembalikan daftar masalah (kosong = lulus). */
 async function runBlock(label: string, code: string, sid: string): Promise<string[]> {

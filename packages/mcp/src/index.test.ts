@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { LAKAR_VERSION, SCHEMA_VERSION } from '@lakar/schema';
-import { EXECUTE_LANDING_REMINDER_FROM, EXPORT_CODE_DESCRIPTION, EXPORT_SVG_DESCRIPTION, GET_SELECTION_DESCRIPTION, IMPORT_URL_DESCRIPTION, LIST_DOCUMENTS_DESCRIPTION, OPEN_DOC_DESCRIPTION, PACKAGE, PASTE_DESCRIPTION, PHOTO_SEARCH_DESCRIPTION, READ_SKILL_DESCRIPTION, SERVER_INSTRUCTIONS, SET_SELECTION_DESCRIPTION, SERVER_VERSION, createLakarMcpServer, formatFonts, formatStatus } from './index.js';
+import { CREATE_BOARD_DESCRIPTION } from './create-board.js';
+import { EXECUTE_LANDING_REMINDER_FROM, EXECUTE_REMINDER_FROM, EXPORT_CODE_DESCRIPTION, EXPORT_SVG_DESCRIPTION, GET_SELECTION_DESCRIPTION, IMPORT_URL_DESCRIPTION, LIST_DOCUMENTS_DESCRIPTION, OPEN_DOC_DESCRIPTION, PACKAGE, PASTE_DESCRIPTION, PHOTO_SEARCH_DESCRIPTION, READ_SKILL_DESCRIPTION, SERVER_INSTRUCTIONS, SET_SELECTION_DESCRIPTION, SERVER_VERSION, createLakarMcpServer, formatFonts, formatStatus } from './index.js';
 import { readFile } from 'node:fs/promises';
 import { chromiumInstalled, DEFAULT_BROWSERS_PATH } from '../../../tests/support/browser.ts';
 import { testLog } from '../../../tests/support/log.ts';
@@ -303,7 +304,7 @@ describe('@lakar/mcp', () => {
     const c = await connect(url);
     const { tools } = await c.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ['create_breakpoint', 'execute', 'export', 'export_code', 'export_svg', 'get_selection', 'icon_search', 'import_url', 'inspect', 'layout_check', 'list_animation_presets', 'list_boards', 'list_breakpoints', 'list_documents', 'list_fonts', 'import_image', 'set_selection', 'open_doc', 'paste', 'write_html', 'write_prototype', 'read_prototype', 'delete_prototype', 'screenshot_prototype', 'photo_search', 'read_skill', 'redo', 'screenshot', 'status', 'undo', 'visual_diff', 'fix_check', 'list_pages', 'get_current_page', 'switch_page', 'create_page', 'get_page_tree', 'list_comments', 'add_comment', 'reply_to_comment', 'resolve_comment', 'delete_comment', 'fix_comment', 'analyze_colors', 'analyze_typography', 'analyze_clusters', 'set_breakpoint_overrides', 'set_keyframes', 'set_animation', 'set_interactions', 'get_interactions', 'list_flows', 'get_computed_styles', 'find_nodes', 'list_tokens'].sort(),
+      ['create_board', 'create_breakpoint', 'execute', 'export', 'export_code', 'export_svg', 'get_selection', 'icon_search', 'import_url', 'inspect', 'layout_check', 'list_animation_presets', 'list_boards', 'list_breakpoints', 'list_documents', 'list_fonts', 'import_image', 'set_selection', 'open_doc', 'paste', 'write_html', 'write_prototype', 'read_prototype', 'delete_prototype', 'screenshot_prototype', 'photo_search', 'read_skill', 'redo', 'screenshot', 'status', 'undo', 'visual_diff', 'fix_check', 'list_pages', 'get_current_page', 'switch_page', 'create_page', 'get_page_tree', 'list_comments', 'add_comment', 'reply_to_comment', 'resolve_comment', 'delete_comment', 'fix_comment', 'analyze_colors', 'analyze_typography', 'analyze_clusters', 'set_breakpoint_overrides', 'set_keyframes', 'set_animation', 'set_interactions', 'get_interactions', 'list_flows', 'get_computed_styles', 'find_nodes', 'list_tokens'].sort(),
     );
     expect(SERVER_VERSION).toBe(LAKAR_VERSION);
     expect(c.getServerVersion()?.version).toBe(LAKAR_VERSION);
@@ -672,21 +673,23 @@ describe('@lakar/mcp', () => {
     expect(r2.isError).toBeFalsy();
   });
 
-  it('instructions server: read_skill design-process + core + 8 domain + skill jenis layar di giliran yang sama, rencana singkat lalu bangun bertahap per seksi, zoom review; deskripsi read_skill tanpa polish', async () => {
+  it('instructions server: create_board dulu, read_skill design-process + core + 8 domain + skill jenis layar, brief singkat lalu bangun bertahap per seksi, zoom review; deskripsi read_skill tanpa polish', async () => {
     const c = await connect(url);
     const ins = c.getInstructions() ?? '';
     expect(ins).toBe(SERVER_INSTRUCTIONS);
-    expect(ins).toContain('read_skill design-process (sekali per sesi) + core + layout + typography + color + accessibility + ui + interface + writing + review + landing/mobile/webapp di giliran yang sama (paralel)');
+    // spec-fast-first-paint: kerangka dulu (create_board), baru skill; satu blok kecil per execute juga untuk mobile.
+    expect(ins).toContain('panggilan tool PERTAMA = create_board {kind, name, sections}');
+    expect(ins.indexOf('create_board')).toBeLessThan(ins.indexOf('read_skill'));
+    expect(ins).toContain('read_skill design-process (sekali per sesi) + core + layout + typography + color + accessibility + ui + interface + writing + review + landing/mobile/webapp');
     expect(ins).toMatch(/aplikasi desktop\/dashboard → webapp/);
-    // spec-progressive-live-build: canvas tumbuh live, satu execute per seksi landing.
-    expect(ins).toContain('rencana singkat, posting brief desain pendek sebelum execute pertama, dan langsung bangun bertahap supaya pengguna melihat canvas tumbuh live');
-    // spec-skeleton-live-build: skeleton dulu, lalu satu blok kecil per execute; prelude bawaan (tidak ditulis ulang).
-    expect(ins).toContain('execute pertama = board + semua seksi/area rencana');
-    expect(ins).toContain('satu blok kecil per execute');
+    expect(ins).toContain('brief desain pendek dan langsung execute blok pertama di giliran yang sama');
+    expect(ins).toContain('Satu blok kecil per execute');
+    expect(ins).toContain('untuk semua jenis dan ukuran layar');
+    expect(ins).not.toMatch(/satu board utuh untuk mobile/);
     expect(ins).toContain('jangan ditulis ulang');
     expect(ins).not.toMatch(/tiap execute diawali prelude/);
     // spec-board-hug-height: board landing hug, tinggi tidak ditebak atau dinaikkan.
-    expect(ins).toContain("board landing height:'hug' mengikuti isi, jangan isi atau naikkan tingginya");
+    expect(ins).toContain("board landing dan mobile height:'hug' mengikuti isi, jangan isi atau naikkan tingginya");
     expect(ins).not.toMatch(/ditinggikan tiap seksi/);
     expect(ins).toContain('[WIP] sampai execute penutup');
     expect(ins).not.toMatch(/2–4 untuk landing|execute besar/);
@@ -695,9 +698,10 @@ describe('@lakar/mcp', () => {
     expect(ins).toContain('buatkan landing page menggunakan lakar');
     expect(ins).toContain('open_doc {} tanpa slug');
     expect(ins).toContain('get_selection');
-    expect(ins).toMatch(/board terpilih, atau board kosong \(ubah ukuran dan nama/);
-    expect(ins).toContain('open_doc {slug} hanya bila pengguna meminta file tertentu atau file baru');
-    expect(ins.indexOf('read_skill design-process')).toBeLessThan(ins.indexOf('open_doc {}'));
+    expect(ins).toContain('Mengubah desain yang ada: tanpa create_board');
+    expect(ins).toMatch(/open_doc \{slug\} .*hanya bila pengguna meminta file tertentu atau file baru/);
+    // Board kosong terpilih dipakai ulang oleh create_board sendiri.
+    expect(CREATE_BOARD_DESCRIPTION).toMatch(/Board kosong yang terpilih atau ada di halaman dipakai ulang; board berisi tidak pernah disentuh/);
     expect(ins).not.toMatch(/\bpolish\b/);
     // spec-design-skills-emil: skill opsional disebut singkat, di luar muat wajib.
     expect(ins).toContain('Opsional: read_skill break-ui bila diminta uji data terburuk');
@@ -888,7 +892,7 @@ describe('@lakar/mcp', () => {
     expect(lines.at(-1)).toBe('execute ke-1 di sesi ini');
   });
 
-  it('jumlah execute per sesi: ke-1..3 tanpa saran, ≥ 4 pengingat mobile/app, ≥ 26 juga landing (sukses dan error), tidak diblokir', async () => {
+  it('jumlah execute per sesi: ke-1..10 tanpa saran, ≥ 11 pengingat mobile/app, ≥ 26 juga landing (sukses dan error), tidak diblokir', async () => {
     fake.seen.length = 0;
     const c = await connect(url);
     const last = (r: any) => ((r.content as any).at(-1).text as string).split('\n').at(-1);
@@ -897,21 +901,22 @@ describe('@lakar/mcp', () => {
     const e2 = await c.callTool({ name: 'execute', arguments: { code: 'boom' } });
     expect(e2.isError).toBe(true);
     expect((e2.content as any)[0].text).toMatch(/\neditId: Eeeeeeee$/);
-    // spec-skeleton-live-build: landing satu blok per execute → pengingat landing baru mulai ke-26.
+    // spec-fast-first-paint: semua jenis layar satu blok per execute → pengingat mulai ke-11 (mobile/app) dan ke-26 (landing).
+    expect([EXECUTE_REMINDER_FROM, EXECUTE_LANDING_REMINDER_FROM]).toEqual([11, 26]);
     const reminder = (n: number) =>
-      n < EXECUTE_LANDING_REMINDER_FROM
-        ? `execute ke-${n} di sesi ini · batas skill mobile (3) / app (4) termasuk perbaikan tercapai — lanjut screenshot/export; landing: lanjut satu blok per execute`
-        : `execute ke-${n} di sesi ini · melewati batas skill (mobile 3, app 4, landing blok + 1, termasuk perbaikan) — hentikan perbaikan kecil, lanjut screenshot/export`;
-    const e3 = await c.callTool({ name: 'execute', arguments: { code: 'add(null,{})', description: 'seksi' } });
-    expect(last(e3)).toBe('execute ke-3 di sesi ini');
-    const e4 = await c.callTool({ name: 'execute', arguments: { code: 'boom' } });
-    expect(e4.isError).toBe(true);
-    expect(last(e4)).toBe(reminder(4));
-    expect(EXECUTE_LANDING_REMINDER_FROM).toBe(26);
-    for (let n = 5; n <= 27; n++) {
+      n < EXECUTE_REMINDER_FROM
+        ? /^execute ke-\d+ di sesi ini$/
+        : n < EXECUTE_LANDING_REMINDER_FROM
+          ? /^execute ke-\d+ di sesi ini · satu layar mobile\/app biasanya selesai ≤ 10 execute .*lanjut satu blok per execute$/
+          : /^execute ke-\d+ di sesi ini · melewati jumlah wajar satu layar \(mobile\/app 10, landing 25\)/;
+    for (let n = 3; n <= 10; n++) expect(last(await c.callTool({ name: 'execute', arguments: { code: 'add(null,{})', description: 'seksi' } }))).toMatch(reminder(n));
+    const e11 = await c.callTool({ name: 'execute', arguments: { code: 'boom' } });
+    expect(e11.isError).toBe(true);
+    expect(last(e11)).toMatch(reminder(11));
+    for (let n = 12; n <= 27; n++) {
       const e = await c.callTool({ name: 'execute', arguments: { code: 'add(null,{})', description: 'board lagi' } });
       expect(e.isError).toBeFalsy();
-      expect(last(e)).toBe(reminder(n));
+      expect(last(e)).toMatch(reminder(n));
     }
     expect(fake.seen.filter((x) => x.path === '/execute')).toHaveLength(27);
     expect(`${reminder(4)} ${reminder(26)}`).not.toMatch(/rubrik|juri|skor|golden/i);
@@ -1067,7 +1072,7 @@ describe('@lakar/mcp', () => {
       const r = await c2.callTool({ name: 'execute', arguments: { code: '1' } });
       expect(r.isError).toBe(true);
       expect((r.content as any)[0].text).toContain('http://127.0.0.1:1');
-      expect((await c2.listTools()).tools).toHaveLength(55);
+      expect((await c2.listTools()).tools).toHaveLength(56);
     } finally {
       await c2.close();
       await deadTransport.close();

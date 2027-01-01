@@ -139,7 +139,7 @@ describe('saran', () => {
     expect(one(check({ screen: 'app', width: 400, height: 280, expectedSize: { width: 400, height: 300 }, children: [] }), 'LC-12').suggestions![0]!.label).toBe('Resize to 400×300');
     // Hug: hanya lebar yang bisa disarankan; tinggi berbeda saja → tanpa saran.
     expect(one(check({ screen: 'app', width: 400, height: 280, hug: true, expectedSize: { width: 400, height: 300 }, children: [] }), 'LC-12').suggestions).toBeUndefined();
-    expect(one(check({ width: 400, height: 1320, hug: true, children: [] }), 'LC-12').suggestions![0]!.ops).toEqual([{ op: 'update', id: expect.any(String), patch: { width: 390 } }]);
+    expect(one(check({ width: 500, height: 1320, hug: true, children: [] }), 'LC-12').suggestions![0]!.ops).toEqual([{ op: 'update', id: expect.any(String), patch: { width: 390 } }]);
   });
 
   it('LC-12 tabrakan: geser ke kanan semua board lain (jarak 80)', () => {

@@ -54,6 +54,16 @@ async function mcpClient(file: string) {
 
 const textOf = (r: { content?: unknown }) => ((r.content as { type: string; text?: string }[] | undefined)?.map((c) => c.text ?? '').join('\n') ?? '');
 
+describe('create_board di mode file (spec-fast-first-paint)', () => {
+  it('tanpa open_doc dan tanpa dukungan seleksi: kerangka tetap dibuat', async () => {
+    const c = await mcpClient(await fixture());
+    const r = await c.callTool({ name: 'create_board', arguments: { kind: 'mobile', name: 'Uji / Beranda', sections: ['Status bar', 'Header', 'Daftar'] } });
+    expect(r.isError, textOf(r)).toBeFalsy();
+    expect(JSON.parse(textOf(r).split('\n')[0]!)).toMatchObject({ reused: false, sections: [{ key: 'statusBar' }, { key: 'header' }, { key: 'daftar' }] });
+    await c.close();
+  });
+});
+
 describe('FileClient: konstruktor', () => {
   it('file hilang → error start yang jelas', () => {
     expect(() => client(join(root, 'tidakada.lakar.json'))).toThrow(/tidak bisa membaca/);
