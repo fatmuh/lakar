@@ -1,6 +1,13 @@
 // Copy as CSS (paritas Figma): deklarasi inline elemen live node dirapikan — fill solid render
 // (`linear-gradient(X, X)`) jadi warna, rgb()/rgba() jadi hex, dan deklarasi teknis render dibuang.
 
+import { documentFamily } from '@lakar/render';
+import type { LakarDocument } from '@lakar/schema';
+
+/** On the canvas a file's own font has an internal name; copied CSS uses the name people know. */
+export const realFontNames = (cssText: string, fonts: LakarDocument['fonts']): string =>
+  Object.keys(fonts ?? {}).reduce((css, name) => css.replaceAll(documentFamily(fonts, name), name), cssText);
+
 /** Deklarasi teknis render (bukan gaya desain) yang tidak ikut disalin. */
 const NOISE = new Set(['box-sizing: border-box', 'margin: 0px', 'flex: 0 0 auto', 'min-width: 0px', 'min-height: 0px', 'transform-origin: 50% 50%']);
 

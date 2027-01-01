@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { rgbToHex, tidyCss } from './copyCss.js';
+import { documentFamily } from '@lakar/render';
+import { realFontNames, rgbToHex, tidyCss } from './copyCss.js';
+
+it("a file's own font is copied under its real name", () => {
+  const fonts = { 'Site Sans': { license: 'check' as const, faces: [{ assetId: 'a'.repeat(64), format: 'woff2' as const, weight: 400, style: 'normal' as const }] } };
+  const shown = documentFamily(fonts, 'Site Sans');
+  expect(shown).not.toBe('Site Sans');
+  expect(realFontNames(`font-family: "${shown}", sans-serif;`, fonts)).toBe('font-family: "Site Sans", sans-serif;');
+  expect(realFontNames('font-family: Inter;', undefined)).toBe('font-family: Inter;');
+});
 
 describe('tidyCss', () => {
   it('fill solid jadi warna hex, deklarasi teknis dibuang', () => {

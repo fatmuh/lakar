@@ -4813,6 +4813,48 @@ button.panel-tab:hover {
   flex: 1 1 0;
   min-width: 0;
 }
+.dp-fx-row > .dp-grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
+/* Amount of a filter, same box as a number field. */
+.dp-fx-value.dp-inline {
+  flex: 0 0 64px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: var(--input);
+}
+.dp-fx-value.dp-inline:focus {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.dp-labeled {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dp-labeled > .dp-paint {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.dp-tag {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 10px;
+  line-height: 14px;
+  cursor: help;
+}
+.paint-place {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.color-picker .paint-place {
+  margin: 0 12px;
+}
 /* Editor efek terindentasi di bawah barisnya (seperti .dp-fill-editor). */
 .dp-fx-edit {
   display: flex;

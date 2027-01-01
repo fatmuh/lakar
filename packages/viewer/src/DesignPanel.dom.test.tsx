@@ -295,7 +295,7 @@ describe('DesignPanel — Fill & Effects', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add effect' }));
     const menu = await screen.findByRole('menu');
     const items = within(menu).getAllByRole('menuitem');
-    expect(items.map((i) => i.textContent)).toEqual(['Drop shadow', 'Inner shadow', 'Layer blur', 'Background blur']);
+    expect(items.map((i) => i.textContent)).toEqual(['Drop shadow', 'Inner shadow', 'Layer blur', 'Background blur', 'Filter', 'Background filter', 'Mask', 'Clip shape', 'Transform']);
     expect((items[2] as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Background blur' }));
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch: { backdropBlur: 8 } }], 'Add background blur'));
@@ -492,5 +492,111 @@ describe('DesignPanel tanpa seleksi — seksi Page (paritas Figma)', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'setPageBackground', id: 'Page0001', background: '#F5F5F5' }], 'Change page background'));
     fireEvent.click(screen.getByRole('button', { name: 'Reset background' }));
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'setPageBackground', id: 'Page0001', background: null }], 'Reset page background'));
+  });
+});
+describe('DesignPanel — styles from web pages (v26)', () => {
+  const text = (stored: Raw) => t('a', { content: 'Hello there', size: 16, ...stored }, { type: 'text' });
+  const type = (label: string, value: string) => {
+    const el = screen.getByLabelText(label);
+    fireEvent.change(el, { target: { value } });
+    fireEvent.blur(el);
+  };
+  const expectPatch = (onCommit: ReturnType<typeof panel>, patch: Raw, label: string) => waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: 'a', patch }], label));
+
+  it('filters: a row per filter to change and remove; background filters have their own list', async () => {
+    const onCommit = panel([t('a', { filters: [{ type: 'brightness', value: 1.2 }, { type: 'sepia', value: 1 }], backdropFilters: [{ type: 'blur', value: 8 }] })]);
+    expect((screen.getByLabelText('Brightness amount') as HTMLInputElement).value).toBe('120%');
+    expect((screen.getByLabelText('Blur amount') as HTMLInputElement).value).toBe('8px');
+    type('Brightness amount', '150');
+    await expectPatch(onCommit, { filters: [{ type: 'brightness', value: 1.5 }, { type: 'sepia', value: 1 }] }, 'Change filter');
+  });
+  it('filters: "−" removes one', async () => {
+    const onCommit = panel([t('a', { backdropFilters: [{ type: 'blur', value: 8 }] })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove blur' }));
+    await expectPatch(onCommit, { backdropFilters: null }, 'Remove filter');
+  });
+  it('the "+" menu adds a transform, and a used one is off', async () => {
+    const onCommit = panel([t('a', { mask: { layers: [{ type: 'image', assetId: 'a'.repeat(64), fit: 'cover' }] } })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add effect' }));
+    expect(await screen.findByRole('menuitem', { name: 'Mask' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Transform' }));
+    await expectPatch(onCommit, { transform: { matrix: [1.1, 0, 0, 1.1, 0, 0] } }, 'Add transform');
+  });
+  it('mask and clip shape: shown, changed and removed', async () => {
+    const onCommit = panel([t('a', { mask: { layers: [{ type: 'linear', angle: 0, stops: [] }, { type: 'linear', angle: 90, stops: [] }] }, clipPath: { type: 'path', d: 'M0 0L9 0L9 9Z' } })]);
+    expect(screen.getByText('2 layers')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Clip shape' })).toHaveTextContent('Custom shape');
+    pickOption(screen.getByRole('combobox', { name: 'Clip shape' }), 'ellipse');
+    await expectPatch(onCommit, { clipPath: { type: 'ellipse', radius: [{ pct: 0.5 }, { pct: 0.5 }] } }, 'Change clip shape');
+  });
+  it('transform: scale and skew for a flat one, "Custom 3D" with only Remove for 3D', async () => {
+    const onCommit = panel([t('a', { transform: { matrix: [1.5, 0, 0, 1, 0, 0] } })]);
+    expect((screen.getByLabelText('Scale X') as HTMLInputElement).value).toBe('150%');
+    type('Scale Y', '50%');
+    await expectPatch(onCommit, { transform: { matrix: [1.5, 0, 0, 0.5, 0, 0] } }, 'Change transform');
+  });
+  it('transform: 3D', async () => {
+    const onCommit = panel([t('a', { transform: { matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -0.002, 0, 0, 0, 1] } })]);
+    expect(screen.getByText('Custom 3D')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Scale X')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove transform' }));
+    await expectPatch(onCommit, { transform: null }, 'Remove transform');
+  });
+  it('stroke style: dashed is stored, solid is not', async () => {
+    const stroke = { color: '#000000', width: 1, align: 'inside' };
+    const onCommit = panel([t('a', { stroke: { ...stroke, style: 'dashed' } })]);
+    pickOption(screen.getByRole('combobox', { name: 'Style' }), 'solid');
+    await expectPatch(onCommit, { stroke }, 'Change stroke style');
+  });
+  it('fill: position, size and repeat in the fill editor', async () => {
+    const fill = { type: 'linear', angle: 0, stops: [{ offset: 0, color: '#000000' }, { offset: 1, color: '#FFFFFF' }] };
+    const onCommit = panel([t('a', { fills: [fill] })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit fill' }));
+    type('Fill width', '50%');
+    await expectPatch(onCommit, { fills: [{ ...fill, placement: { size: [{ pct: 0.5 }, 'auto'] } }] }, 'Change fill size');
+  });
+  it('text: a gradient fill replaces the color row; "+" starts from the text color', async () => {
+    const onCommit = panel([text({ color: '#112233' })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add gradient fill' }));
+    await expectPatch(onCommit, { fills: [{ type: 'linear', angle: 90, stops: [{ offset: 0, color: '#112233' }, { offset: 1, color: '#3B82F6' }] }] }, 'Add fill');
+  });
+  it('text: highlight, max lines and line breaks', async () => {
+    const onCommit = panel([text({ maxLines: 3, runs: [{ start: 0, length: 5, style: { background: '#BFDBFE' } }] })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove highlight' }));
+    await expectPatch(onCommit, { runs: null }, 'Remove highlight');
+  });
+  it('text: an empty max lines field removes the limit', async () => {
+    const onCommit = panel([text({ maxLines: 3 })]);
+    type('Max lines', '');
+    await expectPatch(onCommit, { maxLines: null }, 'Change max lines');
+  });
+  it('text: Balance', async () => {
+    const onCommit = panel([text({})]);
+    pickOption(screen.getByRole('combobox', { name: 'Line breaks' }), 'balance');
+    await expectPatch(onCommit, { wrapStyle: 'balance' }, 'Change line breaks');
+  });
+
+  const fonts = { 'Site Sans': { license: 'check', source: 'example.com', faces: [{ assetId: 'a'.repeat(64), format: 'woff2', weight: [200, 800], style: 'normal' }] } };
+  const withFonts = { doc: { ...DOC, fonts } as unknown as LakarDocument, fonts: [{ family: 'Inter', weights: [400, 700], styles: ['normal'] }] };
+
+  it('font picker: the file’s fonts come first, with a license note', async () => {
+    panel([text({ family: 'Site Sans' })], true, withFonts);
+    expect(screen.getByText('Check license')).toHaveAttribute('title', 'This font came from example.com. Make sure you’re allowed to use it.');
+    fireEvent.click(screen.getByRole('combobox', { name: 'Font family' }));
+    const list = screen.getByRole('listbox');
+    expect([...list.children].map((c) => c.textContent)).toEqual(['From this file', 'Site Sans', 'Installed', 'Inter']);
+  });
+  it('a variable font takes any weight in its range', async () => {
+    const onCommit = panel([text({ family: 'Site Sans' })], true, withFonts);
+    type('Weight', '900');
+    type('Weight', '510');
+    await expectPatch(onCommit, { weight: 510 }, 'Change font weight');
+    expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+  it('Remove takes the font out of the file', async () => {
+    const onCommit = panel([text({ family: 'Site Sans' })], true, withFonts);
+    fireEvent.click(screen.getByRole('button', { name: 'Fonts in this file' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove Site Sans' }));
+    await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'setFonts', fonts: { 'Site Sans': null } }], 'Remove font'));
   });
 });
