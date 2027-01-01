@@ -1,6 +1,6 @@
-// ShareDialog (plan-share-link-ui): alur mount (list→auto-create), toggle izin → PATCH optimistic
-// (gagal → revert + error), Expires select → expiresAt, Revoke dua langkah, Update snapshot → refresh.
-// Daemon diganti `dom().daemon` (FakeDaemon) per route `/viewer/*`.
+// ShareDialog (plan-share-link-ui): mount flow (list→auto-create), permission toggle → optimistic PATCH
+// (failure → revert + error), Expires select → expiresAt, two-step Revoke, Update snapshot → refresh.
+// The daemon is `dom().daemon` (FakeDaemon) per `/viewer/*` route.
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ShareDialog } from './ShareDialog';
@@ -21,7 +21,7 @@ const link = (over: Partial<ShareLink> = {}): ShareLink => ({
   ...over,
 });
 
-/** Pasang route GET shares; `shares()` dipanggil ulang tiap fetch (reload sesudah aksi). */
+/** Install the GET shares route; `shares()` is called again on each fetch (reload after actions). */
 function stubList(shares: () => ShareLink[] | ShareLink, configured = true) {
   dom()
     .daemon.on('GET', `/viewer/docs/${SLUG}/shares`, () => {
@@ -31,7 +31,7 @@ function stubList(shares: () => ShareLink[] | ShareLink, configured = true) {
 }
 
 describe('ShareDialog', () => {
-  it('cloud tidak dikonfigurasi → pesan not configured + Done, tanpa aksi lain', async () => {
+  it('cloud not configured → not configured message + Done, no other actions', async () => {
     stubList(() => [], false);
     renderUi(<ShareDialog slug={SLUG} onClose={vi.fn()} />);
     expect(await screen.findByText(/is disabled on this machine/)).toBeInTheDocument();
@@ -39,7 +39,7 @@ describe('ShareDialog', () => {
     expect(dom().daemon.find('POST', /^\/viewer\/docs\//)).toHaveLength(0);
   });
 
-  it('share aktif: URL di field, "This link", meta views/boards, footer tanpa nama host', async () => {
+  it('active share: URL in the field, "This link", views/boards meta, footer without host name', async () => {
     stubList(() => link());
     renderUi(<ShareDialog slug={SLUG} onClose={vi.fn()} />);
     const input = await screen.findByLabelText<HTMLInputElement>('Share link');
@@ -50,7 +50,7 @@ describe('ShareDialog', () => {
     expect(screen.queryByText(/Stored on/)).toBeNull();
   });
 
-  it('tanpa link: auto POST share lalu list ulang → link baru tampil', async () => {
+  it('no link: auto POST share then list again → the new link shows', async () => {
     let created = false;
     stubList(() => (created ? [link({ token: 'tok_baru', url: 'https://share.example/s/tok_baru' })] : []));
     dom()
@@ -63,7 +63,7 @@ describe('ShareDialog', () => {
     expect(dom().daemon.find('POST', `/viewer/docs/${SLUG}/share`)).toHaveLength(1);
   });
 
-  it('toggle Can comment → PATCH permissions; gagal → revert + pesan error', async () => {
+  it('toggle Can comment → PATCH permissions; failure → revert + error message', async () => {
     stubList(() => link());
     let patchOk = true;
     dom()
@@ -78,7 +78,7 @@ describe('ShareDialog', () => {
     await waitFor(() => expect(dom().daemon.find('PATCH', /^\/viewer\/shares\/tok_a$/)).toHaveLength(1));
     expect(dom().daemon.find('PATCH', /^\/viewer\/shares\/tok_a$/)[0]!.body).toEqual({ permissions: { comment: false } });
     expect(sw).toHaveAttribute('aria-checked', 'false');
-    // Gagal → kembali ke false + error tampil.
+    // Failure → back to false + the error shows.
     patchOk = false;
     await user.click(sw);
     await waitFor(() => expect(dom().daemon.find('PATCH', /^\/viewer\/shares\/tok_a$/)).toHaveLength(2));
@@ -96,7 +96,7 @@ describe('ShareDialog', () => {
     await waitFor(() => expect(dom().daemon.find('PATCH', /^\/viewer\/shares\//)[0]?.body).toEqual({ expiresAt: null }));
   });
 
-  it('link kedaluwarsa → select Expires menampilkan "Expired" (bukan bucket menyesatkan)', async () => {
+  it('expired link → the Expires select shows "Expired" (not a misleading bucket)', async () => {
     stubList(() => link({ expiresAt: new Date(Date.now() - 1000).toISOString() }));
     renderUi(<ShareDialog slug={SLUG} onClose={vi.fn()} />);
     const sel = await screen.findByLabelText('Link expiry');
@@ -104,11 +104,11 @@ describe('ShareDialog', () => {
     expect(sel).toHaveTextContent('Expired');
     fireEvent.click(sel);
     expect(screen.getByRole('option', { name: 'Expired' })).toHaveAttribute('aria-disabled', 'true');
-    // Chip "Expired" di baris link tetap tampil.
+    // The "Expired" chip on the link row still shows.
     expect(screen.getAllByText('Expired').length).toBeGreaterThan(0);
   });
 
-  it('Revoke dua langkah → DELETE → baris hilang; link lain pindah jadi "this link"', async () => {
+  it('two-step Revoke → DELETE → the row goes; the other link becomes "this link"', async () => {
     let revoked = false;
     stubList(() => [link(), link({ token: 'tok_b', url: 'https://share.example/s/tok_b' })].filter((s) => !(revoked && s.token === 'tok_a')));
     dom()
@@ -121,11 +121,11 @@ describe('ShareDialog', () => {
     await user.click(revoke);
     await user.click(screen.getByRole('button', { name: 'Yes, revoke' }));
     await waitFor(() => expect(dom().daemon.find('DELETE', /^\/viewer\/shares\/tok_a$/)).toHaveLength(1));
-    // List reload: tok_b jadi "this link" pertama yang tersisa.
+    // List reload: tok_b becomes the first remaining "this link".
     expect(await screen.findByDisplayValue('https://share.example/s/tok_b')).toBeInTheDocument();
   });
 
-  it('Update snapshot → POST refresh {slug}; catatan berubah "updated just now"', async () => {
+  it('Update snapshot → POST refresh {slug}; the note changes to "updated just now"', async () => {
     stubList(() => link());
     dom()
       .daemon.on('POST', /^\/viewer\/shares\/tok_a\/refresh$/, () => ({ token: 'tok_a', url: 'https://share.example/s/tok_a', boards: 1 }));
@@ -137,22 +137,22 @@ describe('ShareDialog', () => {
   });
 });
 
-// ---- Sign-in CTA (story D): cloud terkonfigurasi tapi belum sign-in → CTA menggantikan "not configured". ----
+// ---- Sign-in CTA (story D): cloud configured but not signed in → the CTA replaces "not configured". ----
 
 describe('ShareDialog — sign-in CTA', () => {
   const USER = { id: 'u-1', email: 'adi@example.com', name: 'Adi' };
 
   const authStatus = (status: () => unknown) => dom().daemon.on('GET', '/viewer/auth/status', status);
-  /** Daftar share ditolak service karena kredensial — kondisi yang memicu fase `signin` saat signed-out. */
+  /** The share list is rejected by the service for credentials — what triggers the `signin` phase when signed out. */
   const AUTH_FAIL = () => fail('EXPORT_FAILED', 502, 'service share menolak GET /api/shares: HTTP 401 — periksa LAKAR_CLOUD_KEY');
-  /** Jendela kosong palsu untuk `window.open('about:blank')` — URL OAuth diisi sesudah fetch. */
+  /** Fake blank window for `window.open('about:blank')` — the OAuth URL is filled in after the fetch. */
   const popup = () => {
     const w = { location: { href: '' }, close: vi.fn() };
     vi.spyOn(window, 'open').mockReturnValue(w as unknown as Window);
     return w;
   };
 
-  it('signed out + daftar share ditolak auth → CTA; 1 provider → klik buka jendela kosong → isi URL → waiting', async () => {
+  it('signed out + share list rejected by auth → CTA; 1 provider → click opens a blank window → fill URL → waiting', async () => {
     dom().daemon.on('GET', `/viewer/docs/${SLUG}/shares`, () => {
       throw AUTH_FAIL();
     });
@@ -164,15 +164,15 @@ describe('ShareDialog — sign-in CTA', () => {
     await user.click(cta);
     await waitFor(() => expect(dom().daemon.find('POST', '/viewer/auth/start')).toHaveLength(1));
     expect(dom().daemon.find('POST', '/viewer/auth/start')[0]!.body).toEqual({ provider: 'google' });
-    // Jendela kosong dibuka sinkron (user activation) lalu diarahkan ke URL OAuth.
+    // A blank window opens synchronously (user activation) then is sent to the OAuth URL.
     expect(window.open).toHaveBeenCalledWith('about:blank', '_blank');
     expect(w.location.href).toBe('https://cloud.example/oauth/google/start?return_to=x');
     expect(await screen.findByText(/Waiting for sign-in in your browser/)).toBeInTheDocument();
-    // Tidak ada auto-create selama belum sign-in.
+    // No auto-create while not signed in.
     expect(dom().daemon.find('POST', `/viewer/docs/${SLUG}/share`)).toHaveLength(0);
   });
 
-  it('signed out tapi daftar share tetap menjawab (admin key era) → alur share normal, tanpa CTA', async () => {
+  it('signed out but the share list still answers (admin key era) → normal share flow, no CTA', async () => {
     stubList(() => link());
     authStatus(() => ({ signedIn: false, configured: true, providers: ['google'] }));
     renderUi(<ShareDialog slug={SLUG} onClose={vi.fn()} />);
@@ -180,7 +180,7 @@ describe('ShareDialog — sign-in CTA', () => {
     expect(screen.queryByRole('button', { name: /Sign in/ })).toBeNull();
   });
 
-  it('POST start gagal → error tampil + jendela kosong ditutup (tidak nyangkut di waiting)', async () => {
+  it('POST start fails → the error shows + the blank window is closed (not stuck waiting)', async () => {
     dom().daemon.on('GET', `/viewer/docs/${SLUG}/shares`, () => {
       throw AUTH_FAIL();
     });
@@ -196,7 +196,7 @@ describe('ShareDialog — sign-in CTA', () => {
     expect(screen.queryByText(/Waiting for sign-in/)).toBeNull();
   });
 
-  it('window.open diblokir (null) → error "Allow pop-ups", tetap di CTA tanpa fetch start', async () => {
+  it('window.open blocked (null) → "Allow pop-ups" error, stays on the CTA without a start fetch', async () => {
     dom().daemon.on('GET', `/viewer/docs/${SLUG}/shares`, () => {
       throw AUTH_FAIL();
     });
@@ -220,7 +220,7 @@ describe('ShareDialog — sign-in CTA', () => {
     expect(screen.getByRole('button', { name: 'Continue with GitHub' })).toBeInTheDocument();
   });
 
-  it('workspace cloud (/status cloud:true) → catatan web app, tanpa CTA sign-in / tombol provider', async () => {
+  it('cloud workspace (/status cloud:true) → web app note, no sign-in CTA / provider buttons', async () => {
     dom().daemon.on('GET', `/viewer/docs/${SLUG}/shares`, () => {
       throw AUTH_FAIL();
     });
@@ -233,7 +233,7 @@ describe('ShareDialog — sign-in CTA', () => {
     expect(dom().daemon.find('POST', '/viewer/auth/start')).toHaveLength(0);
   });
 
-  it('tanpa OAuth diiklankan (hanya email) → CTA mengarahkan ke Settings → Connections', async () => {
+  it('no OAuth advertised (email only) → the CTA points to Settings → Connections', async () => {
     dom().daemon.on('GET', `/viewer/docs/${SLUG}/shares`, () => {
       throw AUTH_FAIL();
     });
@@ -245,7 +245,7 @@ describe('ShareDialog — sign-in CTA', () => {
     expect(location.hash).toBe('#/settings/connections');
   });
 
-  it('SSE auth{signedIn:true} saat CTA terbuka → refetch → alur share normal (auto-create)', async () => {
+  it('SSE auth{signedIn:true} while the CTA is open → refetch → normal share flow (auto-create)', async () => {
     let signedIn = false;
     let created = false;
     authStatus(() => (signedIn ? { signedIn: true, configured: true, host: 'cloud.example', user: USER } : { signedIn: false, configured: true, providers: ['google'] }));
@@ -266,7 +266,7 @@ describe('ShareDialog — sign-in CTA', () => {
     expect(dom().daemon.find('POST', `/viewer/docs/${SLUG}/share`)).toHaveLength(1);
   });
 
-  it('SSE auth{signedIn:false} saat ready → boot ulang → daftar ditolak auth → kembali ke CTA', async () => {
+  it('SSE auth{signedIn:false} while ready → boot again → list rejected by auth → back to the CTA', async () => {
     let authed = true;
     authStatus(() => (authed ? { signedIn: true, configured: true, host: 'cloud.example', user: USER } : { signedIn: false, configured: true, providers: ['google'] }));
     dom().daemon.on('GET', `/viewer/docs/${SLUG}/shares`, () => {

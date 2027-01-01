@@ -1,5 +1,5 @@
-// Dialog Import CSS variables (spec-design-batch item 1, desain ui-polish-batch.pen o5ewg kartu 2–3): state kosong,
-// bukan CSS, semua entri dilewati (0 token, n dilewati + alasan), dan impor satu batch op dengan ringkasan jumlah.
+// Import CSS variables dialog (spec-design-batch item 1, design ui-polish-batch.pen o5ewg cards 2–3): empty state,
+// not CSS, every entry skipped (0 tokens, n skipped + reasons), and import as one op batch with a count summary.
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { DocOp, LakarDocument } from '@lakar/schema';
@@ -19,21 +19,21 @@ function dialog(initialCss?: string) {
 }
 
 describe('ImportCssDialog — state (desain o5ewg)', () => {
-  it('kosong: petunjuk paste/drop + footer "Waiting for CSS"; Import nonaktif', () => {
+  it('empty: paste/drop hint + "Waiting for CSS" footer; Import disabled', () => {
     dialog();
     expect(screen.getByText('Paste a stylesheet or drop a .css file')).toBeTruthy();
     expect(screen.getByText('Waiting for CSS')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('JSON ditempel → "This doesn\'t look like CSS" (sesudah jeda parse)', async () => {
+  it('pasted JSON → "This doesn\'t look like CSS" (after the parse delay)', async () => {
     const t = dialog();
     t.paste('{"colors": {"bg": {"$value": "#fff"}}}');
     expect(await screen.findByText("This doesn't look like CSS")).toBeTruthy();
     expect(screen.getByText('0 tokens')).toBeTruthy();
   });
 
-  it('semua entri dilewati → "Nothing to import — n entries skipped" dengan baris + alasan', async () => {
+  it('every entry skipped → "Nothing to import — n entries skipped" with lines + reasons', async () => {
     const t = dialog();
     t.paste('.dark {\n  --fg: #f2f2f2;\n}\n:root {\n  --shadow-card: 0 8px 24px #0003;\n}');
     expect(await screen.findByText('Nothing to import — 2 entries skipped')).toBeTruthy();
@@ -41,7 +41,7 @@ describe('ImportCssDialog — state (desain o5ewg)', () => {
     expect(screen.getByText('Only :root and [data-theme="…"] blocks are imported.')).toBeTruthy();
   });
 
-  it('Import: satu batch op (setTokenModes + setTokens) dengan ringkasan jumlah dan CSS sumber; dialog tertutup', async () => {
+  it('Import: one op batch (setTokenModes + setTokens) with a count summary and the source CSS; the dialog closes', async () => {
     const css = ':root { --colors-bg: #ffffff; }\n[data-theme="dark"] { --colors-bg: #0f0f0f; }';
     const t = dialog(css);
     const btn = await screen.findByRole('button', { name: 'Import 1 token' });
@@ -52,7 +52,7 @@ describe('ImportCssDialog — state (desain o5ewg)', () => {
     expect('ops' in built && built.ops.map((o) => o.op)).toEqual(['setTokenModes', 'setTokens']);
   });
 
-  it('drag berkas di atas dialog → overlay "Drop the .css file to read it"', () => {
+  it('dragging a file over the dialog → "Drop the .css file to read it" overlay', () => {
     dialog();
     const body = document.querySelector('.css-import-dialog .code-body')!;
     fireEvent.dragOver(body, { dataTransfer: { types: ['Files'], dropEffect: 'none' } });

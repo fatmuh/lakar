@@ -1,5 +1,5 @@
-// Seksi Theme di tab Design (spec-viewer-merged-design-tab): menu "⋯" berisi Import (CSS variables, DTCG tokens),
-// export token (Copy tokens as CSS, Export/Copy DTCG JSON), dan aksi mode; seksi harus dibuka lewat header dulu.
+// Theme section in the Design tab (spec-viewer-merged-design-tab): the "⋯" menu holds Import (CSS variables, DTCG tokens),
+// token export (Copy tokens as CSS, Export/Copy DTCG JSON), and mode actions; the section must first be opened from the header.
 import { describe, expect, it, vi } from 'vitest';
 import type { DocOp, LakarDocument } from '@lakar/schema';
 import { dtcgTokensJson, tokensCss } from '@lakar/codegen';
@@ -28,17 +28,17 @@ function renderSection() {
 }
 
 describe('ThemeSection: header + menu aksi', () => {
-  it('collapsed menampilkan ringkasan jumlah token ("N tokens"); klik membuka isi', async () => {
+  it('collapsed shows a token count summary ("N tokens"); clicking opens the content', async () => {
     const t = renderSection();
     const head = t.getByRole('button', { name: /^Theme\d+ tokens/ });
     expect(head.textContent).toContain('2 tokens');
     await t.user.click(head);
-    // Mode switch + grup jenis token tampil.
+    // Mode switch + token type groups show.
     t.getByRole('radiogroup', { name: 'Token mode' });
     t.getByRole('button', { name: /^Color/ });
   });
 
-  it('menu ⋯: Import CSS variables… dan Import variables (.json)… memanggil callback masing-masing', async () => {
+  it('⋯ menu: Import CSS variables… and Import variables (.json)… call their callbacks', async () => {
     const t = renderSection();
     await t.user.click(t.getByRole('button', { name: 'Theme actions' }));
     await t.user.click(t.getByRole('menuitem', { name: 'Import CSS variables…' }));
@@ -62,7 +62,7 @@ describe('ThemeSection: header + menu aksi', () => {
     expect(await navigator.clipboard.readText()).toBe(dtcgTokensJson(DOC));
   });
 
-  it('menu ⋯: Rename mode… membuka input yang mengirim ops rename', async () => {
+  it('⋯ menu: Rename mode… opens an input that sends rename ops', async () => {
     const t = renderSection();
     await t.user.click(t.getByRole('button', { name: /^Theme\d+ tokens/ }));
     await t.user.click(t.getByRole('button', { name: 'Theme actions' }));
@@ -74,9 +74,9 @@ describe('ThemeSection: header + menu aksi', () => {
   });
 });
 
-// spec-design-batch item 1 (desain ui-polish-batch.pen o5ewg kartu 1): dua tombol header + Copy instan → toast.
-describe('ThemeSection: tombol header Import CSS variables + Copy tokens as CSS', () => {
-  it('Import CSS variables membuka dialog; tooltip terhubung lewat aria-describedby', async () => {
+// spec-design-batch item 1 (design ui-polish-batch.pen o5ewg card 1): two header buttons + instant Copy → toast.
+describe('ThemeSection: Import CSS variables + Copy tokens as CSS header buttons', () => {
+  it('Import CSS variables opens the dialog; the tooltip is connected through aria-describedby', async () => {
     const t = renderSection();
     const btn = t.getByRole('button', { name: /^Import CSS variables/ });
     expect(btn.getAttribute('aria-describedby')).toBe('theme-import-tip');
@@ -85,18 +85,18 @@ describe('ThemeSection: tombol header Import CSS variables + Copy tokens as CSS'
     expect(t.onImportCss).toHaveBeenCalledTimes(1);
   });
 
-  it('Copy tokens as CSS: salin tokensCss ke clipboard + toast "Copied N tokens as CSS · M modes" 4 dtk', async () => {
+  it('Copy tokens as CSS: copies tokensCss to the clipboard + "Copied N tokens as CSS · M modes" toast for 4 s', async () => {
     const onToast = vi.fn();
     const t = renderUi(<ThemeSection doc={DOC} rev={1} editable onCommit={vi.fn(async () => true)} onImportCss={vi.fn()} onToast={onToast} />);
     await t.user.click(t.getByRole('button', { name: 'Copy tokens as CSS' }));
     await vi.waitFor(() => expect(onToast).toHaveBeenCalledTimes(1));
     expect(onToast.mock.calls[0]![0]).toEqual({ message: 'Copied 2 tokens as CSS · 2 modes', kind: 'info', duration: 4000 });
     expect(await navigator.clipboard.readText()).toBe(tokensCss(DOC));
-    // Tanpa dialog (Copy = instan).
+    // No dialog (Copy = instant).
     expect(t.queryByRole('dialog', { name: 'Copy tokens' })).toBeNull();
   });
 
-  it('clipboard ditolak → toast lekat "Couldn\'t copy" dengan Show CSS yang membuka popover Copy tokens', async () => {
+  it('clipboard denied → sticky "Couldn\'t copy" toast with Show CSS opening the Copy tokens popover', async () => {
     const onToast = vi.fn();
     const t = renderUi(<ThemeSection doc={DOC} rev={1} editable onCommit={vi.fn(async () => true)} onToast={onToast} />);
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('blocked'));
@@ -112,7 +112,7 @@ describe('ThemeSection: tombol header Import CSS variables + Copy tokens as CSS'
     write.mockRestore();
   });
 
-  it('tanpa token: Copy nonaktif dengan title "No tokens to copy yet"; baca-saja menyembunyikan Import', () => {
+  it('without tokens: Copy disabled with title "No tokens to copy yet"; read-only hides Import', () => {
     const empty = { ...DOC, tokens: {} } as unknown as LakarDocument;
     const t = renderUi(<ThemeSection doc={empty} rev={1} editable={false} onCommit={vi.fn(async () => true)} onImportCss={vi.fn()} />);
     const copy = t.getByRole('button', { name: 'Copy tokens as CSS' }) as HTMLButtonElement;

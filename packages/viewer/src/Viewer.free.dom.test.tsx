@@ -1,5 +1,5 @@
-// Viewer + node bebas (v20, paritas Figma): node di luar board tampil di canvas (tanpa chrome board) dan di Layers
-// sebagai layer teratas halaman; tool sisip yang ditarik di kanvas kosong menulis node bebas ke halaman aktif.
+// Viewer + free nodes (v20, Figma parity): nodes outside boards show on the canvas (without board chrome) and in Layers
+// as the page's topmost layers; dragging an insert tool on empty canvas writes a free node to the active page.
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { LakarDocument } from '@lakar/schema';
@@ -28,8 +28,8 @@ function routes() {
 const section = () => document.querySelector('section.canvas')!;
 const pointer = { button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse' };
 
-describe('Viewer — node bebas di halaman', () => {
-  it('node bebas tampil di canvas (tanpa label board) dan di Layers', async () => {
+describe('Viewer — free nodes on the page', () => {
+  it('a free node shows on the canvas (without a board label) and in Layers', async () => {
     routes();
     renderUi(<Viewer slug={SLUG} />);
     await waitFor(() => expect(document.querySelector(`[data-layer="${FREE}"]`)).not.toBeNull());
@@ -39,12 +39,12 @@ describe('Viewer — node bebas di halaman', () => {
     await waitFor(() => expect(document.querySelector(`[data-live-board="${FREE}"]`)?.shadowRoot?.querySelector(`[data-lakar-id="${FREE}"]`) ?? null).not.toBeNull());
   });
 
-  it('Rectangle ditarik di kanvas kosong → execute add node bebas absolute ke halaman aktif', async () => {
+  it('Rectangle dragged on empty canvas → execute add an absolute free node to the active page', async () => {
     const d = routes();
     const v = renderUi(<Viewer slug={SLUG} />);
     await waitFor(() => expect(document.querySelector(`[data-layer="${BOARD}"]`)).not.toBeNull());
     await v.user.click(screen.getByRole('button', { name: 'Rectangle (R)' }));
-    // Kamera awal bisa menggeser halaman; titik jauh di bawah semua item tetap kanvas kosong.
+    // The initial camera may shift the page; a point far below every item stays empty canvas.
     fireEvent.pointerDown(section(), { clientX: 600, clientY: 2000, ...pointer });
     fireEvent.pointerMove(section(), { clientX: 700, clientY: 2060, ...pointer });
     fireEvent.pointerUp(section(), { clientX: 700, clientY: 2060, ...pointer, buttons: 0 });

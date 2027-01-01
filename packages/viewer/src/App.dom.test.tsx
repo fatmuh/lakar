@@ -26,9 +26,9 @@ describe('App — openTab from the agent', () => {
     location.hash = '#/';
     renderUi(<App />);
     stream.hello();
-    stream.event('openTab', { openTab: { slug: 'landing-baru' } });
-    expect(location.hash).toBe(docHash('landing-baru'));
-    await waitFor(() => expect(document.title).toBe('landing-baru · Lakar'));
+    stream.event('openTab', { openTab: { slug: 'landing-new' } });
+    expect(location.hash).toBe(docHash('landing-new'));
+    await waitFor(() => expect(document.title).toBe('landing-new · Lakar'));
 
     stream.event('openTab', { openTab: { slug: 'kedua', origin: api.origin } });
     expect(location.hash).toBe(docHash('kedua'));
@@ -39,7 +39,7 @@ describe('App — openTab from the agent', () => {
     location.hash = '#/';
     renderUi(<App />);
     stream.hello();
-    stream.event('openTab', { openTab: { slug: 'bukan-untukku', origin: 'jendela-lain' } });
+    stream.event('openTab', { openTab: { slug: 'not-for-me', origin: 'other-window' } });
     expect(location.hash).toBe('#/');
   });
 

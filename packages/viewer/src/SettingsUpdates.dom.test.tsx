@@ -1,16 +1,16 @@
-// Settings → Updates + banner Recents (desain Section 11): tiga state kartu (Up to date / Update available /
-// Check failed), section "What's new", banner "ready to install"/"Updated to", dan penyembunyian di browser.
-// Modul updates.ts dimuat ulang per tes (vi.resetModules) supaya state singletonnya bersih.
+// Settings → Updates + Recents banner (design Section 11): three card states (Up to date / Update available /
+// Check failed), "What's new" section, "ready to install"/"Updated to" banners, and hiding in the browser.
+// The updates.ts module is reloaded per test (vi.resetModules) so its singleton state is clean.
 import { act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pickOption, renderUi } from './test/dom';
 
-const META = { version: '0.10.0', currentVersion: '0.9.0', notes: 'Catatan rilis\n- Fitur baru', pubDate: '2026-11-23T00:00:00Z' };
-const NIGHTLY_META = { version: '0.1.9-nightly.202611251800', currentVersion: '0.1.8', notes: 'Catatan nightly', pubDate: '2026-11-25T00:00:00Z' };
+const META = { version: '0.10.0', currentVersion: '0.9.0', notes: 'Release notes\n- New feature', pubDate: '2026-11-23T00:00:00Z' };
+const NIGHTLY_META = { version: '0.1.9-nightly.202611251800', currentVersion: '0.1.8', notes: 'Nightly notes', pubDate: '2026-11-25T00:00:00Z' };
 type Cmd = [cmd: string, args: Record<string, unknown> | undefined];
 
-/** Pasang __TAURI__.core di window jsdom; `responses` = cmd → nilai (Error = invoke menolak). */
+/** Install __TAURI__.core on the jsdom window; `responses` = cmd → value (Error = invoke rejects). */
 function setTauri(responses: Record<string, unknown>) {
   const calls: Cmd[] = [];
   (window as unknown as Record<string, unknown>).__TAURI__ = {
@@ -28,7 +28,7 @@ function setTauri(responses: Record<string, unknown>) {
   return calls;
 }
 
-/** Modul segar per tes: updates.ts + komponen yang mengimpornya. */
+/** Fresh modules per test: updates.ts + the components importing it. */
 async function setup() {
   vi.resetModules();
   const u = await import('./updates');
@@ -43,7 +43,7 @@ afterEach(() => {
 });
 
 describe('Settings — Updates', () => {
-  it('tidak ada update: badge "Up to date" + versi + tombol Check for updates', async () => {
+  it('no update: "Up to date" badge + version + Check for updates button', async () => {
     setTauri({ check_update: null });
     const { u, SettingsUpdates } = await setup();
     await act(async () => {
@@ -54,7 +54,7 @@ describe('Settings — Updates', () => {
     getByText('Check for updates');
   });
 
-  it('update tersedia: badge + "Download and install" + "What’s new in 0.10.0"', async () => {
+  it('update available: badge + "Download and install" + "What’s new in 0.10.0"', async () => {
     setTauri({ check_update: META });
     const { u, SettingsUpdates } = await setup();
     await act(async () => {
@@ -64,10 +64,10 @@ describe('Settings — Updates', () => {
     getByText('Update available');
     getByText('Download and install');
     getByText('What’s new in 0.10.0');
-    getByText(/Fitur baru/);
+    getByText(/New feature/);
   });
 
-  it('check gagal: badge "Check failed" + pesan; "Try again" mengulang check', async () => {
+  it('check fails: "Check failed" badge + message; "Try again" checks again', async () => {
     const calls = setTauri({ check_update: new Error('jaringan putus') });
     const { u, SettingsUpdates } = await setup();
     await act(async () => {
@@ -122,7 +122,7 @@ describe('UpdateBanner (Recents)', () => {
     expect(localStorage.getItem('lakar.viewer.updatedTo')).toBeNull();
   });
 
-  it('browser (tanpa __TAURI__): banner tidak tampil dan tab Updates disembunyikan', async () => {
+  it('browser (without __TAURI__): no banner and the Updates tab is hidden', async () => {
     const { UpdateBanner, SettingsLayout } = await setup();
     const { container, queryByText } = renderUi(
       <>
@@ -137,7 +137,7 @@ describe('UpdateBanner (Recents)', () => {
     expect(queryByText('Connections')).not.toBeNull();
   });
 
-  it('di aplikasi desktop tab Updates tampil', async () => {
+  it('in the desktop app the Updates tab shows', async () => {
     setTauri({ check_update: null });
     const { SettingsLayout } = await setup();
     const { getByRole } = renderUi(
@@ -150,7 +150,7 @@ describe('UpdateBanner (Recents)', () => {
   });
 });
 
-/** init dengan channel tersimpan; tunggu state.channel termuat. */
+/** init with a stored channel; wait until state.channel is loaded. */
 async function initWithChannel(u: typeof import('./updates'), channel = 'stable') {
   await act(async () => {
     u.initUpdates();
@@ -160,7 +160,7 @@ async function initWithChannel(u: typeof import('./updates'), channel = 'stable'
 }
 
 describe('Update channel (spec-update-channel)', () => {
-  it('channel belum dimuat (command gagal) → seksi Update channel tidak dirender', async () => {
+  it('channel not loaded (command fails) → the Update channel section is not rendered', async () => {
     setTauri({ app_version: '0.9.0', update_channel: new Error('unknown'), check_update: null });
     const { u, SettingsUpdates } = await setup();
     await act(async () => {
@@ -173,7 +173,7 @@ describe('Update channel (spec-update-channel)', () => {
     expect(queryByText('Automatic updates')).not.toBeNull();
   });
 
-  it('radiogroup dua opsi dengan aria-checked benar + baris help Stable', async () => {
+  it('two-option radiogroup with correct aria-checked + Stable help line', async () => {
     setTauri({ app_version: '0.9.0', update_channel: { channel: 'stable', saved: false }, check_update: null });
     const { u, SettingsUpdates } = await setup();
     await initWithChannel(u);
@@ -185,7 +185,7 @@ describe('Update channel (spec-update-channel)', () => {
     getByText('Tested releases. Recommended for most people.');
   });
 
-  it('klik Nightly → set_update_channel lalu check_update; baris warning muncul', async () => {
+  it('click Nightly → set_update_channel then check_update; the warning line appears', async () => {
     const calls = setTauri({
       app_version: '0.9.0',
       update_channel: { channel: 'stable', saved: false },
@@ -202,7 +202,7 @@ describe('Update channel (spec-update-channel)', () => {
     getByText('Pre-release builds — may be unstable. A new build ships every night.');
   });
 
-  it('downloading → segmented disabled + baris busy', async () => {
+  it('downloading → segmented control disabled + busy line', async () => {
     setTauri({ app_version: '0.9.0', update_channel: { channel: 'stable', saved: false }, check_update: META, download_update: new Promise(() => {}) });
     const { u, SettingsUpdates } = await setup();
     await initWithChannel(u);
@@ -217,7 +217,7 @@ describe('Update channel (spec-update-channel)', () => {
     getByText('You can switch channels after the current update finishes.');
   });
 
-  it('ready → baris discard; klik Nightly membuang pending lalu check ulang (banner hilang)', async () => {
+  it('ready → discard line; clicking Nightly drops the pending one then checks again (banner gone)', async () => {
     const calls = setTauri({
       app_version: '0.9.0',
       update_channel: { channel: 'stable', saved: false },
@@ -227,7 +227,7 @@ describe('Update channel (spec-update-channel)', () => {
     });
     const { u, SettingsUpdates, UpdateBanner } = await setup();
     await initWithChannel(u);
-    // init auto policy? default localStorage kosong → auto → status ready via download latar
+    // init auto policy? default empty localStorage → auto → status ready through background download
     await vi.waitFor(() => expect(u.getUpdateState().status).toBe('ready'));
     const { getByRole, getByText, queryByText } = renderUi(
       <>
@@ -239,23 +239,23 @@ describe('Update channel (spec-update-channel)', () => {
     expect(queryByText('Lakar 0.1.9 Nightly (2026-11-25) is ready to install')).not.toBeNull();
     const user = userEvent.setup();
     await user.click(getByRole('radio', { name: 'Nightly' }));
-    // check baru di channel nightly: META yang sama → download_update dipanggil lagi (policy auto).
+    // new check on the nightly channel: same META → download_update is called again (auto policy).
     await vi.waitFor(() => expect(calls.map((c) => c[0])).toContain('set_update_channel'));
     await vi.waitFor(() => expect(calls.filter((c) => c[0] === 'check_update')).toHaveLength(2));
   });
 
-  it('Stable di atas build nightly → pill Nightly + catatan stableFromNightly', async () => {
+  it('Stable on top of a nightly build → Nightly pill + stableFromNightly note', async () => {
     setTauri({ app_version: '0.1.9-nightly.202611251800', update_channel: { channel: 'stable', saved: true }, check_update: null });
     const { u, SettingsUpdates } = await setup();
     await initWithChannel(u);
     await vi.waitFor(() => expect(u.getUpdateState().status).toBe('up-to-date'));
     const { getByText, getAllByText } = renderUi(<SettingsUpdates />);
-    // Pill `Nightly` netral di kartu Version (label radio "Nightly" juga memuat teks yang sama).
+    // Neutral `Nightly` pill on the Version card (the "Nightly" radio label holds the same text).
     expect(getAllByText('Nightly').some((el) => el.className.includes('status-pill'))).toBe(true);
     getByText("You're on a nightly build that's newer than the latest stable release. You'll get the next stable release when it's out.");
   });
 
-  it('RELEASE_NOT_FOUND di channel nightly → pesan khusus nightly (bukan "up to date")', async () => {
+  it('RELEASE_NOT_FOUND on the nightly channel → nightly specific message (not "up to date")', async () => {
     setTauri({ app_version: '0.9.0', update_channel: { channel: 'nightly', saved: true }, check_update: new Error('RELEASE_NOT_FOUND: no release found') });
     const { u, SettingsUpdates } = await setup();
     await initWithChannel(u, 'nightly');
@@ -265,8 +265,8 @@ describe('Update channel (spec-update-channel)', () => {
     getByText('No nightly build is available right now. Try again later, or switch to Stable.');
   });
 
-  it('set_update_channel gagal → alert saveFailed, pilihan kembali ke channel lama', async () => {
-    setTauri({ app_version: '0.9.0', update_channel: { channel: 'stable', saved: false }, set_update_channel: new Error('gagal tulis'), check_update: null });
+  it('set_update_channel fails → saveFailed alert, choice goes back to the old channel', async () => {
+    setTauri({ app_version: '0.9.0', update_channel: { channel: 'stable', saved: false }, set_update_channel: new Error('write failed'), check_update: null });
     const { u, SettingsUpdates } = await setup();
     await initWithChannel(u);
     const { getByRole, getByText } = renderUi(<SettingsUpdates />);
@@ -278,7 +278,7 @@ describe('Update channel (spec-update-channel)', () => {
     expect(within(group).getByRole('radio', { name: 'Stable' }).getAttribute('aria-checked')).toBe('true');
   });
 
-  it('banner Recents memakai displayVersion untuk versi nightly', async () => {
+  it('Recents banner uses displayVersion for nightly versions', async () => {
     setTauri({ check_update: NIGHTLY_META, download_update: null });
     const { u, UpdateBanner } = await setup();
     await act(async () => {
