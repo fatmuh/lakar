@@ -473,230 +473,230 @@ export const EXECUTE_DESCRIPTION =
 
 /** Description of the `add_icons` tool (spec-custom-icons). */
 export const ADD_ICONS_DESCRIPTION =
-  'Tambah ikon milik pengguna (SVG) ke dokumen aktif, mis. ikon dari project atau logo produk. Sesudahnya pakai seperti ikon biasa: ' +
-  "node {type:'icon', lib:'custom', icon:<nama>, size, color?}. SVG satu warna mengikuti `color` node (recolorable:true); SVG multiwarna memakai warnanya sendiri. " +
-  'Gradien, filter, gambar, dan teks di SVG tidak didukung dan dilaporkan di `dropped`. Satu SVG gagal → tidak ada yang ditambahkan. ' +
-  "Nama yang sudah ada → CONFLICT, kecuali replace:true. Lihat ikon yang sudah ada: icon_search {lib:'custom', query:'*'}.";
+  'Add the user\'s own icons (SVG) to the active document, e.g. icons from a project or a product logo. Then use them like any icon: ' +
+  "node {type:'icon', lib:'custom', icon:<name>, size, color?}. A single color SVG follows the node `color` (recolorable:true); a multicolor SVG uses its own colors. " +
+  'Gradients, filters, images, and text in the SVG are not supported and are reported in `dropped`. One SVG fails → nothing is added. ' +
+  "An existing name → CONFLICT, unless replace:true. See the existing icons: icon_search {lib:'custom', query:'*'}.";
 
-/** Deskripsi tool `icon_search` (AD-9). */
+/** Description of the `icon_search` tool (AD-9). */
 export const ICON_SEARCH_DESCRIPTION =
-  'Cari ikon untuk node icon di execute. Pustaka: lucide (ikon UI) dan simple-icons (KHUSUS logo brand, mis. github, whatsapp). Ikon milik dokumen aktif (lib custom, dari add_icons) muncul lebih dulu. ' +
-  'Mengembalikan {query, results:[{lib, icon, tags?, title?, aliasOf?}]} urut relevansi: nama persis > awalan nama/alias > token nama > tag persis > tag sebagian (default 10, maks 50). ' +
-  "Pakai lib + icon hasilnya apa adanya: add(b, {type:'icon', lib, icon, size}). icon = nama kanonik; alias (aliasOf ada) juga diterima dan otomatis disimpan sebagai nama kanonik. " +
-  'Di dalam snippet execute, fungsi yang sama tersedia sebagai iconSearch(query, {lib?, limit?}).';
+  'Search icons for icon nodes in execute. Libraries: lucide (UI icons) and simple-icons (brand logos ONLY, e.g. github, whatsapp). Icons owned by the active document (lib custom, from add_icons) come first. ' +
+  'Returns {query, results:[{lib, icon, tags?, title?, aliasOf?}]} ordered by relevance: exact name > name/alias prefix > name token > exact tag > partial tag (default 10, max 50). ' +
+  "Use the resulting lib + icon as they are: add(b, {type:'icon', lib, icon, size}). icon = canonical name; an alias (aliasOf present) is accepted too and stored as the canonical name automatically. " +
+  'Inside an execute snippet the same function is available as iconSearch(query, {lib?, limit?}).';
 
-/** Maks thumbnail (image content) di hasil `photo_search`. */
+/** Maximum thumbnails (image content) in the `photo_search` result. */
 export const PHOTO_THUMBNAILS_MAX = 6;
 
-/** Deskripsi tool `photo_search`. */
+/** Description of the `photo_search` tool. */
 export const PHOTO_SEARCH_DESCRIPTION =
-  'Cari foto stok nyata untuk gambar di desain (sampul, kartu, hero, avatar orang/tempat, makanan, produk; bukan ikon fitur). Photos provided by Unsplash bila key Unsplash terpasang; ' +
-  'selain itu Wikimedia Commons (foto CC0/Public Domain, CC BY, CC BY-SA; tersaring dan terurut mutu), cadangan Openverse (CC0, Public Domain Mark, CC BY). ' +
-  'Mengembalikan teks JSON {provider, fallbackReason?, query, tried, results:[{ref, width, height, alt, avgColor?, creator, license, sourcePageUrl, credit}], previews} ' +
-  `lalu thumbnail pratinjau (maks ${PHOTO_THUMBNAILS_MAX} gambar; previews:[ref] di JSON = urutan gambar). ` +
-  "Pakai di execute: const p = photo('<ref>'); lalu fills:[{type:'image', assetId:p.assetId, fit:'cover'}] pada frame/rect bernama 'Image / …'. " +
-  'Ref ditulis literal di kode; foto diimpor sekali saat execute (maks 6 foto baru per execute); halaman render tidak memakai jaringan (foto Unsplash disajikan daemon dari cache). ' +
-  'Pilih kandidat dengan subjek jelas dan berwarna. ' +
-  'credit = baris kredit siap pakai; atribusi (pembuat, lisensi, sumber) tercatat di metadata aset, jadi kredit tidak ditampilkan di UI kecuali pengguna memintanya; sebut kredit di ringkasan akhir. ' +
-  "Kata kunci: 2–3 kata benda Inggris yang visual (tempat/objek/suasana); orang = '<peran> portrait' (mis. 'chef portrait'). orientation: landscape | portrait | square. " +
-  'Bila kosong, daemon menyederhanakan kata kunci sendiri (query = yang dipakai, tried = yang dicoba): jangan mengulang pencarian. ' +
-  'Cari di awal (maks 2 pencarian per desain, paralel, sebelum execute pertama). Tidak ada hasil → NOT_FOUND; penyedia sibuk/gagal → EXEC_ERROR (retryable): satu percobaan saja, lalu pakai blok gambar pengganti.';
+  'Search real stock photos for images in the design (covers, cards, heroes, avatars of people/places, food, products; not feature icons). Photos provided by Unsplash when an Unsplash key is set up; ' +
+  'otherwise Wikimedia Commons (CC0/Public Domain, CC BY, CC BY-SA photos; filtered and ordered by quality), fallback Openverse (CC0, Public Domain Mark, CC BY). ' +
+  'Returns JSON text {provider, fallbackReason?, query, tried, results:[{ref, width, height, alt, avgColor?, creator, license, sourcePageUrl, credit}], previews} ' +
+  `then preview thumbnails (max ${PHOTO_THUMBNAILS_MAX} images; previews:[ref] in the JSON = image order). ` +
+  "Use in execute: const p = photo('<ref>'); then fills:[{type:'image', assetId:p.assetId, fit:'cover'}] on a frame/rect named 'Image / …'. " +
+  'Write the ref literally in the code; the photo is imported once on execute (max 6 new photos per execute); render pages use no network (Unsplash photos are served by the daemon from cache). ' +
+  'Pick candidates with a clear, colorful subject. ' +
+  'credit = ready to use credit line; attribution (creator, license, source) is recorded in the asset metadata, so do not show credits in the UI unless the user asks; mention credits in the final summary. ' +
+  "Keywords: 2–3 visual English nouns (place/object/mood); people = '<role> portrait' (e.g. 'chef portrait'). orientation: landscape | portrait | square. " +
+  'When empty, the daemon simplifies the keywords itself (query = the one used, tried = the ones tried): do not repeat the search. ' +
+  'Search early (max 2 searches per design, in parallel, before the first execute). No results → NOT_FOUND; provider busy/failed → EXEC_ERROR (retryable): one attempt only, then use a placeholder image block.';
 
-/** Deskripsi tool `import_image`. */
+/** Description of the `import_image` tool. */
 export const IMPORT_IMAGE_DESCRIPTION =
-  'Impor gambar milik agen (hasil render/sendiri/logo klien) ke store aset daemon: {path} file lokal di mesin daemon ATAU {dataBase64} byte gambar base64 — tepat satu; ' +
-  'raster PNG/JPEG/WebP/GIF ≤ 12 MB. Mengembalikan {assetId, mime, bytes, width?, height?}; pakai assetId di fills node: fills:[{type:\'image\', assetId, fit:\'cover\'}]. ' +
-  'Untuk foto stok beratribusi tetap pakai photo_search + photo(\'<ref>\').';
+  'Import an image owned by the agent (rendered/own/client logo) into the daemon asset store: {path} a local file on the daemon machine OR {dataBase64} base64 image bytes — exactly one; ' +
+  'raster PNG/JPEG/WebP/GIF ≤ 12 MB. Returns {assetId, mime, bytes, width?, height?}; use assetId in node fills: fills:[{type:\'image\', assetId, fit:\'cover\'}]. ' +
+  'For attributed stock photos keep using photo_search + photo(\'<ref>\').';
 
-/** Teks ringkas tool `import_image`. */
+/** Compact text of the `import_image` tool. */
 export const formatImportImage = (d: { assetId: string; mime: string; bytes: number; width?: number; height?: number }) =>
-  `gambar terimpor: assetId ${d.assetId} (${d.mime}, ${d.width ?? '?'}×${d.height ?? '?'}, ${Math.round(d.bytes / 1024)} KB)\n` +
-  `pakai di fills: {type:'image', assetId:'${d.assetId}', fit:'cover'|'contain'|'fill'|'tile'}`;
+  `image imported: assetId ${d.assetId} (${d.mime}, ${d.width ?? '?'}×${d.height ?? '?'}, ${Math.round(d.bytes / 1024)} KB)\n` +
+  `use in fills: {type:'image', assetId:'${d.assetId}', fit:'cover'|'contain'|'fill'|'tile'}`;
 
-/** Deskripsi tool `get_selection` (AD-9). */
+/** Description of the `get_selection` tool (AD-9). */
 export const GET_SELECTION_DESCRIPTION =
-  'Baca node yang sedang dipilih pengguna di canvas viewer Lakar (seleksi hidup, hanya di memori daemon; tidak ada di dokumen maupun riwayat). ' +
-  'Tanpa slug → dokumen aktif sesi; belum open_doc → dokumen yang terbuka di aplikasi, lalu dokumen yang seleksinya terakhir berubah. ' +
-  'Mengembalikan {slug, rev, addresses, nodes:[{address, id, type, name, boardId, bounds?}], missing?, unmeasured?, updatedAt?}: ' +
-  'addresses = urutan pilihan pengguna (ID atau alamat komposit id/id); bounds [x,y,w,h] hasil render, dibulatkan, relatif board (board = [0,0,w,h]); ' +
-  'missing = alamat yang tidak ada lagi di dokumen; unmeasured = board yang gagal dirender (node tetap tercantum tanpa bounds). ' +
-  'addresses kosong = pengguna belum memilih apa pun. Pakai id untuk inspect, execute (get/update), atau open_doc {slug} dulu bila slug bukan dokumen aktif. ' +
-  'Tanpa dokumen aktif, tanpa dokumen terbuka, dan tanpa seleksi → NO_ACTIVE_DOC. Alur varian responsif dan cek konsistensi atas seleksi: read_skill selection.';
+  'Read the nodes the user has selected on the Lakar viewer canvas (live selection, only in daemon memory; not in the document or history). ' +
+  'Without slug → the active document of the session; no open_doc yet → the document open in the app, then the document whose selection changed last. ' +
+  'Returns {slug, rev, addresses, nodes:[{address, id, type, name, boardId, bounds?}], missing?, unmeasured?, updatedAt?}: ' +
+  'addresses = the order the user selected (ID or composite id/id address); bounds [x,y,w,h] from the render, rounded, board relative (board = [0,0,w,h]); ' +
+  'missing = addresses no longer in the document; unmeasured = boards that failed to render (the node is still listed without bounds). ' +
+  'Empty addresses = the user has not selected anything. Use the id for inspect, execute (get/update), or open_doc {slug} first when slug is not the active document. ' +
+  'No active document, no open document, and no selection → NO_ACTIVE_DOC. Responsive variant and consistency check flow over a selection: read_skill selection.';
 
-/** Deskripsi tool `set_selection`. */
+/** Description of the `set_selection` tool. */
 export const SET_SELECTION_DESCRIPTION =
-  'Atur seleksi canvas viewer (node yang tersorot untuk pengguna; state sesi di memori — bukan dokumen, rev, maupun riwayat). ' +
-  '{addresses:[id, …], slug?}: id = ID node 8 karakter; isi instance lewat alamat komposit <instanceId>/<idNodeMaster>. slug kosong = dokumen aktif sesi. ' +
-  'Alamat yang tidak ada di dokumen → NOT_FOUND. Pengguna tetap bisa menimpa/mengosongkan seleksi seperti biasa. ' +
-  'Pakai untuk menyorot node yang baru dibuat/diubah oleh execute agar pengguna langsung melihat hasilnya. ' +
-  'Mengembalikan {slug, rev, addresses, changed}.';
+  'Set the viewer canvas selection (the nodes highlighted for the user; session state in memory — not the document, rev, or history). ' +
+  '{addresses:[id, …], slug?}: id = 8 character node ID; instance content through the composite address <instanceId>/<masterNodeId>. Empty slug = the active document of the session. ' +
+  'An address not in the document → NOT_FOUND. The user can still override/clear the selection as usual. ' +
+  'Use it to highlight nodes just created/changed by execute so the user sees the result right away. ' +
+  'Returns {slug, rev, addresses, changed}.';
 
-/** Deskripsi tool `open_doc` (spec-agent-open-doc). */
+/** Description of the `open_doc` tool (spec-agent-open-doc). */
 export const OPEN_DOC_DESCRIPTION =
-  'Pilih dokumen kerja sesi ini; dokumen dipaku sampai open_doc berikutnya (pengguna pindah tab di aplikasi tidak memindahkannya). ' +
-  'Tanpa argumen → dokumen yang sedang terbuka di aplikasi Lakar (source "viewer"); tidak ada dokumen terbuka → dokumen baru dibuat ' +
-  '(nama dari name, default "Untitled") dan aplikasi membukanya sebagai tab (source "created"). ' +
-  'slug → buka atau buat file tertentu (source "slug"); pakai hanya bila pengguna meminta file tertentu atau file baru. ' +
-  'Slug: huruf kecil/angka/tanda hubung, cocok ^[a-z0-9][a-z0-9-]{0,63}$. ' +
-  'Mengembalikan {docId, slug, rev, created, source, target:{slug, name, boardIds}, viewerOpen, hint?}; viewerOpen false = aplikasi Lakar tidak terbuka: sampaikan hint ke pengguna.';
+  'Pick the working document of this session; it is pinned until the next open_doc (the user switching tabs in the app does not move it). ' +
+  'Without arguments → the document currently open in the Lakar app (source "viewer"); no open document → a new document is created ' +
+  '(name from name, default "Untitled") and the app opens it as a tab (source "created"). ' +
+  'slug → open or create a specific file (source "slug"); use it only when the user asks for a specific or a new file. ' +
+  'Slug: lowercase letters/digits/hyphens, matching ^[a-z0-9][a-z0-9-]{0,63}$. ' +
+  'Returns {docId, slug, rev, created, source, target:{slug, name, boardIds}, viewerOpen, hint?}; viewerOpen false = the Lakar app is not open: pass the hint on to the user.';
 
-/** Deskripsi tool `list_documents` (spec-agent-open-doc). */
+/** Description of the `list_documents` tool (spec-agent-open-doc). */
 export const LIST_DOCUMENTS_DESCRIPTION =
-  'Daftar dokumen Lakar (bukan arsip), terbaru dulu: {documents:[{slug, name, title?, folder?, rev, updatedAt, open, focused, active?}], folders:[{id, name, documents}], focused, active?}. ' +
-  'title = nama yang dilihat pengguna (bila beda dari slug); folder = nama folder (tanpa folder = halaman Files). ' +
-  'open = tampil di jendela aplikasi; focused = dokumen yang terakhir difokuskan pengguna (dipakai open_doc tanpa slug); active = dokumen kerja sesi ini. ' +
-  'Pakai slug untuk open_doc {slug} bila pengguna menyebut file tertentu.';
+  'Lakar documents (not archived), newest first: {documents:[{slug, name, title?, folder?, rev, updatedAt, open, focused, active?}], folders:[{id, name, documents}], focused, active?}. ' +
+  'title = the name the user sees (when different from slug); folder = folder name (no folder = the Files page). ' +
+  'open = shown in the app window; focused = the document the user focused last (used by open_doc without slug); active = the working document of this session. ' +
+  'Use the slug for open_doc {slug} when the user names a specific file.';
 
-/** Deskripsi tool kelola file (spec-mcp-file-tools). */
+/** Descriptions of the file management tools (spec-mcp-file-tools). */
 export const RENAME_DOCUMENT_DESCRIPTION =
-  'Ganti nama file: {name, slug?} (default dokumen aktif sesi). Slug ikut berubah mengikuti nama; sesi dan jendela yang membuka file itu ikut pindah. ' +
-  'Mengembalikan {slug, from, name}: pakai slug baru sesudahnya. Nama sudah dipakai → CONFLICT. File tim/room → NOT_SUPPORTED (ganti nama dari aplikasi).';
+  'Rename a file: {name, slug?} (default the active document of the session). The slug changes with the name; sessions and windows that have the file open move along. ' +
+  'Returns {slug, from, name}: use the new slug afterwards. Name already used → CONFLICT. Team/room file → NOT_SUPPORTED (rename it from the app).';
 export const MOVE_DOCUMENTS_DESCRIPTION =
-  'Pindahkan file ke folder: {slugs:[1–100 slug dari list_documents], folder}. folder = nama atau id; null = keluar dari folder. ' +
-  'Folder harus sudah ada (create_folder). Semua atau tidak sama sekali: satu slug tidak ada → tidak ada yang dipindah. Mengembalikan {slugs, folder}.';
+  'Move files into a folder: {slugs:[1–100 slugs from list_documents], folder}. folder = name or id; null = out of the folder. ' +
+  'The folder must exist (create_folder). All or nothing: one slug missing → nothing is moved. Returns {slugs, folder}.';
 export const CREATE_FOLDER_DESCRIPTION =
-  'Buat folder untuk mengelompokkan file: {name} (1–60 karakter). Nama yang sudah ada → folder itu dikembalikan (created:false). Folder tidak bersarang. ' +
-  'Mengembalikan {folder:{id, name}, created}; isi lewat move_documents. Rapikan file pengguna hanya bila diminta.';
-export const RENAME_FOLDER_DESCRIPTION = 'Ganti nama folder: {folder: nama atau id, name}. Isinya tetap. Mengembalikan {folder:{id, name}, from}.';
+  'Create a folder to group files: {name} (1–60 characters). Existing name → that folder is returned (created:false). Folders do not nest. ' +
+  'Returns {folder:{id, name}, created}; fill it with move_documents. Tidy the user\'s files only when asked.';
+export const RENAME_FOLDER_DESCRIPTION = 'Rename a folder: {folder: name or id, name}. Its content stays. Returns {folder:{id, name}, from}.';
 
-/** Deskripsi tool `list_pages` (story 9.2). */
+/** Description of the `list_pages` tool (story 9.2). */
 export const LIST_PAGES_DESCRIPTION =
-  'Daftar halaman dokumen aktif sesi: {pages:[{id, name, index, boards}], active:{id, name, index, boards}, docId, rev}. ' +
-  'index = urutan halaman; boards = jumlah board di halaman itu. Halaman aktif menentukan target add(null,…), children(null), dan place() di execute.';
+  'Pages of the active document of the session: {pages:[{id, name, index, boards}], active:{id, name, index, boards}, docId, rev}. ' +
+  'index = page order; boards = number of boards on that page. The active page sets the target of add(null,…), children(null), and place() in execute.';
 
-/** Deskripsi tool `get_current_page` (story 9.2). */
+/** Description of the `get_current_page` tool (story 9.2). */
 export const GET_CURRENT_PAGE_DESCRIPTION =
-  'Halaman aktif sesi sekarang: {id, name, index, boards}. Default halaman pertama sampai switch_page dipanggil. ' +
-  'Target execute (add(null,…), children(null), place()) mengikuti halaman ini.';
+  'The current active page of the session: {id, name, index, boards}. Default the first page until switch_page is called. ' +
+  'The execute targets (add(null,…), children(null), place()) follow this page.';
 
-/** Deskripsi tool `switch_page` (story 9.2). */
+/** Description of the `switch_page` tool (story 9.2). */
 export const SWITCH_PAGE_DESCRIPTION =
-  'Pindah halaman aktif sesi ke {page} — nama ATAU id halaman dari list_pages (nama tidak unik → pakai id). ' +
-  'Hanya state sesi: tanpa rev, tanpa riwayat, dan tidak memindahkan tab/halaman yang dilihat pengguna di aplikasi. ' +
-  'Sesudahnya execute menulis di halaman ini (add(null,…)), dan children(null)/place() membaca halaman ini. ' +
-  'Mengembalikan {page:{id, name, index, boards}, previous:{id}}.';
+  'Switch the active page of the session to {page} — page name OR id from list_pages (non unique name → use the id). ' +
+  'Session state only: no rev, no history, and it does not move the tab/page the user sees in the app. ' +
+  'Afterwards execute writes on this page (add(null,…)), and children(null)/place() read this page. ' +
+  'Returns {page:{id, name, index, boards}, previous:{id}}.';
 
-/** Deskripsi tool `create_page` (story 9.2). */
+/** Description of the `create_page` tool (story 9.2). */
 export const CREATE_PAGE_DESCRIPTION =
-  'Buat halaman baru di akhir dokumen aktif sesi dan jadikan halaman aktif sesi. ' +
-  'name opsional (1–100 karakter; default "Page N"). Tercatat di riwayat atas nama sesi ini; bisa dikembalikan lewat Restore di aplikasi. ' +
-  'Mengembalikan {slug, rev, page:{id, name, index, boards}}.';
+  'Create a new page at the end of the active document of the session and make it the active page. ' +
+  'name optional (1–100 characters; default "Page N"). Recorded in history under this session; can be undone through Restore in the app. ' +
+  'Returns {slug, rev, page:{id, name, index, boards}}.';
 
-/** Deskripsi tool `get_page_tree` (story 9.2). */
+/** Description of the `get_page_tree` tool (story 9.2). */
 export const PAGE_TREE_DESCRIPTION =
-  'Outline ringkas pohon node sebuah halaman (default halaman aktif sesi; page = nama/id): per node {id, type, name, x?, y?, width?, height?, content?, commentCount?} ' +
-  `lalu children sampai depth (0–6, default 2); lebih dalam → childCount + truncated:true. Lebih hemat token daripada inspect per board — ` +
-  'pakai untuk melihat struktur halaman, lalu inspect/screenshot board tertentu untuk detail. commentCount = thread komentar terbuka di node (list_comments). ' +
-  'Ekspansi instance terlihat: root instance diberi instance:{componentId, componentName?, variant?, propCount?} dan node hasil ekspansi virtual:true. ' +
-  "format:'outline' (pilihan) menghasilkan teks indentasi dua spasi yang jauh lebih hemat token — pakai untuk orientasi cepat; " +
-  'maxNodes (1–5000, default 1000) membatasi emisi depth-first dengan truncatedReasons; stats selalu menyertakan total nodeCount.';
+  'Compact outline of a page\'s node tree (default the active page of the session; page = name/id): per node {id, type, name, x?, y?, width?, height?, content?, commentCount?} ' +
+  `then children down to depth (0–6, default 2); deeper → childCount + truncated:true. Uses fewer tokens than inspect per board — ` +
+  'use it to see the page structure, then inspect/screenshot a specific board for detail. commentCount = open comment threads on the node (list_comments). ' +
+  'Instance expansion shows: an instance root gets instance:{componentId, componentName?, variant?, propCount?} and expanded nodes virtual:true. ' +
+  "format:'outline' (optional) produces two space indented text that uses far fewer tokens — use it for quick orientation; " +
+  'maxNodes (1–5000, default 1000) limits the depth first emission with truncatedReasons; stats always includes the total nodeCount.';
 
-/** Deskripsi tool `get_computed_styles` (spec-perceptual-parity P0). */
+/** Description of the `get_computed_styles` tool (spec-perceptual-parity P0). */
 export const GET_COMPUTED_STYLES_DESCRIPTION =
-  'Nilai efektif (computed) 1–20 node sekaligus setelah ekspansi instance (props/overrides/slot) dan resolusi token: ' +
+  'Effective (computed) values of 1–20 nodes at once after instance expansion (props/overrides/slots) and token resolution: ' +
   '{docId, slug, rev, nodes:[{requestedId, address, id, type, name, pageId, boardId, mode, path, virtual?, bounds?, node, tokenSources?, component?}], missing?, truncated?, truncatedFields?}. ' +
-  'tokenSources = provenance per properti: token + nilai mentah per mode, sehingga agen tidak perlu menebak token apa yang dipakai node. ' +
-  'ids menerima alamat komposit <instanceId>/<idNodeMaster> untuk isi instance; mode opsional memaksa satu mode token. ' +
-  'includeBounds:false = tanpa render-measure (jauh lebih cepat) — pakai saat hanya butuh style/warna/font, bukan geometri terukur. ' +
-  'id yang tidak ada masuk missing (bukan error); error hanya bila semua id tidak ada.';
+  'tokenSources = provenance per property: token + raw value per mode, so the agent need not guess which token a node uses. ' +
+  'ids accepts composite addresses <instanceId>/<masterNodeId> for instance content; mode optionally forces one token mode. ' +
+  'includeBounds:false = no render-measure (much faster) — use when only styles/colors/fonts are needed, not measured geometry. ' +
+  'A missing id goes into missing (not an error); an error only when all ids are missing.';
 
-/** Deskripsi tool `find_nodes` (spec-perceptual-parity P0). */
+/** Description of the `find_nodes` tool (spec-perceptual-parity P0). */
 export const FIND_NODES_DESCRIPTION =
-  'Cari node di seluruh dokumen aktif (atau dalam scope within) berdasarkan kombinasi kriteria AND: type, name, text (substring case-insensitive), ' +
-  'token (nama token yang direferensikan), props (dot-path → nilai eksak pada node terekspansi sebelum token di-resolve — {$token} terlihat), ' +
-  'styles (dot-path → nilai eksak pada nilai efektif setelah token di-resolve). ' +
-  'Hasil: {docId, slug, rev, query, total, truncated, nodes:[{address, id, type, name, pageId, boardId, mode, path, virtual?, matched, preview?, bounds?}]} — ' +
-  'total = jumlah penuh walau limit memotong (truncated:true). Tanpa kriteria apa pun → error VALIDATION. ' +
-  'Bedanya dari execute("find(...)"): lintas halaman, lintas board, alamat komposit instance, dan kriteria token/style — execute.find tetap untuk kueri in-page cepat.';
+  'Find nodes in the whole active document (or within a scope) by a combination of criteria joined with AND: type, name, text (case insensitive substring), ' +
+  'token (name of a referenced token), props (dot-path → exact value on the expanded node before tokens are resolved — {$token} visible), ' +
+  'styles (dot-path → exact value on the effective value after tokens are resolved). ' +
+  'Result: {docId, slug, rev, query, total, truncated, nodes:[{address, id, type, name, pageId, boardId, mode, path, virtual?, matched, preview?, bounds?}]} — ' +
+  'total = the full count even when limit cuts (truncated:true). Without any criterion → VALIDATION error. ' +
+  'Difference from execute("find(...)"): across pages, across boards, composite instance addresses, and token/style criteria — execute.find stays for quick in page queries.';
 
-/** Deskripsi tool `list_tokens` (spec-perceptual-parity P1). */
+/** Description of the `list_tokens` tool (spec-perceptual-parity P1). */
 export const LIST_TOKENS_DESCRIPTION =
-  'Introspeksi token desain dokumen aktif: {docId, slug, rev, modes, count, tokens:[{name, type, value, effective, uses?}]}. ' +
-  'value = nilai mentah per mode (modes = daftar mode dokumen; effective = nilai mode pertama — pembanding cepat). ' +
-  'includeUses:true menambah uses:{count, nodes:[{id, type, name, props, virtual?}]} — node yang mereferensikan token lewat properti, override instance, props, atau isi slot; ' +
-  'token tak terpakai tetap muncul dengan count 0. Pakai untuk audit konsistensi desain dan menemukan token yatim sebelum refactor.';
+  'Introspect the design tokens of the active document: {docId, slug, rev, modes, count, tokens:[{name, type, value, effective, uses?}]}. ' +
+  'value = raw value per mode (modes = list of document modes; effective = first mode value — a quick comparison). ' +
+  'includeUses:true adds uses:{count, nodes:[{id, type, name, props, virtual?}]} — nodes that reference the token through a property, instance override, props, or slot content; ' +
+  'unused tokens still appear with count 0. Use it to audit design consistency and find orphan tokens before a refactor.';
 
 
 
-/** Deskripsi tool `list_comments` (story 9.3). */
+/** Description of the `list_comments` tool (story 9.3). */
 export const LIST_COMMENTS_DESCRIPTION =
-  'Daftar thread komentar di dokumen aktif sesi: {total, open, threads:[{id, pageId, nodeId?, prototype?, x, y, status, resolvedAt?, fixRequest?, messages:[{author:{kind,name}, text, at}]}]}. ' +
-  'Filter opsional: status open/resolved/all, pageId, kind (penulis pembuka thread: user/agent). Pin nodeId = di layer; prototype {id, selector?, label?, path?} = di elemen prototype kode (selector CSS di html-nya, ubah lewat write_prototype; path = halaman aplikasi berjalan); tanpa keduanya = titik bebas di x,y (koordinat halaman). ' +
-  'fixRequest = mailbox fix (spec-comment-to-fix): {status open/done/failed/cancelled, agent?, at} — pengguna memintanya dari aplikasi (Ask agent to fix); ' +
-  'thread ber-fixRequest open adalah antrean kerja untuk agen: kerjakan, kabari lewat reply_to_comment, lalu tutup dengan fix_comment.';
+  'Comment threads in the active document of the session: {total, open, threads:[{id, pageId, nodeId?, prototype?, x, y, status, resolvedAt?, fixRequest?, messages:[{author:{kind,name}, text, at}]}]}. ' +
+  'Optional filters: status open/resolved/all, pageId, kind (author of the thread opener: user/agent). Pin nodeId = on a layer; prototype {id, selector?, label?, path?} = on a code prototype element (CSS selector in its html, change it through write_prototype; path = page of a running app); neither = a free point at x,y (page coordinates). ' +
+  'fixRequest = fix mailbox (spec-comment-to-fix): {status open/done/failed/cancelled, agent?, at} — the user asked for it from the app (Ask agent to fix); ' +
+  'threads with an open fixRequest are the work queue for the agent: work on it, report through reply_to_comment, then close with fix_comment.';
 
-/** Deskripsi tool `add_comment` (story 9.3). */
+/** Description of the `add_comment` tool (story 9.3). */
 export const ADD_COMMENT_DESCRIPTION =
-  'Buat thread komentar baru di dokumen aktif — untuk catatan review, pertanyaan ke pengguna, atau penanda hasil execute. ' +
-  'Pin di layer: {text, nodeId} (x,y opsional; default posisi node). Pin di prototype kode: {text, prototype:{id, selector?}}. Titik bebas: {text, x, y, pageId?} (default halaman aktif sesi). ' +
-  'Menambah rev (riwayat + snapshot); penulis tercatat sebagai agen sesi ini.';
+  'Create a new comment thread in the active document — for review notes, questions to the user, or marking execute results. ' +
+  'Pin on a layer: {text, nodeId} (x,y optional; default the node position). Pin on a code prototype: {text, prototype:{id, selector?}}. Free point: {text, x, y, pageId?} (default the active page of the session). ' +
+  'Adds a rev (history + snapshot); the author is recorded as this session\'s agent.';
 
-/** Deskripsi tool `reply_to_comment` (story 9.3). */
-export const REPLY_COMMENT_DESCRIPTION = 'Balas thread komentar: {threadId, text}. Pesan ditambah ke thread; menambah rev.';
+/** Description of the `reply_to_comment` tool (story 9.3). */
+export const REPLY_COMMENT_DESCRIPTION = 'Reply to a comment thread: {threadId, text}. The message is added to the thread; adds a rev.';
 
-/** Deskripsi tool `resolve_comment` (story 9.3). */
+/** Description of the `resolve_comment` tool (story 9.3). */
 export const RESOLVE_COMMENT_DESCRIPTION =
-  'Tandai thread komentar resolved atau buka kembali: {threadId, resolved?} (default true; false = buka kembali). ' +
-  'Resolve menetapkan resolvedAt. Idempoten — status sudah sama → tanpa rev baru.';
+  'Mark a comment thread resolved or reopen it: {threadId, resolved?} (default true; false = reopen). ' +
+  'Resolve sets resolvedAt. Idempotent — same status already → no new rev.';
 
-/** Deskripsi tool `delete_comment` (story 9.4 lanjutan). */
+/** Description of the `delete_comment` tool (story 9.4 follow up). */
 export const DELETE_COMMENT_DESCRIPTION =
-  'Hapus thread komentar permanen dari dokumen aktif: {threadId}. Berbeda dengan resolve — dokumen kehilangan threadnya ' +
-  '(pulihkan lewat History/restore di aplikasi). Menambah rev; threadId dari list_comments.';
+  'Permanently delete a comment thread from the active document: {threadId}. Unlike resolve — the document loses the thread ' +
+  '(recover it through History/restore in the app). Adds a rev; threadId from list_comments.';
 
-/** Deskripsi tool `fix_comment` (spec-comment-to-fix): menutup mailbox permintaan fix dari aplikasi. */
+/** Description of the `fix_comment` tool (spec-comment-to-fix): closes the fix request mailbox from the app. */
 export const FIX_COMMENT_DESCRIPTION =
-  'Tutup permintaan fix (mailbox komentar) pada thread: {threadId, outcome:"done"|"failed", note?, slug?} — hanya thread ber-fixRequest open ' +
-  '(dibuat pengguna lewat "Ask agent to fix"; lihat list_comments). `note` tersimpan di fixRequest dan di-append sebagai pesan hasil berauthor agen ' +
-  '(default "Fix done."/"Fix failed."); fixRequest.agent diisi harness sesi ini (chip "fixed by" di aplikasi). ' +
-  'slug opsional — default dokumen aktif sesi; dengan slug, permintaan bisa ditutup tanpa open_doc dulu. Menambah rev.';
+  'Close a fix request (comment mailbox) on a thread: {threadId, outcome:"done"|"failed", note?, slug?} — only threads with an open fixRequest ' +
+  '(created by the user through "Ask agent to fix"; see list_comments). `note` is saved in fixRequest and appended as a result message authored by the agent ' +
+  '(default "Fix done."/"Fix failed."); fixRequest.agent is filled with this session\'s harness (the "fixed by" chip in the app). ' +
+  'slug optional — default the active document of the session; with slug, the request can be closed without open_doc first. Adds a rev.';
 
-/** Deskripsi tool `visual_diff` (spec-agent-visual-diff). */
+/** Description of the `visual_diff` tool (spec-agent-visual-diff). */
 export const VISUAL_DIFF_DESCRIPTION =
-  'Bandingkan render board/node dokumen aktif di dua rev (snapshot History) untuk memastikan edit hanya mengubah area yang dimaksud. ' +
-  "Tanpa fromRev → rev sebelum tulis terakhir sesi ini (execute/paste) di dokumen ini (base lastWrite); since 'session' → sebelum tulis pertama sesi (sessionStart); " +
-  'sesi belum menulis → rev sebelumnya (previousRev). toRev default rev kini. Kirim boardId ATAU nodeId (default board pertama); nodeId → hanya bounds node (gabungan kedua rev). ' +
-  'Mengembalikan gambar overlay (piksel berubah merah di atas "sesudah" yang dipudarkan, wilayah berbingkai biru) lalu JSON ' +
+  'Compare renders of a board/node of the active document at two revs (History snapshots) to make sure an edit only changed the intended area. ' +
+  "Without fromRev → the rev before this session's last write (execute/paste) on this document (base lastWrite); since 'session' → before the session's first write (sessionStart); " +
+  'session has not written → the previous rev (previousRev). toRev defaults to the current rev. Send boardId OR nodeId (default first board); nodeId → only the node bounds (union of both revs). ' +
+  'Returns an overlay image (changed pixels red over a faded "after", regions framed in blue) then JSON ' +
   '{boardId, nodeId?, fromRev, toRev, base, area:[x,y,w,h], size:{from,to}, sizeDelta?, missing?, changedPixels, changedRatio, regions:[{bounds:[x,y,w,h], pixels, nodes:[{id, name, state?}]}], regionsTruncated?}. ' +
-  'Koordinat board; ukuran beda (board hug) disejajarkan kiri-atas dan selisihnya dihitung berubah; antialiasing diabaikan; board > 4 MP dibandingkan pada skala turun (scale), overlay maks 4096 px per sisi (overlayScale). ' +
-  'regions[].nodes = node paling spesifik yang bersinggungan (state added/removed): node di luar rencana edit berarti ikut berubah. ' +
-  "Rev tanpa snapshot atau board/node tidak ada di kedua rev → NOT_FOUND; board/node hanya ada di satu rev → missing 'from'|'to'.";
+  'Board coordinates; different sizes (hug boards) are aligned top left and the difference counts as changed; antialiasing ignored; boards > 4 MP are compared at a reduced scale (scale), overlay at most 4096 px per side (overlayScale). ' +
+  'regions[].nodes = the most specific intersecting nodes (state added/removed): a node outside the planned edit means it changed too. ' +
+  "A rev without a snapshot or a board/node missing in both revs → NOT_FOUND; a board/node present in only one rev → missing 'from'|'to'.";
 
-/** Kebijakan tool: 'all' (default) atau 'readonly' — hanya tool ber-efek `read` (TOOL_EFFECTS) yang terdaftar. */
+/** Tool policy: 'all' (default) or 'readonly' — only tools with a `read` effect (TOOL_EFFECTS) are registered. */
 export type ToolPolicy = 'all' | 'readonly';
 
 export type LakarMcpOptions = {
   /**
-   * 'readonly' menyembunyikan semua tool tulis/destruktif dari tools/list dan tools/call — untuk harness
-   * review/bench yang tidak boleh mengubah dokumen. Diatur lewat env `LAKAR_MCP_TOOLS` di main.ts.
+   * 'readonly' hides every write/destructive tool from tools/list and tools/call — for review/bench
+   * harnesses that must not change documents. Set through env `LAKAR_MCP_TOOLS` in main.ts.
    */
   tools?: ToolPolicy;
 };
 
-/** Argumen tool tanpa kunci `undefined`. */
+/** Tool arguments without `undefined` keys. */
 const compact = (args: object): Record<string, unknown> => Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined));
 
 /**
- * Rakit server MCP lakar. `backend` = URL lakard (`DaemonClient`, default) atau `LakarTransport` jadi
- * (mis. `FileClient` dari `lakar --file`). Daftar tool dan routing route tidak berubah.
+ * Assemble the lakar MCP server. `backend` = lakard URL (`DaemonClient`, default) or a ready `LakarTransport`
+ * (e.g. `FileClient` from `lakar --file`). The tool list and route routing do not change.
  */
 export function createLakarMcpServer(backend: string | LakarTransport, opts: LakarMcpOptions = {}): McpServer {
   const server = new McpServer(
     { name: SERVER_NAME, version: SERVER_VERSION },
     {
       instructions: SERVER_INSTRUCTIONS,
-      // capabilities.experimental: namespace vendor untuk discovery — harness bisa membaca schemaVersion dokumen
-      // dan mode tool ('all'|'readonly') dari hasil initialize tanpa menebak dari serverInfo.
+      // capabilities.experimental: vendor namespace for discovery — a harness can read the document schemaVersion
+      // and tool mode ('all'|'readonly') from the initialize result without guessing from serverInfo.
       capabilities: { experimental: { lakar: { schemaVersion: SCHEMA_VERSION, tools: opts.tools ?? 'all' } } },
     },
   );
   if (opts.tools === 'readonly') {
-    // Saring di satu titik: tool tanpa entri 'read' di TOOL_EFFECTS (termasuk tool baru yang belum dipetakan)
-    // tidak terdaftar → panggilan mendapat error MCP standar "tool not found".
+    // Filter at one point: a tool without a 'read' entry in TOOL_EFFECTS (including a new tool not yet mapped)
+    // is not registered → a call gets the standard MCP "tool not found" error.
     const reg = server.registerTool.bind(server) as (...args: unknown[]) => unknown;
     server.registerTool = ((name: string, ...rest: unknown[]) => (TOOL_EFFECTS[name as ToolName] === 'read' ? reg(name, ...rest) : undefined)) as McpServer['registerTool'];
   }
-  // clientInfo harness (Claude Code, Codex, …) baru ada sesudah initialize; sesi daemon dibuat malas pada tool pertama.
+  // The harness clientInfo (Claude Code, Codex, …) only exists after initialize; the daemon session is created lazily on the first tool.
   const client: LakarTransport = typeof backend === 'string' ? new DaemonClient(backend) : backend;
   client.setAgent(() => server.server.getClientVersion());
   let executes = 0;
