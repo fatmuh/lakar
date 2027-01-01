@@ -212,9 +212,10 @@ export type PasteResult = OpsResult & { nodeId: string; report: PasteReport; /**
 /** Hasil `POST /viewer/app-check`: `blocked` = `header` melarang aplikasi ditampilkan di dalam bingkai. */
 export type AppCheck = { state: 'ok' } | { state: 'down' } | { state: 'blocked'; header: string };
 
-export type ImportUrlBody = { url: string; pageId?: string; x?: number; y?: number; name?: string; description?: string; width?: number; /** Window height while the page loads. */ height?: number; /** Theme the site is read in. */ colorScheme?: 'light' | 'dark'; screen?: 'landing' | 'app' | 'mobile' };
+export type ImportUrlBody = { url: string; pageId?: string; x?: number; y?: number; name?: string; description?: string; width?: number; /** Window height while the page loads. */ height?: number; /** Theme the site is read in. */ colorScheme?: 'light' | 'dark'; screen?: 'landing' | 'app' | 'mobile'; /** How much of the site's motion comes along (default static). */ motion?: ImportMotion; /** Repeated parts become components (default true). */ components?: boolean };
+export type ImportMotion = 'static' | 'playable' | 'both';
 /** Hasil impor URL: seperti paste + `boardId` board baru dan metadata halaman yang diambil. */
-export type ImportUrlResult = OpsResult & { nodeId: string; boardId: string; report: PasteReport; page: { url: string; finalUrl: string; title?: string } };
+export type ImportUrlResult = OpsResult & { nodeId: string; boardId: string; /** The moving copy, when both were asked for. */ playableBoardId?: string; report: PasteReport; page: { url: string; finalUrl: string; title?: string } };
 
 // ---- Sign-in cloud (spec-cloud-auth story D): status/start/logout lewat `/viewer/auth/*`.
 // Session disimpan daemon (dataDir/session.json) — viewer tidak pernah memegang token. ----

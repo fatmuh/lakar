@@ -99,7 +99,7 @@ try {
       await Promise.all([writeFile(join(out, `${name}-original.png`), original), writeFile(join(out, `${name}-import.png`), shot), writeFile(join(out, `${name}-report.json`), JSON.stringify(pasted.report, null, 2))]);
       const [a, b] = [decodePng(original), decodePng(shot)];
       const d = compare(a, b);
-      console.log(`${url}\n  ${d.different.toFixed(2)}% of pixels differ (mean ${d.mean.toFixed(2)}%), ${a.width}×${a.height} → ${b.width}×${b.height}, ${pasted.report.layers} layers, ${pasted.report.dropped.length} report lines`);
+      console.log(`${url}\n  ${d.different.toFixed(2)}% of pixels differ (mean ${d.mean.toFixed(2)}%), ${a.width}×${a.height} → ${b.width}×${b.height}, ${pasted.report.layers} layers, ${pasted.report.components ? `${pasted.report.components.masters} components with ${pasted.report.components.instances} instances, ` : ''}${pasted.report.dropped.length} report lines`);
     } catch (e) {
       failed++;
       console.log(`${url}\n  failed: ${e instanceof Error ? e.message.split('\n')[0] : e}`);

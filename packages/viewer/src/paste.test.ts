@@ -1,7 +1,7 @@
 // Paste SVG viewer (epic paste-vektor story 3): deteksi clipboard, target parent, teks toast dan report (desain
 // G0vf1/nE6dL, r69qO, w2am0).
 import { describe, expect, it } from 'vitest';
-import { PASTE_NO_TARGET, canUndoPaste, canvasPasteTarget, clipboardPaste, clipboardSvg, fontsToCheck, pasteReportNotes, fontsForNodes, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, silentPaste, svgFromText, type PasteReport, pickPaste } from './paste.js';
+import { PASTE_NO_TARGET, canUndoPaste, canvasPasteTarget, clipboardPaste, clipboardSvg, fontsToCheck, pasteReportNotes, pasteMotion, fontsForNodes, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, silentPaste, svgFromText, type PasteReport, pickPaste } from './paste.js';
 import { captureHtml } from '@lakar/codegen/capture';
 import type { GeoNode } from './gesture.js';
 
@@ -360,6 +360,19 @@ describe('pasteTarget — node bebas dan board (v20)', () => {
     expect(pasteTarget(doc, ['T'], new Set(['T']))).toEqual({ parentId: 'P' });
     expect(pasteTarget(doc, ['B'], new Set(['B']))).toEqual({ parentId: 'B' });
     expect(pasteTarget(doc, ['B'])).toEqual({ parentId: 'B' });
+  });
+});
+
+describe('pasteMotion', () => {
+  const report = { kind: 'html' as const, layers: 1, autoLayout: 0, texts: 1, images: 0, vectors: 0, dropped: [] };
+  it('says how much moves, what does not, and how moving drawings can be rebuilt', () => {
+    expect(pasteMotion(report)).toBeUndefined();
+    const r = { ...report, motion: { exact: 3, approximated: 1, skipped: [{ name: 'page transition', reason: 'It needs another page', count: 1 }] }, live: [{ nodeId: 'a', kind: 'canvas' }], components: { masters: 2, instances: 9 } };
+    expect(pasteMotion(r)).toMatchObject({ text: '4 animations added, 1 of them close to the original. Press Play on the board to see them.', still: [{ what: '1 moving drawing' }, { what: 'page transition', why: 'It needs another page' }] });
+    expect(pasteDescription(r)).toMatch(/^4 animations added/);
+    expect(pasteReportText(r, 'x')).toContain('Motion: 4 animations');
+    expect(pasteReportNotes(r)).toMatchObject([{ what: '2 components', why: 'Repeated parts: 9 instances follow them' }]);
+    expect(pasteMotion({ ...report, motion: { exact: 0, approximated: 0, skipped: [] } })!.text).toMatch(/No motion/);
   });
 });
 

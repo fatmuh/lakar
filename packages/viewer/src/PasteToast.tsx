@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { copyText } from './Connections';
 import { Icon } from './icons';
-import { fontsToCheck, pasteDescription, pasteReportNotes, type PasteReportItem, pasteReportDescription, pasteReportItems, pasteReportText, pasteTitle, type PasteReport } from './paste';
+import { fontsToCheck, pasteDescription, pasteMotion, pasteReportNotes, type PasteReportItem, pasteReportDescription, pasteReportItems, pasteReportText, pasteTitle, type PasteReport } from './paste';
 import { UNDO_SKIPPED_MS } from './UndoSkippedToast';
 
 export type PasteToastState = { key: number; report: PasteReport; layer: string; nodeId?: string | undefined; /** Judul toast pengganti (impor URL: "Imported N layers from host"). */ title?: string; /** Label aksi undo pengganti ("Undo import"). */ undoLabel?: string };
@@ -39,6 +39,7 @@ export function PasteToast({ toast, onUndo, onClose }: { toast: PasteToastState;
     const items = pasteReportItems(report);
     const check = fontsToCheck(report);
     const notes = pasteReportNotes(report);
+    const motion = pasteMotion(report);
     return (
       <div className="paste-report canvas-overlay-ui" role="region" aria-label="Paste report">
         <div className="paste-report-head">
@@ -61,6 +62,17 @@ export function PasteToast({ toast, onUndo, onClose }: { toast: PasteToastState;
             </div>
             {items.map((it) => (
               <Item it={it} key={it.what} />
+            ))}
+          </div>
+        )}
+        {motion && (
+          <div className="paste-report-dropped">
+            <div className="paste-report-label">
+              <span>Motion</span>
+            </div>
+            <p className="undo-skipped-text">{motion.text}</p>
+            {motion.still.map((it) => (
+              <Item it={it} key={`${it.what} ${it.why}`} />
             ))}
           </div>
         )}

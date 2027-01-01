@@ -15,6 +15,12 @@ import {
 } from '@lakar/schema';
 import type { ImportedNode } from './html.js';
 
+/** An import with its repeated parts as components, counted in the report. Anything that is not a page stays as it is. */
+export function withComponents<T extends { node: ImportedNode; report: object }>(imported: T): T {
+  const r = extractComponents(imported.node);
+  return r.components ? { ...imported, node: r.node, report: { ...imported.report, components: { masters: r.components, instances: r.instances } } } : imported;
+}
+
 export type ExtractedComponents = { node: ImportedNode; components: number; instances: number };
 
 /** Layers a part needs when it appears three times or more, and when it appears only twice. */

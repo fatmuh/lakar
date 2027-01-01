@@ -20,7 +20,7 @@ const LOAD_MS = 12_000;
 const QUIET_MS = 500;
 const QUIET_MAX = 4_000;
 /** After scrolling: how long the page may keep building before it is read anyway. */
-const BUILT_MAX = 6_000;
+const BUILT_MAX = 8_000;
 /** Time for the attempt with scripts; a page that hangs leaves enough for the attempt without. */
 export const SCRIPTS_TIMEOUT_MS = 40_000;
 /** Time for everything together; the browser is closed after it. */

@@ -193,6 +193,30 @@ describe('POST /viewer/docs/:slug/import-url', () => {
     }
   });
 
+  it('repeated parts become one component with instances, counted in the report; `components: false` keeps plain layers', async () => {
+    const viewerDir = await mkdtemp(join(root, 'viewer-'));
+    await writeFile(join(viewerDir, 'page-capture.js'), 'READER');
+    const el = (o: object) => ({ k: 'el', tag: 'div', style: {}, spec: {}, children: [], ...o });
+    const line = (content: string, y: number) => el({ tag: 'p', box: [20, y, 300, 20], text: { content, lines: 1, mixed: [] } });
+    const card = (i: number) => el({ tag: 'article', cls: 'card', box: [0, i * 120, 400, 100], style: { 'background-color': 'rgb(240, 240, 240)', 'padding-left': '20px', 'padding-top': '20px' }, children: [line(`Title ${i}`, i * 120 + 20), line(`About ${i}`, i * 120 + 40), line('More', i * 120 + 60)] });
+    const content = gzipSync(JSON.stringify({ v: 1, mode: 'page', url: 'https://example.com/', title: 'Cards', width: 768, height: 900, background: 'rgb(255, 255, 255)', base: {}, body: el({ tag: 'body', box: [0, 0, 768, 900], children: [0, 1, 2].map(card) }), scripts: 0, truncated: false, images: [], missing: 0 })).toString('base64');
+    const t = await setup({ viewerDir, pageFetch: pageFetch(), render: { ...htmlRender, capturePage: async () => content } });
+    try {
+      const slug = await t.create('Cards');
+      const r = await t.post(`/viewer/docs/${slug}/import-url`, { url: 'https://example.com/', width: 768 });
+      expect(r.statusCode, r.body).toBe(200);
+      expect(r.json().data.report.components).toEqual({ masters: 1, instances: 2 });
+      expect(JSON.stringify(node(await t.doc(slug), r.json().data.boardId)).match(/"type":"instance"/g)).toHaveLength(2);
+      const flat = await t.post(`/viewer/docs/${slug}/import-url`, { url: 'https://example.com/', width: 768, components: false });
+      expect(flat.json().data.report).not.toHaveProperty('components');
+      const at = (await t.doc(slug)).pages[0]!.id;
+      const pasted = await t.post(`/viewer/docs/${slug}/paste`, { kind: 'capture', content, parentId: at });
+      expect(pasted.json().data.report.components).toEqual({ masters: 1, instances: 2 });
+    } finally {
+      await t.app.close();
+    }
+  });
+
   it('reads the page at the given window height and color scheme', async () => {
     const viewerDir = await mkdtemp(join(root, 'viewer-'));
     await writeFile(join(viewerDir, 'page-capture.js'), 'READER');

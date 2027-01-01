@@ -62,6 +62,19 @@ describe('ImportUrlDialog', () => {
     await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith({ url: 'https://example.com', width: 375, screen: 'mobile', colorScheme: 'light' }));
   });
 
+  it('Motion: Static by default and not sent; arrows move the choice, its meaning is explained', async () => {
+    const { user, onSubmit } = open();
+    await user.type(screen.getByLabelText('Page address'), 'https://example.com');
+    const still = screen.getByRole('radio', { name: /Static/ });
+    expect(still).toHaveAttribute('aria-checked', 'true');
+    still.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('radio', { name: /Playable/ })).toHaveFocus();
+    expect(screen.getByText(/Press Play on the board/)).toBeInTheDocument();
+    await user.keyboard('{ArrowRight}{Enter}');
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ motion: 'both' })));
+  });
+
   it('submit gagal → pesan error + tombol Try again (dialog tetap terbuka)', async () => {
     const onSubmit = vi.fn(async () => {
       throw new Error('alamat non-publik ditolak (127.0.0.1)');

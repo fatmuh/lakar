@@ -24,6 +24,7 @@ import type { AgentSteps } from './agent-undo.js';
 import type { DocStore } from './store.js';
 import { FigmaImportError, figmaBufferBase64, importFigma, type FigmaReport } from './paste/figma.js';
 import { CAPTURE_CONTENT_MAX } from '@lakar/codegen/capture';
+import { withComponents } from './paste/components.js';
 import { CaptureImportError, importCapture, type CaptureRender } from './paste/capture.js';
 import { LakarImportError, importLakar, type LakarReport } from './paste/lakar.js';
 import { PenImportError, importPen, type PenReport } from './paste/pen.js';
@@ -68,6 +69,8 @@ const PasteBody = z
       .optional(),
     /** Lebar viewport HTML (px); default lebar tujuan. Diabaikan untuk SVG. */
     width: z.number().finite().min(1).max(PASTE_WIDTH_MAX).optional(),
+    /** Captured page: turn repeated parts into components (default true). */
+    components: z.boolean().optional(),
   })
   .strict()
   .superRefine((body, ctx) => {
@@ -400,7 +403,8 @@ async function importContent(opts: PasteRoutesOptions, slug: string, body: Paste
   if (body.kind === 'capture') {
     try {
       const imported = await importCapture(body.content, { ...(body.name !== undefined ? { name: body.name } : {}), fonts: opts.fonts ?? (() => undefined), ...(opts.measure ? { measure: opts.measure } : {}), ...(opts.systemFonts ? { systemFonts: opts.systemFonts } : {}) });
-      return { node: imported.node, report: imported.report, assets: imported.assets, size: { width: imported.width, height: imported.height }, page: imported.page, ...(imported.fonts ? { fonts: imported.fonts, fontFiles: imported.fontFiles ?? [] } : {}) };
+      const { node, report } = body.components === false ? imported : withComponents(imported);
+      return { node, report, assets: imported.assets, size: { width: imported.width, height: imported.height }, page: imported.page, ...(imported.fonts ? { fonts: imported.fonts, fontFiles: imported.fontFiles ?? [] } : {}) };
     } catch (e) {
       if (e instanceof CaptureImportError || e instanceof HtmlImportError) throw new LakarError('SCHEMA_INVALID', e.message, { hint: CAPTURE_HINT });
       throw e;

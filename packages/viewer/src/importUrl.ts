@@ -1,6 +1,6 @@
 // Helper dialog Import from URL (epic adopsi open-pencil story 8, desain section 11): preset lebar board,
 // validasi URL sisi klien (pemeriksaan anti-SSRF penuh tetap di daemon), dan judul toast hasil impor.
-import type { ImportUrlBody, ImportUrlResult } from './api.js';
+import type { ImportMotion, ImportUrlBody, ImportUrlResult } from './api.js';
 
 /** "Board width" choices: the user's own screen first, then the three sizes New file has. */
 export const IMPORT_PRESETS = [
@@ -10,6 +10,13 @@ export const IMPORT_PRESETS = [
   { id: 'mobile', label: 'Mobile', width: 375, screen: 'mobile' },
 ] as const;
 export type ImportPresetId = (typeof IMPORT_PRESETS)[number]['id'];
+
+/** How much of the site's motion comes along. */
+export const MOTION_CHOICES = [
+  { id: 'static', label: 'Static', note: 'One still board', hint: 'A still board of the page as it looks once everything has appeared.' },
+  { id: 'playable', label: 'Playable', note: 'One moving board', hint: 'Animations, hovers and scroll effects become editable. Press Play on the board to see them.' },
+  { id: 'both', label: 'Both', note: 'Side by side', hint: 'A still board and a playable one next to each other.' },
+] as const satisfies readonly { id: ImportMotion; label: string; note: string; hint: string }[];
 
 type Screen = { width: number; height: number };
 /** Limits the daemon accepts. */

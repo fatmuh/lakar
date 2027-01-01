@@ -9,7 +9,7 @@ import { containsPoint, type GeoNode, type Point } from './gesture.js';
 export type PasteDropKind = 'element' | 'attribute' | 'value' | 'request' | 'property' | 'font' | 'layout';
 export type PasteDrop = { kind: PasteDropKind; name: string; count: number; reason?: string; /** Font used instead (`kind: 'font'`). */ with?: string };
 export type SvgPasteReport = { kind: 'svg'; paths: number; kept: string[]; dropped: PasteDrop[] };
-export type HtmlPasteReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: PasteDrop[]; /** Fonts added to the file; `check` = its license is not known to be open. */ fonts?: { family: string; license: 'open' | 'check'; source?: string }[]; /** Dari ekstensi Lakar Capture, bukan kode HTML. */ source?: 'capture' };
+export type HtmlPasteReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: PasteDrop[]; /** Fonts added to the file; `check` = its license is not known to be open. */ fonts?: { family: string; license: 'open' | 'check'; source?: string }[]; /** Dari ekstensi Lakar Capture, bukan kode HTML. */ source?: 'capture'; components?: { masters: number; instances: number }; /** Playable import: what became editable motion. */ motion?: { exact: number; approximated: number; skipped: { name: string; reason: string; count: number }[] }; /** Moving drawings kept as a still image. */ live?: { nodeId: string; kind: string }[] };
 export type ToolPasteReport = { kind: 'figma' | 'pen' | 'lakar'; layers: number; autoLayout: number; texts: number; images?: number; vectors?: number; dropped: PasteDrop[] };
 export type ImagePasteReport = { kind: 'image'; layers: number; images: number; dropped: PasteDrop[] };
 export type PasteReport = SvgPasteReport | HtmlPasteReport | ToolPasteReport | ImagePasteReport;
@@ -332,7 +332,7 @@ const TOAST_NAMES_MAX = 4;
 
 /** Deskripsi toast: "Kept fill-rule, stroke caps and dashes. Not imported: filter, <mask> (no matching property)." */
 export function pasteDescription(r: PasteReport): string {
-  if (r.kind !== 'svg') return htmlKept(r);
+  if (r.kind !== 'svg') return pasteMotion(r)?.text ?? htmlKept(r);
   const parts: string[] = [];
   const kept = r.kept.map((k) => KEPT_LABELS[k] ?? k);
   if (kept.length) parts.push(`Kept ${joinList(kept)}.`);
@@ -413,11 +413,28 @@ export function fontsToCheck(r: PasteReport): PasteReportItem | undefined {
   return names.length ? { icon: 'type', what: names.join(', '), why: 'From the site. Make sure you’re allowed to use them' } : undefined;
 }
 
+/** What a playable import made of the site's motion: one sentence, and what does not move. */
+export function pasteMotion(r: PasteReport): { text: string; still: PasteReportItem[] } | undefined {
+  const m = r.kind === 'html' ? r.motion : undefined;
+  if (!m || r.kind !== 'html') return undefined;
+  const all = m.exact + m.approximated;
+  const live = r.live?.length ?? 0;
+  return {
+    text: all ? `${plural(all, 'animation')} added${m.approximated ? `, ${m.approximated} of them close to the original` : ''}. Press Play on the board to see ${all === 1 ? 'it' : 'them'}.` : 'No motion was found that Lakar can play.',
+    still: [
+      ...(live ? [{ icon: 'code' as const, what: plural(live, 'moving drawing'), why: 'Kept as a still image. Ask your agent to rebuild it as live code' }] : []),
+      ...m.skipped.map((s) => ({ icon: 'code' as const, what: s.count > 1 ? `${s.count} × ${s.name}` : s.name, why: s.reason })),
+    ],
+  };
+}
+
 /** Folded details: kept, but in another way than on the page. */
 export function pasteReportNotes(r: PasteReport): PasteReportItem[] {
   if (r.kind !== 'html') return [];
   const fixed = r.dropped.filter((d) => d.kind === 'layout').map((d) => d.name);
+  const made = r.components;
   return [
+    ...(made ? [{ icon: 'code' as const, what: plural(made.masters, 'component'), why: `Repeated parts: ${plural(made.instances, 'instance')} follow${made.instances === 1 ? 's' : ''} them` }] : []),
     ...(fixed.length ? [{ icon: 'paintbrush' as const, what: fixed.join(', '), why: 'Kept with fixed positions' }] : []),
     ...r.dropped.filter((d) => d.kind === 'font' && d.with !== undefined).map((d) => ({ icon: 'type' as const, ...(d.name === OTHER_LETTERS ? { what: `${d.count} ${d.count === 1 ? 'letter or symbol' : 'letters and symbols'}`, why: 'Drawn with a font of your computer, so they can look different on another one' } : { what: d.name, why: `Shown in ${d.with}, which has the same letter widths` }) })),
   ];
@@ -454,6 +471,8 @@ export function pasteReportText(r: PasteReport, layer: string): string {
   const items = pasteReportItems(r);
   const lines = r.kind === 'svg' ? [pasteTitle(r), pasteReportDescription(r, layer), pasteDescription(r)] : [pasteTitle(r), pasteReportDescription(r, layer)];
   if (items.length) lines.push(`Not imported (${items.length}):`, ...items.map((i) => `- ${i.what}: ${i.why}`));
+  const motion = pasteMotion(r);
+  if (motion) lines.push(`Motion: ${motion.text}`, ...motion.still.map((i) => `- ${i.what}: ${i.why}`));
   const check = fontsToCheck(r);
   if (check) lines.push(`Fonts to check: ${check.what} (${check.why})`);
   const notes = pasteReportNotes(r);

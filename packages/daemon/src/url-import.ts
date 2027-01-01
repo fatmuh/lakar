@@ -16,6 +16,7 @@ import { writeAsset, writeFontAsset } from './assets.js';
 import { VIEWER_CLIENT, originOf } from './events.js';
 import { NetError } from './photos/net.js';
 import { importCapture } from './paste/capture.js';
+import { withComponents } from './paste/components.js';
 import { HtmlImportError, importHtml } from './paste/html.js';
 import { fontOps } from './paste/page-fonts.js';
 import { PASTE_NAME_MAX } from './paste/svg.js';
@@ -56,10 +57,12 @@ const UrlImportBody = z
     colorScheme: z.enum(['light', 'dark']).optional(),
     /** Jenis layar board (default dari lebar: ≥1024 landing, ≥600 app, selain itu mobile). */
     screen: z.enum(['landing', 'app', 'mobile']).optional(),
+    /** Turn repeated parts into components (default true). */
+    components: z.boolean().optional(),
   })
   .strict();
 export type UrlImportBody = z.infer<typeof UrlImportBody>;
-const URL_IMPORT_HINT = `kirim {url: 'https://…', pageId?, x?, y?, name?, description?, width?, height?, colorScheme?: 'light'|'dark', screen?: 'landing'|'app'|'mobile'} (url http(s) publik maks ${URL_IMPORT_URL_MAX} karakter)`;
+const URL_IMPORT_HINT = `kirim {url: 'https://…', pageId?, x?, y?, name?, description?, width?, height?, colorScheme?: 'light'|'dark', screen?: 'landing'|'app'|'mobile', components?: boolean} (url http(s) publik maks ${URL_IMPORT_URL_MAX} karakter)`;
 
 export function parseUrlImportBody(body: unknown): UrlImportBody {
   const parsed = UrlImportBody.safeParse(body);
@@ -108,9 +111,10 @@ async function importHtmlPage(opts: UrlImportRoutesOptions, page: FetchedPage, w
     try {
       const content = await opts.capturer.capturePage({ html: page.html, url: page.finalUrl }, { width, ...(body.height !== undefined ? { height: body.height } : {}), ...(body.colorScheme ? { colorScheme: body.colorScheme } : {}), reader, fetch: opts.resource ?? fetchPublic });
       const r = await importCapture(content, { name: name ?? page.title ?? hostOf(page.finalUrl), fonts: opts.fonts ?? (() => undefined), ...(opts.measure ? { measure: opts.measure } : {}), ...(opts.systemFonts ? { systemFonts: opts.systemFonts } : {}) });
-      const { source: _source, ...report } = r.report;
       assertLayerCount('halaman', countNodes(r.node));
-      return { node: r.node, report, assets: r.assets, size: { width: r.width, height: r.height }, ...(r.fonts ? { fonts: r.fonts, fontFiles: r.fontFiles ?? [] } : {}) };
+      const made = body.components === false ? r : withComponents(r);
+      const { source: _source, ...report } = made.report;
+      return { node: made.node, report, assets: r.assets, size: { width: r.width, height: r.height }, ...(r.fonts ? { fonts: r.fonts, fontFiles: r.fontFiles ?? [] } : {}) };
     } catch (e) {
       if (e instanceof LakarError) throw e;
       if (e instanceof HtmlImportError) throw emptyPage(e);

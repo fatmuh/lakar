@@ -53,7 +53,7 @@ export type HtmlDropped = { kind: HtmlDropKind; name: string; count: number; /**
 /** A font the import added to the document. `check` = its license is not known to be open. */
 export type ImportedFont = { family: string; license: 'open' | 'check'; source?: string };
 /** Laporan impor HTML (respons route paste `report`). */
-export type HtmlReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: HtmlDropped[]; /** Dari ekstensi browser (spec-browser-capture), bukan HTML tempelan. */ source?: 'capture'; /** Fonts added to the document. */ fonts?: ImportedFont[] };
+export type HtmlReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: HtmlDropped[]; /** Dari ekstensi browser (spec-browser-capture), bukan HTML tempelan. */ source?: 'capture'; /** Fonts added to the document. */ fonts?: ImportedFont[]; /** Repeated parts that became components, and the instances that follow them. */ components?: { masters: number; instances: number } };
 export type PendingAsset = { sha: string; bytes: Buffer };
 /** `x`/`y`/`width`/`height` = kotak akar di halaman (untuk menengahkan akar hug di parent). */
 export type HtmlImport = { node: ImportedNode; report: HtmlReport; assets: PendingAsset[]; x: number; y: number; width: number; height: number; /** Hanya capture. */ origins?: Map<ImportedNode, Origin>; /** Document fonts the text uses, with their files. */ fonts?: Record<string, DocumentFont>; fontFiles?: FontAsset[] };
