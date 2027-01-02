@@ -355,15 +355,12 @@ describe('DesignPanel — Fill & Effects', () => {
 });
 
 describe('DesignPanel — lower sections + read-only', () => {
-  it('Export: preset row select+select+input+−; browser Name shows a dimmed ".png" suffix; static neutral button', async () => {
+  it('Export: one preset row (select+select+input+−), no Name field, static neutral button', () => {
     panel([t('a', {})], true, { exportSel: { boardId: 'B1', nodeId: 'a', name: 'Card' } });
-    expect(document.querySelectorAll('.export-preset .dp-select').length).toBeGreaterThanOrEqual(4);
+    expect(document.querySelectorAll('.export-preset')).toHaveLength(1);
+    expect(document.querySelectorAll('.export-preset .dp-select')).toHaveLength(2);
     expect(screen.queryByLabelText('Save folder')).toBeNull();
-    expect((screen.getByLabelText('File name') as HTMLInputElement).value).toBe('card');
-    // Mixed formats (PNG+SVG) → no suffix; remove the SVG preset → ".png" shows.
-    expect(document.querySelector('.export-ext')).toBeNull();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Remove preset' })[1]!);
-    await waitFor(() => expect(document.querySelector('.export-ext')?.textContent).toBe('.png'));
+    expect(screen.queryByLabelText('File name')).toBeNull();
     const run = screen.getByRole('button', { name: 'Export' });
     expect(run).toHaveTextContent('Export');
     expect(run.className.includes('primary')).toBe(false);
