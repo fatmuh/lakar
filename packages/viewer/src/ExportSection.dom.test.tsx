@@ -1,5 +1,5 @@
 // Export section in the Design tab (spec-design-panel-figma): Figma-like preset rows (scale ▾ + format ▾ + suffix + −).
-// Desktop without a Folder/Name form; the browser keeps the old Name as a base override. File names get a
+// One PNG row to begin with and no Folder/Name form. File names come from the layer name and get a
 // compact local timestamp; one timestamp for all presets of one click. Browser: one POST /export-download
 // then an `<a download>`; desktop (`__TAURI__`): clicking Export opens the native directory picker then loops
 // POST /export-file. The Code section is separate.
@@ -41,6 +41,8 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+const addPreset = (t: ReturnType<typeof renderUi>) => t.user.click(t.getByRole('button', { name: 'Add export preset' }));
+
 const timestampOf = (name: unknown) => (typeof name === 'string' ? AUTO_BASE.exec(name)?.[1] : undefined);
 
 afterEach(() => {
@@ -48,7 +50,7 @@ afterEach(() => {
 });
 
 describe('ExportSection — presets + browser download (without __TAURI__)', () => {
-  it('without selection: Export button disabled; with selection: two default presets and the browser Name field remains', () => {
+  it('without selection: Export button disabled; with selection: one PNG preset and no Name field', () => {
     const off = renderUi(<ExportSection slug="doc" sel={undefined} />);
     expect((off.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(true);
     off.unmount();
@@ -58,9 +60,9 @@ describe('ExportSection — presets + browser download (without __TAURI__)', () 
     expect(run.disabled).toBe(false);
     expect(run).toHaveTextContent('Export');
     expect(t.queryByRole('button', { name: /Export Card Item/ })).toBeNull();
-    expect(t.getAllByLabelText('Format').map((s) => selectValue(s))).toEqual(['png', 'svg']);
+    expect(t.getAllByLabelText('Format').map((s) => selectValue(s))).toEqual(['png']);
     expect(t.queryByLabelText('Save folder')).toBeNull();
-    expect((t.getByLabelText('File name') as HTMLInputElement).value).toBe('card-item');
+    expect(t.queryByLabelText('File name')).toBeNull();
   });
 
   it('preset row = scale select + format select + suffix input + − button (without the FIGMA-ONLY "···" menu)', () => {
@@ -76,6 +78,7 @@ describe('ExportSection — presets + browser download (without __TAURI__)', () 
 
   it('clicking Export → one POST /export-download with all presets; the automatic timestamped name is used for the download', async () => {
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
+    await addPreset(t);
     dom().daemon.on('POST', /^\/viewer\/docs\/doc\/export-download$/, (req) => {
       const name = (req.body as { name?: string }).name ?? 'export';
       return new Response(new Uint8Array([80, 75, 3, 4]), {
@@ -106,22 +109,19 @@ describe('ExportSection — presets + browser download (without __TAURI__)', () 
     expect(await t.findByRole('status')).toHaveTextContent(`Download started: ${body.name}.zip`);
   });
 
-  it('the browser Name is still the old base override; the automatic timestamp is still added', async () => {
+  it('"+" adds SVG, then PNG at 1x; a row changed to SVG loses 2x', async () => {
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
-    const input = t.getByLabelText('File name');
-    await t.user.clear(input);
-    await t.user.type(input, 'custom');
-    dom().daemon.on('POST', /^\/viewer\/docs\/doc\/export-download$/, () => new Response(new Uint8Array([80, 75, 3, 4]), { status: 200, headers: { 'content-type': 'application/zip' } }));
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-
-    await t.user.click(t.getByRole('button', { name: 'Export' }));
-    await waitFor(() => expect(dom().daemon.find('POST', '/viewer/docs/doc/export-download')).toHaveLength(1));
-    const body = dom().daemon.find('POST', '/viewer/docs/doc/export-download')[0]!.body as { name: string };
-    expect(body.name).toMatch(/^custom-\d{8}-\d{6}$/);
+    const rows = () => t.getAllByLabelText('Format').map((f, i) => [selectValue(f), selectValue(t.getAllByLabelText('Scale')[i]!), (t.getAllByLabelText('File suffix')[i] as HTMLInputElement).value]);
+    await addPreset(t);
+    await addPreset(t);
+    expect(rows()).toEqual([['png', '2', '@2x'], ['svg', '1', ''], ['png', '1', '']]);
+    pickOption(t.getAllByLabelText('Format')[0]!, 'svg');
+    expect(rows()[0]).toEqual(['svg', '1', '']);
   });
 
   it('video preset: MP4/WebM choice + global duration/fps go in the export-download body; invalid values disable Export', async () => {
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
+    await addPreset(t);
     const format = t.getAllByLabelText('Format')[0]!;
     await t.user.click(format);
     t.getByRole('option', { name: 'MP4' });
@@ -150,6 +150,7 @@ describe('ExportSection — presets + browser download (without __TAURI__)', () 
 
   it('daemon deadline indicator → the download still starts and the status explains the partial batch', async () => {
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
+    await addPreset(t);
     const rows = [{ index: 1, scale: 1, format: 'svg', suffix: '' }];
     dom().daemon.on('POST', /^\/viewer\/docs\/doc\/export-download$/, (req) => {
       const name = (req.body as { name?: string }).name ?? 'export';
@@ -183,6 +184,7 @@ describe('ExportSection — mode desktop (picker native + export-file)', () => {
     const pick = deferred<string | null>();
     const calls = setTauri((cmd) => (cmd === 'plugin:dialog|open' ? pick.promise : undefined));
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
+    await addPreset(t);
     expect(t.queryByLabelText('Save folder')).toBeNull();
     expect(t.queryByLabelText('File name')).toBeNull();
     dom().daemon.on('POST', /^\/viewer\/docs\/doc\/export-file$/, (req) => {
@@ -272,6 +274,7 @@ describe('ExportSection — mode desktop (picker native + export-file)', () => {
   it('multiple presets of the same format do not clash: suffixes differentiate names with the same timestamp', async () => {
     setTauri(() => '/picked/out');
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
+    await addPreset(t);
     // The second preset starts as SVG 1x with an empty suffix; change to PNG so two PNG names differ only by suffix.
     pickOption(t.getAllByLabelText('Format')[1]!, 'png');
     dom().daemon.on('POST', /^\/viewer\/docs\/doc\/export-file$/, (req) => {
@@ -292,6 +295,7 @@ describe('ExportSection — mode desktop (picker native + export-file)', () => {
   it('desktop video preset still carries duration/fps under the same automatic name', async () => {
     setTauri(() => '/picked/out');
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
+    await addPreset(t);
     pickOption(t.getAllByLabelText('Format')[0]!, 'mp4');
     expect(t.getByLabelText('Video duration in seconds')).toBeInTheDocument();
     dom().daemon.on('POST', /^\/viewer\/docs\/doc\/export-file$/, (req) => {
