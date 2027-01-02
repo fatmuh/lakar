@@ -448,7 +448,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     }
     if (opts.capture) {
       clone.querySelectorAll('[display="none"]').forEach((n) => n.remove());
-      inlineUses(clone, 0);
+      inlineUses(clone, 0, getComputedStyle(el), box);
       borrowDefs(clone);
     }
     clone.setAttribute('width', String(box[2]));
@@ -461,8 +461,15 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
   };
 
   const SVG = 'http://www.w3.org/2000/svg';
-  // <use href="#icon"> → a copy of its content; a symbol gives its viewBox to an <svg> that has none.
-  const inlineUses = (clone, level) => {
+  // <use href="#icon"> → a copy of its content. A symbol or <svg> with a viewBox is scaled into the place of the <use>, and
+  // gives its viewBox to an <svg> that has none. Variables in it get their value where the icon is used, not where it is defined.
+  const inlineUses = (clone, level, site, box) => {
+    const resolved = (v) => {
+      let s = v.replace(/\/\*[^*]*\*\//g, '').trim();
+      for (let i = 0; i < 8 && s.includes('var('); i++) s = s.replace(/var\(\s*(--[\w-]+)\s*(?:,((?:[^()]|\([^()]*\))*))?\)/g, (_, name, other) => site.getPropertyValue(name).trim() || (other || '').trim());
+      return plain(s);
+    };
+    const size = (v, full) => { const n = parseFloat(v || ''); return n > 0 ? (/%\s*$/.test(v) ? (n / 100) * full : n) : full; };
     for (const use of clone.querySelectorAll('use')) {
       const ref = use.getAttribute('href') || use.getAttribute('xlink:href') || '';
       const target = ref.startsWith('#') && level < 4 ? document.getElementById(ref.slice(1)) : null;
@@ -470,15 +477,34 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
       const g = document.createElementNS(SVG, 'g');
       for (const a of use.attributes) if (!/^(href|xlink:href|x|y|width|height|style|class)$/.test(a.name)) g.setAttribute(a.name, a.value);
       const x = parseFloat(use.getAttribute('x')) || 0, y = parseFloat(use.getAttribute('y')) || 0;
-      if (x || y) g.setAttribute('transform', ((g.getAttribute('transform') || '') + ' translate(' + x + ' ' + y + ')').trim());
-      if (target.localName === 'symbol') {
+      const moves = [g.getAttribute('transform') || ''];
+      if (x || y) moves.push('translate(' + x + ' ' + y + ')');
+      if (target.localName === 'symbol' || target.localName === 'svg') {
         const vb = target.getAttribute('viewBox');
-        if (vb && !clone.getAttribute('viewBox')) clone.setAttribute('viewBox', vb);
-        for (const a of ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin']) if (target.hasAttribute(a) && !/var\(|currentcolor/i.test(target.getAttribute(a))) g.setAttribute(a, target.getAttribute(a));
+        if (vb && !clone.getAttribute('viewBox') && !use.getAttribute('width') && !use.getAttribute('height')) clone.setAttribute('viewBox', vb);
+        else if (vb) {
+          const [vx, vy, vw, vh] = vb.trim().split(/[\s,]+/).map(Number);
+          const outer = (clone.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+          const own = (k) => use.getAttribute(k) || (target.localName === 'svg' ? target.getAttribute(k) : '');
+          const w = size(own('width'), outer[2] || box[2]), h = size(own('height'), outer[3] || box[3]);
+          if (vw > 0 && vh > 0 && w > 0 && h > 0) {
+            const k = Math.min(w / vw, h / vh), n = (v) => Math.round(v * 1e5) / 1e5;
+            const m = [n((w - vw * k) / 2 - vx * k), n((h - vh * k) / 2 - vy * k), n(k)];
+            if (m[0] || m[1]) moves.push('translate(' + m[0] + ' ' + m[1] + ')');
+            if (m[2] !== 1) moves.push('scale(' + m[2] + ')');
+          }
+        }
+        for (const a of ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin']) if (target.hasAttribute(a) && !/currentcolor/i.test(target.getAttribute(a))) g.setAttribute(a, resolved(target.getAttribute(a)));
         for (const c of target.childNodes) g.appendChild(c.cloneNode(true));
       } else g.appendChild(target.cloneNode(true));
+      const transform = moves.join(' ').trim();
+      if (transform) g.setAttribute('transform', transform);
+      for (const d of g.querySelectorAll('*')) for (const a of [...d.attributes]) if (/var\(|\/\*/.test(a.value)) d.setAttribute(a.name, resolved(a.value));
+      // Attributes without effect would be reported as lost.
+      for (const d of g.querySelectorAll('path, g')) { d.removeAttribute('width'); d.removeAttribute('height'); }
+      for (const d of g.querySelectorAll('[stroke-dasharray]')) if (!/[1-9]/.test(d.getAttribute('stroke-dasharray'))) d.removeAttribute('stroke-dasharray');
       use.replaceWith(g);
-      if (g.querySelector('use')) inlineUses(clone, level + 1);
+      if (g.querySelector('use')) inlineUses(clone, level + 1, site, box);
     }
   };
   // url(#id) pointing to a definition in another SVG on the page is copied too.

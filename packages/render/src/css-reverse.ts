@@ -747,6 +747,8 @@ export function maskFromCss<I>(css: MaskCss, box: Box, image: (layer: string, si
   const list = (v: string | undefined, initial: string) => splitTopLevel(v || initial, ',');
   const [sizes, positions, repeats, modes] = [list(css.size, 'auto'), list(css.position, '0% 0%'), list(css.repeat, 'repeat'), list(css.composite, 'add')];
   const at = (l: readonly string[], i: number) => l[i % l.length]!;
+  // A `none` layer at the bottom is empty: it changes nothing, except that an intersection with it is empty too.
+  while (layers.length > 1 && layers.at(-1) === 'none' && at(modes, layers.length - 2) !== 'intersect') layers.pop();
   if (!layers.length || layers.length > max) return undefined;
   // The schema stores a single composite mode; `add` is the default.
   const ops = new Set(layers.slice(0, -1).map((_l, i) => at(modes, i)));

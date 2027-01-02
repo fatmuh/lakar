@@ -11,7 +11,8 @@ const SIDE_MAX = 2560;
 /** Images this small are stored as they are. */
 const KEEP_BYTES = 400 * 1024;
 
-type Want = { url: string; w: number; h: number; vector: boolean; tint?: string; use: ((ref: string, img: CaptureImage) => void)[] };
+type Loaded = CaptureImage & { /** An SVG that CSS fits into its box. */ fluid?: true };
+type Want = { url: string; w: number; h: number; vector: boolean; tint?: string; use: ((ref: string, img: Loaded) => void)[] };
 
 const dataUri = (type: string, base64: string) => `data:${type};base64,${base64}`;
 const isSvg = (type: string, head: string) => /svg/.test(type) || /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!doctype svg[^>]*>\s*)?<svg[\s>]/i.test(head);
@@ -79,6 +80,32 @@ function svgSize(svg: string): [number, number] | undefined {
   return w && h ? [w, h] : undefined;
 }
 
+/** An SVG without a width or height of its own has no natural size: CSS fits it into the box, like `contain`. */
+const fluid = (svg: string) => {
+  const tag = /<svg\b([^>]*)>/i.exec(svg)?.[1] ?? '';
+  return /\sviewBox\s*=/i.test(tag) && !/\s(?:width|height)\s*=\s*["']\s*[\d.]+(?:px)?\s*["']/i.test(tag);
+};
+
+/** Top-level comma-separated layers of a CSS image list; commas in quotes and brackets do not count. */
+function layersOf(list: string): string[] {
+  const out = [''];
+  let depth = 0;
+  let quote = false;
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i]!;
+    if (c === '\\') {
+      out[out.length - 1] += c + (list[++i] ?? '');
+      continue;
+    }
+    if (c === '"') quote = !quote;
+    else if (!quote && c === '(') depth++;
+    else if (!quote && c === ')') depth--;
+    if (c === ',' && !quote && !depth) out.push('');
+    else out[out.length - 1] += c;
+  }
+  return out.map((l) => l.trim());
+}
+
 /** SVG → PNG at twice the displayed size; failure (e.g. broken SVG) → undefined. */
 async function rasterize(svg: string, w: number, h: number): Promise<string | undefined> {
   const k = Math.min(2, SIDE_MAX / Math.max(w, h, 1));
@@ -93,7 +120,7 @@ async function rasterize(svg: string, w: number, h: number): Promise<string | un
   }
 }
 
-async function load(want: Want, ask: (url: string) => Promise<ImageAnswer>): Promise<CaptureImage | undefined> {
+async function load(want: Want, ask: (url: string) => Promise<ImageAnswer>): Promise<Loaded | undefined> {
   const blob = await fetchBytes(want.url, ask);
   if (!blob?.size) return undefined;
   const head = blob.size < 4_000_000 ? await blob.slice(0, 600).text() : '';
@@ -102,9 +129,11 @@ async function load(want: Want, ask: (url: string) => Promise<ImageAnswer>): Pro
     const size = svgSize(svg);
     // Repeating or natural-size backgrounds: draw at the natural size so they do not stretch.
     const own = !want.vector && size;
-    const raster = await rasterize(svg, own ? size[0] : want.w, own ? size[1] : want.h);
+    const free = !want.vector && fluid(svg);
+    const k = free && size ? Math.min(want.w / size[0], want.h / size[1]) : 1;
+    const raster = await rasterize(svg, own ? size[0] * k : want.w, own ? size[1] * k : want.h);
     // A background can only be a raster; an SVG <img> becomes a vector when possible.
-    if (!want.vector) return raster ? { src: raster, ...(size ? { size } : {}) } : undefined;
+    if (!want.vector) return raster ? { src: raster, ...(size ? { size } : {}), ...(free ? { fluid: true as const } : {}) } : undefined;
     return { src: dataUri('image/svg+xml', await toBase64(blob)), ...(raster ? { raster } : {}), ...(size ? { size } : {}) };
   }
   const bitmap = await createImageBitmap(blob).catch(() => undefined);
@@ -150,12 +179,19 @@ export async function collectImages(body: SnapElement, ask: (url: string) => Pro
     for (const key of ['background-image', 'mask-image']) {
       const layers = el.style[key];
       if (!layers?.includes('url(')) continue;
+      const list = layersOf(layers);
       for (const m of layers.matchAll(/url\("((?:[^"\\]|\\.)*)"\)/g)) {
         const raw = m[0];
         const url = m[1]!.replace(/\\(.)/g, '$1');
         // `#id` points to an SVG element on the page, not a file.
         if (/^#|^[^#]*#[\w-]+$/.test(url) && key === 'mask-image' && !/\.svg/i.test(url)) continue;
-        want(url, el, false, (ref) => (el.style[key] = el.style[key]!.replace(raw, () => `url("${ref}")`)));
+        want(url, el, false, (ref, got) => {
+          el.style[key] = el.style[key]!.replace(raw, () => `url("${ref}")`);
+          if (!got.fluid) return;
+          const sizeKey = key.replace('image', 'size');
+          const sizes = (el.style[sizeKey] || 'auto').split(',').map((s) => s.trim());
+          el.style[sizeKey] = list.map((l, i) => (l === raw && /^auto( auto)?$/.test(sizes[i % sizes.length]!) ? 'contain' : sizes[i % sizes.length]!)).join(', ');
+        });
       }
     }
     for (const c of el.children) if (c.k === 'el') visit(c);
@@ -179,7 +215,8 @@ export async function collectImages(body: SnapElement, ask: (url: string) => Pro
       else {
         total += size;
         const ref = `${CAPTURE_IMAGE}${images.length}`;
-        images.push(got);
+        const { fluid: _fluid, ...image } = got;
+        images.push(image);
         for (const use of w.use) use(ref, got);
       }
       onProgress(++done, count);

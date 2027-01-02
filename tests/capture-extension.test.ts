@@ -18,6 +18,8 @@ const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-tes
 const browsersPath = process.env.LAKAR_BROWSERS_PATH || baseConfig.browsersPath;
 
 const DOT = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="10"/></svg>';
+/** Only a viewBox: CSS fits it into the box. Its right half is filled. */
+const FLUID = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect x="20" width="20" height="40"/></svg>';
 const HTML = `<!doctype html><html><head><title>Sample page</title><style>
   body{margin:0;font:16px/24px Georgia,serif;background:#fff;color:#111}
   header{display:flex;gap:16px;align-items:center;padding:12px 24px;background:oklch(0.2 0.05 260);color:#fff}
@@ -28,12 +30,14 @@ const HTML = `<!doctype html><html><head><title>Sample page</title><style>
   .areas{display:grid;grid-template:"side main" 100px / 200px 1fr}
   .side{grid-area:side;background:#00aa55}.main{grid-area:main;background:#ffcc00;margin-left:-20px}
   .mask{width:20px;height:20px;background:#cc0066;-webkit-mask-image:url("/dot.svg");mask-image:url("/dot.svg")}
+  .fluid{position:absolute;left:340px;top:14px;width:20px;height:20px;background:#ffcc00;mask:url("/fluid.svg") 50% 50% no-repeat,none}
   .badge{position:relative;width:100px;height:30px;background:#eee}
   .badge::after{content:"";position:absolute;right:0;top:0;width:10px;height:30px;background:#ff3300}
   .gone{position:absolute;opacity:0}
 </style></head><body>
 <svg style="display:none"><symbol id="box" viewBox="0 0 10 10"><rect width="10" height="10"/></symbol></svg>
-<header><svg width="20" height="20" style="fill:#33ddff"><use href="#box"/></svg><b>Sample</b></header>
+<div style="display:none"><svg id="sprite" viewBox="0 0 40 40"><rect x="10" y="10" width="20" height="20" fill="var(--ink, red) /* ink */"/></svg></div>
+<header><svg width="20" height="20" style="fill:#33ddff"><use href="#box"/></svg><b>Sample</b><svg style="position:absolute;left:300px;top:14px;width:20px;height:20px;--ink:#ffcc00"><use href="#sprite"/></svg><i class="fluid"></i></header>
 <section class="hero"><div class="copy"><h1>Title <em style="color:#ffcc00">matters</em></h1></div><div class="bg"></div></section>
 <div class="areas"><div class="main"></div><div class="side"></div></div>
 <div class="mask"></div><div class="badge"></div><p class="gone">unseen words</p>
@@ -59,6 +63,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: real page → 
     await d.warmed;
     server = createServer((req, res) => {
       if (req.url === '/dot.svg') res.setHeader('content-type', 'image/svg+xml').end(DOT);
+      else if (req.url === '/fluid.svg') res.setHeader('content-type', 'image/svg+xml').end(FLUID);
       else res.setHeader('content-type', 'text/html; charset=utf-8').end(HTML);
     });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
@@ -131,6 +136,10 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: real page → 
     for (const [what, x, y] of [
       ['oklch color', 400, 24],
       ['<use> icon', 34, 24],
+      ['<use> of an <svg>, colored by a variable', 310, 24],
+      ['around that icon', 302, 16],
+      ['mask of an SVG without a size', 355, 24],
+      ['its empty half', 344, 24],
       ['hero background', 700, 200],
       ['side grid area', 50, 298],
       ['main grid area', 500, 298],

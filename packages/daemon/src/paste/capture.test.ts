@@ -35,6 +35,19 @@ describe('importCapture', () => {
     expect((await importCapture(one({ 'background-color': 'rgb(255, 0, 0)' }), { fonts })).node).toMatchObject({ fills: [{ color: '#FF0000' }] });
   });
 
+  it('a line limit on the box around one paragraph limits that paragraph', async () => {
+    const two = (box: SnapElement['box']) => text('A title that needs two lines', box, { text: { content: 'A title that needs two lines', lines: 2, mixed: [] }, style: { '-webkit-line-clamp': 'none' } });
+    const limited = { '-webkit-line-clamp': '1', 'overflow-x': 'hidden', 'overflow-y': 'hidden' };
+    const r = await importCapture(page([el({ box: [0, 0, 100, 20], style: limited, children: [two([0, 0, 100, 40])] }), el({ box: [0, 40, 100, 40], children: [two([0, 40, 100, 40])] })]), { fonts });
+    expect(all(r.node).filter((n) => n.type === 'text').map((n) => n.maxLines)).toEqual([1, undefined]);
+  });
+
+  it('align-self: stretch fills a column that does not stretch what is in it', async () => {
+    const row = (top: number, self: string) => el({ box: [0, top, self === 'stretch' ? 400 : 60, 20], style: { display: 'flex', 'justify-content': 'center', 'align-self': self, 'background-color': 'rgb(255, 0, 0)' }, children: [text('Label', [0, top, 60, 20])] });
+    const r = await importCapture(page([el({ box: [0, 0, 400, 60], style: { display: 'flex', 'flex-direction': 'column', 'align-items': 'flex-start' }, children: [row(0, 'stretch'), row(40, 'auto')] })]), { fonts });
+    expect(all(r.node).filter((n) => n.justify === 'center').map((n) => n.width)).toEqual(['fill', undefined]);
+  });
+
   it('style ranges in one text become runs', async () => {
     const t = text('ab cd', [0, 0, 100, 20]);
     t.text!.runs = [{ start: 3, length: 2, style: { color: 'rgb(255, 0, 0)', 'font-weight': '600' } }];

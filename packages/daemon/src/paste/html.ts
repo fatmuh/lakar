@@ -722,7 +722,9 @@ function place(it: Item, pc: ParentCtx): void {
     n.height = r2(b[3]);
     return;
   }
-  const stretchedW = Math.abs(b[2] - pc.contentW) < EPS && pc.align === 'stretch';
+  // `align-self: stretch` fills the line of a parent that does not stretch its children (capture: as it was measured).
+  const selfStretch = pc.measured === true && !pc.block && !pc.lines && pc.align !== 'stretch' && s['align-self'] === 'stretch' && Math.abs(pc.layout === 'row' ? b[3] - pc.contentH : b[2] - pc.contentW) < EPS;
+  const stretchedW = Math.abs(b[2] - pc.contentW) < EPS && (pc.align === 'stretch' || (pc.layout === 'column' && selfStretch));
   const grow = !pc.block && Number(s['flex-grow'] ?? '0') > 0;
   const selfStart = (pc.layout === 'row' || pc.layout === 'column') && !pc.block && pc.align === 'stretch' && alignFromCss(s['align-self'] ?? 'auto') === 'start';
   if (it.text) {
@@ -769,6 +771,7 @@ function place(it: Item, pc: ParentCtx): void {
     if (held) n[crossKey] = r2(used(crossKey));
     else if (c !== undefined && !(pc.block && c === 'fill')) n[crossKey] = c;
     else if (selfStart) n[crossKey] = 'hug';
+    else if (selfStretch && !isLength(spec[crossKey])) n[crossKey] = 'fill';
     if (pc.layout === 'column' && pc.block && n.width === 'fill') delete n.width;
   } else if (pc.layout === 'grid') {
     for (const [k, used] of [
@@ -1222,7 +1225,9 @@ function captureText(it: Item, parent: SnapElement, ctx: Ctx): void {
   const n = it.node;
   const source = it.snap.k === 'el' ? it.snap : parent;
   // Lines cut off on the page: an ellipsis, or a fixed number of lines.
-  const clamp = Number.parseInt(source.style['-webkit-line-clamp'] ?? '', 10);
+  // The limit can also sit on a clipping box around a single paragraph.
+  const around = source !== parent && parent.children.length === 1 && (parent.style['overflow-y'] ?? 'visible') !== 'visible' ? parent.style['-webkit-line-clamp'] : undefined;
+  const clamp = Number.parseInt(source.style['-webkit-line-clamp'] ?? '', 10) || Number.parseInt(around ?? '', 10);
   const most = source.text?.cut ? 1 : clamp > 0 && it.lines > clamp ? clamp : undefined;
   if (most) it.lines = most;
   if (it.lines === 1) n.wrap = 'auto';

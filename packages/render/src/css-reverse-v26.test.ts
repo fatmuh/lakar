@@ -69,6 +69,9 @@ describe('effects', () => {
     expect(maskFromCss({ image: fade }, box, () => undefined)).toMatchObject({ layers: [{ type: 'linear', angle: 90 }] });
     expect(maskFromCss({ image: 'url("data:x")', size: '10px 10px' }, box, (_l, size) => ({ picture: size }))).toEqual({ layers: [{ picture: '10px 10px' }] });
     expect(maskFromCss({ image: 'url("data:x")' }, box, () => undefined)).toBeUndefined();
+    // Framer writes its icon masks as `url(…), none`.
+    expect(maskFromCss({ image: 'url("data:x"), none', size: 'auto, auto', repeat: 'no-repeat, repeat', composite: 'add, add' }, box, (_l, _s, _p, repeat) => ({ repeat }))).toEqual({ layers: [{ repeat: 'no-repeat' }] });
+    expect(maskFromCss({ image: 'url("data:x"), none', composite: 'intersect, add' }, box, () => ({ kept: true }))).toBeUndefined();
     expect(maskFromCss({ image: `${fade}, ${fade}, ${fade}`, composite: 'add, intersect' }, box, () => undefined)).toBeUndefined();
   });
 
