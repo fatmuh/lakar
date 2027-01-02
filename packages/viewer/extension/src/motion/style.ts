@@ -68,6 +68,8 @@ export function readLook(el: Element, which: Which = ''): Look {
     const at = (s: string) => (s === 'auto' ? 0 : px(s));
     out.at = `${at(cs.left) + px(cs.marginLeft)} ${at(cs.top) + px(cs.marginTop)}`;
   } else if (!inSvg(el)) out.at = `${px(cs.marginLeft)} ${px(cs.marginTop)}`;
+  // Where the layout puts it: what grows to the left or the top stays at neither of them.
+  if (!which && el instanceof HTMLElement) out.off = `${el.offsetLeft} ${el.offsetTop}`;
   return out;
 }
 
@@ -129,6 +131,7 @@ export function numbers(look: Look, size: { w: number; h: number }, el: Element,
   v.m = m.length === 16 ? m : [...m];
   const at = (look.at ?? '0 0').split(' ').map(Number);
   v.at = [at[0]!, at[1]!];
+  if (look.off) v.off = look.off.split(' ').map(Number);
   if (svg) {
     const [fill, stroke] = [rgba(look.fill), rgba(look.stroke)];
     if (fill) v.fill = fill;

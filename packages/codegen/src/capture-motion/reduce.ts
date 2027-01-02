@@ -70,7 +70,8 @@ export function fitEase(curve: Curve, near: number): { ease: Ease; error: number
   }
   if (best.error <= near) return best;
   // Nelder–Mead on the two control points, from the closest known curves.
-  const fix = (p: number[]): Bezier => [clamp(p[0]!, 0, 1), clamp(p[1]!, -2, 3), clamp(p[2]!, 0, 1), clamp(p[3]!, -2, 3)];
+  // Steeper curves than these look right at the samples and are far off a frame later.
+  const fix = (p: number[]): Bezier => [clamp(p[0]!, 0, 1), clamp(p[1]!, -0.8, 1.8), clamp(p[2]!, 0, 1), clamp(p[3]!, -0.8, 1.8)];
   const cost = (p: number[]) => few.reduce((s, [x, y]) => s + (bezierAt(fix(p), x) - y) ** 2, 0);
   for (const { b } of ranked.slice(0, 2)) {
     let simplex = [[...b], ...[0, 1, 2, 3].map((i) => b.map((v, k) => (k === i ? v + (v > 0.5 ? -0.15 : 0.15) : v)))].map((p) => ({ p, c: cost(p) }));

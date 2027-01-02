@@ -106,7 +106,7 @@ export async function recordPage(opts: { scripts?: boolean; generics?: Generics;
       },
       motion: () => ({ mode: opts.mode, ...buildRecording(r, result) }),
     });
-    return { payload, text: document.body.innerText.replace(/\s+/g, ' ').trim().length, ...(r.truth ? { truth: r.truth } : {}) };
+    return { payload, text: document.body.innerText.replace(/\s+/g, ' ').trim().length, ...(r.tell ? { truth: r.truth } : {}) };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }
