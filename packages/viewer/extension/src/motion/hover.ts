@@ -300,6 +300,7 @@ export const follow = (top: Element, way: readonly number[]): Element | undefine
 /** Elements whose scripts react to the pointer entering. Of those that are built the same, two are tried for all. */
 export async function playHovers(rec: Recording, until: number, part?: Element): Promise<void> {
   const list = [...rec.marks.hover].filter((el) => el.isConnected && (!part || part.contains(el)) && shown(el) && area(el) < innerWidth * innerHeight * 1.5).sort((a, b) => weight(b) - weight(a));
+  if (!list.length && rec.marks.hover.size && !part && ![...rec.marks.hover].some((el) => el.isConnected)) rec.skip('hover', 'the page replaced these parts while it was played', rec.marks.hover.size);
   const kinds = new Map<string, Element[]>();
   for (const el of list) {
     const k = build(el);
@@ -315,28 +316,31 @@ export async function playHovers(rec: Recording, until: number, part?: Element):
     const t0 = now(), p0 = rec.t;
     const count = new Map([...rec.tracks.values()].map((t) => [t.el, t.list.length]));
     const known = rec.declared.length;
-    await rec.pointerAt({ kind: 'hover', ...(group.length > 1 ? { group } : { on: group[0]! }) }, () => group.forEach((el, i) => enter(el, at[i]!)), { quiet: 120, idle: 80, max: 1600, until });
+    // The part of the page around each place: what lies in none of them moves for another reason.
+    const parts = group.map((g) => chain(g).slice(0, 7).findLast((a) => a !== document.body && area(a) < innerWidth * innerHeight * 1.2) ?? g);
+    await rec.pointerAt({ kind: 'hover', ...(group.length > 1 ? { group, parts } : { on: group[0]! }) }, () => group.forEach((el, i) => enter(el, at[i]!)), { quiet: 120, idle: 80, max: 1600, until });
     // What is still on its way back from the last try says nothing about this one.
     const late = (e: Element) => lately.some((g) => g.contains(e)) && !group.some((g) => g.contains(e));
     const moved = new Set([...rec.tracks.values()].filter((t) => !rec.endless.has(t.el) && !rec.aside.has(t.el) && t.list.length > (count.get(t.el) ?? 1)).map((t) => t.el));
     for (const k of rec.declared.slice(known)) if (!rec.aside.has(k.d.el)) moved.add(k.d.el);
     for (const e of moved) if (late(e)) moved.delete(e);
     lately = group;
-    // The part of the page around each place: what lies in none of them moves for another reason.
-    const parts = group.map((g) => chain(g).slice(0, 7).findLast((a) => a !== document.body && area(a) < innerWidth * innerHeight * 1.2) ?? g);
-    for (const e of moved) if (!parts.some((p) => p.contains(e))) {
+    const runs = (e: Element) => [...rec.endless].some((r) => r !== e && r.contains(e)) && !group.some((g) => g.contains(e));
+    for (const e of moved) if (!parts.some((p) => p.contains(e)) || runs(e)) {
       rec.aside.add(e);
       moved.delete(e);
     }
     const outside = [...moved].filter((e) => !group.some((g) => g.contains(e)));
     if (rec.tell && outside.length) console.log(`LKOUT ${group.length} ${outside.map((e) => `${rec.ref(e)} ${e.localName}.${e.classList[0] ?? ''} ${strangers.get(e) ?? 0}`).join(', ').slice(0, 200)}`);
-    const clear = group.length === 1 || !outside.length;
+    const phase = rec.phases.at(-1)!;
+    const byWhich = (e: Element) => (group.length > 1 ? rec.overOf(phase, e) : group[0]);
+    const clear = group.length === 1 || outside.every((e) => byWhich(e));
     // What answers to things that have nothing to do with each other answers to everything.
     if (whole && group.length > 1) for (const e of outside) {
       strangers.set(e, (strangers.get(e) ?? 0) + 1);
       if (strangers.get(e)! >= 2) rec.aside.add(e);
     }
-    if (clear) for (const el of group) what.set(el, [...moved].map((e) => (el.contains(e) ? wayTo(el, e)!.join('.') : group.length > 1 ? '' : `outside ${rec.ref(e)}`)).filter(Boolean).sort().join(' ') || (moved.has(el) ? 'self' : undefined));
+    if (clear) for (const el of group) what.set(el, [...moved].map((e) => (el.contains(e) ? wayTo(el, e)!.join('.') : byWhich(e) === el ? `outside ${rec.ref(e)}` : '')).filter(Boolean).sort().join(' ') || (moved.has(el) ? 'self' : undefined));
     else rec.forget();
     await rec.pointerAt({ kind: 'end' }, () => group.forEach((el, i) => leave(el, at[i]!)), { quiet: 200, ...(moved.size ? {} : { idle: 20 }), max: 1600, until, settle: true, step: 50 });
     if (rec.tell) console.log(`LKPLAY ${group.length} ${clear} ${Math.round(now() - t0)} ms page ${Math.round(rec.t - p0)} moved ${[...moved].slice(0, 6).map((e) => rec.ref(e))}`);
@@ -371,10 +375,16 @@ export async function playHovers(rec: Recording, until: number, part?: Element):
   for (const k of rec.declared.slice(known)) rec.idle.add(k.d.el);
   for (const el of rec.idle) rec.aside.add(el);
   await playEach(all.map((same) => same[0]!));
-  await playEach(all.flatMap((same) => (same.length > 1 ? [same[1]!] : [])));
+  if (rec.tell) console.log(`LKKINDS ${all.map((same) => `${same.length}${what.has(same[0]!) ? (what.get(same[0]!) === undefined ? '-' : '+') : '?'} ${same[0]!.localName}.${same[0]!.classList[0] ?? ''}`).join(', ').slice(0, 280)}`);
+  // Where the first one did nothing, the others do nothing either. Kinds with many elements are checked first.
+  await playEach(all.filter((same) => same.length > 1 && what.get(same[0]!) !== undefined).sort((a, b) => b.length - a.length).map((same) => same[1]!));
   const rest: Element[] = [];
   let spared = 0;
   for (const [first, second, ...others] of all) {
+    if (what.has(first!) && what.get(first!) === undefined) {
+      spared += others.length + (second ? 1 : 0);
+      continue;
+    }
     if (!others.length || !what.has(first!) || !what.has(second!)) continue;
     if (what.get(first!) !== what.get(second!) || what.get(first!)?.includes('outside')) rest.push(...others);
     else {

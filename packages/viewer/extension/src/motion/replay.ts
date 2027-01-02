@@ -157,7 +157,7 @@ export class Replay {
         if (!was || a.composition !== 'add') out.set(name, v);
         else if (name === 'matrix' && was.length === v.length) out.set(name, flatten(mul(css(was), css(v))));
         else if (name === 'scale') out.set(name, [was[0]! * v[0]!, (was[1] ?? was[0]!) * (v[1] ?? v[0]!)]);
-        else if (name !== 'opacity') out.set(name, was.map((n, i) => n + (v[i] ?? 0)));
+        else out.set(name, was.map((n, i) => n + (v[i] ?? 0)));
       }
     }
     return out;
@@ -310,7 +310,8 @@ export class Judge {
       if (s.kind === 'load' && (this.slides.get(`${momentOf(s)} ${this.slid(s)}`) ?? 0) >= 5) continue;
       const one = this.one(s, sinceOf(s), part, trigger, lap ? (d) => {
         const from = starts.get(s.phase) ?? d;
-        starts.set(s.phase, from);
+        // Before it is seen it may stand anywhere.
+        if (s.o > 0.02) starts.set(s.phase, from);
         return d.map((v, i) => {
           const off = v - from[i]!, by = lap[i % 2]!;
           return by ? off - Math.round(off / by) * by : off;

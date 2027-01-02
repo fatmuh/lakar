@@ -20,7 +20,7 @@ const REAL = ['mouse', 'pointer'].flatMap((k) => ['move', 'over', 'out', 'enter'
 
 export type Moment = { t: number; y: number; look: Look; size: Size };
 export type Track = { el: Element; list: Moment[] };
-export type Phase = { kind: 'load' | 'stop' | 'back' | 'again' | 'hover' | 'pointer' | 'end'; t: number; end: number; y: number; /** Hover and pointer: element under the pointer. */ on?: Element; /** Hover: several elements that are tried at the same time. */ group?: readonly Element[]; /** Pointer: position in the area, 0–1. */ at?: [number, number] };
+export type Phase = { kind: 'load' | 'stop' | 'back' | 'again' | 'hover' | 'pointer' | 'end'; t: number; end: number; y: number; /** Hover and pointer: element under the pointer. */ on?: Element; /** Hover: several elements that are tried at the same time, and the part of the page around each. */ group?: readonly Element[]; parts?: readonly Element[]; /** Pointer: position in the area, 0–1. */ at?: [number, number] };
 export type Kept = { d: Declared; at: number; phase: number; anim: Animation; /** Tied to the scroll position by the browser. */ scroll?: { y: number; p: number }[]; on?: Element; done?: boolean };
 /** Where pinned (`fixed`, `sticky`) elements are on the page at scroll positions. */
 export type Pin = { el: Element; list: { y: number; top: number }[] };
@@ -148,7 +148,18 @@ export class Recording {
   }
   /** What the pointer was over when `el` changed. */
   overOf(p: Phase | undefined, el: Element): Element | undefined {
-    return p?.on ?? p?.group?.find((g) => g.contains(el));
+    if (!p?.group) return p?.on;
+    const own = p.group.find((g) => g.contains(el));
+    if (own) return own;
+    // Beside them: what moves in the part around one of them answers to the one that is closest in the page's tree.
+    let best: Element | undefined, close = Infinity;
+    p.group.forEach((g, i) => {
+      if (!p.parts?.[i]?.contains(el)) return;
+      let n = 0;
+      for (let e: Element | null = g; e && !e.contains(el); e = e.parentElement) n++;
+      if (n <= close) [best, close] = [n < close ? g : undefined, n];
+    });
+    return best;
   }
   /** Forget what the last phase showed: it cannot be told what caused it. */
   forget(): void {
@@ -162,7 +173,7 @@ export class Recording {
   }
 
   /** One frame of `ms`. Without the clock this is however much time has passed. */
-  tick(ms = FRAME): void {
+  tick(ms = FRAME, look = true): void {
     if (this.clock) {
       const t = now();
       this.send(`tick ${ms}`);
@@ -173,7 +184,7 @@ export class Recording {
       this.t += t - this.real;
       this.real = t;
     }
-    this.look();
+    if (look) this.look();
   }
   /** Let the browser draw (scroll events and observers need it), then pass `n` frames. */
   async frames(n = 1, ms = FRAME): Promise<void> {
@@ -182,18 +193,26 @@ export class Recording {
     this.spent.raf += now() - t;
     this.paint += (Math.min(400, now() - t) - this.paint) * 0.2;
     const from = now();
-    for (let i = 0; i < (this.clock ? n : 1) && now() - from < 250; i++) this.tick(ms);
+    // Scripts get every frame. Where a look is expensive, only every second or third one is looked at, and the last.
+    const every = this.phases.at(-1)?.kind === 'load' ? 1 : this.cost > 40 ? 3 : this.cost > 15 ? 2 : 1;
+    for (let i = 1, last = false; !last; i++) {
+      last = i >= (this.clock ? n : 1) || now() - from >= 250;
+      this.tick(ms, last || i % every === 0);
+    }
   }
   /** Frames to pass per frame the browser draws: more where drawing is slow. */
   private per(least: number, most: number): number {
     return Math.max(least, Math.min(most, Math.round((least * this.paint) / 20)));
   }
 
+  /** How long one look takes, ms: long where every change makes the browser work out all styles again. */
+  private cost = 0;
   private spent = { raf: 0, tick: 0, look: 0, truth: 0 };
   private look(): void {
     const t = now();
     this.looks();
     this.spent.look += now() - t;
+    this.cost += (Math.min(400, now() - t) - this.cost) * 0.2;
   }
   private looks(): void {
     const changed = new Map<Element, string | null | undefined>();
@@ -450,17 +469,17 @@ export class Recording {
     this.ready?.();
     await this.opened;
     this.log('opening');
-    await this.fastForward(18_000, now() + budget * 0.22);
+    await this.fastForward(18_000, now() + budget * 0.2);
     this.log('loops');
     this.leave();
     this.send('mark');
     if (part) return;
     this.hidden = watchHidden();
-    await this.rows(share(0.34));
+    await this.rows(share(0.31));
     this.log('strips');
-    await this.down(share(0.45));
+    await this.down(share(0.48));
     this.log('down');
-    await this.back(share(0.66));
+    await this.back(share(0.62));
     // Scripts may have added listeners since.
     this.send('mark');
     this.log('back');
@@ -501,12 +520,14 @@ export class Recording {
       }
       scrollTo({ top: Math.min(y, max), behavior: 'instant' });
       this.enter({ kind: 'stop' });
-      await this.settle({ quiet: 300, min: 400, max: 2600, until: until + 500 });
+      // Parts that never stop must not use up the time for the rest of the page.
+      const turn = Math.max(450, ((until - now()) / (Math.max(0, max - y) / step + 1)) * 1.4);
+      await this.settle({ quiet: 300, min: 400, max: 2600, until: Math.min(until + 500, now() + turn) });
       if (this.t - this.phases.at(-1)!.t > 2000) {
         const before = this.endless.size;
         for (const el of this.moving(this.t - 60)) this.endless.add(el);
         // It only moves while it is on screen, so its loop has to be found here.
-        if (this.endless.size > before) await this.lap(until);
+        if (this.endless.size > before) await this.lap(Math.min(until, now() + turn));
       }
       this.hidden?.look();
     }
@@ -728,7 +749,7 @@ export class Recording {
     for (const k of loops) try { k.anim.currentTime = this.t - k.at; } catch { /* gone */ }
     const list = [...(only ?? this.shownNow(p))];
     const more = { phase: this.phase, abs: this.t, t: this.t - (p.kind === 'load' ? this.zero : p.t), ...(p.at ? { at: p.at } : {}) };
-    if (p.group) for (const g of p.group) this.sample(p.kind, list.filter((e) => g.contains(e) || e.contains(g)), { ...more, on: this.ref(g) }, was);
+    if (p.group) for (const g of p.group) this.sample(p.kind, list.filter((e) => g.contains(e) || e.contains(g) || this.overOf(p, e) === g), { ...more, on: this.ref(g) }, was);
     else this.sample(p.kind, list, { ...more, ...(p.on ? { on: this.ref(p.on) } : {}) }, was);
     for (const k of loops) try { k.anim.currentTime = Math.max(0, k.d.delay); } catch { /* gone */ }
     this.spent.truth += now() - real;

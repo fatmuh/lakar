@@ -58,6 +58,18 @@ const worst = (c: Curve, f: (x: number) => number, give = Infinity) => {
   return out;
 };
 
+/** How far `f` leaves the values on both sides halfway between two samples: a curve may fit every sample and swing in between. */
+const swing = (c: Curve, f: (x: number) => number) => {
+  let out = 0;
+  let [x0, y0] = [0, 0];
+  for (const [x, y] of [...c, [1, 1] as const]) {
+    const v = f((x0 + x) / 2), give = Math.abs(y - y0) / 2;
+    out = Math.max(out, Math.min(y0, y) - give - v, v - Math.max(y0, y) - give);
+    [x0, y0] = [x, y];
+  }
+  return out;
+};
+
 /** Best easing for a curve from (0,0) to (1,1); `near` = error that is good enough to stop. */
 export function fitEase(curve: Curve, near: number): { ease: Ease; error: number } {
   let best: { ease: Ease; error: number } = { ease: 'linear', error: worst(curve, (x) => x) };
@@ -65,7 +77,7 @@ export function fitEase(curve: Curve, near: number): { ease: Ease; error: number
   const few = curve.length <= 24 ? curve : Array.from({ length: 24 }, (_, i) => curve[Math.round((i * (curve.length - 1)) / 23)]!);
   const ranked = KNOWN.map((b) => ({ b, e: worst(few, (x) => bezierAt(b, x)) })).sort((a, b) => a.e - b.e);
   for (const { b } of ranked.slice(0, 3)) {
-    const error = worst(curve, (x) => bezierAt(b, x), best.error);
+    const error = Math.max(worst(curve, (x) => bezierAt(b, x), best.error), swing(curve, (x) => bezierAt(b, x)));
     if (error < best.error) best = { ease: { cubicBezier: [...b] }, error };
   }
   if (best.error <= near) return best;
@@ -97,7 +109,7 @@ export function fitEase(curve: Curve, near: number): { ease: Ease; error: number
     }
     simplex.sort((a, z) => a.c - z.c);
     const p = fix(simplex[0]!.p).map(r3) as [number, number, number, number];
-    const error = worst(curve, (x) => bezierAt(p, x), best.error);
+    const error = Math.max(worst(curve, (x) => bezierAt(p, x), best.error), swing(curve, (x) => bezierAt(p, x)));
     if (error < best.error) best = { ease: { cubicBezier: p }, error };
     if (best.error <= near) break;
   }

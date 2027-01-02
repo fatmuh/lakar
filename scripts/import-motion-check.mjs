@@ -4,7 +4,8 @@
 //
 //   pnpm build && node scripts/import-motion-check.mjs [--width 1440] [--height 900] [--no-scripts] [--json file] <url or file.html…>
 //
-// Prints the mean and the worst error for each kind of motion: load, inView, scroll, hover, pointer. Site scripts run here
+// Prints the mean and the worst error for each kind of motion (load, inView, scroll, hover, pointer; `~` = approximated),
+// and which layers are further off than their label says: 3 px and 0.05 opacity when exact, 12 px or 5% when approximated. Site scripts run here
 // without Chromium's process sandbox when the host has none, so only measure pages you trust.
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -49,8 +50,11 @@ try {
       console.log(`  ${motion.exact} exact, ${motion.approximated} approximated, ${motion.skipped.reduce((n, s) => n + s.count, 0)} skipped, ${live.length} live drawings`);
       console.log('  kind      layers samples  mean px  worst px  mean opacity  worst opacity  over the limit');
       for (const [kind, k] of Object.entries(c.kinds)) console.log(`  ${kind.padEnd(9)} ${String(k.layers).padStart(6)} ${String(k.samples).padStart(7)} ${k.meanPx.toFixed(2).padStart(8)} ${k.maxPx.toFixed(2).padStart(9)} ${k.meanOpacity.toFixed(3).padStart(13)} ${k.maxOpacity.toFixed(3).padStart(14)} ${String(k.over).padStart(15)}`);
+      console.log(`  ${c.wrong.length} layers are further off than their label says`);
+      if (opt.details) for (const w of c.wrong) console.log(`  wrong ${JSON.stringify(w)}`);
       if (c.waiting.length) console.log(`  ${c.waiting.length} reveals never began`);
       if (c.missed.length) console.log(`  ${c.missed.length} moving elements have no animation`);
+      if (opt.details) for (const m of c.missed) console.log(`  still ${m.kind} ${m.name ?? m.ref}`);
       for (const s of motion.skipped) console.log(`  skipped: ${s.name} ×${s.count}: ${s.reason}`);
       if (opt.details) for (const [kind, k] of Object.entries(c.kinds)) for (const w of k.worst) console.log(`  ${kind} ${JSON.stringify(w)}`);
       results.push({ page: at, ms: r.ms, motion, live: live.length, ...c });

@@ -7,7 +7,7 @@ import { follow, wayTo, type HoverResult, type Timing } from './hover';
 import { FRAME, type Kept, type Moment, type Recording } from './record';
 import { channelsOf, flip, merge, near, type Channel, type Frame, type How, type Origin, type OutStep } from './shape';
 import { Judge, Replay, type Part, type Played, type Sample } from './replay';
-import { repeatOf, steady } from './strip';
+import { repeatOf, ringOf, steady, type Ring } from './strip';
 import { numbers, readLook, sizeOf, tolerance, type Values, type Which } from './style';
 
 const px = (s: string) => Number.parseFloat(s) || 0;
@@ -385,7 +385,9 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
     for (const c of channels) {
       // Recording of a loop may stop before the phase does.
       const end = Math.min(b, list.findLast((m) => m.t <= b)?.t ?? b);
-      if (rec.endless.has(el) && c.points.at(-1)!.t > end - 300) {
+      // Something else may happen to it once, like fading in as it starts to run.
+      const once = c.name !== 'translate' && activePart(c.points, c.tol);
+      if (rec.endless.has(el) && c.points.at(-1)!.t > end - 300 && !(once && once.at(-1)!.t - once[0]!.t < 1500 && end - once.at(-1)!.t > Math.max(1000, (once.at(-1)!.t - once[0]!.t) * 3))) {
         endlessOf(n, el, c, end, trigger, found.origin);
         continue;
       }
@@ -416,12 +418,18 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
       }
     }
   };
+  /** Rows whose things jump ahead one by one, with those things. */
+  const rings = new Map<Element, HTMLElement[]>();
+  const inRing = new Set<Element>();
+  for (const el of rec.endless) for (const axis of [0, 1] as const) if (el.isConnected && rec.tracks.has(el)) for (const i of ringOf(el, axis)?.items ?? []) inRing.add(i.el);
   const endlessOf = (n: number, el: Element, c: Channel, end: number, trigger: 'load' | 'inView', origin?: Origin) => {
     const all = even(c.points, end);
     // The opening may be different from what goes on for ever: look for the repetition in the later part.
     const tail = all.slice(Math.min(Math.floor(all.length * 0.15), 120));
-    const run = c.name === 'translate' ? steady(tail, (p) => p.v) : tail;
-    const lap = c.name === 'translate' && run.length > 30 ? lapOf(el, run, c) : 0;
+    // Places it was really seen at: in between it did not stand still, nobody looked.
+    const moves = c.points.filter((p, i) => p.t >= tail[0]!.t && i > 0 && p.v.some((v, k) => v !== c.points[i - 1]!.v[k]));
+    const run = c.name === 'translate' ? steady(moves, (p) => p.v) : [];
+    const { span: lap, ring, go } = run.length > 8 && run.at(-1)!.t - run[0]!.t > 500 ? lapOf(el, run, c) : none;
     const found = tail.length > 30 ? findPeriod(tail, c.tol) : undefined;
     const spun = c.name === 'rotate' && tail.length > 60 ? fitSteps(tail, c.tol, { linear: true, max: 3 }) : undefined;
     let wait = 0;
@@ -443,11 +451,23 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
     } else if (lap) {
       // A steady run: its repeated content says after how far it can start over. It begins where the page was read.
       span = lap;
-      const k = (run.length - 1) * FRAME;
+      const k = run.at(-1)!.t - run[0]!.t;
       const by = run.at(-1)!.v.map((v, i) => ((v - run[0]!.v[i]!) * span) / k);
       const from = c.rest;
       steps = [{ t: 0, v: [...from], ease: 'linear' as const }, { t: span, v: from.map((v, i) => v + by[i]!) }];
       how = 'near';
+      if (ring) {
+        const turns = turnsOf(ring, go);
+        if (!turns) return rec.skip(names(el), reason.on);
+        rings.set(el, ring.items.map((i) => i.el));
+        ring.items.forEach((item, i) => {
+          const far = go * -ring.by;
+          const to = (v: number): number[] => (by.some((n, k) => k === 1 && Math.abs(n) > Math.abs(by[0]!)) ? [0, v] : [v, 0]);
+          add(item.el, '', [{ phase: n, how: 'near', names: ['translate'], trigger, durationMs: Math.round(span), delayMs: 0, iterations: 'infinite', direction: 'normal', fillMode: 'both', posterTimeMs: 0, steps: [
+            { offset: 0, props: { translate: to(0) }, easing: { steps: 1, position: 'end' } }, { offset: turns[i]!, props: { translate: to(far) } }, { offset: 1, props: { translate: to(far) } },
+          ] }]);
+        });
+      }
     } else {
       // A first jump into place is not part of the motion.
       const jump = all.findIndex((p, i) => i > 0 && i < all.length * 0.3 && p.v.some((x, k) => Math.abs(x - all[i - 1]!.v[k]!) > c.tol[k]! * 120));
@@ -489,6 +509,7 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
   const loadEnd = rec.phases[0] ? quietEnd(0) : 0;
   for (const { el, list } of rec.tracks.values()) {
     if (!el.isConnected) continue;
+    if (inRing.has(el)) continue;
     const follows = scrubbed.get(el) ?? new Set<string>();
     if (list.some((m) => m.t <= loadEnd)) timed(0, el, list, zero, loadEnd, 'load', drop(el, [0]), new Set());
     const done = new Set<string>(revealed.get(el));
@@ -504,7 +525,10 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
     }
     rec.phases.forEach((p, i) => {
       if (rec.endless.has(el) || p.kind !== 'stop' || !list.some((m) => m.t > p.t && m.t <= p.end)) return;
-      timed(i, el, list, p.t, p.end, 'inView', drop(el, [i]), new Set([...follows, ...done]));
+      // One that was still going when the page was scrolled on ends in one of the next stops.
+      let b = p.end;
+      for (let k = i + 1; rec.phases[k]?.kind === 'stop' && list.some((m) => m.t > b - 120 && m.t <= b) && list.some((m) => m.t > b && m.t <= b + 120) && b - p.t < 4000; k++) b = rec.phases[k]!.end;
+      timed(i, el, list, p.t, b, 'inView', drop(el, [i]), new Set([...follows, ...done]));
       for (const n of revealed.get(el) ?? []) done.add(n);
     });
   }
@@ -619,6 +643,8 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
         const looks = ps.map((p) => values(el, at(byP.get(p)!)));
         return { axis, ...channelsOf(ps, looks, center, list[0]!.size, undefined, restOf(el).frame) };
       });
+      // What follows the scroll position may still be on its way after the page was scrolled to the thing under the pointer.
+      for (const a of axes) a.channels = a.channels.filter((c) => !scrubbed.get(el)?.has(c.name));
       const used = axes.filter((a) => a.channels.length);
       if (!used.length) continue;
       followed.add(el);
@@ -642,7 +668,7 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
           if (!MOVES.test(c.name) && two && n > 0 && used[0]!.channels.some((o) => o.name === c.name)) continue;
           const fit = fitSteps(c.points, c.tol, { linear: true, max: 5 });
           const steps = fit.steps.map((s) => ({ ...s, v: c.name === 'matrix' && n > 0 && s.v.length === 16 ? flatView(s.v) : s.v }));
-          for (const p of merge([{ name: c.name, steps, how: fit.error <= 2 ? 'near' : 'rough' }], 0, 1)) add(el, '', [{ how: p.how, names: p.names, trigger: 'pointer', steps: p.steps, pointer: { axis, area: on ? 'self' : 'board', ...(smoothMs ? { smoothMs: Math.min(5000, Math.round(smoothMs)) } : {}) }, ...(two ? { composition: 'add' as const } : {}) }], origin);
+          for (const p of merge([{ name: c.name, steps, how: fit.error <= 2 ? 'near' : 'rough' }], 0, 1)) add(el, '', [{ how: p.how, names: p.names, trigger: 'pointer', steps: p.steps, pointer: { axis, area: on ? 'self' : 'board', ...(smoothMs ? { smoothMs: Math.min(5000, Math.round(smoothMs)) } : {}) }, ...(two && p.names.every((m) => MOVES.test(m)) ? { composition: 'add' as const } : {}) }], origin);
         }
       });
       if (on && on !== el) for (const a of byTarget.get(rec.ref(el)) ?? []) if (a.trigger === 'pointer') {
@@ -705,6 +731,8 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
   }
   rec.log('checked');
   for (const ref of byTarget.keys()) if (replay.parts.has(ref)) byTarget.set(ref, replay.plays.get(ref) as Draft[]);
+  // The jumps only make sense in a row that runs.
+  for (const [el, items] of rings) if (!byTarget.get(rec.ref(el))?.some((a) => a.iterations === 'infinite')) for (const i of items) byTarget.delete(rec.ref(i));
 
   const order = { scroll: 0, pointer: 1, load: 2, inView: 2, hover: 3 } as const;
   const animations: (CaptureAnimation & { score: number })[] = [];
@@ -732,15 +760,34 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
   };
 }
 
-/** How long a steadily moving row takes until its repeated content covers the start again; 0 = it has none, or is not steady. */
-function lapOf(el: Element, run: readonly Point[], c: Channel): number {
+const none = { span: 0, go: 1 } as { span: number; ring?: Ring; go: number };
+/**
+ * When each thing of a ring jumps, as a part of the lap: as it leaves the window or, when it is out of sight already,
+ * halfway to where it is needed at the other side. undefined = the row does not look like one.
+ */
+export function turnsOf({ items, by, room }: Pick<Ring, 'by' | 'room'> & { items: readonly { from: number; to: number }[] }, go: number): number[] | undefined {
+  const out: number[] = [];
+  for (const i of items) {
+    const gone = go < 0 ? i.to : room - i.from;
+    const needed = go < 0 ? i.from + by - room : by - i.to;
+    if (gone > by + 2 || (gone < 0 && needed < -2)) return undefined;
+    const way = gone >= 0 ? gone : needed / 2;
+    out.push(Math.round(Math.min(0.9999, Math.max(1e-5, way / by)) * 1e6) / 1e6);
+  }
+  return out;
+}
+/** How long a steadily moving row takes until it looks as it did at the start; 0 = it never does, or is not steady. */
+function lapOf(el: Element, run: readonly Point[], c: Channel): { span: number; ring?: Ring; go: number } {
   const fit = fitSteps(run, c.tol, { linear: true, max: 2 });
-  if (fit.error > 2 || fit.steps.length !== 2) return 0;
+  if (fit.error > 2 || fit.steps.length !== 2) return none;
   const [a, b] = [run[0]!, run.at(-1)!];
   const axis = Math.abs(b.v[0]! - a.v[0]!) >= Math.abs(b.v[1]! - a.v[1]!) ? 0 : 1;
   const speed = Math.abs(b.v[axis]! - a.v[axis]!) / (b.t - a.t);
-  const by = repeatOf(el, axis);
-  return by && speed > 0 ? by / speed : 0;
+  if (!(speed > 0)) return none;
+  const go = Math.sign(b.v[axis]! - a.v[axis]!);
+  const ring = ringOf(el, axis);
+  const by = ring?.turned ? undefined : repeatOf(el, axis);
+  return by ? { span: by / speed, go } : ring ? { span: ring.by / speed, ring, go } : none;
 }
 
 const areaOf = (el: Element) => {

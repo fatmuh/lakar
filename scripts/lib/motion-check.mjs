@@ -183,8 +183,8 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
   const unwound = (s, d) => {
     const lap = laps.get(s.ref), k = `${s.ref} ${s.phase ?? ''} ${s.kind}`;
     if (!lap) return d;
-    if (!starts.has(k)) starts.set(k, d);
-    return d.map((v, i) => { const off = v - starts.get(k)[i], by = lap[i % 2]; return by ? off - Math.round(off / by) * by : off; });
+    if (!starts.has(k) && s.o > 0.02) starts.set(k, d);
+    return d.map((v, i) => { const off = v - (starts.get(k) ?? d)[i], by = lap[i % 2]; return by ? off - Math.round(off / by) * by : off; });
   };
   const compare = (s, got, was) => {
     const g = gap(s, got.get(s.ref), was?.get(s.ref));
@@ -267,12 +267,19 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
   const elsewhere = new Set();
   const stops = [...new Set(truth.filter((s) => s.kind === 'stop').map((s) => s.y))].sort((a, b) => a - b);
   for (const y of stops) {
-    const now = await page.evaluate(async (y) => { const on = new Set(document.querySelectorAll('[data-lakar-inview]')); scrollTo(0, y); await check.frames(4); window.fresh = [...document.querySelectorAll('[data-lakar-inview]')].filter((e) => !on.has(e)); return window.fresh.map((e) => e.dataset.lakarId); }, y);
+    const now = await page.evaluate(async (y) => { const on = new Set(document.querySelectorAll('[data-lakar-inview]')); scrollTo(0, y); await check.frames(4); window.fresh = [...document.querySelectorAll('[data-lakar-inview]')].filter((e) => !on.has(e));
+      // Short ones are over by now and no longer listed: begin again and keep them.
+      for (const e of window.fresh) e.removeAttribute('data-lakar-inview');
+      void document.body.offsetHeight;
+      for (const e of window.fresh) getComputedStyle(e).animationName;
+      for (const e of window.fresh) e.setAttribute('data-lakar-inview', '');
+      window.reveals = window.fresh.flatMap((e) => e.getAnimations({ subtree: true }).filter((a) => a.effect.target.closest('[data-lakar-id]') === e));
+      return window.fresh.map((e) => e.dataset.lakarId); }, y);
     const mine = [...shownAt].filter(([ref, { r }]) => r > 1 && ids.get(ref).some((id) => now.includes(id)));
     for (const [ref, { l }] of mine) if (Math.abs(l[0].y - y) > height * 0.75) elsewhere.add(ref);
     const times = Map.groupBy(mine.flatMap(([, { l }]) => l), (s) => Math.round(s.t));
-    for (const [, some] of pick([...times].sort(([a], [b]) => a - b), 14)) await timed('inView', some[0].t, some.slice(0, limit), (t) => page.evaluate((t) => { for (const el of window.fresh) for (const a of el.getAnimations({ subtree: true })) { if (a.effect.target.closest('[data-lakar-id]') !== el) continue; a.pause(); a.currentTime = Math.max(0, t); } }, t));
-    await page.evaluate(() => { for (const el of window.fresh) for (const a of el.getAnimations({ subtree: true })) if (a.effect.target.closest('[data-lakar-id]') === el) try { a.finish(); } catch { a.play(); } });
+    for (const [, some] of pick([...times].sort(([a], [b]) => a - b), 14)) await timed('inView', some[0].t, some.slice(0, limit), (t) => page.evaluate((t) => { for (const a of window.reveals) { a.pause(); a.currentTime = Math.max(0, t); } }, t));
+    await page.evaluate(() => { for (const a of window.reveals) try { a.finish(); } catch { a.play(); } });
   }
   // Pass the places that were not measured too, as a reader of the board would.
   await page.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight * 0.8) { scrollTo(0, y); await check.frames(2); } });

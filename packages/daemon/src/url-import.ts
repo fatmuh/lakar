@@ -106,7 +106,9 @@ function netToLakar(e: NetError): LakarError {
 const emptyPage = (e: Error) => new LakarError('SCHEMA_INVALID', e.message, { hint: 'halaman harus berisi elemen atau teks yang terlihat', detailCode: 'URL_EMPTY' });
 
 /** Time for the whole import; a page that could not be played still has to be read in what is left. */
-const PLAY_IMPORT_MS = 86_000;
+const PLAY_IMPORT_MS = 89_000;
+/** A page that is still playing by now may not make it: the still import starts beside it, so that it is done in time too. */
+const PLAY_STANDBY_MS = 70_000;
 
 /** The page as layers, with its motion when that was asked for. A page that cannot be played is imported standing still. */
 async function importPlayed(opts: UrlImportRoutesOptions, page: FetchedPage, width: number, body: UrlImportBody, reader: string, capturer: PageCapturer): Promise<Imported> {
@@ -130,8 +132,14 @@ async function importPlayed(opts: UrlImportRoutesOptions, page: FetchedPage, wid
   // The still board is read by itself, so it is the same board as without motion.
   const still = mode === 'both' ? capture().then((c) => layers(c, 'static')) : undefined;
   still?.catch(() => undefined);
-  const live = await played;
-  const quiet = still ? await still : live ? undefined : await layers(await capture({ timeoutMs: Math.max(5000, end - Date.now()) }), 'static');
+  const again = () => capture({ timeoutMs: Math.max(5000, end - Date.now()) }).then((c) => layers(c, 'static'));
+  let standby: ReturnType<typeof again> | undefined;
+  const late = still ? undefined : setTimeout(() => {
+    standby = again();
+    standby.catch(() => undefined);
+  }, PLAY_STANDBY_MS);
+  const live = await played.finally(() => clearTimeout(late));
+  const quiet = still ? await still : live ? undefined : await (standby ?? again());
   if (!live) return { ...quiet!, report: { ...quiet!.report, motion: { exact: 0, approximated: 0, skipped: [{ name: 'page', reason: 'the page could not be played in time', count: 1 }] }, live: [] } };
   return quiet ? { ...quiet, report: { ...quiet.report, motion: live.report.motion!, live: live.report.live ?? [] }, playable: live } : live;
 }
