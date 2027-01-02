@@ -426,6 +426,9 @@ const ROLLBACK_MS = 6000;
 /** Limit of keyboard undo/redo queued while the previous step is still being sent (spec-shortcut-latency). */
 const MAX_PENDING_STEPS = 20;
 
+/** End of the hint shown when a canvas edit is refused during a state preview. */
+const SHOWING_HINT = '. Press Esc to move or resize layers.';
+
 export function Viewer({ slug }: { slug: string }) {
   const [doc, setDoc] = useState<Loaded<{ doc: LakarDocument; loadedAt: number }>>({ state: 'loading' });
   // View state is restored from the previous visit of the tab (viewState.ts, session memory) and saved on every change.
@@ -1378,9 +1381,13 @@ export function Viewer({ slug }: { slug: string }) {
   shownStatesRef.current = shownStates;
   /** While another state is shown, layers are not where their own values say: nothing measured on the canvas is saved. */
   const refuseMeasured = useCallback((): boolean => {
-    if (shownStatesRef.current) setToast(`Showing ${shownStatesRef.current}. Press Esc to move or resize layers.`);
+    if (shownStatesRef.current) setToastState({ message: `Showing ${shownStatesRef.current}${SHOWING_HINT}`, kind: 'info' });
     return shownStatesRef.current !== '';
-  }, [setToast]);
+  }, []);
+  // The hint is no longer true once the first states are back.
+  useEffect(() => {
+    if (!shownStates) setToastState((t) => (t?.message.endsWith(SHOWING_HINT) ? undefined : t));
+  }, [shownStates]);
   const currentScene = useCallback(() => sceneRef.current?.() ?? [], []);
   /** Commit a canvas gesture: the commit rev (the preview is held until the board is mounted from that rev), undefined on failure. */
   const commitGesture = useCallback((ops: DocOp[], description: string): Promise<number | undefined> => applyEdit(ops, description).then((r) => r?.rev), [applyEdit]);
