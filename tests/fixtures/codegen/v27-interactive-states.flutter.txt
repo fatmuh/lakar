@@ -636,7 +636,7 @@ class LakarTheme extends InheritedWidget {
 
 ----- warnings -----
 breakpoint-partial V27Brd01: Responsive breakpoints are not fully reproduced in this export (Flutter output is static per board); exported output uses base breakpoint values.
-switch-not-exported V27Brd01: The switches of "Interactive states" are not exported yet: the code shows each of them in its first state, and clicks that move them do nothing.
+switch-not-exported V27Brd01: The switches of "Interactive states" are not in this export: the code shows each of them in its first state, and clicks that move them do nothing.
 
 ===== board V27Brd02 (Interactive states / 390) =====
 ----- interactive_states_390.dart -----
@@ -1275,4 +1275,4 @@ class LakarTheme extends InheritedWidget {
 }
 
 ----- warnings -----
-switch-not-exported V27Brd02: The switches of "Interactive states / 390" are not exported yet: the code shows each of them in its first state, and clicks that move them do nothing.
+switch-not-exported V27Brd02: The switches of "Interactive states / 390" are not in this export: the code shows each of them in its first state, and clicks that move them do nothing.

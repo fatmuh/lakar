@@ -1,15 +1,15 @@
 // Exported code with v26 motion: what is written (unit), and how it behaves when a real bundler builds the files and
 // Lakar's Chromium opens them (plan-import-exact-motion, acceptance).
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { generateCode, type CodegenFile, type CodeTarget } from '../packages/codegen/src/index.ts';
 import { MOTION_RUNTIME_JS, MOTION_RUNTIME_TS } from '../packages/codegen/src/motion-runtime.ts';
 import type { LakarDocument } from '../packages/schema/src/index.ts';
 import { boardDoc, browserInstalled, ellipse, frame, freshPage, icon, ICON_GLYPHS, path, rect, start, stop } from '../packages/render/test/harness.ts';
+import { openReact } from './support/react-page.ts';
 // @ts-expect-error plain script without types
 import { generated } from '../scripts/gen-motion-runtime.mjs';
 
@@ -138,35 +138,7 @@ describe('exported files', () => {
   });
 });
 
-/** Build the export with Vite, as an app would, and open it. */
-async function open(files: readonly CodegenFile[], name: string, prepare?: (p: Page) => Promise<unknown>): Promise<Page> {
-  const dir = join(WORK, name);
-  for (const f of files) {
-    mkdirSync(dirname(join(dir, f.path)), { recursive: true });
-    writeFileSync(join(dir, f.path), f.contents);
-  }
-  writeFileSync(join(dir, 'main.tsx'), `import { createRoot } from 'react-dom/client';\nimport App from './${files[0]!.path.replace(/\.tsx$/, '')}';\nimport './tokens.css';\ncreateRoot(document.getElementById('root')!).render(<App />);\n`);
-  const viewer = createRequire(new URL('../packages/viewer/package.json', import.meta.url));
-  const { build } = (await import(pathToFileURL(join(dirname(viewer.resolve('vite/package.json')), 'dist/node/index.js')).href)) as { build: (o: unknown) => Promise<unknown> };
-  const out = await build({
-    root: dir,
-    configFile: false,
-    logLevel: 'error',
-    oxc: { jsx: { runtime: 'automatic', development: false } },
-    define: { 'process.env.NODE_ENV': '"production"' },
-    build: { write: false, minify: false, cssMinify: false, rollupOptions: { input: join(dir, 'main.tsx') } },
-  });
-  const chunks = (Array.isArray(out) ? out : [out]).flatMap((o) => (o as { output: { type: string; code?: string; source?: unknown; fileName: string }[] }).output);
-  const js = chunks.filter((c) => c.type === 'chunk').map((c) => c.code).join('\n');
-  const css = chunks.filter((c) => c.fileName.endsWith('.css')).map((c) => String(c.source)).join('\n');
-  const page = await freshPage();
-  await page.setViewportSize({ width: 400, height: 600 });
-  await prepare?.(page);
-  await page.setContent(`<!doctype html><html><head><style>html,body{margin:0}</style><style>${css}</style></head><body><div id="root"></div></body></html>`);
-  await page.addScriptTag({ content: js, type: 'module' });
-  await page.locator('#root > *').waitFor();
-  return page;
-}
+const open = (files: readonly CodegenFile[], name: string, prepare?: (p: Page) => Promise<unknown>): Promise<Page> => openReact(files, join(WORK, name), { prepare });
 
 describe.skipIf(!browserInstalled)('exported React code in Chromium', () => {
   beforeAll(start, 60_000);

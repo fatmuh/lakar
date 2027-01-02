@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // Moves the switches of a playing board (v27). Which state each switch is in lives in one attribute on the board element;
 // the compiled CSS does the rest, so nothing is mounted again. `startSwitches` must stay self-contained like
-// `startMotion`: no imports and no references to anything outside it, so exported code can carry its text later.
+// `startMotion`: no imports and no references to anything outside it, because exported code carries its text (`switch-page.ts`).
 
 /** One switch as the driver needs it (the board's `switches`, as they are). */
 export type SwitchSpec = {
