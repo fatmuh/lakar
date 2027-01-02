@@ -369,4 +369,19 @@ describe.skipIf(!browserInstalled || !existsSync(join(viewerDir, 'index.html')))
   it('all of it on one page', async () => {
     await play('TOGETHER', ['#next', '.tab:nth-child(2)', '.item:nth-child(1) button', '.drop:nth-child(2) button', '.drop:nth-child(2) button', '#next', '.item:nth-child(2) button', '.tab:nth-child(1)', 'summary', '.item:nth-child(1) button']);
   }, 90_000);
+
+  it('says so when the scripts of the site did not run', async () => {
+    const quiet = await startDaemon(
+      { ...loadConfig({}), port: 0, dataDir: join(tmp, 'quiet'), viewerDir: join(tmp, 'viewer'), browsersPath, importScripts: 'off', unsplashKeyFile: '/nonexistent/a', pexelsKeyFile: '/nonexistent/b' },
+      { pageFetch: async (url) => ({ html: pages.TABS as string, finalUrl: url, status: 200, contentType: 'text/html', title: 'Controls', bytes: 1 }), resourceFetch: async () => { throw new Error('blocked'); } },
+    );
+    try {
+      await postJson(quiet.url, '/viewer/docs', { name: 'quiet' });
+      const r = await postJson(quiet.url, '/viewer/docs/quiet/import-url', { url: `${SITE}/TABS`, width: 1000, height: 800, motion: 'playable' });
+      expect(r.status, JSON.stringify(r.body.error)).toBe(200);
+      expect(r.body.data.report.controls).toMatchObject({ working: 0, skipped: [{ name: '3 controls', reason: 'it needs the scripts of the site, which did not run during this import', count: 3 }] });
+    } finally {
+      await quiet.close();
+    }
+  }, 60_000);
 });

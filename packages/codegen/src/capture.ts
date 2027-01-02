@@ -125,6 +125,7 @@ export const CLICK_REASONS = {
   address: 'it opens something other than a web page, so it was not clicked',
   unsure: 'the page does not say what it does, so it was not clicked',
   time: 'there was no time left',
+  scripts: 'it needs the scripts of the site, which did not run during this import',
   count: 'more controls than Lakar tries on one page',
   left: 'it opens another page or window',
   error: 'the page showed an error when it was clicked',

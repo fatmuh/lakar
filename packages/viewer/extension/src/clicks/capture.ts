@@ -9,7 +9,7 @@ import { Explorer } from './explore';
 import { Page } from './state';
 
 /** A capture with the elements it was made from. */
-export type Kept = { data: CaptureData; made: ReadonlyMap<Element, SnapElement> };
+export type Kept = { data: CaptureData; made: ReadonlyMap<Element, SnapElement>; /** The scripts of the site ran. */ scripts?: boolean };
 
 /** Fonts of both; files are counted on. */
 export function joinFonts(a: CaptureFonts | undefined, b: CaptureFonts | undefined): CaptureFonts | undefined {
@@ -31,14 +31,14 @@ export function joinFonts(a: CaptureFonts | undefined, b: CaptureFonts | undefin
 }
 
 /** `budget` in ms. The page has to stand as it was read. Returns the capture with its controls, or nothing when there is nothing to add. */
-export async function captureClicks(rec: Recording, { data, made }: Kept, budget: number, ask: (url: string) => Promise<ImageAnswer>): Promise<CaptureData | undefined> {
+export async function captureClicks(rec: Recording, { data, made, scripts }: Kept, budget: number, ask: (url: string) => Promise<ImageAnswer>): Promise<CaptureData | undefined> {
   const end = now() + budget;
   // Who listens to clicks by now.
   document.dispatchEvent(new CustomEvent(CLOCK_EVENT, { detail: 'mark' }));
   const page = new Page(made, data.body);
   if (!page.items.length) return undefined;
   rec.log(`controls: ${page.items.length} elements`);
-  const found = await new Explorer(rec, page, rec.marks.click, end - budget * 0.15).run();
+  const found = await new Explorer(rec, page, rec.marks.click, end - budget * 0.15).run(scripts !== false);
   rec.log(`controls tried, ${found.groups.length} switches`);
   const got = await buildClicks(page, found, made, ask);
   if (!got) return undefined;

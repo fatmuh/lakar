@@ -114,7 +114,7 @@ export async function recordPage(opts: { scripts?: boolean; generics?: Generics;
       },
       motion: () => ({ mode: opts.mode, ...buildRecording(r, result) }),
       onData: (data, made) => {
-        kept = { data, made };
+        kept = { data, made, scripts: !!opts.scripts };
         return undefined;
       },
     });

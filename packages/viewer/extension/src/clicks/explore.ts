@@ -94,7 +94,8 @@ export class Explorer {
     return this.ended || now() > this.end - 600 || this.tried >= TRIES_MAX;
   }
 
-  async run(): Promise<Explored> {
+  /** `scripts`: the scripts of the site ran. */
+  async run(scripts = true): Promise<Explored> {
     try {
       await this.still();
       const { todo, idle } = this;
@@ -119,6 +120,10 @@ export class Explorer {
       if (positionOf(s).size) this.page.hold(new Set(), s);
       await this.families();
       if (todo.length && !this.ended) this.skip(todo.length === 1 ? todo[0]!.name : `${todo.length} controls`, this.tried >= TRIES_MAX ? 'count' : 'time', todo.length);
+      // Without its script a button does nothing, which says nothing about the page.
+      const told = new Set([...this.out.skipped.values()].map((s) => s.name));
+      const still = scripts ? [] : idle.filter((c) => !told.has(c.name.slice(0, 60)));
+      if (still.length) this.skip(still.length === 1 ? still[0]!.name : `${still.length} controls`, 'scripts', still.length);
     } finally {
       this.hand.close();
     }
