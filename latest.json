@@ -1,23 +1,23 @@
 {
-  "version": "0.2.1-nightly.202701021217",
-  "notes": "## What's Changed\n* docs: new README with a banner and screenshots (dev) by @fatmuh in https://github.com/fatmuh/lakar/pull/204\n* fix(import): read pages that scroll inside an element, and size boards like a window by @fatmuh in https://github.com/fatmuh/lakar/pull/205\n\n\n**Full Changelog**: https://github.com/fatmuh/lakar/compare/nightly-202701020354...nightly-202701021217",
-  "pub_date": "2027-01-02T12:38:44.463Z",
+  "version": "0.2.1-nightly.202701021307",
+  "notes": "## What's Changed\n* fix(viewer): the import report stays inside the canvas by @fatmuh in https://github.com/fatmuh/lakar/pull/206\n\n\n**Full Changelog**: https://github.com/fatmuh/lakar/compare/nightly-202701021217...nightly-202701021307",
+  "pub_date": "2027-01-02T13:18:42.692Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUenVZd3gyS0hSL3QrVkNyWlI4TllXMU1EOWpOU3g0MlRiYTVteGk4RXE2OVJyRGVaREUvRVNNUXZUR0RtdnRNTFl3MmIxMU5uRWduckc2OHVWNFFGaVRnK250amVzaFFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODkyNjQ0CWZpbGU6TGFrYXJfMC4yLjEtbmlnaHRseS4yMDI3MDEwMjEyMTdfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMi4xLW5pZ2h0bHkuMjAyNzAxMDIxMjE3CkdvMEk3SnRuTnpsd1JEemJBOWJTQjQ5Y0hNL1dIalBCaGtUTUdjUDdDMUkxcFkrWFdSUDB0dmYxQ0lkQisxOG9IREJNZ0M2T0lCb2M2VzVNMDdUeER3PT0K",
-      "url": "https://github.com/fatmuh/lakar/releases/download/nightly-202701021217/Lakar_0.2.1-nightly.202701021217_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUenVZd3gyS0hSL3Z5QjhicWZabVE0ZC85KzVwTHczUitremRFbFlyd2lSWnpQYjAzWS85YnAvMUdXVTNxQTlGcVVBMUFvVXBWZlUyNlpNT1RGYmVxU0VSL1RGbzNXcmdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODk1NzMxCWZpbGU6TGFrYXJfMC4yLjEtbmlnaHRseS4yMDI3MDEwMjEzMDdfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMi4xLW5pZ2h0bHkuMjAyNzAxMDIxMzA3CjlRK2xGKzR5TGJWcXJraU1DNGhmY2hML1ViNzlnVmJEZlJhRVRWZkF3QmUrYnYxYUFTNFh5MlY1OVEzSkloT1JyT3RHVlBhRVF4QVBnTWRmWkdpRkR3PT0K",
+      "url": "https://github.com/fatmuh/lakar/releases/download/nightly-202701021307/Lakar_0.2.1-nightly.202701021307_x64-setup.exe"
     },
     "darwin-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUenVZd3gyS0hSL3BnSDRCTDhYVC9ENlFnNjdpTE9NQU43TVkvRjJBRUlIVllxZUw0R1ZOKzdaWWNMVEI4dUduQWprd1dOZEVoWXRhRk5sUTVvSDd5VkxJWVI3dXFJOWc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODkzNDg5CWZpbGU6TGFrYXIuYXBwLnRhci5negl2ZXJzaW9uOjAuMi4xLW5pZ2h0bHkuMjAyNzAxMDIxMjE3Cm1ZbldRYkhlNmx2UGtTWTBWbTRqTnpXWUFuYXRwZk9NdUMrdEtMdWFwaDZnVUMyWC9jdHU4TzR5OW5FenlONDR4WURrMkp0Vml5aGNzNDdFREdyMkN3PT0K",
-      "url": "https://github.com/fatmuh/lakar/releases/download/nightly-202701021217/Lakar_0.2.1-nightly.202701021217_x64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUenVZd3gyS0hSL2hMRGhweGtFWm8vTGtHU3R5YnJZbG9DM2dPa01zNnI0QXh0dG5BU2NLTzRIZFcwZjZqelRLTXptN2ZZbFUwSFZpR1hYSWpWcUdmYXdtMjBqZlJIS1FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODk1ODg3CWZpbGU6TGFrYXIuYXBwLnRhci5negl2ZXJzaW9uOjAuMi4xLW5pZ2h0bHkuMjAyNzAxMDIxMzA3CkxWc0lQSjQzeHRKd1N1Mm5TYTJpYVYxamo3dmdMWEx1Z2tmb1hDSFBxdGxYTXg5OVNuaHZ3MC9XSmZCMEtTSkVYMHRaZTZRdnVjbWdGSnBsMlNOSUFBPT0K",
+      "url": "https://github.com/fatmuh/lakar/releases/download/nightly-202701021307/Lakar_0.2.1-nightly.202701021307_x64.app.tar.gz"
     },
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUenVZd3gyS0hSL3Ztby81bzZvajZQQlV4R1ZOdy9SQ0NHdk13RUQ0TTZYM3dnd29CTGNURC9mQVlFQlBTWEhlenlaeWRydGpaWDdObXk0NVlwcGdwMDdsWlJNMTNxTUEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODkyNzQwCWZpbGU6TGFrYXIuYXBwLnRhci5negl2ZXJzaW9uOjAuMi4xLW5pZ2h0bHkuMjAyNzAxMDIxMjE3ClpxQVdCQS9TYzl6aEtkWDFoaG1WK2RmVUdOdklrNDVsa0VNQk9ydEpWbndBd2ZmSmdVenFSckVHZTIyUldTWDVWVWhKdDR6RytVSmh1azcwaExyU0NBPT0K",
-      "url": "https://github.com/fatmuh/lakar/releases/download/nightly-202701021217/Lakar_0.2.1-nightly.202701021217_aarch64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUenVZd3gyS0hSL3JaTFBnRVo0UGNZTDIxczUvQzh4VWZCcVdpYWdMZkNKZ0dsWEloMUhEL1lnZjRmd08xcDBLR1dxbUlLcmtRMXBFV3N6aEdrdFV4YWRTNk5nUkFWVFFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODk1NjM0CWZpbGU6TGFrYXIuYXBwLnRhci5negl2ZXJzaW9uOjAuMi4xLW5pZ2h0bHkuMjAyNzAxMDIxMzA3CjJZcTY0SzhTMXF5dERuaWFiMFdNNjU5aXp2dVB4V1NCcTExMVpzVTdoYm1GVmQ3VmUvd1JLZTN6ZHkwYnVmQnhFZUxtZTR6V1gzRHJYWU1EelRGZEFBPT0K",
+      "url": "https://github.com/fatmuh/lakar/releases/download/nightly-202701021307/Lakar_0.2.1-nightly.202701021307_aarch64.app.tar.gz"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUenVZd3gyS0hSL3JUT3ZtaE92RDgvRVNhd1VGWXdRRThDa2dNSDVOcDYzcEhNL2dsZ25LQzZwUkpaRUF1b2llQTdVbWhZZnhQQkF3RnlrUys0bHNaaDBlMWlVd3Y4M1E4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODkyNTI1CWZpbGU6TGFrYXJfMC4yLjEtbmlnaHRseS4yMDI3MDEwMjEyMTdfYW1kNjQuQXBwSW1hZ2UJdmVyc2lvbjowLjIuMS1uaWdodGx5LjIwMjcwMTAyMTIxNwpVdC9kLzkwTWJjNitiSHpTYThNTzlPT0xJcGQvajFydEwvN0VaMDlSTlBWdGZHQjNYb284UDAremhVVlhlVlFVZXdSUEdEUnB1SU9DTTV1VmtGS0RDdz09Cg==",
-      "url": "https://github.com/fatmuh/lakar/releases/download/nightly-202701021217/Lakar_0.2.1-nightly.202701021217_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUenVZd3gyS0hSL3M3S0crdnZ4bzBJV080ekphL0I4bWxZZkNwbFZubXRSRnVDV2hSNmNJeG4yWVkwOG9pMTdYaXNuNUpHL2t3V3c1RG1FS3prM1NuaHBZbUkwVFNpOHd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODk1NTMwCWZpbGU6TGFrYXJfMC4yLjEtbmlnaHRseS4yMDI3MDEwMjEzMDdfYW1kNjQuQXBwSW1hZ2UJdmVyc2lvbjowLjIuMS1uaWdodGx5LjIwMjcwMTAyMTMwNworM2gwdlBaNTRiTExuSTUrRW9UTmRIRkRwQUVRMUxObE5JK1JjeXkxRFRmaWx4N1A5VnJiWUI0OFZsT3h0MVpYZFRQMjc2cEVZSVljbDNLVVRmL0xDUT09Cg==",
+      "url": "https://github.com/fatmuh/lakar/releases/download/nightly-202701021307/Lakar_0.2.1-nightly.202701021307_amd64.AppImage"
     }
   }
 }
