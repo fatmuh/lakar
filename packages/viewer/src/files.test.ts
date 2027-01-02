@@ -80,6 +80,8 @@ describe('parseRoute', () => {
   });
   it('presentHash round trip', () => {
     expect(parseRoute(presentHash('a-b'))).toEqual({ name: 'present', slug: 'a-b' });
+    expect(parseRoute(presentHash('a-b', { flow: 'Flow0001' }))).toEqual({ name: 'present', slug: 'a-b', flow: 'Flow0001' });
+    expect(parseRoute(presentHash('a-b', { board: 'Board001' }))).toEqual({ name: 'present', slug: 'a-b', board: 'Board001' });
   });
   it('folderHash round trip; without id → Files', () => {
     expect(parseRoute(folderHash('fabc1234567'))).toEqual({ name: 'files', folder: 'fabc1234567' });

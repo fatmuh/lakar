@@ -81,7 +81,7 @@ function PresentBoard({ doc, boardId, scrolls, zoom, hidden, onReady }: { doc: R
 
 const ZOOMS = ['fit', 'fill', 'full'] as const;
 
-export function PresentView({ slug, flowId, onExit }: { slug: string; flowId?: string | undefined; onExit: () => void }) {
+export function PresentView({ slug, flowId, startId, onExit }: { slug: string; flowId?: string | undefined; /** Board to start at; wins over the flow, ignored when the file no longer has it. */ startId?: string | undefined; onExit: () => void }) {
   const [doc, setDoc] = useState<LakarDocument>();
   const [resolved, setResolved] = useState<ResolvedDocument>();
   const [error, setError] = useState<string>();
@@ -99,9 +99,10 @@ export function PresentView({ slug, flowId, onExit }: { slug: string; flowId?: s
   const hoverRef = useRef<HTMLElement | undefined>(undefined);
   const temporaryRef = useRef<{ trigger: 'hover' | 'press'; target: string; from: string; transition?: Transition | undefined } | undefined>(undefined);
   const pickStart = useCallback((d: LakarDocument, r: ResolvedDocument) => {
+    if (startId && r.pages.some((p) => p.children.some((b) => b.id === startId && (b as { type?: string }).type === 'board'))) return startId;
     const flow = flowId ? d.flows?.find((f) => f.id === flowId) : d.flows?.[0];
     return flow && flow.startBoardId ? flow.startBoardId : firstBoardId(r);
-  }, [flowId]);
+  }, [flowId, startId]);
 
   useEffect(() => {
     let live = true;

@@ -82,6 +82,25 @@ async function present(doc = makeDoc()) {
   return { open };
 }
 
+describe('PresentView — where it starts', () => {
+  it('starts and restarts at the given board, also when the file has a flow', async () => {
+    const doc = { ...makeDoc(), flows: [{ id: 'Flow0001', name: 'Main', startBoardId: A }] } as LakarDocument;
+    dom().daemon.on('GET', '/viewer/docs/demo', () => ({ doc }));
+    renderUi(<PresentView slug={SLUG} startId={B} onExit={() => {}} />);
+    await onBoard('Screen B');
+    fireEvent.keyDown(document, { key: 'ArrowLeft' });
+    await onBoard('Screen A');
+    fireEvent.click(screen.getByTitle('Restart (R)'));
+    await onBoard('Screen B');
+  });
+
+  it('ignores a board the file no longer has', async () => {
+    dom().daemon.on('GET', '/viewer/docs/demo', () => ({ doc: makeDoc() }));
+    renderUi(<PresentView slug={SLUG} startId="Gone0001" onExit={() => {}} />);
+    await onBoard('Screen A');
+  });
+});
+
 describe('PresentView — interaction triggers', () => {
   it('tap: clicking a node navigates to the target board', async () => {
     await present();
