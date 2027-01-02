@@ -59,7 +59,7 @@ type Stage =
   | { name: 'ready' }
   | { name: 'error'; fatal: RoomFatal };
 
-type View = { name: 'viewer' } | { name: 'present'; flow?: string };
+type View = { name: 'viewer' } | { name: 'present'; flow?: string; board?: string };
 
 function Logo({ size = 20 }: { size?: number }): ReactElement {
   return <img className="web-logo" src="/favicon.svg" width={size} height={size} alt="" aria-hidden="true" />;
@@ -314,7 +314,7 @@ function RoomApp({ href }: { href: string }) {
         return;
       }
       const route = parseRoute(h);
-      setView(route.name === 'present' ? { name: 'present', ...(route.flow ? { flow: route.flow } : {}) } : { name: 'viewer' });
+      setView(route.name === 'present' ? { name: 'present', ...(route.flow ? { flow: route.flow } : {}), ...(route.board ? { board: route.board } : {}) } : { name: 'viewer' });
       history.replaceState(history.state, '', `${location.pathname}${location.search}${inviteHash.current}`);
     };
     window.addEventListener('hashchange', onHash);
@@ -379,7 +379,7 @@ function RoomApp({ href }: { href: string }) {
       </div>
     );
   }
-  if (view.name === 'present') return <PresentView slug={slug} flowId={view.flow} onExit={() => setView({ name: 'viewer' })} />;
+  if (view.name === 'present') return <PresentView slug={slug} flowId={view.flow} startId={view.board} onExit={() => setView({ name: 'viewer' })} />;
   return (
     <div className="app web-app">
       <WebTitleBar title={title} invite={invite} />

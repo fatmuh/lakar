@@ -65,7 +65,7 @@ export type Route =
   | { name: 'changelog'; channel?: 'stable' | 'nightly' }
   | { name: 'join'; server?: string; token?: string; title?: string }
   | { name: 'viewer'; slug: string }
-  | { name: 'present'; slug: string; flow?: string };
+  | { name: 'present'; slug: string; flow?: string; board?: string };
 
 /** Hash of the Settings → General page. */
 export const SETTINGS_HASH = '#/settings';
@@ -127,8 +127,10 @@ export function parseRoute(hash: string): Route {
   const p = /^#\/p\/([^/?#]+)\/?(?:\?(.*))?$/.exec(hash);
   if (p) {
     try {
-      const flow = new URLSearchParams(p[2] ?? '').get('f') ?? undefined;
-      return { name: 'present', slug: decodeURIComponent(p[1]!), ...(flow ? { flow } : {}) };
+      const q = new URLSearchParams(p[2] ?? '');
+      const flow = q.get('f');
+      const board = q.get('b');
+      return { name: 'present', slug: decodeURIComponent(p[1]!), ...(flow ? { flow } : {}), ...(board ? { board } : {}) };
     } catch {
       // broken hash → dashboard
     }
@@ -139,8 +141,11 @@ export function parseRoute(hash: string): Route {
 /** Viewer hash `#/d/<slug>`: one source with the MCP "Open in Lakar" link (`viewerDocUrl` @lakar/schema). */
 export const docHash = viewerDocHash;
 
-/** Present mode hash (`#/p/<slug>`, `?f=<flowId>` picks the start flow; spec-prototype-mode). */
-export const presentHash = (slug: string, flowId?: string) => `#/p/${encodeURIComponent(slug)}${flowId ? `?f=${encodeURIComponent(flowId)}` : ''}`;
+/** Present mode hash (`#/p/<slug>`; `?f=<flowId>` picks the start flow, `?b=<boardId>` the start board; spec-prototype-mode). */
+export const presentHash = (slug: string, start: { flow?: string | undefined; board?: string | undefined } = {}) => {
+  const q = start.board ? `?b=${encodeURIComponent(start.board)}` : start.flow ? `?f=${encodeURIComponent(start.flow)}` : '';
+  return `#/p/${encodeURIComponent(slug)}${q}`;
+};
 
 /** Folder page hash (`#/files/<id>`); without id → Files page (root). */
 export const folderHash = (id?: string | null) => (id ? `#/files/${encodeURIComponent(id)}` : '#/files');

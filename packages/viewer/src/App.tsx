@@ -297,7 +297,7 @@ export function App() {
   };
 
   // Present mode (spec-prototype-mode): full screen without app chrome; Esc/✕ goes back to the document.
-  if (route.name === 'present') return <PresentView slug={route.slug} flowId={route.flow} onExit={() => (location.hash = docHash(route.slug))} />;
+  if (route.name === 'present') return <PresentView slug={route.slug} flowId={route.flow} startId={route.board} onExit={() => (location.hash = docHash(route.slug))} />;
 
   return (
     <div className="app">
