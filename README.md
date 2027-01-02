@@ -25,10 +25,12 @@
   <a href="https://lakar.dev"><b>Website</b></a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/editor-dark.png">
-  <img src=".github/assets/editor-light.png" alt="The Lakar editor with a landing page and a mobile ticket screen on the canvas" width="100%">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/editor-dark.png">
+    <img src=".github/assets/editor-light.png" alt="The Lakar editor with a landing page and a mobile ticket screen on the canvas" width="100%">
+  </picture>
+</p>
 
 Lakar has no prompt box. You keep using the agent you already have, such as Claude Code or Codex, and it designs through Lakar's [MCP](https://modelcontextprotocol.io) server. Files are typed JSON (`.lakar.json`), and a file stays on your computer unless you share it.
 
@@ -40,7 +42,7 @@ Lakar has no prompt box. You keep using the agent you already have, such as Clau
 - **Prototype and animate.** Link boards with triggers and smart animate, add keyframes, and export motion as MP4 or WebM.
 - **Put code on the canvas.** Play a live HTML prototype or your running app next to the design, and pin comments to it.
 - **Work together.** Share a file by link, edit it with live cursors, and ask an agent to fix something from a comment.
-- **Bring work in.** Paste layers from Figma, OpenPencil and pen.dev.
+- **Bring work in.** Paste layers from Figma, OpenPencil and pen.dev. Nightly builds can also import a web page from its URL.
 - **Take work out.** Export React with Tailwind, CSS, Flutter, PNG and SVG.
 
 ## Get started
