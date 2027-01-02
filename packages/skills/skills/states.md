@@ -52,7 +52,7 @@ names.forEach((n,i)=>{const rest=names.filter(x=>x!==n);
 
 ## Checking
 
-- `screenshot`, `check`, PNG, SVG and code export show the initial states only. To look at another state, set `initial` to it, take the screenshot, and set it back.
+- `screenshot`, `check`, PNG and SVG show the initial states only. To look at another state, set `initial` to it, take the screenshot, and set it back.
 - `listFlows()` → `missingTargets`: switches, states or layers that an action names but the board doesn't have.
 - Clicks can't be tried from here: ask the user to press Play or Present, and say what to click.
-- Code export keeps the first states; switches are not in the exported code yet.
+- React export of the whole board plays like the board: states, timers, and clicks with `setSwitch`, `scrollTo` or `openLink`. Flutter, and a layer exported without its board, keep the first states.

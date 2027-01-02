@@ -2,8 +2,8 @@
 // components (TSX) with CSS modules or Tailwind v4 classes, plus a token file. Masters become their own React components and
 // instances become their uses (story 3). Deps are only `@lakar/schema`, `@lakar/render`, and `@lakar/ports` types (AD-17); no IO.
 // Deterministic: same input → same bytes.
-import { glyphMap } from '@lakar/render';
-import { breakpointBoards, type IconGlyph, type LakarDocument } from '@lakar/schema';
+import { glyphMap, SWITCH_ATTR, type ClickAction } from '@lakar/render';
+import { breakpointBoards, type AnyNode, type IconGlyph, type LakarDocument } from '@lakar/schema';
 import { componentsOf, Exporter, warningsOf } from './components.js';
 import { assignClassNames, emitCssModule, emitJsx, type CodegenTarget } from './emit.js';
 import { NO_HOOK, writeComponent, writeMain, type JChild, type JComponent, type MotionHook } from './jsx.js';
@@ -14,7 +14,9 @@ import { generateFlutter, type FlutterFontFace } from './flutter/index.js';
 import { breakpointMediaCss, breakpointUnsupportedWarning, hasResponsiveBreakpoints } from './breakpoints.js';
 import { exportAnimationCss, exportMotion, flutterAnimationWarnings, MOTION_FILE, type MotionExport } from './animation.js';
 import { MOTION_RUNTIME_JS, MOTION_RUNTIME_TS } from './motion-runtime.js';
-import { stillDocument } from './still.js';
+import { leftOutWarning, STATES_FILE, statesCall, switchesOf } from './states.js';
+import { STATES_RUNTIME_JS, STATES_RUNTIME_TS } from './states-runtime.js';
+import { keepsSwitches, stillDocument } from './still.js';
 import { fontExport, FONTS_FILE, usedDocumentFonts, type CodegenFontFile, type FontExport } from './fonts.js';
 
 export const PACKAGE = '@lakar/codegen';
@@ -80,9 +82,11 @@ export type ExportModel = {
   /** Source name (node name) for the header. */
   source: string;
   /** Exported expanded node (used by the animation stylesheet). */
-  animationNode: import('@lakar/schema').AnyNode;
-  /** Looks of each exported component that together show all its animated layers, for exports with v26 motion. */
-  motionNodes: import('@lakar/schema').AnyNode[];
+  animationNode: AnyNode;
+  /** Versions of each exported component that together show all its animated layers, for exports with v26 motion or switches. */
+  motionNodes: AnyNode[];
+  /** What a click does, by layer id, for boards with switches. */
+  clicks: ReadonlyMap<string, ClickAction>;
 };
 
 /** Builds the export model with components (used by `generateCode`, `iconRefs`, and equivalence tests). */
@@ -117,7 +121,7 @@ export function exportModel(doc: LakarDocument, opts: Omit<CodegenOptions, 'targ
   const comps = main ? componentsOf(main.root).filter((c) => c !== main) : componentsOf(root!);
   const warnings = [...docWarnings, ...warningsOf(root ? [root] : [])];
   for (const c of main ? [main, ...comps] : comps) warnings.push(...c.warnings, ...warningsOf([c.root]));
-  return { name, root, main, components: comps, warnings: ex.dedupe(warnings), source: layerName(tree.node.name), animationNode: tree.node as import('@lakar/schema').AnyNode, motionNodes: (main ? [main, ...comps] : comps).flatMap((c) => (ex.motionNodes.get(c.masterId) as import('@lakar/schema').AnyNode[] | undefined) ?? []) };
+  return { name, root, main, components: comps, warnings: ex.dedupe(warnings), source: layerName(tree.node.name), animationNode: tree.node as AnyNode, motionNodes: (main ? [main, ...comps] : comps).flatMap((c) => (ex.motionNodes.get(c.masterId) as AnyNode[] | undefined) ?? []), clicks: new Map([...(tree.motion?.states?.clicks ?? []), ...ex.clicks]) };
 }
 
 const headerOf = (source: string, css: boolean, what: string, fonts = false) => {
@@ -132,21 +136,29 @@ function writtenIds(files: readonly CodegenFile[]): Set<string> {
   return new Set(files.flatMap((f) => [...f.contents.matchAll(/ data-lakar-id="([^"]+)"/g)].map((m) => m[1]!)));
 }
 
-/** The lines a main component needs to start the motion script. */
-function motionHook(motion: MotionExport | undefined, board: string): MotionHook {
-  if (!motion?.specs.length) return NO_HOOK;
-  const area = motion.specs.some((s) => s.area === 'board') ? `, { board: ${JSON.stringify(board)} }` : '';
+/** The lines a main component needs to start the motion script and the states of a board with switches. */
+function scriptHook(motion: MotionExport | undefined, node: AnyNode, clicks: ReadonlyMap<string, ClickAction>, ids: ReadonlySet<string>, typescript: boolean): MotionHook {
+  const switches = switchesOf(node);
+  const specs = motion?.specs ?? [];
+  if (!specs.length && !switches) return NO_HOOK;
+  const area = specs.some((s) => s.area === 'board') ? `, { board: ${JSON.stringify(node.id)} }` : '';
+  const start = specs.length ? `  useEffect(() => startMotion(document, [\n${specs.map((s) => `    ${JSON.stringify(s)},`).join('\n')}\n  ]${area}), []);\n` : '';
+  const states = switches ? `  const board = useRef${typescript ? '<HTMLDivElement>' : ''}(null);\n${statesCall(switches, clicks, ids)}` : '';
   return {
     directive: `'use client';\n\n`,
-    imports: `import { useEffect } from 'react';\nimport { startMotion } from './${MOTION_FILE}';\n`,
-    call: `  useEffect(() => startMotion(document, [\n${motion.specs.map((s) => `    ${JSON.stringify(s)},`).join('\n')}\n  ]${area}), []);\n`,
+    imports: `import { useEffect${switches ? ', useRef' : ''} } from 'react';\n${start && `import { startMotion } from './${MOTION_FILE}';\n`}${states && `import { startStates } from './${STATES_FILE}';\n`}`,
+    call: `${states}${start}`,
   };
 }
 
+/** The board element of a main component with switches gets the ref the hook uses; no other element has the attribute. */
+const withBoardRef = (code: string): string => code.replace(` ${SWITCH_ATTR}="`, ` ref={board} ${SWITCH_ATTR}="`);
+
 /** Attaches animation CSS to the React result; Tailwind gets an optional `animations.css`. */
-function attachAnimation(files: CodegenFile[], warnings: CodegenWarning[], doc: LakarDocument, node: import('@lakar/schema').AnyNode, target: CodegenTarget, motion?: MotionExport, typescript = true): void {
+function attachAnimation(files: CodegenFile[], warnings: CodegenWarning[], doc: LakarDocument, node: AnyNode, target: CodegenTarget, motion?: MotionExport, typescript = true): void {
   const a = motion ?? exportAnimationCss(doc, node);
   if (motion?.specs.length) files.push({ path: `${MOTION_FILE}${typescript ? '.ts' : '.js'}`, contents: typescript ? MOTION_RUNTIME_TS : MOTION_RUNTIME_JS });
+  if (switchesOf(node)) files.push({ path: `${STATES_FILE}${typescript ? '.ts' : '.js'}`, contents: typescript ? STATES_RUNTIME_TS : STATES_RUNTIME_JS });
   warnings.push(...a.warnings);
   if (!a.css) return;
   if (target === 'react-css') {
@@ -164,6 +176,7 @@ ${a.css}` });
  * `LakarError('NOT_FOUND')`.
  */
 export function generateCode(doc: LakarDocument, options: CodegenOptions): CodegenResult {
+  if (options.target !== 'flutter' && keepsSwitches(doc, options.nodeId)) return generate(doc, options);
   const still = stillDocument(doc, options.nodeId);
   const r = generate(still.doc, options);
   return still.warnings.length ? { ...r, warnings: [...r.warnings, ...still.warnings] } : r;
@@ -177,7 +190,7 @@ function generate(doc: LakarDocument, options: CodegenOptions): CodegenResult {
     const tree = buildTree(doc, { nodeId: opts.nodeId, icons: opts.icons, assetBase: opts.assetBase, componentName: opts.componentName }, []);
     const bpWarnings = hasResponsiveBreakpoints(doc, opts.nodeId) ? [breakpointUnsupportedWarning(opts.nodeId, 'Flutter output is static per board')] : [];
     const licenses = fontExport(doc, usedDocumentFonts(doc, opts.nodeId))?.warnings ?? [];
-    return { ...r, warnings: [...r.warnings, ...flutterAnimationWarnings(doc, tree.node as import('@lakar/schema').AnyNode), ...bpWarnings, ...licenses] };
+    return { ...r, warnings: [...r.warnings, ...flutterAnimationWarnings(doc, tree.node as AnyNode), ...bpWarnings, ...licenses] };
   }
   if (opts.components === false) return generateInline(doc, opts as CodegenOptions & { target: CodegenTarget });
   const m = exportModel(doc, opts);
@@ -188,7 +201,7 @@ function generate(doc: LakarDocument, options: CodegenOptions): CodegenResult {
   const ext = ts ? '.tsx' : '.jsx';
   const files: CodegenFile[] = [];
   const add = (dir: string, base: string, w: { tsx: string; css?: string | undefined }) => {
-    files.push({ path: `${dir}${base}${ext}`, contents: w.tsx });
+    files.push({ path: `${dir}${base}${ext}`, contents: dir ? w.tsx : withBoardRef(w.tsx) });
     if (css) files.push({ path: `${dir}${base}.module.css`, contents: w.css ?? '' });
   };
   const addMain = (hook?: MotionHook) => {
@@ -200,11 +213,13 @@ function generate(doc: LakarDocument, options: CodegenOptions): CodegenResult {
     add(COMPONENTS_DIR, c.name, writeComponent(c, opts.target, headerOf(c.source, css, 'component ', !!fonts), './', ts));
   }
   const animationWarnings: CodegenWarning[] = [];
-  const motion = exportMotion(doc, m.animationNode, m.motionNodes, writtenIds(files));
-  if (motion?.specs.length) {
+  const ids = writtenIds(files);
+  const motion = exportMotion(doc, m.animationNode, m.motionNodes, ids);
+  const hook = scriptHook(motion, m.animationNode, m.clicks, ids, ts);
+  if (hook !== NO_HOOK) {
     // The script input depends on the ids in the written files, so the main file is written again with it in place.
     const rest = files.splice(0).slice(css ? 2 : 1);
-    addMain(motionHook(motion, m.animationNode.id));
+    addMain(hook);
     files.push(...rest);
   }
   attachAnimation(files, animationWarnings, doc, m.animationNode, opts.target, motion, ts);
@@ -222,7 +237,7 @@ function generate(doc: LakarDocument, options: CodegenOptions): CodegenResult {
       bpWarnings.push(breakpointUnsupportedWarning(opts.nodeId, opts.target === 'react-tailwind' ? 'responsive utility variants are not emitted yet' : 'component extraction does not yet merge responsive overrides'));
     }
   }
-  return { files, warnings: [...m.warnings, ...animationWarnings, ...bpWarnings, ...(fonts?.warnings ?? [])], ...(fonts ? { fontFiles: fonts.files } : {}) };
+  return { files, warnings: [...m.warnings, ...animationWarnings, ...leftOut(doc, m.animationNode), ...bpWarnings, ...(fonts?.warnings ?? [])], ...(fonts ? { fontFiles: fonts.files } : {}) };
 }
 
 /** Story 2 output: instances inlined, one component file. */
@@ -239,10 +254,11 @@ function generateInline(doc: LakarDocument, opts: CodegenOptions & { target: Cod
   const header = headerOf(tree.node.name, css, '', !!fonts);
   const imports = css ? `import styles from './${name}.module.css';\n\n` : '\n';
   const jsx = emitJsx(tree.root, opts.target, classNames, 2);
-  const node = tree.node as import('@lakar/schema').AnyNode;
-  const motion = exportMotion(doc, node, [], writtenIds([{ path: '', contents: jsx }]));
-  const hook = motionHook(motion, node.id);
-  const tsx = `${header}${hook.directive}${hook.imports}${imports}export function ${name}() {\n${hook.call}  return (\n${jsx}\n  );\n}\n\nexport default ${name};\n`;
+  const node = tree.node as AnyNode;
+  const ids = writtenIds([{ path: '', contents: jsx }]);
+  const motion = exportMotion(doc, node, [], ids);
+  const hook = scriptHook(motion, node, tree.motion?.states?.clicks ?? new Map(), ids, opts.typescript !== false);
+  const tsx = withBoardRef(`${header}${hook.directive}${hook.imports}${imports}export function ${name}() {\n${hook.call}  return (\n${jsx}\n  );\n}\n\nexport default ${name};\n`);
   const files: CodegenFile[] = [{ path: `${name}${opts.typescript === false ? '.jsx' : '.tsx'}`, contents: tsx }];
   if (css) {
     files.push({ path: `${name}.module.css`, contents: emitCssModule(tree.root, classNames) + breakpointMediaCss(doc, tree, classNames, warnings) });
@@ -250,8 +266,16 @@ function generateInline(doc: LakarDocument, opts: CodegenOptions & { target: Cod
     warnings.push(breakpointUnsupportedWarning(opts.nodeId, 'responsive utility variants are not emitted yet'));
   }
   attachAnimation(files, warnings, doc, node, opts.target, motion, opts.typescript !== false);
+  warnings.push(...leftOut(doc, node));
   addTokenFiles(files, doc, opts, fonts);
   return { files, warnings: [...warnings, ...(fonts?.warnings ?? [])], ...(fonts ? { fontFiles: fonts.files } : {}) };
+}
+
+/** What a board with switches does in Play and its code does not. */
+function leftOut(doc: LakarDocument, node: AnyNode): CodegenWarning[] {
+  const switches = switchesOf(node);
+  const w = switches && leftOutWarning(node, switches, storedIndex(doc));
+  return w ? [w] : [];
 }
 
 /** Shared files at the end: `fonts.css` (document fonts), `tokens.css` (unless `tokens: false`), then `theme.css` for Tailwind. */

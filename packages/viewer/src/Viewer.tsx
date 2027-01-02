@@ -103,6 +103,7 @@ import { IconPicker } from './IconPicker';
 import { api, ApiError, errorText, OfflineError, type FontFamily, type HistoryEntry, type ImportUrlBody, type InspectResult } from './api';
 import { Canvas, type CanvasPeer, type CanvasTool, type CanvasPreview, type CanvasView, type Focus, type Highlight, type InsertPoint } from './Canvas';
 import { repaintAssets } from './liveBoard';
+import type { StatePreview } from './stateModel';
 import { peerViews, ROOM_PREFIX, unsharedText, useRoomPeers, type PeerView } from './rooms';
 import { followersOf, followersText, layerPeers, lockConflict, lockedText, lockOwners, onPage, parsePresence, spotlightPeer, type LayerPeer, type LockOwner, type PeerPresence, type ViewRect } from './collab';
 import type { PathEditPanel } from './pathTools';
@@ -1279,6 +1280,12 @@ export function Viewer({ slug }: { slug: string }) {
     }
   }, [index, select]);
 
+  /** Select what a starter of the States panel made: now, or as soon as it is in the document. */
+  const selectMade = useCallback((ids: string[]) => {
+    if (ids.length === 1 && !latestIndexRef.current?.has(ids[0]!)) pendingSelect.current = ids[0];
+    else setSelection(ids);
+  }, []);
+
   // A room participant through a view link: no edits at all (the server rejects commits from a viewToken).
   const viewOnly = selfAccess === 'view';
   const editable = doc.state === 'ok' && !preview && !offline && !viewOnly;
@@ -1360,6 +1367,10 @@ export function Viewer({ slug }: { slug: string }) {
       }),
     [applyEdit],
   );
+  /** States the States panel shows on the canvas; never saved. */
+  const [statePreview, setStatePreview] = useState<StatePreview | undefined>(undefined);
+  const endStatePreview = useCallback(() => setStatePreview(undefined), []);
+  const currentScene = useCallback(() => sceneRef.current?.() ?? [], []);
   /** Commit a canvas gesture: the commit rev (the preview is held until the board is mounted from that rev), undefined on failure. */
   const commitGesture = useCallback((ops: DocOp[], description: string): Promise<number | undefined> => applyEdit(ops, description).then((r) => r?.rev), [applyEdit]);
   /** A commit that creates a node (Pen tool, vector paste story 5): the new node is selected once it is in the document. */
@@ -3409,6 +3420,8 @@ export function Viewer({ slug }: { slug: string }) {
         sceneRef={sceneRef}
         viewRef={viewRef}
         onSceneChange={onSceneChange}
+        statePreview={statePreview}
+        onStatePreviewEnd={endStatePreview}
         onContextMenu={(x, y, ids) => setEditMenu({ x, y, ids })}
         components={latestComponents}
         pastedTag={pasteToast?.report.kind === 'html' && pasteToast.nodeId ? { id: pasteToast.nodeId, label: pasteToast.layer } : undefined}
@@ -3514,7 +3527,7 @@ export function Viewer({ slug }: { slug: string }) {
           {tab === 'comments' && (
             <CommentsPanel threads={commentThreads} currentPageId={page?.id ?? ''} showResolved={showResolved} onShowResolved={setShowResolved} onOpen={openCommentThread} nameOf={(id) => nameOf(id) ?? latestDoc.codePrototypes?.find((p) => p.id === id)?.name} pageNameOf={pageNameOf} disabled={preview !== undefined} />
           )}
-          {tab === 'prototype' && <PrototypePanel slug={slug} doc={latestDoc} selection={selection} editable={editable} onCommit={commitOps} />}
+          {tab === 'prototype' && <PrototypePanel slug={slug} doc={latestDoc} selection={selection} editable={editable} onCommit={commitOps} preview={statePreview} onPreview={setStatePreview} scene={currentScene} onSelect={selectMade} />}
           {tab === 'activity' && <ActivityPanel views={views} connected={activity.connected} offline={offline} follow={follow} onFollow={setFollow} nameOf={nameOf} onLocate={locate} />}
           {tab === 'history' && (
             <HistoryPanel

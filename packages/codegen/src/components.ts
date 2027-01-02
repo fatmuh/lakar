@@ -4,6 +4,7 @@
 // checked: the evaluated component (+ root difference + slot content) must equal the original expanded tree;
 // otherwise it is inlined. Pure and deterministic.
 import { expandInstances, LakarError, type AnyNode, type ComponentDef, type ComponentProp, type ExpandedBoardNode, type ExpandedChildNode, type IconGlyph, type LakarDocument } from '@lakar/schema';
+import type { ClickAction } from '@lakar/render';
 import {
   combos,
   comboKey,
@@ -26,7 +27,7 @@ import {
   type Varying,
 } from './jsx.js';
 import { NameAllocator, pascalName } from './names.js';
-import { animatedIds, hoversOutside, motionContext, type MotionContext } from './motion.js';
+import { hoversOutside, livelyIds, motionContext, type MotionContext } from './motion.js';
 import { makeCtx, nodeElement, type CodeElement, type CodeNode, type CodegenWarning, type InstanceMark, type StoredIndex, type TreeCtx } from './tree.js';
 
 /** Limit of prop value combinations per component element; more than this → the component is not exported (instances inlined). */
@@ -156,11 +157,13 @@ export class Exporter {
   private readonly used = new Set<string>();
   private synthN = 0;
   /**
-   * Looks of each master, for the animation stylesheet: the default one, then each that shows an animated layer the
+   * Versions of each master, for the animation stylesheet: the default one, then each that shows an animated layer the
    * earlier ones hide.
    */
   readonly motionNodes = new Map<string, ExpandedChildNode[]>();
   private readonly motionSeen = new Map<string, Set<string>>();
+  /** What a click does on the layers inside components, by layer id. */
+  readonly clicks = new Map<string, ClickAction>();
   /** The exported layer itself. Nothing above it reaches the code, so its hover sources may stop at its root. */
   exportRoot: string | undefined;
 
@@ -170,7 +173,7 @@ export class Exporter {
     private readonly opts: ExporterOptions,
     private readonly requested: TreeCtx['requested'],
     private readonly names: NameAllocator,
-    /** Set when the export uses v26 motion. */
+    /** Set when the export uses v26 motion or switches. */
     private readonly motion?: MotionContext | undefined,
   ) {
     for (const [id, n] of stored) {
@@ -183,10 +186,10 @@ export class Exporter {
     }
   }
 
-  private keepMotion(masterId: string, n: ExpandedChildNode): void {
+  private keepMotion(masterId: string, n: ExpandedChildNode, motion: MotionContext): void {
     const looks = this.motionNodes.get(masterId) ?? this.motionNodes.set(masterId, []).get(masterId)!;
     const seen = this.motionSeen.get(masterId) ?? this.motionSeen.set(masterId, new Set()).get(masterId)!;
-    const fresh = animatedIds(n as AnyNode).filter((id) => !seen.has(id));
+    const fresh = livelyIds(n as AnyNode, motion).filter((id) => !seen.has(id));
     if (looks.length && !fresh.length) return;
     for (const id of fresh) seen.add(id);
     looks.push(n);
@@ -287,8 +290,9 @@ export class Exporter {
         const chunk = todo.slice(i, i + perCall);
         this.expandMaster(master, chunk).forEach((n, j) => {
           if (this.motion && n) {
-            ctx.motion = motionContext(this.doc, n as AnyNode, this.motion);
-            this.keepMotion(master.id, n);
+            const motion = (ctx.motion = motionContext(this.doc, n as AnyNode, this.motion)!);
+            motion.states?.clicks.forEach((action, layer) => this.clicks.set(layer, action));
+            this.keepMotion(master.id, n, motion);
             outside ||= master.id !== this.exportRoot && hoversOutside(n as AnyNode);
           }
           const flat = n ? nodeElement(ctx, n, 'column', 0, undefined) : null;

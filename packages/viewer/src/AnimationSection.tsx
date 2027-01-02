@@ -1,10 +1,11 @@
 // Animation section of the Design panel (spec-animation-inspector): per-layer animation list, timing/source editor, and
 // typed v17 keyframes management. All writes through the viewer's generic ops (one field = one commit; the queue waits for the rev).
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ANIMATION_PRESETS, ANIMATION_PRESET_IDS, HOVER_UP_MAX, KEYFRAMES_MAX, KEYFRAME_STEPS_MAX, LAYER_ANIMATIONS_MAX, type AnimationEasing, type AnimationPresetId, type DocOp, type KeyframeProps, type KeyframeStep, type KeyframesDef, type LakarDocument, type LayerAnimation } from '@lakar/schema';
-import { ApiError } from './api';
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { ANIMATION_PRESETS, ANIMATION_PRESET_IDS, HOVER_UP_MAX, KEYFRAMES_MAX, KEYFRAME_STEPS_MAX, LAYER_ANIMATIONS_MAX, type AnimationEasing, type AnimationPresetId, type KeyframeProps, type KeyframeStep, type KeyframesDef, type LakarDocument, type LayerAnimation } from '@lakar/schema';
+import { commitErrorText as errorMessage, useCommitQueue, type Commit, type QueueJob } from './commitQueue';
 import { SelectEdit, StepEasingEdit, SwitchEdit, TextEdit } from './AnimationFields';
-import { fieldsOf, formatLength, KEYFRAME_FIELDS, parseLength, startValue, withProp } from './keyframeFields';
+import { formatLength, KEYFRAME_FIELDS, parseLength, startValue, withProp } from './keyframeFields';
+import { KeyframePropFields } from './KeyframePropFields';
 import { Select } from './Select';
 import {
   across,
@@ -42,75 +43,8 @@ import { Icon } from './icons';
 import { getPlayMotion, setPlayMotion, subscribePlayMotion } from './liveBoard';
 import { DEFAULT_PAGE_RANGE, DEFAULT_VIEW_RANGE } from '@lakar/render';
 
-type Commit = (ops: DocOp[], description: string, onError?: (error: unknown) => void, onSuccess?: (rev: number) => void) => Promise<boolean>;
 type State = { targets: DesignTarget[]; doc: LakarDocument };
-type Built = { ops: DocOp[]; label: string };
-type Job = (state: State) => Built | undefined;
-
-const PENDING_MAX_MS = 3000;
-
-/** Inspector edit queue: quick input does not overwrite a stale document; jobs are evaluated on the latest document. */
-function useCommitQueue(targets: DesignTarget[], doc: LakarDocument, rev: number, onCommit: Commit, onError: (error: unknown) => void) {
-  const queue = useRef<Job[]>([]);
-  const running = useRef(false);
-  const state = useRef<State>({ targets, doc });
-  state.current = { targets, doc };
-  const revNow = useRef(rev);
-  revNow.current = rev;
-  const commit = useRef(onCommit);
-  commit.current = onCommit;
-  const error = useRef(onError);
-  error.current = onError;
-  /** The previous commit rev that must be visible before the next queued job is built. */
-  const waitRev = useRef<number | undefined>(undefined);
-
-  const pump = useCallback(async () => {
-    if (running.current) return;
-    const job = queue.current.shift();
-    if (!job) return;
-    running.current = true;
-    try {
-      if (waitRev.current !== undefined) {
-        const targetRev = waitRev.current;
-        const started = Date.now();
-        while (revNow.current < targetRev && Date.now() - started < PENDING_MAX_MS) await new Promise((r) => setTimeout(r, 40));
-        waitRev.current = undefined;
-      }
-      const built = job(state.current);
-      if (built?.ops.length) {
-        let committedRev: number | undefined;
-        const before = revNow.current;
-        const ok = await commit.current(
-          built.ops,
-          built.label,
-          (e) => error.current(e),
-          (rev) => {
-            committedRev = rev;
-          },
-        );
-        if (!ok) queue.current = [];
-        else waitRev.current = committedRev ?? before + 1;
-      }
-    } finally {
-      running.current = false;
-    }
-    void pump();
-  }, []);
-
-  useEffect(() => {
-    void pump();
-  }, [pump, rev]);
-
-  return useCallback(
-    (job: Job) => {
-      queue.current.push(job);
-      void pump();
-    },
-    [pump],
-  );
-}
-
-const errorMessage = (e: unknown): string => (e instanceof ApiError ? `${e.message}${e.hint ? ` — ${e.hint}` : ''}` : e instanceof Error ? e.message : 'Commit failed.');
+type Job = QueueJob<State>;
 
 const num = (v: number | undefined): string => (v === undefined ? '' : formatNumber(v));
 const parseTiming = (text: string, key: 'durationMs' | 'delayMs' | 'posterTimeMs' | 'perspective', min: number): number | null | undefined => {
@@ -127,7 +61,7 @@ export function AnimationSection({ targets, doc, rev, editable, onCommit }: { ta
   const [editing, setEditing] = useState<string | undefined>(undefined);
   const [createMenu, setCreateMenu] = useState<{ x: number; y: number } | undefined>(undefined);
   const playMotion = useSyncExternalStore(subscribePlayMotion, getPlayMotion, getPlayMotion);
-  const queue = useCommitQueue(targets, doc, rev, onCommit, (e) => setError(errorMessage(e)));
+  const queue = useCommitQueue({ targets, doc }, rev, onCommit, (e) => setError(errorMessage(e)));
   const keyframes = keyframesOf(doc);
   const primary = targets[targets.length - 1];
   const primaryList = primary ? animationsOf(primary) : [];
@@ -602,24 +536,8 @@ function KeyframesEditor({ name, def, editable, table, onError, commitDefinition
     onError(message);
     return false;
   };
-  const propNumber = (text: string, label: string): number | null | undefined => {
-    const t = text.trim();
-    if (!t) return null;
-    const n = parseNumber(t);
-    if (n === undefined) onError(`${label} must be a number.`);
-    return n;
-  };
-
   const stepEditor = (step: KeyframeStep, index: number) => {
     const props = step.props;
-    const translate = props.translate;
-    const scale = props.scale;
-    const sx = scale === undefined ? '' : Array.isArray(scale) ? num(scale[0]) : num(scale);
-    const sy = scale === undefined ? '' : Array.isArray(scale) ? num(scale[1]) : num(scale);
-    const rotateValue = props.rotate;
-    const rot3d = typeof rotateValue === 'object' && rotateValue !== null ? rotateValue : undefined;
-    const is3d = rot3d !== undefined;
-    const rot2d = typeof rotateValue === 'number' ? rotateValue : undefined;
     const writeProps = (update: (current: KeyframeProps) => KeyframeProps, label: string) => commitStep(index, (current) => ({ ...current, props: update(current.props) }), label);
     return (
       <div className="anim-step" key={`step-${index}`}>
@@ -642,153 +560,7 @@ function KeyframesEditor({ name, def, editable, table, onError, commitDefinition
               return true;
             }}
           />
-          <TextEdit
-            key={`opacity:${index}:${props.opacity}`}
-            label="Opacity %"
-            value={props.opacity === undefined ? '' : formatNumber(props.opacity * 100)}
-            placeholder="—"
-            disabled={!editable}
-            onCommit={(text) => {
-              const t = text.trim();
-              let opacity: number | undefined;
-              if (t) {
-                const n = parseNumber(t.replace(/%$/, ''), { min: 0, max: 100 });
-                if (n === undefined) return invalid('Opacity must be between 0 and 100%.');
-                opacity = n / 100;
-              }
-              writeProps((current) => {
-                const next = { ...current };
-                if (opacity === undefined) delete next.opacity;
-                else next.opacity = opacity;
-                return next;
-              }, 'Change keyframe opacity');
-              return true;
-            }}
-          />
-          {[0, 1].map((axis) => (
-            <TextEdit
-              key={`translate:${index}:${axis}:${translate?.[axis as 0 | 1]}`}
-              label={axis === 0 ? 'Move X' : 'Move Y'}
-              value={translate?.[axis as 0 | 1] === undefined ? '' : num(translate[axis as 0 | 1])}
-              placeholder="—"
-              disabled={!editable}
-              onCommit={(text) => {
-                const parsed = propNumber(text, axis === 0 ? 'Move X' : 'Move Y');
-                if (parsed === undefined) return false;
-                writeProps((current) => {
-                  const next = { ...current };
-                  const currentTranslate = current.translate;
-                  const cur: [number, number] = [currentTranslate?.[0] ?? 0, currentTranslate?.[1] ?? 0];
-                  if (parsed === null && (currentTranslate?.[axis === 0 ? 1 : 0] ?? 0) === 0) delete next.translate;
-                  else {
-                    cur[axis as 0 | 1] = parsed ?? 0;
-                    next.translate = cur;
-                  }
-                  return next;
-                }, 'Change keyframe translation');
-                return true;
-              }}
-            />
-          ))}
-          {[0, 1].map((axis) => (
-            <TextEdit
-              key={`scale:${index}:${axis}:${Array.isArray(scale) ? scale[axis as 0 | 1] : scale}`}
-              label={axis === 0 ? 'Scale X' : 'Scale Y'}
-              value={axis === 0 ? sx : sy}
-              placeholder="—"
-              disabled={!editable}
-              onCommit={(text) => {
-                const parsed = propNumber(text, axis === 0 ? 'Scale X' : 'Scale Y');
-                if (parsed === undefined) return false;
-                writeProps((current) => {
-                  const next = { ...current };
-                  const currentScale = current.scale;
-                  const cur: [number, number] = [Array.isArray(currentScale) ? currentScale[0] : (currentScale ?? 1), Array.isArray(currentScale) ? currentScale[1] : (currentScale ?? 1)];
-                  if (parsed === null && (Array.isArray(currentScale) ? currentScale[axis === 0 ? 1 : 0] : (currentScale ?? 1)) === 1) delete next.scale;
-                  else {
-                    cur[axis as 0 | 1] = parsed ?? 1;
-                    next.scale = cur[0] === cur[1] ? cur[0] : cur;
-                  }
-                  return next;
-                }, 'Change keyframe scale');
-                return true;
-              }}
-            />
-          ))}
-          <SelectEdit
-            label="Rotate"
-            value={is3d ? '3d' : '2d'}
-            disabled={!editable}
-            options={[['2d', '2D'], ['3d', '3D']]}
-            onPick={(v) => {
-              writeProps((current) => {
-                const next = { ...current };
-                const rotate = current.rotate;
-                const angle = typeof rotate === 'number' ? rotate : rotate?.angle ?? 0;
-                next.rotate = v === '3d' ? { x: 0, y: 0, z: 1, angle } : angle;
-                return next;
-              }, 'Change keyframe rotation type');
-            }}
-          />
-          {!is3d && (
-            <TextEdit
-              key={`rotate:${index}:${rot2d}`}
-              label="Angle °"
-              value={rot2d === undefined ? '' : num(rot2d)}
-              placeholder="—"
-              disabled={!editable}
-              onCommit={(text) => {
-                const parsed = propNumber(text, 'Rotation angle');
-                if (parsed === undefined) return false;
-                writeProps((current) => {
-                  const next = { ...current };
-                  if (parsed === null) delete next.rotate;
-                  else next.rotate = parsed;
-                  return next;
-                }, 'Change keyframe rotation');
-                return true;
-              }}
-            />
-          )}
-          {is3d && rot3d && (
-            <>
-              {(['x', 'y', 'z', 'angle'] as const).map((key) => (
-                <TextEdit
-                  key={`rot3:${index}:${key}:${rot3d[key]}`}
-                  label={key === 'angle' ? 'Angle °' : `Axis ${key.toUpperCase()}`}
-                  value={num(rot3d[key])}
-                  disabled={!editable}
-                  onCommit={(text) => {
-                    const parsed = propNumber(text, `Rotation ${key}`);
-                    if (parsed === undefined || parsed === null) return invalid(`Rotation ${key} must be a number.`);
-                    writeProps((current) => ({ ...current, rotate: typeof current.rotate === 'object' && current.rotate !== null ? { ...current.rotate, [key]: parsed } : current.rotate }), 'Change 3D keyframe rotation');
-                    return true;
-                  }}
-                />
-              ))}
-            </>
-          )}
-          {fieldsOf(step).flatMap((f) =>
-            f.inputs.map((input) => (
-              <TextEdit
-                key={`${f.prop}:${input.label}`}
-                label={input.label}
-                value={input.read(props[f.prop]!)}
-                mono={input.mono ?? false}
-                disabled={!editable}
-                onCommit={(text) => {
-                  // Clearing the field takes the property out of this step.
-                  if (!text.trim()) writeProps((current) => withProp(current, f.prop, undefined), `Remove keyframe ${f.label.toLowerCase()}`);
-                  else {
-                    const next = input.write(props[f.prop]!, text);
-                    if (next === undefined) return invalid(input.hint);
-                    writeProps((current) => withProp(current, f.prop, input.write(current[f.prop] ?? f.start, text) ?? next), `Change keyframe ${f.label.toLowerCase()}`);
-                  }
-                  return true;
-                }}
-              />
-            )),
-          )}
+          <KeyframePropFields props={props} what="keyframe" disabled={!editable} write={writeProps} onError={onError} />
           {index < def.steps.length - 1 && (
             <StepEasingEdit
               value={step.easing}

@@ -1,11 +1,11 @@
-// Code export of a board with switches (v27): what the initial states show becomes ordinary layers, for every target.
+// Exports without switches (v27: Flutter, a layer without its board): what the initial states show becomes ordinary layers.
+// React code of a whole board keeps its switches: states.test.ts.
 import { describe, expect, it } from 'vitest';
 import { LakarDocument, SCHEMA_VERSION } from '@lakar/schema';
-import { generateCode, type CodeTarget } from './index.js';
+import { generateCode } from './index.js';
 import { stillDocument } from './still.js';
 
 type Loose = Record<string, any>;
-const TARGETS: CodeTarget[] = ['react-css', 'react-tailwind', 'flutter'];
 const box = (id: string, o: Loose = {}): Loose => ({ type: 'rect', id, name: id, width: 10, height: 10, ...o });
 const frame = (id: string, children: Loose[], o: Loose = {}): Loose => ({ type: 'frame', id, name: id, width: 50, height: 50, ...o, children });
 const board = (id: string, children: Loose[], o: Loose = {}): Loose => ({ type: 'board', id, name: id, x: 0, y: 0, width: 400, height: 300, screen: 'app', ...o, children });
@@ -65,12 +65,15 @@ describe('stillDocument', () => {
 });
 
 describe('generateCode with switches', () => {
-  const doc = docOf(board('Board001', [box('PanelOne', { fills: [{ type: 'solid', color: '#AA0000' }], stateStyles: look('B', { hidden: true }) }), box('PanelTwo', { fills: [{ type: 'solid', color: '#00AA00' }], stateStyles: look('A', { hidden: true }) })], { switches }));
-  it.each(TARGETS)('%s: only the first panel shows, with a warning', (target) => {
-    const r = generateCode(doc, { nodeId: 'Board001', target });
+  const doc = docOf(board('Board001', [frame('Group001', [box('PanelOne', { fills: [{ type: 'solid', color: '#AA0000' }], stateStyles: look('B', { hidden: true }) }), box('PanelTwo', { fills: [{ type: 'solid', color: '#00AA00' }], stateStyles: look('A', { hidden: true }) })])], { switches }));
+  it.each([
+    ['flutter', 'Board001'],
+    ['react-css', 'Group001'],
+    ['react-tailwind', 'Group001'],
+  ] as const)('%s of %s: only the first panel shows, with a warning', (target, nodeId) => {
+    const r = generateCode(doc, { nodeId, target });
     const code = r.files.filter((f) => !/token|theme/.test(f.path)).map((f) => f.contents).join('\n');
-    expect((code.match(/display: none|visible: false|\bhidden\b(?=["' ])/g) ?? []).length).toBe(1);
-    expect(r.warnings.map((w) => w.code)).toContain('switch-not-exported');
-    expect(r.warnings.find((w) => w.code === 'switch-not-exported')!.message).toMatch(/"Board001" are not exported yet/);
+    expect((code.match(/display: none|visible: false|\[display:none\]/g) ?? []).length).toBe(1);
+    expect(r.warnings.find((w) => w.code === 'switch-not-exported')!.message).toMatch(/"Board001" are not in this export/);
   });
 });

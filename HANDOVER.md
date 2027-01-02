@@ -5,9 +5,11 @@ Handover notes for continuing in another ADE or IDE. The repo rules and pitfalls
 ## Update 2027-01-02 — boards that change on a click
 
 - **Schema v27:** a board holds `switches` (named states, optional `loop` and `autoMs`), a layer has `stateStyles` (its look, or `hidden`, per state), and interactions know `setSwitch` and `scrollTo`. Carousels, tabs, accordions and menus play in place, on the canvas and in Present; the board is never mounted again. An older app cannot open a v27 file.
-- How it works: the board element carries its states in one attribute (`data-lakar-sw="tabs:1"`), `render/src/state-css.ts` compiles the looks to rules on it, and `render/src/switch-driver.ts` moves it. Helpers that other readers share are in `schema/src/switches.ts`. PNG, SVG, video, checks, the editing canvas and code export show the initial states.
+- How it works: the board element carries its states in one attribute (`data-lakar-sw="tabs:1"`), `render/src/state-css.ts` compiles the looks to rules on it, and `render/src/switch-driver.ts` moves it. Helpers that other readers share are in `schema/src/switches.ts`. PNG, SVG, video, checks and the editing canvas show the initial states.
 - Agents set it up through `execute` (new skill `states`); `listFlows()` reports names that do not exist as `missingTargets`.
-- Not there yet: a panel to edit switches (the Prototype panel shows the new actions read-only), switches in exported code (`switch-not-exported` warning), and reading clicks during import. Plan and limits: `lakar-meta`, `plan-interactive-states.md`.
+- **States section** in the Prototype tab (`viewer/src/StatesSection.tsx`): switches of the board, looks of the selected layer, a preview on the canvas (`statePreview`; never saved, Esc or Play ends it), and the starters Make tabs, Make carousel and Open and close. The edits are plain functions that return one list of ops per step: `stateModel.ts` and `stateStarters.ts`.
+- **React export** of a board keeps its switches: `codegen/src/states.ts` plus `lakar-states.ts` in the output, generated from `render/src/switch-driver.ts` and `switch-page.ts` by `scripts/gen-motion-runtime.mjs`. Flutter, SVG and a layer without its board still show the initial states (`still.ts`, warning `switch-not-exported`). Only clicks are exported, not keys, delays or going to another board (`interaction-not-exported`).
+- Not there yet: switches in Flutter code, own looks per breakpoint in exported code, and reading clicks during import. Plans and limits: `lakar-meta`, `plan-interactive-states.md` and `plan-states-editor.md`.
 
 ## Update 2027-01-01 — imports that look like the page, still or playing
 

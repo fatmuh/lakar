@@ -1,6 +1,7 @@
-// Switches (v27) are not part of the exported code yet: the export shows a board the way it first appears. The looks of the
-// initial states are written into the stored document before anything else reads it, so every target (React, Flutter,
-// components, breakpoints) sees ordinary layers. A document without switches is returned as it is.
+// Exports that cannot carry switches (v27): Flutter, and a layer without its board. They show the board the way it first
+// appears: the looks of the initial states are written into the stored document before anything else reads it, so the
+// generator sees ordinary layers. A document without switches is returned as it is. React exports of a whole board keep
+// its switches (states.ts).
 import { activeStateStyles, expandBreakpoints, expandInstances, switchStart, visitStored, type ExpandedBoardNode, type ExpandedChildNode, type KeyframeProps, type LakarDocument, type StateStyle } from '@lakar/schema';
 import { layerName } from './names.js';
 import { locate, type CodegenWarning } from './tree.js';
@@ -75,6 +76,14 @@ function fieldsOf(n: Bag, active: readonly StateStyle[], skipped: Set<string>): 
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** Whether `nodeId` is a board with switches, which React code can carry. */
+export function keepsSwitches(doc: LakarDocument, nodeId: string): boolean {
+  const board = doc.pages.flatMap((p) => p.children).find((b) => b.id === nodeId);
+  if (board?.type !== 'board') return false;
+  const expanded = board.breakpoint ? expandBreakpoints(expandInstances(doc)).pages.flatMap((p) => p.children as ExpandedBoardNode[]).find((b) => b.id === nodeId) : board;
+  return (expanded?.switches?.length ?? 0) > 0;
+}
+
 /** The document with the board of `nodeId` in its initial states and no switches left, plus what the export leaves out. */
 export function stillDocument(doc: LakarDocument, nodeId: string): { doc: LakarDocument; warnings: CodegenWarning[] } {
   let used = doc.pages.some((p) => p.children.some((b) => b.type === 'board' && b.switches !== undefined));
@@ -140,7 +149,7 @@ export function stillDocument(doc: LakarDocument, nodeId: string): { doc: LakarD
     warnings.unshift({
       code: 'switch-not-exported',
       nodeId: shownBoard.id,
-      message: `The switches of ${JSON.stringify(layerName(shownBoard.name))} are not exported yet: the code shows each of them in its first state, and clicks that move them do nothing.`,
+      message: `The switches of ${JSON.stringify(layerName(shownBoard.name))} are not in this export: the code shows each of them in its first state, and clicks that move them do nothing.`,
     });
   }
 

@@ -4,7 +4,7 @@
 // (`GET /viewer/render-deps`) and are cached per key; image assets from `/assets/:hash` (same origin).
 // Not `renderBoard`: strict FONT_MISSING/ICON_UNKNOWN checks and measuring stay with the daemon render (PNG pixel reference).
 // Unknown fonts show with the browser fallback; icons without a glyph show as empty boxes.
-import { documentFaces, fontFaceInit, fontRequests, iconKey, iconRefs, motionSpecs, mountBoard, startMotion, startSwitches, usedFaces, type FontFaceSource, type SwitchDriver } from '@lakar/render';
+import { documentFaces, fontFaceInit, fontRequests, iconKey, iconRefs, motionSpecs, mountBoard, startMotion, startSwitches, SWITCH_ATTR, switchWords, usedFaces, type FontFaceSource, type SwitchDriver } from '@lakar/render';
 import { ANIMATION_PRESETS, CUSTOM_ICON_LIB, copyRoots, customIconNames, scrollTarget, type DocumentFonts, type IconGlyph, type Interaction, type LakarDocument, type ResolvedBoardNode, type ResolvedDocument, type ResolvedChildNode } from '@lakar/schema';
 import { viewerHost } from './host.js';
 
@@ -145,7 +145,7 @@ const SHADOW_CSS =
  * Mount board `boardId` from the resolved document into shadow root `host` (created once, open). Old content is replaced.
  * Returns the board element (`[data-lakar-id=boardId]`). Missing board → exception from `mountBoard`.
  */
-export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: string, deps: RenderDeps, opts: { animationMode?: 'canvas' | 'present'; scrolls?: boolean } = {}): HTMLElement {
+export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: string, deps: RenderDeps, opts: { animationMode?: 'canvas' | 'present'; scrolls?: boolean; /** States to show instead of the first ones (the States panel). */ switchStates?: Readonly<Record<string, string>> | undefined } = {}): HTMLElement {
   const d = host.ownerDocument;
   const shadow = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
   let root = shadow.querySelector<HTMLElement>('.root');
@@ -161,7 +161,7 @@ export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: str
   const playing = opts.animationMode === 'present';
   const again = host.hasAttribute('data-lakar-scrolls');
   host.toggleAttribute('data-lakar-scrolls', opts.scrolls === true);
-  const el = mountBoard(doc, boardId, root, { assetBase: viewerHost().assetBase ?? LIVE_ASSET_BASE, icons: deps.icons, presets: ANIMATION_PRESETS, animationMode: opts.animationMode ?? 'canvas', posterWhenReduced: true });
+  const el = mountBoard(doc, boardId, root, { assetBase: viewerHost().assetBase ?? LIVE_ASSET_BASE, icons: deps.icons, presets: ANIMATION_PRESETS, animationMode: opts.animationMode ?? 'canvas', posterWhenReduced: true, ...(opts.switchStates && !playing ? { switchStates: opts.switchStates } : {}) });
   (host as MotionHost)[PLAYING] = playing;
   installAnimationPlayback(host, shadow, el, doc, boardId, playing);
   // Set while playing so the board can take the keyboard; editing must find the markup as it was.
@@ -176,6 +176,15 @@ export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: str
     if (switches?.length) (host as MotionHost)[SWITCHES] = startSwitches(el, switches, { onChange: () => void host.dispatchEvent(new Event(SWITCHED)) });
   }
   return el;
+}
+
+/** Show other states of a board that is mounted for editing, without mounting it again. Returns whether anything changed. */
+export function showStates(host: HTMLElement, board: ResolvedBoardNode, states: Readonly<Record<string, string>> | undefined): boolean {
+  const el = board.switches?.length ? host.shadowRoot?.querySelector(`.root > [${SWITCH_ATTR}]`) : undefined;
+  const words = el && switchWords(board.switches!, states);
+  if (!el || el.getAttribute(SWITCH_ATTR) === words) return false;
+  el.setAttribute(SWITCH_ATTR, words!);
+  return true;
 }
 
 const DRIVER = Symbol('lakarMotionDriver');

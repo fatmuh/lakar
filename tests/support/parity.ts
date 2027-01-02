@@ -71,6 +71,8 @@ export function cssModuleOrder(files: readonly ExportFile[], entry: string): str
       out.push(path);
       return;
     }
+    // Script files (lakar-motion, lakar-states) have no styles.
+    if (byPath.has(path.replace(/\.tsx$/, '.ts'))) return;
     const src = byPath.get(path);
     if (src === undefined) throw new Error(`cssModuleOrder: file ${path} does not exist`);
     for (const m of src.matchAll(IMPORT_LINE)) {

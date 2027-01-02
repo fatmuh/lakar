@@ -68,4 +68,5 @@ MaterialApp(
 ## Rules
 
 - Set `tag` on frames/text in the design for semantic markup; bind instance content that varies through the master's `props`, not manual overrides.
-- Output is static and 1:1 at board size; interactive states (hover, disabled) and responsiveness beyond the board width are work around the exported code.
+- A board with switches (skill `states`) exports its tabs, menus and carousels working in React: keep `lakar-states.ts` next to the main file, and for Tailwind import `animations.css` once. Flutter shows the first states. Warning `interaction-not-exported`: actions you have to write yourself, like going to another page.
+- Everything else is static and 1:1 at board size; disabled states and responsiveness beyond the board width are work around the exported code.

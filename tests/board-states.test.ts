@@ -367,7 +367,7 @@ describe.skipIf(!browserInstalled || !existsSync(join(viewerDir, 'index.html')))
     }
   }, 60_000);
 
-  it('a PNG, an SVG, the code and the layout check show only the initial panel', async () => {
+  it('a PNG, an SVG and the layout check show only the initial panel, and React code starts with it', async () => {
     const shot = await postJson(d.url, '/screenshot', { nodeId: ids.panels }, session);
     const png = Buffer.from(shot.body.data.png, 'base64');
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([200, 60]);
@@ -375,8 +375,10 @@ describe.skipIf(!browserInstalled || !existsSync(join(viewerDir, 'index.html')))
     const svg = (await postJson(d.url, '/viewer/export-svg', { id: ids.b }, session)).body.data.svg as string;
     expect([svg.includes('#AA0000'), svg.includes('#00AA00')]).toEqual([true, false]);
     const code = (await postJson(d.url, '/viewer/export-code', { id: ids.b, target: 'react-css' }, session)).body.data;
-    expect(code.files.map((f: { contents: string }) => f.contents).join('\n')).toMatch(/\.panelPricing \{[^}]*display: none/);
-    expect(code.warnings.map((w: { code: string }) => w.code)).toContain('switch-not-exported');
+    const text = code.files.map((f: { contents: string }) => f.contents).join('\n');
+    const at = Number(/data-lakar-sw="[^"]*\btabs:(\d)/.exec(text)![1]);
+    expect(text).toContain(`[data-lakar-sw~="tabs:${at}"] [data-lakar-id="${ids.panel2}"]{display:none!important`);
+    expect(code.warnings.map((w: { code: string }) => w.code)).not.toContain('switch-not-exported');
     const found = (await postJson(d.url, '/layout-check', { boardId: ids.b }, session)).body.data;
     expect(JSON.stringify(found.findings)).not.toMatch(/panel (Overview|Pricing)/);
   }, 60_000);

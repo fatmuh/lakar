@@ -78,6 +78,8 @@ export function breakpointMediaCss(doc: LakarDocument, tree: CodeTree, className
     const bpNodes = indexNodes(bpTree.board.children, bp.id);
     const rules: string[] = [];
     let unsupported = false;
+    /** Layers that look different per state here than on the base board. */
+    const ownLooks = new Set<string>();
     // The root board is compared too: root width/height are the main breakpoint difference, not in the override map.
     const rootCls = classNames.get(tree.root);
     if (rootCls) {
@@ -101,6 +103,7 @@ export function breakpointMediaCss(doc: LakarDocument, tree: CodeTree, className
         if (be?.svgChild && (declDiff(be.decls, ve.decls).length || declDiff(be.after ?? [], ve.after ?? []).length)) unsupported = true;
       }
       const node = bpNodes.get(key);
+      if (tree.motion?.states && node && JSON.stringify(node.stateStyles) !== JSON.stringify(baseNodes.get(key)?.stateStyles)) ownLooks.add(node.name);
       if (node?.type === 'text') {
         const baseNode = baseNodes.get(key);
         if (baseNode?.type === 'text' && (baseNode.content !== node.content || JSON.stringify(baseNode.runs) !== JSON.stringify(node.runs))) {
@@ -115,6 +118,10 @@ export function breakpointMediaCss(doc: LakarDocument, tree: CodeTree, className
           }
         }
       }
+    }
+    if (ownLooks.size) {
+      const names = [...ownLooks];
+      warnings.push({ code: 'breakpoint-partial', nodeId: bp.id, message: `Breakpoint "${(bp as { name?: string }).name ?? bp.id}" has its own state looks on ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}; the exported code uses the looks of the base board at every width.` });
     }
     if (unsupported) {
       const once = `${bp.id}|svg`;

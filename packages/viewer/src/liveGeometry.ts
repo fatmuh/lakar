@@ -2,7 +2,7 @@
 // Live board geometry (editor-canvas story 4): each node's box is measured from its `[data-lakar-id]` element in the board's
 // shadow root (liveBoard.ts) then mapped to a `GeoNode` tree (gesture.ts) in page coordinates. Tree structure,
 // stored x/y, and flow/absolute rules come from the resolved document board (same as render layout.ts).
-import { NODE_ATTR } from '@lakar/render';
+import { NODE_ATTR, SWITCH_ATTR } from '@lakar/render';
 import type { BoardNode, ChildNode } from '@lakar/schema';
 import type { GeoNode } from './gesture.js';
 
@@ -79,6 +79,9 @@ export function measureRoot(host: HTMLElement, node: ChildNode, at: { x: number;
   return { ...g, absolute: true, x: at.x, y: at.y };
 }
 
+const stateHides = (n: ChildNode, el: Element): boolean =>
+  (n as { stateStyles?: readonly { hidden?: boolean | undefined }[] }).stateStyles?.some((l) => l.hidden) === true && el.closest(`[${SWITCH_ATTR}]`) !== null && getComputedStyle(el).display === 'none';
+
 /** Child node (or free node root, `parentId` undefined) → GeoNode from measured elements `els`. */
 function geoChild(
   els: ReadonlyMap<string, Element>,
@@ -107,7 +110,8 @@ function geoChild(
   const fill = fillOf(n as { width?: unknown; height?: unknown });
   if (fill) g.fill = fill;
   const st = n as { hidden?: unknown; locked?: unknown; flipX?: unknown; flipY?: unknown };
-  if (st.hidden === true) g.hidden = true;
+  // A layer its state hides cannot be picked either.
+  if (st.hidden === true || stateHides(n, el)) g.hidden = true;
   if (st.locked === true) g.locked = true;
   if (st.flipX === true) g.flipX = true;
   if (st.flipY === true) g.flipY = true;

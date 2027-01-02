@@ -29,6 +29,7 @@ import {
   runPaint,
   strokeOverlayDecls,
   strokeSvgSpec,
+  SWITCH_ATTR,
   tagResetDecls,
   textDecls,
   textRunDecls,
@@ -52,6 +53,7 @@ import {
 import { camelName, pascalName, words } from './names.js';
 import { animationPerspective } from './animation.js';
 import { motionContext, prepareMotion, type MotionContext } from './motion.js';
+import { initialStates } from './states.js';
 
 /** Export warning (not an error). Messages are in English (shown in the UI/to agents); `nodeId` is absent for document level warnings (tokens). */
 export type CodegenWarning = {
@@ -59,9 +61,11 @@ export type CodegenWarning = {
     | 'mesh-fill'
     /** v26: a document font whose licence still has to be checked. */
     | 'font-license'
-    /** v27: switches stay at their initial states. */
+    /** v27: switches stay at their initial states (Flutter, and a layer exported without its board). */
     | 'switch-not-exported'
     | 'switch-state-skipped'
+    /** v27: something a board with switches does in Play that its code does not. */
+    | 'interaction-not-exported'
     | 'icon-glyph-missing'
     | 'token-var-collision'
     | 'instance-inlined'
@@ -100,7 +104,7 @@ export type CodeElement = {
   warnings?: CodegenWarning[] | undefined;
   /** Instance/master root (flat tree from expansion). */
   instance?: InstanceMark | undefined;
-  /** Animations of the node, in exports with v26 motion: two instances with different ones are not the same. */
+  /** Animations, looks and click of the node, in exports with v26 motion or switches: two instances with different ones are not the same. */
   motion?: string | undefined;
 };
 export type CodeText = { kind: 'text'; text: string };
@@ -121,7 +125,7 @@ export type CodeTree = {
   node: ExpandedBoardNode | ExpandedChildNode;
   /** Expanded document used by this tree. */
   expanded: ExpandedDocument;
-  /** Set when the subtree uses v26 motion (see `motionContext`). */
+  /** Set when the subtree uses v26 motion or switches (see `motionContext`). */
   motion: MotionContext | undefined;
 };
 
@@ -155,7 +159,7 @@ export type TreeCtx = {
   requested: Map<string, { lib: string; icon: string }>;
   stored: StoredIndex | undefined;
   doc?: import('@lakar/schema').LakarDocument | undefined;
-  /** Set when the export uses v26 motion; without it, elements are written exactly as in earlier releases. */
+  /** Set when the export uses v26 motion or v27 switches; without them, elements are written exactly as in earlier releases. */
   motion?: MotionContext | undefined;
 };
 
@@ -238,7 +242,7 @@ export function buildTree(doc: LakarDocument, opts: TreeOptions, warnings: Codeg
   const name = pascalName(opts.componentName ?? hit.node.name);
   const ctx = makeCtx(name, opts, storedIndex(doc), requested, doc);
   let root: CodeElement;
-  ctx.motion = motionContext(doc, hit.node as AnyNode);
+  ctx.motion = motionContext(doc, hit.node as AnyNode, undefined, ctx.stored);
   if (hit.node.type === 'board') {
     const b = hit.node;
     root = el('div', camelName(b.name, 'board'), b.id, []);
@@ -246,6 +250,7 @@ export function buildTree(doc: LakarDocument, opts: TreeOptions, warnings: Codeg
     root.decls = [...boardDecls(b), ...(bg.length ? bg : ([['background-color', BOARD_DEFAULT_BACKGROUND]] as CssDecl[]))];
     root.children = childElements(ctx, b.children.map((c) => hugBoardChild(b, c)), 'column', 0, undefined);
     if (ctx.motion) prepareMotion(ctx.motion, root, b as AnyNode);
+    if (ctx.motion?.states) root.attrs.push([SWITCH_ATTR, initialStates(ctx.motion.states.switches)]);
   } else {
     // Child node root: a column flow child (like a direct board child); the root's absolute position is ignored.
     root = nodeElement(ctx, unpositioned(hit.node), 'column', 0, undefined);
@@ -419,7 +424,7 @@ export function nodeElement(ctx: TreeCtx, n: ExpandedChildNode, parent: ParentLa
   e.decls.push(...childLayoutDecls(n, parent, { negativeGap }), ...effectDecls(n, scrollY, filters, animationPerspective(ctx.doc!, n as never), ctx.assetBase ?? DEFAULT_ASSET_BASE));
   if (n.animations?.length && !e.attrs.some(([k]) => k === 'data-lakar-id')) e.attrs.push(['data-lakar-id', n.id]);
   e.decls = mergeDecls(e.decls);
-  if (ctx.motion) prepareMotion(ctx.motion, e, n as AnyNode);
+  if (ctx.motion) prepareMotion(ctx.motion, e, n as AnyNode, parent);
   const mark = instanceMark(ctx, n);
   if (mark) e.instance = mark;
   return e;

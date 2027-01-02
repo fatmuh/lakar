@@ -153,7 +153,7 @@ export const KEYFRAME_FIELDS: readonly KeyframeField[] = [
   },
 ];
 
-export const fieldsOf = (step: KeyframeStep): KeyframeField[] => KEYFRAME_FIELDS.filter((f) => step.props[f.prop] !== undefined);
+export const fieldsOf = (props: KeyframeProps): KeyframeField[] => KEYFRAME_FIELDS.filter((f) => props[f.prop] !== undefined);
 
 /** Value a property starts with in step `index`: the closest step that already sets it, so adding it does not jump. */
 export function startValue(steps: readonly KeyframeStep[], index: number, field: KeyframeField): Value {
