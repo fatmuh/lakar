@@ -44,6 +44,16 @@ const HTML = `<!doctype html><html><head><title>Sample page</title><style>
 <form><input type="password" value="secret1234"><input placeholder="Search"></form>
 </body></html>`;
 
+/** The document never scrolls: `<main>` does. */
+const INNER = `<!doctype html><html><head><title>Inner page</title><style>
+  html,body{height:100%;margin:0;overflow:hidden;font:16px/24px Georgia,serif}
+  .app{display:grid;grid-template-rows:60px 1fr;height:100vh;overflow:hidden}
+  header{background:#224466}main{overflow-y:auto;height:100%}
+  .hero{height:100%;background:#0044cc}.tall{height:1400px;background:#ffcc00}
+  .card{width:200px;height:200px;background:#cc0066;border-radius:32px;corner-shape:squircle}
+  ul{display:flex;margin:0;padding:0;list-style:none}li{display:flex}
+</style></head><body><div class="app"><header></header><main><div class="hero"></div><div class="tall"><div class="card"></div><ul><li><b>One</b><span>&nbsp;·&nbsp;</span></li><li><b>Two</b></li></ul></div></main></div></body></html>`;
+
 type Node = { id: string; type: string; name: string; children?: Node[] } & Record<string, unknown>;
 const all = (n: Node): Node[] => [n, ...(n.children ?? []).flatMap(all)];
 
@@ -64,7 +74,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: real page → 
     server = createServer((req, res) => {
       if (req.url === '/dot.svg') res.setHeader('content-type', 'image/svg+xml').end(DOT);
       else if (req.url === '/fluid.svg') res.setHeader('content-type', 'image/svg+xml').end(FLUID);
-      else res.setHeader('content-type', 'text/html; charset=utf-8').end(HTML);
+      else res.setHeader('content-type', 'text/html; charset=utf-8').end(req.url === '/inner' ? INNER : HTML);
     });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
     url = `http://127.0.0.1:${(server.address() as { port: number }).port}/account?token=abc#section`;
@@ -80,9 +90,9 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: real page → 
     if (tmp) await rm(tmp, { recursive: true, force: true });
   });
 
-  async function open(): Promise<Page> {
+  async function open(at = url): Promise<Page> {
     const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
-    await page.goto(url);
+    await page.goto(at);
     await page.evaluate(() => {
       const w = globalThis as unknown as { chrome: unknown; clip: Record<string, string> };
       w.chrome = { runtime: { sendMessage: async () => undefined } };
@@ -154,6 +164,28 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: real page → 
     // Title over an absolute background: there are white pixels on its row.
     const title = Array.from({ length: 120 }, (_, i) => at(40 + i, 108));
     expect(title.some((p) => near(p, [255, 255, 255]))).toBe(true);
+  }, 60_000);
+
+  it('a page that scrolls inside an element is read to its end and given back as it was', async () => {
+    const page = await open(new URL('/inner', url).href);
+    await page.evaluate(() => document.querySelector('main')!.scrollTo(0, 300));
+    const look = () => page.evaluate(() => ({ html: document.querySelector('.app')!.outerHTML, top: document.querySelector('main')!.scrollTop, tall: document.documentElement.scrollHeight, sheets: document.adoptedStyleSheets.length }));
+    const before = await look();
+    expect(before).toMatchObject({ top: 300, tall: 600 });
+    await page.keyboard.press('Control+Enter');
+    const c = await clip(page);
+    await page.keyboard.press('Escape');
+    await page.locator('lakar-capture').waitFor({ state: 'detached' });
+    expect(await look()).toEqual(before);
+    await page.close();
+    const { root } = await paste('capture-inner', c['text/html']!);
+    // Header 60, then a first part as tall as the element was (600 - 60), then 1400.
+    expect(root).toMatchObject({ type: 'board', width: 800, height: 2000 });
+    const nodes = all(root);
+    expect(nodes.find((n) => JSON.stringify(n.fills)?.includes('#0044CC'))).toMatchObject({ height: 540 });
+    // A squircle looks like a circle of about half its radius.
+    expect(nodes.find((n) => JSON.stringify(n.fills)?.includes('#CC0066'))!.radius).toBeCloseTo(17.38, 1);
+    expect(nodes.some((n) => n.content === '\u00a0·\u00a0')).toBe(true);
   }, 60_000);
 
   it('one element: click → an ordinary layer, not a board', async () => {

@@ -5,7 +5,7 @@ import type { ComponentProps } from 'react';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { LakarDocument } from '@lakar/schema';
 import { Canvas } from './Canvas';
-import { PLAY_HEIGHT } from './boardPlay';
+import { playHeight } from './boardPlay';
 import { liveScroller } from './liveBoard';
 import { renderUi } from './test/dom';
 import { BOARD, BOARDS, CARD, makeDoc, SLUG } from './test/fixtures';
@@ -76,6 +76,10 @@ describe('Play on the canvas', () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
 
+  it('the frame of a playing board has the shape of a window, never lower than 900', () => {
+    expect([375, 1440, 2560].map(playHeight)).toEqual([900, 900, 1600]);
+  });
+
   it('runs a tall board in a 900 px frame without selection, and Esc brings back exactly what was there', async () => {
     const p = props({ selection: [CARD], onSelectIds: vi.fn(), onHugHeight: vi.fn() });
     renderUi(<Canvas {...p} />);
@@ -84,8 +88,8 @@ describe('Play on the canvas', () => {
     fireEvent.click(play());
     await playing();
     expect(frame()).toHaveClass('playing');
-    expect(frame().style.height).toBe(`${PLAY_HEIGHT}px`);
-    expect(host().style.height).toBe(`${PLAY_HEIGHT}px`);
+    expect(frame().style.height).toBe('900px');
+    expect(host().style.height).toBe('900px');
     expect(play()).toHaveAccessibleName('Pause');
     expect(document.querySelector('[data-handle]')).toBeNull();
 

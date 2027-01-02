@@ -2,7 +2,7 @@
 // client-side URL validation (the full anti-SSRF check stays in the daemon), and the result toast title.
 import type { ImportMotion, ImportUrlBody, ImportUrlResult } from './api.js';
 
-/** "Board width" choices: the user's own screen first, then the three sizes New file has. */
+/** "Board width" choices: Auto first, then the three sizes New file has. */
 export const IMPORT_PRESETS = [
   { id: 'auto', label: 'Auto' },
   { id: 'desktop', label: 'Desktop', width: 1440, screen: 'landing' },
@@ -22,10 +22,16 @@ type Screen = { width: number; height: number };
 /** Limits the daemon accepts. */
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
 
-/** Width shown for a choice; Auto = this screen. */
+/**
+ * Most sites keep their content about 1200 px wide, so on a large screen the rest of the board would be empty: Auto is
+ * this screen, up to an ordinary desktop window.
+ */
+const WINDOW: Screen = { width: 1440, height: 900 };
+
+/** Width shown for a choice. */
 export const presetWidth = (id: ImportPresetId, screen: Screen): number => {
   const p = IMPORT_PRESETS.find((x) => x.id === id);
-  return p && 'width' in p ? p.width : clamp(screen.width || 1440, 320, 4096);
+  return p && 'width' in p ? p.width : clamp(screen.width || WINDOW.width, 320, WINDOW.width);
 };
 
 /** The part of the request that says how the site should see us: size and theme. */
@@ -33,7 +39,7 @@ export function importView(id: ImportPresetId, screen: Screen, dark: boolean): P
   const p = IMPORT_PRESETS.find((x) => x.id === id);
   return {
     width: presetWidth(id, screen),
-    ...(p && 'screen' in p ? { screen: p.screen } : { height: clamp(screen.height || 900, 200, 4320) }),
+    ...(p && 'screen' in p ? { screen: p.screen } : { height: screen.width > WINDOW.width ? WINDOW.height : clamp(screen.height || WINDOW.height, 200, 4320) }),
     colorScheme: dark ? 'dark' : 'light',
   };
 }

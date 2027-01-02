@@ -5,8 +5,8 @@ import type { Interaction, InteractionTrigger } from '@lakar/schema';
 import { Icon } from './icons';
 import { timedInteractions } from './interactions';
 
-/** Tallest a board stays while it plays; the rest scrolls inside, as in a browser window. */
-export const PLAY_HEIGHT = 900;
+/** Tallest a board of this width stays while it plays; the rest scrolls inside, as in a browser window. */
+export const playHeight = (width: number): number => Math.max(900, Math.round(width * 0.625));
 /** Narrowest board (screen px) that still has room for the buttons next to its name. */
 export const PLAY_TOOLS_MIN = 72;
 

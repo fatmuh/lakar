@@ -34,9 +34,10 @@ describe('importToastTitle', () => {
 });
 
 describe('importView', () => {
-  it('Auto uses the screen within the daemon’s limits; a missing size falls back', () => {
-    expect(importView('auto', { width: 2560, height: 1440 }, false)).toEqual({ width: 2560, height: 1440, colorScheme: 'light' });
-    expect(importView('auto', { width: 7680, height: 5000 }, true)).toEqual({ width: 4096, height: 4320, colorScheme: 'dark' });
+  it('Auto uses the screen up to a desktop window; a missing size falls back', () => {
+    expect(importView('auto', { width: 2560, height: 1440 }, false)).toEqual({ width: 1440, height: 900, colorScheme: 'light' });
+    expect(importView('auto', { width: 1366, height: 768 }, true)).toEqual({ width: 1366, height: 768, colorScheme: 'dark' });
+    expect(importView('auto', { width: 390, height: 844 }, true)).toEqual({ width: 390, height: 844, colorScheme: 'dark' });
     expect(importView('auto', { width: 0, height: 0 }, false)).toEqual({ width: 1440, height: 900, colorScheme: 'light' });
     expect(importView('tablet', { width: 2560, height: 1440 }, true)).toEqual({ width: 768, screen: 'app', colorScheme: 'dark' });
   });

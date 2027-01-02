@@ -131,7 +131,7 @@ export function ImportUrlDialog({
         <Choice label="Motion" hint={MOTION_CHOICES.find((m) => m.id === motion)!.hint} options={MOTION_CHOICES} value={motion} disabled={locked} onChange={setMotion} onEnter={doSubmit} />
         <Choice
           label="Board width"
-          hint={preset === 'auto' ? 'Loads the page as it looks on your screen, with its images and fonts.' : 'Loads the page at this width, with its images and fonts.'}
+          hint={preset === 'auto' ? 'Loads the page as on your screen, up to 1440 px wide, with its images and fonts.' : 'Loads the page at this width, with its images and fonts.'}
           options={IMPORT_PRESETS.map((p) => ({ id: p.id, label: p.label, note: `${presetWidth(p.id, window.screen)} px` }))}
           value={preset}
           disabled={locked}

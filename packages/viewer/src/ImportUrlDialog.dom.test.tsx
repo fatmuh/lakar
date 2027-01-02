@@ -30,15 +30,15 @@ describe('ImportUrlDialog', () => {
   });
 
   it('Auto sends the size of this screen and its theme; other widths send no height', async () => {
-    vi.spyOn(window.screen, 'width', 'get').mockReturnValue(1680);
-    vi.spyOn(window.screen, 'height', 'get').mockReturnValue(1050);
+    vi.spyOn(window.screen, 'width', 'get').mockReturnValue(1280);
+    vi.spyOn(window.screen, 'height', 'get').mockReturnValue(800);
     const media = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({ matches: query.includes('dark'), media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
     try {
       const { user, onSubmit } = open();
-      expect(screen.getByRole('radio', { name: /Auto/ })).toHaveTextContent('1680 px');
+      expect(screen.getByRole('radio', { name: /Auto/ })).toHaveTextContent('1280 px');
       await user.type(screen.getByLabelText('Page address'), 'https://example.com');
       await user.click(screen.getByRole('button', { name: 'Import page' }));
-      await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ url: 'https://example.com', width: 1680, height: 1050, colorScheme: 'dark' }));
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ url: 'https://example.com', width: 1280, height: 800, colorScheme: 'dark' }));
     } finally {
       media.mockRestore();
       vi.restoreAllMocks();
