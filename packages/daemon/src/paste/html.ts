@@ -120,7 +120,7 @@ type Ctx = { report: Report; fonts: FontLookup; assets: Map<string, Buffer>; /**
 type Ink = { style: SnapStyle; box: SnapBox };
 type Layout = 'row' | 'column' | 'grid' | 'none';
 /** Konteks parent untuk ukuran anak flow. */
-type ParentCtx = { layout: Layout | 'root'; box: SnapBox; contentW: number; contentH: number; align: string; block: boolean };
+type ParentCtx = { layout: Layout | 'root'; box: SnapBox; contentW: number; contentH: number; align: string; block: boolean; /** A row that broke into lines: what grows in it keeps its width, as `fill` never breaks. */ lines?: boolean; /** A column as high as what is in it: nothing is left to fill. */ snug?: boolean };
 
 const px = (s: SnapStyle, k: string) => cssPx(s[k]) ?? 0;
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
@@ -722,7 +722,7 @@ function place(it: Item, pc: ParentCtx): void {
     return;
   }
   const stretchedW = Math.abs(b[2] - pc.contentW) < EPS && pc.align === 'stretch';
-  const grow = Number(s['flex-grow'] ?? '0') > 0;
+  const grow = !pc.block && Number(s['flex-grow'] ?? '0') > 0;
   const selfStart = (pc.layout === 'row' || pc.layout === 'column') && !pc.block && pc.align === 'stretch' && alignFromCss(s['align-self'] ?? 'auto') === 'start';
   if (it.text) {
     if (isLength(spec.width) && !isFull(spec.width)) return fixedText();
@@ -755,14 +755,18 @@ function place(it: Item, pc: ParentCtx): void {
     const crossKey = pc.layout === 'row' ? 'height' : 'width';
     const used = (k: string) => (k === 'width' ? b[2] : b[3]);
     const basis = s['flex-basis'] ?? 'auto';
-    if (grow) n[mainKey] = 'fill';
+    if (grow && pc.lines) n[mainKey] = Math.floor(used(mainKey) * 100) / 100;
+    else if (grow) n[mainKey] = 'fill';
     else {
       const m = lenOrFill(spec[mainKey], used(mainKey), false) ?? (isLength(basis) && basis !== '0%' && basis !== '0px' ? r2(used(mainKey)) : undefined);
       if (m !== undefined) n[mainKey] = m;
     }
     // Blok turunan: lebar 100% sama dengan auto (meregang).
     const c = lenOrFill(spec[crossKey], used(crossKey), true);
-    if (c !== undefined && !(pc.block && c === 'fill')) n[crossKey] = c;
+    // Held back by its maximum it is centred on the page, but one that fills starts at the edge.
+    const held = c === 'fill' && /^(center|end)$/.test(pc.align) && used(crossKey) < (crossKey === 'width' ? pc.contentW : pc.contentH) - EPS;
+    if (held) n[crossKey] = r2(used(crossKey));
+    else if (c !== undefined && !(pc.block && c === 'fill')) n[crossKey] = c;
     else if (selfStart) n[crossKey] = 'hug';
     if (pc.layout === 'column' && pc.block && n.width === 'fill') delete n.width;
   } else if (pc.layout === 'grid') {
@@ -790,6 +794,7 @@ function place(it: Item, pc: ParentCtx): void {
       const dim = k.endsWith('Width') ? 'width' : 'height';
       if (v !== undefined && v > 0 && typeof n[dim] !== 'number') n[k] = r2(v);
     }
+    if (pc.snug && grow && n.height === 'fill' && b[3] > 0) n.minHeight = r2(b[3]);
   }
 }
 
@@ -838,7 +843,8 @@ function flexLayout(el: SnapElement, flow: readonly SnapNode[]): LayoutResult {
   if (pad !== undefined) props.padding = pad;
   if (align !== 'stretch') props.align = align;
   if (justify !== 'start') props.justify = justify;
-  return { props, ctx: { layout: dir, box: el.box, contentW: cb.w, contentH: cb.h, align, block: false } };
+  const lines = dir === 'row' && wrap === 'wrap' && flow.some((c, i) => i > 0 && c.box[0] <= flow[i - 1]!.box[0]);
+  return { props, ctx: { layout: dir, box: el.box, contentW: cb.w, contentH: cb.h, align, block: false, ...(lines ? { lines } : {}), ...(dir === 'column' && !isLength(el.spec?.height) ? { snug: true } : {}) } };
 }
 
 function gridLayout(el: SnapElement, flow: readonly SnapNode[], ctx: Ctx): LayoutResult {

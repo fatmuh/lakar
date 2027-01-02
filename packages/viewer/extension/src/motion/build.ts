@@ -19,6 +19,7 @@ const reason = {
   on: 'it keeps changing without repeating',
   far: 'what Lakar would play is too far from what the page does',
   time: 'it starts at a time of its own, not when it is seen',
+  jump: 'it jumps once while the page is loading',
   own: 'it changes by itself while the page is scrolled or the pointer moves',
 };
 
@@ -111,12 +112,16 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
   /** Range in px of scrolling → part of the trip across the window, when it lies within that trip. */
   const place = (el: Element, lo: number, hi: number): { source: 'view' | 'page'; range: [number, number] } => {
     if (el instanceof HTMLElement && !inPinned(el)) {
-      let top = 0;
-      for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) top += e.offsetTop;
+      let top = 0, around = 0;
+      const up = el.offsetParent as HTMLElement | null;
+      for (let e: HTMLElement | null = up; e; e = e.offsetParent as HTMLElement | null) around += e.offsetTop;
+      top = around + el.offsetTop;
       const p = (y: number) => (y + innerHeight - top) / (innerHeight + el.offsetHeight || 1);
       const r: [number, number] = [p(lo), p(hi)];
       // At the very top or bottom of the page the window's height decides where the trip starts.
-      if (r[0] >= -0.02 && r[1] <= 1.02 && lo > 1 && hi < maxY - 1) return { source: 'view', range: [Math.round(r[0] * 1e4) / 1e4, Math.round(r[1] * 1e4) / 1e4] };
+      // Inside something scaled or moved the layer is laid out elsewhere than the element.
+      const plain = !up || Math.abs(up.getBoundingClientRect().top + scrollY - around) < 2;
+      if (plain && r[0] >= -0.02 && r[1] <= 1.02 && lo > 1 && hi < maxY - 1) return { source: 'view', range: [Math.round(r[0] * 1e4) / 1e4, Math.round(r[1] * 1e4) / 1e4] };
     }
     return { source: 'page', range: [Math.round(lo * 10) / 10, Math.round(hi * 10) / 10] };
   };
@@ -147,6 +152,7 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
   const without = (channels: Channel[], own: ReadonlySet<string>) => channels.filter((c) => !(own.size && (own.has(c.name.split(' ')[0]!) || (MOVES.test(c.name) && (own.has('m') || own.has('at'))))));
 
   const again = rec.phases.filter((p) => p.kind === 'again');
+  const downStops = rec.phases.filter((p) => p.kind === 'stop' && p.end > p.t);
   const alone = new Set<Element>();
   /** Already under way at `t`, so what starts there is not the cause. */
   const under = (el: Element, list: readonly Moment[], t: number) => alone.has(el) || rec.aside.has(el) || list.filter((m) => m.t > t - 120 && m.t <= t).length > 3;
@@ -241,7 +247,23 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
         for (const p of merge(fits.map(({ name, fit }) => ({ name, steps: fit.steps, how: fit.error <= 1.6 && visits.length ? 'near' : 'rough' })), s.lo, s.hi - s.lo)) add(el, '', [scrollAnimation(el, p.steps, s.lo, s.hi, starts, { how: p.how, names: p.names, plain: samplesOf(s.list.map(({ c, part }) => ({ name: c.name, points: part })), p.names, s.lo, s.hi), ...(smoothMs ? { smoothMs } : {}) })], origin);
       }
     }
-    if (jumps.length) toggled.set(el, { channels: jumps, fast: rec.slow.get(el) ?? 0 });
+    // What switches at a scroll position does so on the way down too. Otherwise it goes by time, like a small film.
+    const held = downStops.flatMap((p) => {
+      const m = inReach(p.y) ? lookAt(list, p.end) : undefined;
+      return m ? [{ y: p.y, v: values(el, m) }] : [];
+    });
+    const down = jumps.length && held.length ? channelsOf([...ys, ...held.map((h) => h.y)], [...looks, ...held.map((h) => h.v)], home(el), list[n]!.size, undefined, restOf(el).frame).channels : [];
+    const places = jumps.filter((c) => {
+      const all = down.find((d) => d.name === c.name);
+      const other = all?.points.slice(ys.length).some((p) => {
+        const i = all.points.slice(0, ys.length).findIndex((q) => q.t >= p.t);
+        const beside = i < 0 ? [all.points[ys.length - 1]!] : i ? [all.points[i - 1]!, all.points[i]!] : [all.points[0]!];
+        return !beside.some((b) => near(b.v, p.v, c.tol, 1.5)) && all.points.slice(0, ys.length).some((q) => near(q.v, p.v, c.tol, 1.5));
+      });
+      if (other) rec.skip(names(el), reason.own);
+      return !other;
+    });
+    if (places.length) toggled.set(el, { channels: places, fast: rec.slow.get(el) ?? 0 });
   }
 
   // --- What happens under the pointer, settled at the end ---------------------------------------------------------------
@@ -274,10 +296,13 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
     if (list.some((k) => k.at > first + 300 && list.some((o) => o.at < k.at - 300 && [...k.d.names].some((n) => o.d.names.has(n))))) list.forEach((k, i) => restarts.set(k, !i));
   }
   for (const k of rec.declared) {
-    const phase = rec.phases[k.phase];
+    // What the next stop sets off is seen in the last frame of this one.
+    const edge = rec.phases[k.phase], after = rec.phases[k.phase + 1];
+    const number = edge?.kind === 'stop' && after?.kind === 'stop' && k.at > edge.end - FRAME * 1.5 ? k.phase + 1 : k.phase;
+    const phase = rec.phases[number];
     let { d } = k;
     if (!d.el.isConnected || !phase || phase.kind === 'end' || phase.kind === 'pointer') continue;
-    const key = `${rec.ref(d.el)}${d.which}${d.name}${d.transition ? phase.kind : ''}${phase.kind === 'hover' ? k.phase : ''}`;
+    const key = `${rec.ref(d.el)}${d.which}${d.name}${d.transition ? phase.kind : ''}${phase.kind === 'hover' ? number : ''}`;
     const times = (many.get(key) ?? 0) + 1;
     many.set(key, times);
     if (times > (d.transition ? 1 : 2)) continue;
@@ -323,7 +348,7 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
         continue;
       }
     }
-    if (trigger === 'inView' && !loop && seenBefore(d.el, k.phase)) {
+    if (trigger === 'inView' && !loop && seenBefore(d.el, number)) {
       rec.skip(names(d.el), reason.time);
       continue;
     }
@@ -337,11 +362,11 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
         how: p.how, names: p.names, trigger, from: from(k.on!), steps: p.steps, durationMs: Math.max(1, Math.round(d.duration)), delayMs: Math.max(0, Math.round(d.delay + (late > 60 ? late : 0))),
         // What a script starts under the pointer it also takes back; a style sheet's animation just ends.
         ...(d.transition || (!(k.anim instanceof CSSAnimation) && d.iterations === 1 && /forwards|both/.test(d.fill)) ? { revert: true, easing: 'linear' as const } : { iterations: d.iterations, direction: d.direction, fillMode: d.fill }),
-      })), origin, k.phase);
+      })), origin, number);
       continue;
     }
     add(d.el, d.which, parts.map((p) => ({
-      phase: k.phase, how: p.how, names: p.names, trigger, steps: p.steps, durationMs: Math.max(1, Math.round(cut ? cut.turn : d.duration)),
+      phase: number, how: p.how, names: p.names, trigger, steps: p.steps, durationMs: Math.max(1, Math.round(cut ? cut.turn : d.duration)),
       delayMs: Math.max(0, Math.round(d.delay > 0 ? d.delay : 0) + (late > 60 && !(loop && phase.kind !== 'load') ? Math.round(late) : 0)),
       iterations: d.iterations, direction: cut ? 'normal' : d.direction, ...(d.adds && p.names.every((n) => n === 'translate') ? { composition: 'add' as const } : {}),
       // Transitions and delayed entrances show their first step until they start.
@@ -396,6 +421,11 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
       }
       const part = activePart(c.points, c.tol);
       if (!part) continue;
+      // One jump to another place or size while the page is opening is the page being put together.
+      if (trigger === 'load' && part.at(-1)!.t - part[0]!.t < FRAME * 1.5 && /^(translate|width|height)$/.test(c.name)) {
+        rec.skip(names(el), reason.jump);
+        continue;
+      }
       if (trigger === 'inView' && seenBefore(el, n)) {
         rec.skip(names(el), reason.time);
         continue;

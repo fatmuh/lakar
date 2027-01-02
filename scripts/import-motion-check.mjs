@@ -55,6 +55,8 @@ try {
       console.log(`  ${c.wrong.length} layers are further off than their label says`);
       if (opt.details) for (const w of c.wrong) console.log(`  wrong ${JSON.stringify(w)}`);
       if (opt.details) for (const s of c.sizes) console.log(`  width ${s.page} on the page, ${s.board} on the board: ${s.name ?? s.ref}`);
+      if (c.moved.length) console.log(`  ${c.moved.length} layers rest more than 12 px from their place on the page`);
+      if (opt.details) for (const m of c.moved) console.log(`  place ${m.by.join(' ')} px: ${m.name ?? m.ref}`);
       if (c.waiting.length) console.log(`  ${c.waiting.length} reveals never began`);
       if (c.missed.length) console.log(`  ${c.missed.length} moving elements have no animation`);
       if (opt.details) for (const m of c.missed) console.log(`  still ${m.kind} ${m.name ?? m.ref}`);

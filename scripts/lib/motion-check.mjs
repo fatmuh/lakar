@@ -274,11 +274,15 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
   await page.evaluate(() => { for (const a of window.opening) if (a.effect.getComputedTiming().endTime !== Infinity) a.finish(); });
   // A reveal is compared with the stop it was copied from.
   const shownAt = new Map();
+  const begins = new Map(truth.filter((s) => s.kind === 'stop' && s.abs !== undefined).map((s) => [s.phase, s.abs - s.t]));
   for (const [ref, list] of group('stop', (s) => s.ref)) {
     const byPhase = Map.groupBy(list, (s) => s.phase ?? s.y);
     const range = (l) => ['x', 'top', 'w', 'h'].reduce((n, k) => n + Math.max(...l.map((s) => s[k])) - Math.min(...l.map((s) => s[k])), 0) + 300 * (Math.max(...l.map((s) => s.o)) - Math.min(...l.map((s) => s.o)));
     const all = [...byPhase.values()].map((l) => ({ l, r: range(l) }));
-    shownAt.set(ref, all.find(({ l }) => l[0].phase === rest.get(ref).plays) ?? all.sort((a, b) => b.r - a.r)[0]);
+    // It may have begun at the end of a stop and have been measured in the next ones only: time goes on from there.
+    const plays = rest.get(ref).plays, next = all.find(({ l }) => l[0].phase > plays);
+    if (begins.has(plays) && next && !byPhase.has(plays)) for (const s of next.l) s.t = s.abs - begins.get(plays);
+    shownAt.set(ref, all.find(({ l }) => l[0].phase === plays) ?? (begins.has(plays) ? next : undefined) ?? all.sort((a, b) => b.r - a.r)[0]);
   }
   const elsewhere = new Set();
   const stops = [...new Set(truth.filter((s) => s.kind === 'stop').map((s) => s.y))].sort((a, b) => a - b);
@@ -369,5 +373,11 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
   for (const [kind, k] of Object.entries(kinds)) out[kind] = { layers: k.layers.size, samples: k.samples, meanPx: k.px / k.samples, maxPx: k.maxPx, meanOpacity: k.opacity / k.samples, maxOpacity: k.maxOpacity, over: k.over, worst: k.worst.sort((a, b) => b.px + b.o * 60 - a.px - a.o * 60).slice(0, 40) };
   // Layers that are wider or narrower than on the page while nothing moves.
   const sizes = refs.flatMap((r) => { const a = rest.get(r), b = home.get(r); return a && b && Math.abs(b[2] - b[0] - a.w) > 3 ? [{ ref: r, id: ids.get(r)?.[0], name: a.name, page: +a.w.toFixed(1), board: +(b[2] - b[0]).toFixed(1) }] : []; });
-  return { sizes, kinds: out, wrong: [...wrong.keys()], waiting: [...waiting], elsewhere: [...elsewhere], missed: [...missed].map(([ref, kind]) => ({ ref, kind, id: ids.get(ref)?.[0], name: rest.get(ref)?.name })) };
+  // Resting places, of the outermost layers that are elsewhere.
+  const away = (r) => { const a = rest.get(r), b = home.get(r); return a && b && a.o > 0.02 ? [b[0] - a.x, b[1] - a.top] : undefined; };
+  const astray = refs.flatMap((r) => {
+    const by = away(r), up = rest.get(r).up && away(rest.get(r).up);
+    return by && Math.hypot(...by) > 12 && !(up && Math.hypot(by[0] - up[0], by[1] - up[1]) < 4) ? [{ ref: r, id: ids.get(r)[0], name: rest.get(r).name, by: by.map(Math.round) }] : [];
+  });
+  return { sizes, moved: astray, kinds: out, wrong: [...wrong.keys()], waiting: [...waiting], elsewhere: [...elsewhere], missed: [...missed].map(([ref, kind]) => ({ ref, kind, id: ids.get(ref)?.[0], name: rest.get(ref)?.name })) };
 }

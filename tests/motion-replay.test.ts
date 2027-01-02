@@ -55,6 +55,39 @@ describe('checking what was recorded', () => {
     expect(judge([part('m1', { rest: { ...rest, l: 2000 } })], { m1: [slide(300, { trigger: 'inView', phase: 3 })] }, seen('m1', 1500, line(300)))).toMatchObject({ kept: { m1: [] } });
   });
 
+  it('looks again at the opening when a reveal on top of it goes', () => {
+    // Hidden until it is revealed: without the reveal the opening would show it all the time.
+    const reveal = slide(0, { trigger: 'inView', phase: 7, steps: [{ offset: 0, props: { opacity: 0 } }, { offset: 1, props: { opacity: 1 } }] });
+    const low = part('m1', { rest: { ...rest, l: 2000 } });
+    const r = judge([low], { m1: [slide(300), reveal] }, seen('m1', 1500, (t) => ({ ...line(300)(t), o: 0 })));
+    expect(r).toMatchObject({ kept: { m1: [] }, gone: ['m1', 'm1'] });
+  });
+
+  it('follows a reveal that began at the end of a stop into the next one', () => {
+    const reveal = slide(0, { trigger: 'inView', phase: 1, durationMs: 500, delayMs: 100, steps: [{ offset: 0, props: { opacity: 0 } }, { offset: 1, props: { opacity: 1 } }] });
+    const o = (abs: number) => Math.min(1, Math.max(0, (abs - 100) / 500));
+    const next = (shown: (abs: number) => number) => [0, 1, 2, 3, 4, 5].map((i) => 150 + i * 100).map((abs) => ({ ...rest, l: 2000, o: shown(abs), ref: 'm1', kind: 'stop', phase: 2, t: abs - 120, y: 1500, abs }));
+    const other = { ...rest, ref: 'm9', kind: 'stop', phase: 1, t: 20, y: 1200, abs: 20 };
+    const low = part('m1', { rest: { ...rest, l: 2000 } });
+    expect(judge([low], { m1: [reveal] }, [other, ...next(o)]).kept).toEqual({ m1: ['exact'] });
+    expect(judge([low], { m1: [reveal] }, [other, ...next((abs) => 1 - o(abs))]).kept).toEqual({ m1: [] });
+  });
+
+  it('never skips the moment the page changes, however many samples there are', () => {
+    // One blink in a long stop, which the animation knows nothing of.
+    const long = seen('m1', 20_000, (t) => ({ ...line(300)(t), o: Math.abs(t - 9000) < 45 ? 0 : 1 }));
+    expect(long.filter((s) => s.o === 0)).toHaveLength(1);
+    expect(judge([part('m1')], { m1: [slide(300)] }, long).kept).toEqual({ m1: [] });
+  });
+
+  it('calls it approximated inside a box that changes its size', () => {
+    const parts = [part('m1'), part('m2', { up: 'm1', size: { w: 50, h: 20 }, rest: { ...rest, w: 50, h: 20 } })];
+    const wide = slide(0, { steps: [{ offset: 0, props: { width: 160 } }, { offset: 1, props: { width: 200 } }] });
+    const fade = slide(0, { steps: [{ offset: 0, props: { opacity: 0 } }, { offset: 1, props: { opacity: 1 } }] });
+    const samples = [...seen('m1', 1500, (t) => ({ w: 160 + 40 * Math.min(1, t / 1000) })), ...seen('m2', 1500, (t) => ({ w: 50, h: 20, o: Math.min(1, t / 1000) }))];
+    expect(judge(parts, { m1: [wide], m2: [fade] }, samples).kept).toEqual({ m1: ['exact'], m2: ['rough'] });
+  });
+
   it('compares an endless row by its speed, wherever it is on its way', () => {
     const run = (ms: number): Played => slide(0, { iterations: 'infinite', durationMs: ms, fillMode: 'both', steps: [{ offset: 0, props: { translate: [0, 0] } }, { offset: 1, props: { translate: [-600, 0] } }] });
     const samples = seen('m1', 5000, (t) => ({ x: 100 - ((t * 0.2 + 250) % 600) }));

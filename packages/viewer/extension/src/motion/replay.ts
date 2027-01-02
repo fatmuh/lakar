@@ -235,7 +235,7 @@ const flatten = (m: M3): number[] => [m[0]!, m[3]!, 0, m[6]!, m[1]!, m[4]!, 0, m
 
 // --- The verdict --------------------------------------------------------------------------------------------------------
 /** A little less than the 3 px and 0.05 that are promised, as browsers round places. */
-export const EXACT = { px: 2.6, o: 0.045 };
+export const EXACT = { px: 2.2, o: 0.045 };
 export const NEAR = { px: 12, part: 0.05, o: 0.12 };
 export type Verdict = 'exact' | 'near' | 'off';
 /** Largest distance and how far the element travels. */
@@ -245,7 +245,9 @@ const SAMPLES_MAX = 50;
 /** Samples while `plays` run, and some of the rest. */
 const pick = (all: readonly Sample[], plays: readonly Played[]) => {
   if (all.length <= SAMPLES_MAX) return all;
-  const runs = (s: Sample) => (s.kind === 'load' || s.kind === 'stop') && plays.some((a) => s.t > (a.delayMs ?? 0) - 40 && s.t < (a.delayMs ?? 0) + (a.durationMs ?? 0) + 40);
+  // Where the page itself changes is where a wrong one shows.
+  const turns = new Set(all.filter((s, i) => i && s.kind === all[i - 1]!.kind && s.phase === all[i - 1]!.phase && (Math.abs(s.o - all[i - 1]!.o) > 0.03 || Math.abs(s.x - all[i - 1]!.x) + Math.abs(s.top - all[i - 1]!.top) + Math.abs(s.w - all[i - 1]!.w) + Math.abs(s.h - all[i - 1]!.h) > 2)).flatMap((s) => [s, all[all.indexOf(s) - 1]!]));
+  const runs = (s: Sample) => turns.has(s) || (s.kind === 'load' || s.kind === 'stop') && plays.some((a) => s.t > (a.delayMs ?? 0) - 40 && s.t < (a.delayMs ?? 0) + (a.durationMs ?? 0) + 40);
   return [...few(all.filter(runs), SAMPLES_MAX * 2), ...few(all.filter((s) => !runs(s)), plays.every((a) => a.trigger === 'scroll' || a.trigger === 'pointer') ? SAMPLES_MAX * 3 : SAMPLES_MAX / 2)];
 };
 const few = <T>(all: readonly T[], n: number): readonly T[] => (all.length <= n ? all : Array.from({ length: n }, (_, i) => all[Math.round((i * (all.length - 1)) / (n - 1))]!));
@@ -260,8 +262,11 @@ export class Judge {
   private readonly byRef = new Map<string, Sample[]>();
   private readonly at = new Map<string, Sample>();
   private readonly slides = new Map<string, number>();
+  /** When each stop began, since the page opened. */
+  private readonly begins = new Map<number, number>();
   constructor(private readonly replay: Replay, samples: readonly Sample[]) {
     for (const s of samples) {
+      if (s.kind === 'stop' && s.phase !== undefined && s.abs !== undefined) this.begins.set(s.phase, s.abs - s.t);
       if (!this.replay.parts.has(s.ref)) continue;
       this.byRef.set(s.ref, [...(this.byRef.get(s.ref) ?? []), s]);
       this.at.set(`${s.ref} ${momentOf(s)}`, s);
@@ -292,19 +297,18 @@ export class Judge {
     const part = this.replay.parts.get(ref);
     if (!part) return out;
     // A reveal that takes longer than the stop it began in goes on in the next ones.
-    const own = (this.byRef.get(ref) ?? []).find((s) => s.kind === 'stop' && phases?.has(s.phase!) && s.abs !== undefined);
-    const begin = trigger === 'inView' && own ? own.abs! - own.t : undefined;
+    const own = trigger === 'inView' ? [...(phases ?? [])].find((p) => this.begins.has(p)) : undefined;
+    const begin = own === undefined ? undefined : this.begins.get(own)!;
     const last = Math.max(...runs.filter((a) => a.trigger === trigger).map((a) => (a.iterations === 'infinite' ? 0 : (a.delayMs ?? 0) + (a.durationMs ?? 0)))) + 200;
     const sinceOf = (s: Sample) => (begin === undefined || s.kind !== 'stop' || s.abs === undefined ? s.t : s.abs - begin);
-    const goesOn = (s: Sample) => begin !== undefined && s.phase! > own!.phase! && sinceOf(s) <= last;
-    const mine = (this.byRef.get(ref) ?? []).filter((s) => (KINDS[trigger] as readonly string[]).includes(s.kind) && (!phases || s.kind === 'load' || s.phase === undefined || phases.has(s.phase) || goesOn(s)) && (!on || on.has(`${s.phase !== undefined} ${s.on}`)));
+    const goesOn = (s: Sample) => begin !== undefined && s.phase! > own! && sinceOf(s) <= last;
+    const mine = (this.byRef.get(ref) ?? []).filter((s) => (KINDS[trigger] as readonly string[]).includes(s.kind) && (!phases || s.kind === 'load' || s.phase === undefined || phases.has(s.phase) || goesOn(s)) && (!on || on.has(`${s.phase !== undefined} ${s.on}`)) && !(trigger === 'inView' && s.kind === 'load' && !this.replay.opens(part)));
     // A row that runs for ever may be anywhere on its way: what counts is its speed.
     const lap = this.lapOf(ref, trigger);
     const starts = new Map<number | undefined, number[]>();
     for (const s of pick(mine, runs.filter((a) => a.trigger === trigger))) {
       // A loop can be anywhere on its way in the other places.
       if (part.loops && s.kind !== 'load' && s.kind !== 'hover' && !(trigger === 'inView' && phases && !this.around(part))) continue;
-      if (trigger === 'inView' && s.kind === 'load' && !this.replay.opens(part)) continue;
       // While the page is still finding its height, places say nothing about motion.
       if (s.kind === 'load' && Math.abs(s.tall - part.rest.tall) > 3) continue;
       if (s.kind === 'load' && (this.slides.get(`${momentOf(s)} ${this.slid(s)}`) ?? 0) >= 5) continue;
@@ -328,6 +332,17 @@ export class Judge {
 
   private around(part: Part): boolean {
     for (let p = part.up === undefined ? undefined : this.replay.parts.get(part.up); p; p = p.up === undefined ? undefined : this.replay.parts.get(p.up)) if (p.loops) return true;
+    return false;
+  }
+
+  /** Inside something that changes its size then: only the board knows where that puts it. */
+  private squeezed(ref: string, trigger: Trigger): boolean {
+    for (let up = this.replay.parts.get(ref)?.up; up !== undefined; up = this.replay.parts.get(up)?.up) {
+      for (const a of this.replay.plays.get(up) ?? []) for (const side of a.trigger === trigger ? (['width', 'height'] as const) : []) {
+        const sizes = a.steps.flatMap((s) => (typeof s.props[side] === 'number' ? [s.props[side]] : []));
+        if (sizes.length && Math.max(...sizes) - Math.min(...sizes) > 3) return true;
+      }
+    }
     return false;
   }
 
@@ -379,7 +394,10 @@ export class Judge {
       return n;
     };
     for (const ref of [...this.replay.plays.keys()].filter((r) => this.replay.parts.has(r)).sort((a, b) => depth(a) - depth(b))) {
-      for (const trigger of TRIGGERS) {
+      // What goes on top of something that turns out wrong is looked at again without it.
+      const settled = new Map<Trigger, number>();
+      const due = (trigger: Trigger) => this.replay.plays.get(ref)!.some((a) => a.trigger === trigger) && settled.get(trigger) !== this.replay.plays.get(ref)!.length;
+      for (let round = 0; round < 3 && TRIGGERS.some(due); round++) for (const trigger of TRIGGERS.filter(due)) {
         const all = this.replay.plays.get(ref)!;
         const mine = all.filter((a) => a.trigger === trigger);
         if (!mine.length) continue;
@@ -404,7 +422,8 @@ export class Judge {
         // What could not be looked at once is not known to be right. The opening and hover are always looked at, if they can be.
         const blind = !best.off.n && trigger !== 'load' && trigger !== 'hover';
         const keep = (best.v === 'exact' && !blind) || (best.v === 'near' && cost(best.off) < cost(still)) ? best : undefined;
-        this.replay.plays.set(ref, [...others, ...(keep ? keep.list.map((a) => ({ ...a, how: label(a, keep.v, keep.off.n) })) : [])]);
+        this.replay.plays.set(ref, [...others, ...(keep ? keep.list.map((a) => ({ ...a, how: this.squeezed(ref, trigger) ? ('rough' as const) : label(a, keep.v, keep.off.n) })) : [])]);
+        settled.set(trigger, this.replay.plays.get(ref)!.length);
         if (keep) kept(ref, trigger, keep.off);
         for (const a of mine) if (!keep || !keep.list.some((k) => k.steps === a.steps || k.steps === a.plain)) gone(ref, a, best.off);
       }

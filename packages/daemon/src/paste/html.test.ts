@@ -181,6 +181,22 @@ describe('importHtml: struktur', () => {
     validates(nwac.node);
   });
 
+  it('what may grow keeps its size where nothing is left to fill: broken rows, columns without a height, plain blocks, and boxes held back by their maximum', () => {
+    const box = (b: SnapBox, style: SnapStyle = {}, extra: Partial<SnapElement> = {}) => el('div', b, { 'flex-grow': '1', 'background-color': 'rgb(1, 1, 1)', ...style }, [], extra);
+    const row = (children: SnapNode[]) => run(snap([el('div', [0, 0, 620, 420], { display: 'flex', 'flex-wrap': 'wrap', 'column-gap': '20px', 'row-gap': '20px' }, children)])).node.children!;
+    // Cards over two lines: as `fill` all three would share one line.
+    expect(row([box([0, 0, 400, 200]), box([420, 0, 200, 200]), box([0, 220, 620, 200])]).map((c) => c.width)).toEqual([400, 200, 620]);
+    expect(row([box([0, 0, 400, 420]), box([420, 0, 200, 420])]).map((c) => c.width)).toEqual(['fill', 'fill']);
+    const column = (spec: SnapStyle) => run(snap([el('div', [0, 0, 300, 700], { display: 'flex', 'flex-direction': 'column' }, [box([0, 0, 300, 600]), box([0, 600, 300, 100], { 'flex-grow': '0' })], { spec })])).node.children![0]!;
+    expect(column({ height: 'auto' })).toMatchObject({ height: 'fill', minHeight: 600 });
+    expect(column({ height: '700px' }).minHeight).toBeUndefined();
+    const block = run(snap([el('div', [0, 0, 300, 140], {}, [box([0, 0, 300, 60]), box([0, 80, 300, 60])])])).node;
+    expect(block.children!.map((c) => c.height)).not.toContain('fill');
+    const centred = run(snap([el('div', [0, 0, 800, 100], { display: 'flex', 'flex-direction': 'column', 'align-items': 'center' }, [box([100, 0, 600, 100], { 'flex-grow': '0', 'max-width': '600px' }, { spec: { width: '100%' } })])])).node;
+    expect(centred.children![0]).toMatchObject({ width: 600 });
+    for (const n of [block, centred]) validates(n);
+  });
+
   it('anak absolute di atas anak flow, x/y relatif parent; flex-grow → fill; align-self start → hug', () => {
     const r = run(
       snap([
