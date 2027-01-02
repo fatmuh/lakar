@@ -1,4 +1,5 @@
-// Prototype panel and the actions it cannot edit yet (v27): shown as one line, deleted on request, never rewritten.
+// Prototype panel: clicks that change a state or scroll (v27) have their own fields; a kind from a newer version is one line,
+// deleted on request, never rewritten.
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { LakarDocument } from '@lakar/schema';
@@ -22,33 +23,28 @@ const panel = () => {
   board.children[0].interactions = LIST;
   const onCommit = vi.fn().mockResolvedValue(true);
   renderUi(<PrototypePanel slug={SLUG} doc={doc as unknown as LakarDocument} selection={[CARD]} editable onCommit={onCommit} />);
-  return { onCommit, name: board.name as string };
+  return { onCommit };
 };
 
 describe('PrototypePanel: switch and scroll actions', () => {
-  it('says what they do in one line without controls', () => {
-    const { name } = panel();
-    expect([...document.querySelectorAll('.proto-fixed')].map((n) => n.textContent)).toEqual([
-      'Click: Set Product tabs to Pricing',
-      'Key: Next state of Product tabs',
-      `Click: Scroll to ${name}`,
-      'Click: Scroll to a missing layer',
-      'Click: Made in a newer version of Lakar',
-    ]);
-    expect(screen.getAllByLabelText('Action')).toHaveLength(1);
+  it('shows what each of them does, and a newer kind in one line', () => {
+    panel();
+    expect([...document.querySelectorAll('.proto-fixed')].map((n) => n.textContent)).toEqual(['Click: Made in a newer version of Lakar']);
+    expect(screen.getAllByLabelText('Show').map((n) => n.textContent)).toEqual(['Pricing', 'Next']);
+    expect(screen.getAllByLabelText('Target layer').map((n) => n.textContent)).toEqual(['Hero (top)', 'Layer (missing)']);
   });
 
   it('deletes one and leaves the others exactly as they are', () => {
     const { onCommit } = panel();
     fireEvent.click(screen.getAllByLabelText('Delete interaction')[1]!);
-    expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: CARD, patch: { interactions: LIST.filter((_, i) => i !== 1) } }], 'Edit interactions');
+    expect(onCommit.mock.calls[0]!.slice(0, 2)).toEqual([[{ op: 'update', id: CARD, patch: { interactions: LIST.filter((_, i) => i !== 1) } }], 'Edit interactions']);
   });
 });
 
 describe('PrototypePanel: Present', () => {
   it('opens Present at the board of the selected layer', () => {
-    const { name } = panel();
-    fireEvent.click(screen.getByTitle(`Present from “${name}”`));
+    panel();
+    fireEvent.click(screen.getByTitle('Present from “Hero”'));
     expect(location.hash).toBe(`#/p/${SLUG}?b=${BOARD}`);
     location.hash = '';
   });

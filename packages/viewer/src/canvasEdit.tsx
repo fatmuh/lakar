@@ -117,6 +117,7 @@ export function useCanvasEdit({
   active,
   hoverable,
   canEdit,
+  onRefuse,
   selection,
   onSelectIds,
   onCommit,
@@ -159,6 +160,8 @@ export function useCanvasEdit({
   hoverable: boolean;
   /** Edit gestures (move/reorder/resize) allowed (editable, Select tool). */
   canEdit: boolean;
+  /** Set while the board shows another state: layers are not where their own values say, so moving and resizing only calls this. */
+  onRefuse?: (() => void) | undefined;
   selection: readonly string[];
   onSelectIds: (ids: string[]) => void;
   /** Commit one gesture through the ops route: the new commit rev, or undefined on failure. */
@@ -507,6 +510,10 @@ export function useCanvasEdit({
     const lastH = lastHandle.current;
     const doubleHandle = handle !== undefined && lastH !== undefined && lastH.handle === handle && e.timeStamp - lastH.t <= DOUBLE_MS && Math.hypot(e.clientX - lastH.x, e.clientY - lastH.y) <= 6;
     lastHandle.current = handle && !doubleHandle ? { t: e.timeStamp, x: e.clientX, y: e.clientY, handle } : undefined;
+    if (onRefuse && canEdit && sel.length && (handle || target.closest('[data-rotate]'))) {
+      onRefuse();
+      return true;
+    }
     if (doubleHandle && canEdit && sel.length === 1) {
       const ops = hugOps(index.get(sel[0]!), handle);
       if (ops.length && onCommitRef.current) {
@@ -554,7 +561,7 @@ export function useCanvasEdit({
       return true;
     }
     // Double-click a path → point edit mode (design J7AmQi); a single selected path.
-    if (double && !labelId && picked?.type === 'path' && canEdit && onEnterPath) {
+    if (double && !labelId && picked?.type === 'path' && canEdit && onEnterPath && !onRefuse) {
       const id = picked.id;
       onSelectIds([id]);
       if (onEnterPath(id)) {
@@ -637,7 +644,8 @@ export function useCanvasEdit({
   const step = (g: Gesture, p: Point, mods: Mods) => {
     switch (g.kind) {
       case 'press':
-        if (canEdit && g.ids.includes(g.picked.id)) {
+        if (canEdit && onRefuse && !g.moved && g.ids.includes(g.picked.id)) onRefuse();
+        if (canEdit && !onRefuse && g.ids.includes(g.picked.id)) {
           startDrag(g, p);
           // The first step is applied at this point right away (without one held frame), modifiers included.
           const next = gRef.current;

@@ -10940,6 +10940,197 @@ input.icon-manage-name:focus {
   cursor: default;
 }
 
+/* States (plan-states-editor): states as chips, the one on the canvas in blue. */
+.proto-states-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.proto-showing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 3px 4px 3px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--accent);
+  font: 500 11px var(--font-ui);
+}
+.proto-showing span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.proto-showing button {
+  flex: none;
+  display: inline-flex;
+  padding: 3px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.proto-showing button:hover {
+  background: var(--surface-hover);
+}
+.proto-states .anim-error {
+  margin-bottom: 8px;
+}
+.proto-switch {
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.proto-switch-name {
+  margin: 0 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font: 500 11px var(--font-ui);
+}
+.proto-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.proto-chip,
+.proto-chip-input {
+  max-width: 100%;
+  height: 22px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text-primary);
+  font: 400 11px var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.proto-chip {
+  cursor: pointer;
+}
+.proto-chip:hover:not(:disabled) {
+  border-color: var(--text-secondary);
+}
+.proto-chip.shown {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+/* The selected layer looks different in this state. */
+.proto-chip.marked::after {
+  content: '';
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 2px;
+}
+.proto-chip.add {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-style: dashed;
+  color: var(--text-secondary);
+}
+.proto-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.proto-chip-input {
+  width: 96px;
+  border-color: var(--accent);
+}
+.proto-chip-input.invalid {
+  border-color: var(--danger);
+}
+.proto-chip-problem {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  color: var(--danger);
+  font: 400 11px var(--font-ui);
+}
+.proto-facts {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font: 400 11px var(--font-ui);
+}
+.proto-auto {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--text-secondary);
+  font: 400 11px var(--font-ui);
+}
+.proto-auto .proto-num {
+  flex: 0 0 52px;
+}
+.proto-look {
+  margin-bottom: 8px;
+}
+.proto-look .anim-switch {
+  margin-bottom: 6px;
+}
+.proto-timing {
+  margin-top: 6px;
+}
+.proto-starters {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.proto-starter {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  font: 400 11px var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.proto-starter + .proto-starter {
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 5px 5px;
+}
+.proto-starter:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.proto-starter:disabled {
+  color: var(--text-secondary);
+  cursor: default;
+}
+.proto-starter svg {
+  flex: none;
+  margin-top: 1px;
+}
+.proto-starter b,
+.proto-starter small {
+  display: block;
+  font: inherit;
+}
+.proto-starter b {
+  font-weight: 500;
+}
+.proto-starter small {
+  margin-top: 1px;
+  color: var(--text-secondary);
+}
+
 /* Present mode: dark full screen, board fitted in the middle, control bar at the bottom. */
 .present {
   position: fixed;

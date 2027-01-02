@@ -3,7 +3,7 @@
 // back into a flat tree (use check and equivalence tests) and written as TSX + CSS module / Tailwind classes,
 // so what is checked is what is written. Pure and deterministic.
 import type { CssDecl } from '@lakar/render';
-import { camelProp, jsxAttr, jsxText, reactAttr, rule, type CodegenTarget } from './emit.js';
+import { attrProps, camelProp, jsxAttr, jsxText, rule, type CodegenTarget } from './emit.js';
 import { NameAllocator } from './names.js';
 import { declToTailwind, needsInlineStyle } from './tailwind.js';
 import type { CodeElement, CodeNode, CodegenWarning } from './tree.js';
@@ -426,7 +426,7 @@ class FileWriter {
       else if ('str' in cls) props.push(`className={${cls.str.includes('\\') ? 'String.raw' : ''}\`${cls.str} \${className ?? ''}\`.trimEnd()}`);
       else props.push(`className={\`\${${cls.expr}}${extra}\`}`);
     } else if (cls) props.push(this.attr('className', cls));
-    for (const [k, v] of n.attrs) props.push(jsxAttr(reactAttr(k), v));
+    props.push(...attrProps(n.attrs));
     if (n.root) props.push(style === undefined ? 'style={style}' : `style={{ ...${style}, ...style }}`);
     else if (style !== undefined) props.push(`style={${style}}`);
     return props;
@@ -544,7 +544,7 @@ function usedNames(nodes: readonly JChild[], out = new Set<string>()): Set<strin
 
 const importsOf = (uses: readonly JComponent[], dir: string) => uses.map((c) => `import { ${c.name} } from '${dir}${c.name}';\n`).join('');
 
-/** What a main file adds to start its motion script (empty strings without one). */
+/** What a main file adds to start its scripts (empty strings without one). */
 export type MotionHook = { directive: string; imports: string; call: string };
 export const NO_HOOK: MotionHook = { directive: '', imports: '', call: '' };
 

@@ -148,7 +148,8 @@ async function tailwindCss(dir: string, files: readonly CodegenFile[]): Promise<
   });
   const scanner = new Scanner({});
   const candidates = scanner.scanFiles(files.filter((f) => f.path.endsWith('.tsx')).map((f) => ({ content: f.contents, extension: 'tsx' })));
-  return compiler.build(candidates);
+  // The motion and state styles, which an app imports next to the theme.
+  return `${compiler.build(candidates)}\n${byPath.get('animations.css') ?? ''}`;
 }
 
 const SETTLE_IN_PAGE = `async (faces) => {

@@ -7,6 +7,7 @@ bench/runs/
 packages/render/test/out/
 tests/.parity/
 tests/.motion-export/
+tests/.states-export*/
 
 # non-code artifacts: they live in the lakar-meta repo and are linked in through junctions (scripts\link-meta.cmd)
 _bmad-output/

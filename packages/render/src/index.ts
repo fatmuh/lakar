@@ -161,6 +161,7 @@ export { measureBoard, type BoardMeasure, type NodeBounds, type TextMeasure } fr
 export { PART_ATTR, type MotionNeeds, type MotionPart } from './animation-css.js';
 export { startMotion, type MotionOptions, type MotionSpec } from './motion-driver.js';
 export { SWITCH_ATTR } from './state-css.js';
+export { startStates, type ClickAction } from './switch-page.js';
 export { startSwitches, switchWords, type SwitchDriver, type SwitchOptions, type SwitchSpec } from './switch-driver.js';
 export {
   animationNeeds,

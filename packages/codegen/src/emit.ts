@@ -1,5 +1,5 @@
 // Output text writing: TSX (React, `jsx: react-jsx`), CSS module, and Tailwind classes from the code tree. Pure.
-import type { CssDecl } from '@lakar/render';
+import { SWITCH_ATTR, type CssDecl } from '@lakar/render';
 import { NameAllocator } from './names.js';
 import { declToTailwind, needsInlineStyle } from './tailwind.js';
 import type { CodeElement, CodeNode } from './tree.js';
@@ -30,6 +30,10 @@ export const reactAttr = (name: string) => (name.startsWith('aria-') || name.sta
 export function jsxAttr(name: string, value: string): string {
   return /^[^"{}<>&\r\n]*$/.test(value) ? `${name}="${value}"` : `${name}={${JSON.stringify(value)}}`;
 }
+
+/** Attributes as JSX props. The board element with the states also gets the ref its script starts from. */
+export const attrProps = (attrs: readonly (readonly [string, string])[]): string[] =>
+  attrs.flatMap(([k, v]) => [...(k === SWITCH_ATTR ? ['ref={board}'] : []), jsxAttr(reactAttr(k), v)]);
 
 /** React `style` prop from declarations. */
 export function styleProp(decls: readonly CssDecl[]): string {
@@ -75,7 +79,7 @@ export function emitJsx(root: CodeElement, target: CodegenTarget, classNames: Ma
       if (classes.length) props.push(jsxAttr('className', classes.join(' ')));
       inline = style;
     }
-    for (const [k, v] of n.attrs) props.push(jsxAttr(reactAttr(k), v));
+    props.push(...attrProps(n.attrs));
     if (inline.length) props.push(styleProp(inline));
     const open = `<${n.tag}${props.length ? ' ' + props.join(' ') : ''}`;
     if (!n.children.length) {
