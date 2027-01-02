@@ -116,7 +116,7 @@ Then open http://127.0.0.1:7466/app/. To build the desktop app, see [apps/deskto
 ### How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
   agent["Your agent"] -- MCP --> mcp["lakar MCP server"]
   mcp -- HTTP --> lakard["lakard<br>local daemon"]
   editor["Editor<br>desktop or browser"] <--> lakard
