@@ -19,7 +19,7 @@ const reason = {
   on: 'it keeps changing without repeating',
   far: 'what Lakar would play is too far from what the page does',
   time: 'it starts at a time of its own, not when it is seen',
-  jump: 'it jumps once while the page is loading',
+  jump: 'it jumps to its place in one step while the page is put together',
   own: 'it changes by itself while the page is scrolled or the pointer moves',
 };
 
@@ -421,8 +421,8 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
       }
       const part = activePart(c.points, c.tol);
       if (!part) continue;
-      // One jump to another place or size while the page is opening is the page being put together.
-      if (trigger === 'load' && part.at(-1)!.t - part[0]!.t < FRAME * 1.5 && /^(translate|width|height)$/.test(c.name)) {
+      // One jump to another place or size is the page being put together: on a board it would push the rest around.
+      if (part.at(-1)!.t - part[0]!.t < FRAME * 1.5 && /^(translate|width|height)$/.test(c.name)) {
         rec.skip(names(el), reason.jump);
         continue;
       }
