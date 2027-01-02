@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Nama dan tim file yang hilang dari daftar (file tim yang aksesnya dicabut) tetap dikenal selama jendela hidup.
+// Names and teams of files gone from the list (team files whose access was revoked) stay known while the window lives.
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { api, type DocSummary } from './api';

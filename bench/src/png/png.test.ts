@@ -10,7 +10,7 @@ const rgba = (width: number, height: number, px: (x: number, y: number) => [numb
   return { width, height, data };
 };
 
-/** PNG RGB dengan filter baris bervariasi (0–4) untuk menguji semua jalur defilter. */
+/** RGB PNG with varied row filters (0–4) to test every defilter path. */
 function rgbPngAllFilters(width: number, height: number, px: (x: number, y: number) => [number, number, number]): Buffer {
   const stride = width * 3;
   const img = new Uint8Array(stride * height);
@@ -54,7 +54,7 @@ describe('codec PNG', () => {
     expect(crc32(Buffer.from('IEND'))).toBe(0xae426082);
   });
 
-  it('dekode RGB dengan filter 0–4 dan encode ulang identik piksel', () => {
+  it('decodes RGB with filters 0–4 and encodes it again with identical pixels', () => {
     const px = (x: number, y: number): [number, number, number] => [(x * 37 + y) & 255, (y * 11) & 255, (x ^ y) & 255];
     const img = decodePng(rgbPngAllFilters(13, 11, px));
     expect([img.width, img.height]).toEqual([13, 11]);
@@ -64,10 +64,10 @@ describe('codec PNG', () => {
     expect(Buffer.from(back.data)).toEqual(Buffer.from(img.data));
   });
 
-  it('input ber-tEXt/iTXt/pHYs → output hanya IHDR/IDAT/IEND, RGB', () => {
+  it('input with tEXt/iTXt/pHYs → output only IHDR/IDAT/IEND, RGB', () => {
     const src = encodePngRgbaWithChunks(rgba(4, 3, () => [10, 20, 30, 255]), [
       { type: 'tEXt', data: Buffer.from('Software\0pen') },
-      { type: 'iTXt', data: Buffer.from('Comment\0\0\0\0\0rahasia') },
+      { type: 'iTXt', data: Buffer.from('Comment\0\0\0\0\0secret') },
       { type: 'pHYs', data: Buffer.alloc(9, 1) },
     ]);
     expect(readChunks(src).map((c) => c.type)).toEqual(['IHDR', 'tEXt', 'iTXt', 'pHYs', 'IDAT', 'IEND']);
@@ -75,10 +75,10 @@ describe('codec PNG', () => {
     const chunks = readChunks(out);
     expect(chunks.map((c) => c.type)).toEqual(['IHDR', 'IDAT', 'IEND']);
     expect(chunks[0]!.data[9]).toBe(2);
-    expect(out.includes(Buffer.from('rahasia'))).toBe(false);
+    expect(out.includes(Buffer.from('secret'))).toBe(false);
   });
 
-  it('menolak colortype/interlace yang tidak didukung', () => {
+  it('rejects unsupported colortype/interlace', () => {
     const src = Buffer.from(encodePngRgbaWithChunks(rgba(1, 1, () => [0, 0, 0, 255])));
     const bad = (mut: (ihdr: Buffer) => void) => {
       const b = Buffer.from(src);
@@ -94,7 +94,7 @@ describe('codec PNG', () => {
 });
 
 describe('strip', () => {
-  it('2 board 390×844 + RGBA transparan → PNG 390×1736, RGB, 3 chunk, alpha di atas #808080', () => {
+  it('2 board 390×844 + RGBA transparent → PNG 390×1736, RGB, 3 chunks, alpha on #808080', () => {
     const a = encodePngRgbaWithChunks(rgba(390, 844, () => [255, 255, 255, 0]));
     const b = encodePngRgbaWithChunks(rgba(390, 844, (x) => (x < 10 ? [0, 0, 0, 128] : [200, 0, 0, 255])));
     const strip = buildStrip([a, b]);
@@ -103,13 +103,13 @@ describe('strip', () => {
     expect(readPngSize(png)).toEqual({ width: 390, height: 1736 });
     expect(readChunks(png).map((c) => c.type)).toEqual(['IHDR', 'IDAT', 'IEND']);
     const at = (x: number, y: number) => [...strip.data.subarray((y * 390 + x) * 3, (y * 390 + x) * 3 + 3)];
-    expect(at(5, 5)).toEqual([128, 128, 128]); // transparan penuh → latar netral
+    expect(at(5, 5)).toEqual([128, 128, 128]); // fully transparent → neutral background
     expect(at(5, 860)).toEqual([128, 128, 128]); // jarak 48 px
-    expect(at(5, 844 + 48 + 1)).toEqual([64, 64, 64]); // hitam alpha 128 di atas #808080
+    expect(at(5, 844 + 48 + 1)).toEqual([64, 64, 64]); // black with alpha 128 on #808080
     expect(at(100, 844 + 48 + 1)).toEqual([200, 0, 0]);
   });
 
-  it('gambar lebih sempit diletakkan di tengah, sisanya latar netral', () => {
+  it('a narrower image is centred, the rest is the neutral background', () => {
     const s = stackVertical([
       { width: 4, height: 1, data: new Uint8Array(12).fill(255) },
       { width: 2, height: 1, data: new Uint8Array(6).fill(0) },
@@ -118,7 +118,7 @@ describe('strip', () => {
     expect([...s.data.subarray(24, 36)]).toEqual([128, 128, 128, 0, 0, 0, 0, 0, 0, 128, 128, 128]);
   });
 
-  it('tile lebar penuh: ≤ 1000 untuk desktop, ≤ 1700 untuk sempit; overview sisi panjang ≤ 1568', () => {
+  it('full-width tiles: ≤ 1000 for desktop, ≤ 1700 for narrow; overview long side ≤ 1568', () => {
     expect(tileHeightFor(1440)).toBe(1000);
     expect(tileHeightFor(390)).toBeLessThanOrEqual(1700);
     const img = { width: 1440, height: 2500, data: new Uint8Array(1440 * 2500 * 3).fill(7) };

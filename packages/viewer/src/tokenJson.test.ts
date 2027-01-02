@@ -5,7 +5,7 @@ import { normalizeTokenJson, tokenSegment } from './tokenJson.js';
 const tokensOf = (json: unknown, collection?: string) => {
   const plan = dtcgImportPlan(
     {
-      schemaVersion: 25,
+      schemaVersion: 26,
       id: 'Doc00001',
       rev: 1,
       pages: [{ id: 'Page0001', name: 'Page', children: [] }],
@@ -17,15 +17,15 @@ const tokensOf = (json: unknown, collection?: string) => {
   return set?.tokens ?? {};
 };
 
-describe('import variabel dari JSON (bukan hanya DTCG)', () => {
-  it('segmen nama dirapikan: spasi/camelCase/huruf besar → huruf kecil bertanda hubung', () => {
+describe('import variables from JSON (not only DTCG)', () => {
+  it('name segments are normalized: spaces/camelCase/capitals → lowercase with hyphens', () => {
     expect(tokenSegment('Font Size')).toBe('font-size');
     expect(tokenSegment('fontSize')).toBe('font-size');
     expect(tokenSegment('Primary_500')).toBe('primary-500');
     expect(tokenSegment('C-Access / Dimension')).toBe('c-access-dimension');
   });
 
-  it('JSON biasa: angka → spacing/radius/fontSize sesuai nama grup; teks hex → color; "16px" → px', () => {
+  it('plain JSON: numbers → spacing/radius/fontSize by group name; hex text → color; "16px" → px', () => {
     const t = tokensOf({
       Spacing: { '4': 4, '8': '8px' },
       Radius: { Full: 200 },
@@ -40,7 +40,7 @@ describe('import variabel dari JSON (bukan hanya DTCG)', () => {
     expect(t['color.text']?.type).toBe('color');
   });
 
-  it('Tokens Studio (value/type) dan ekspor Figma (warna objek, $type number)', () => {
+  it('Tokens Studio (value/type) and Figma export (object colors, $type number)', () => {
     const t = tokensOf({
       radius: { sm: { value: '4', type: 'borderRadius' } },
       gap: { lg: { value: '24px', type: 'spacing' } },
@@ -59,7 +59,7 @@ describe('import variabel dari JSON (bukan hanya DTCG)', () => {
     expect(t.brand).toEqual({ type: 'color', value: '#FF0000' });
   });
 
-  it('collection membungkus semua token di bawah satu segmen (Collections ala Figma)', () => {
+  it('collection wraps all tokens under one segment (Figma-style Collections)', () => {
     const t = tokensOf({ Spacing: { '4': 4 }, Radius: { '12': 12 } }, 'Dimension');
     expect(Object.keys(t).sort()).toEqual(['dimension.radius.12', 'dimension.spacing.4']);
     expect(normalizeTokenJson({ a: 1 }, '')).toEqual({

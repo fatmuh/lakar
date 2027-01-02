@@ -1,10 +1,10 @@
-// Tampilan pemilih di halaman: gaya kanvas Lakar (toolbar mengambang, seleksi biru tipis dengan empat gagang).
+// How the picker looks on the page: Lakar's canvas style (floating toolbar, thin blue selection with four handles).
 import inter from '@fontsource/inter/files/inter-latin-500-normal.woff2?inline';
 
-/** Nama sendiri supaya tidak bentrok dengan Inter milik halaman. */
+/** A name of its own, so it doesn't clash with the page's Inter. */
 const FAMILY = 'Lakar Capture UI';
 
-/** Inter untuk UI ini. Dipasang dari byte, bukan alamat, jadi CSP `font-src` halaman tidak menolaknya. */
+/** Inter for this UI. Added from bytes, not an address, so the page's CSP `font-src` doesn't refuse it. */
 export function loadFont(): FontFace {
   const bytes = Uint8Array.from(atob(inter.slice(inter.indexOf(',') + 1)), (c) => c.charCodeAt(0));
   const face = new FontFace(FAMILY, bytes, { weight: '500' });
@@ -26,8 +26,8 @@ export const ICONS = {
 export const CSS_TEXT = `
 :host { all: initial; }
 * { box-sizing: border-box; margin: 0; }
-.ui { --surface: #fff; --hover: #f0f0f0; --line: #e3e3e3; --text: #171717; --soft: #6b6b6b; --key: #f5f5f5; --edge: #0000001a; --accent: #3B82F6; --fill: #2563EB; --fill-hover: #1D4ED8; --bad: #DC2626; }
-@media (prefers-color-scheme: dark) { .ui { --surface: #2a2a2a; --hover: #383838; --line: #3f3f3f; --text: #f2f2f2; --soft: #a8a8a8; --key: #363636; --edge: #ffffff1f; --bad: #F87171; } }
+.ui { --surface: #fff; --hover: #f0f0f0; --line: #e3e3e3; --text: #171717; --soft: #6b6b6b; --key: #f5f5f5; --on: #fff; --edge: #0000001a; --accent: #3B82F6; --fill: #2563EB; --fill-hover: #1D4ED8; --bad: #DC2626; }
+@media (prefers-color-scheme: dark) { .ui { --surface: #2a2a2a; --hover: #383838; --line: #3f3f3f; --text: #f2f2f2; --soft: #a8a8a8; --key: #363636; --on: #4d4d4d; --edge: #ffffff1f; --bad: #F87171; } }
 .shield { position: fixed; inset: 0; cursor: crosshair; }
 
 .box { position: fixed; display: none; outline: 1px solid var(--accent); background: #3B82F60F; pointer-events: none; }
@@ -51,6 +51,13 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .note > svg { flex: none; }
 .note .say { padding: 0; }
 
+.choices { display: flex; flex: none; gap: 2px; height: 32px; padding: 2px; border-radius: 6px; background: var(--key); }
+.choices label { position: relative; display: grid; padding: 0 10px; border-radius: 4px; color: var(--soft); cursor: pointer; transition: background-color .12s, color .12s; }
+.choices label span { align-self: center; }
+.choices input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.choices label:has(:checked) { background: var(--on); color: var(--text); box-shadow: 0 0 0 1px var(--line), 0 1px 2px #00000014; }
+.choices label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+
 button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color .12s, scale .15s ease-out; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 button.primary { padding-left: 10px; background: var(--fill); color: #fff; }
@@ -60,7 +67,7 @@ button.link { height: 24px; padding: 0 8px; color: var(--text); }
 @media (hover: hover) {
   button:hover { background: var(--hover); }
   button.primary:hover { background: var(--fill-hover); }
-  button.icon:hover { color: var(--text); }
+  button.icon:hover, .choices label:hover { color: var(--text); }
 }
 
 .badge { display: grid; place-items: center; width: 22px; height: 22px; margin: 0 -2px 0 8px; flex: none; border-radius: 50%; background: var(--fill); color: #fff; }
@@ -74,10 +81,11 @@ button.link { height: 24px; padding: 0 8px; color: var(--text); }
 @keyframes turn { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: no-preference) { button:active { scale: .96; } }
 @media (prefers-reduced-motion: reduce) { .bar { animation-name: fade; } .spin { animation-duration: 3s; } .track { transition: none; } }
-@media (max-width: 600px) { .soft.keys, .keys + .rule { display: none; } .bar { width: auto; margin: 0 12px; } }
-@media (forced-colors: active) { .bar, button, kbd { border: 1px solid; } }
+@media (max-width: 820px) { .soft.keys { display: none; } }
+@media (max-width: 640px) { .soft.size { display: none; } .bar { width: auto; margin: 0 12px; } .row { flex-wrap: wrap; } .row > .rule { display: none; } .row > .icon { margin-left: auto; } }
+@media (forced-colors: active) { .bar, button, kbd, .choices label:has(:checked) { border: 1px solid; } }
 `;
 
 const NAMES: Record<string, string> = { a: 'Link', button: 'Button', img: 'Image', picture: 'Image', svg: 'Icon', video: 'Video', canvas: 'Canvas', input: 'Field', textarea: 'Field', select: 'Field', form: 'Form', nav: 'Navigation', header: 'Header', footer: 'Footer', main: 'Main', section: 'Section', article: 'Article', aside: 'Sidebar', ul: 'List', ol: 'List', li: 'List item', table: 'Table', tr: 'Row', td: 'Cell', th: 'Cell', p: 'Text', span: 'Text', label: 'Label', body: 'Page' };
-/** Nama yang dikenali desainer, bukan nama tag. */
+/** Names designers know, not tag names. */
 export const nameOf = (el: Element): string => (/^h[1-6]$/.test(el.localName) ? 'Heading' : NAMES[el.localName]) ?? 'Frame';

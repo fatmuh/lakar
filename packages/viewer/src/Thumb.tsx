@@ -1,12 +1,12 @@
-// Thumbnail file (komponen Thumbnail mini/large desain 00): screenshot board pertama, dirender malas (hanya yang
-// terlihat) dan di-cache per `slug@rev`. Dipakai grid/list Dashboard dan dropdown Search.
+// File thumbnail (Thumbnail mini/large component, design 00): screenshot of the first board, rendered lazily (only the
+// visible ones) and cached per `slug@rev`. Used by the Dashboard grid/list and the Search dropdown.
 import { useEffect, useState } from 'react';
 import { api, type DocSummary } from './api';
 import { relativeTime } from './format';
 import { useRetry, useSeen } from './hooks';
 import { Icon } from './icons';
 
-/** Thumbnail per `slug@rev` (memori viewer). */
+/** Thumbnail per `slug@rev` (viewer memory). */
 const thumbs = new Map<string, Promise<string | null>>();
 function thumbnail(doc: DocSummary): Promise<string | null> {
   if (!doc.firstBoardId) return Promise.resolve(null);
@@ -20,10 +20,10 @@ function thumbnail(doc: DocSummary): Promise<string | null> {
   return hit;
 }
 
-/** Lupakan thumbnail (slug bisa dipakai ulang setelah rename/delete dengan rev yang sama). */
+/** Forget a thumbnail (a slug can be reused after rename/delete with the same rev). */
 api.onDocsChanged(() => thumbs.clear());
 
-/** Thumbnail kartu; file terarsip tidak bisa dirender (bukan dokumen aktif) → ikon arsip. */
+/** Card thumbnail; an archived file cannot be rendered (not an active document) → archive icon. */
 export function Thumb({ doc, size, archived = false }: { doc: DocSummary; size: 'large' | 'mini'; archived?: boolean }) {
   const [ref, seen] = useSeen<HTMLDivElement>();
   const [url, setUrl] = useState<string | null | undefined>(undefined);
@@ -59,6 +59,6 @@ export function Thumb({ doc, size, archived = false }: { doc: DocSummary; size: 
   );
 }
 
-/** Subjudul kartu/hasil Search: jumlah board · waktu relatif. */
+/** Card/Search result subtitle: board count · relative time. */
 export const docSubtitle = (d: DocSummary) =>
   `${d.boardCount === 0 ? 'No boards yet' : `${d.boardCount} board${d.boardCount === 1 ? '' : 's'}`} · ${relativeTime(d.updatedAt)}`;

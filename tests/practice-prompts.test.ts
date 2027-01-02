@@ -1,5 +1,5 @@
-// Prompt latihan beku (story 19): sha terkunci, bebas n-gram prompt golden A–E, bebas sumber terlarang C7, dan nama
-// produknya tidak ada di golden-set. Prompt dibekukan sebelum skill diubah (anti-overfit).
+// Frozen practice prompts (story 19): sha locked, free of n-grams from golden prompts A–E, free of forbidden C7 sources,
+// and their product names are not in the golden set. The prompts are frozen before the skills change (anti-overfit).
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -28,32 +28,32 @@ const hits = (text: string, phrases: ReadonlySet<string>) => {
   return [...phrases].filter((p) => joined.includes(` ${p} `));
 };
 
-describe('prompt latihan beku', () => {
+describe('frozen practice prompts', () => {
   const { prompts } = loadPracticePrompts();
 
-  it('(a) sha256 prompts.json = konstanta beku; isi berbeda ditolak loader', () => {
+  it('(a) sha256 of prompts.json = the frozen constant; different content is rejected by the loader', () => {
     expect(sha256(readFileSync(PRACTICE_PROMPTS_PATH))).toBe(PRACTICE_PROMPTS_SHA256);
-    expect(() => loadPracticePrompts(PRACTICE_PROMPTS_PATH, '0'.repeat(64))).toThrow(/prompt latihan berubah/);
+    expect(() => loadPracticePrompts(PRACTICE_PROMPTS_PATH, '0'.repeat(64))).toThrow(/practice prompts changed/);
     expect(prompts.map((p) => p.id)).toEqual(['P1', 'P2', 'P3', 'P4']);
     expect(practicePromptProblems(prompts)).toEqual([]);
     for (const p of prompts) expect(p.text.endsWith(` ${CLOSING_SENTENCE}`), p.id).toBe(true);
   });
 
-  it('sumber golden-set ada (kecuali LAKAR_C7_ALLOW_MISSING_SOURCES=1)', () => {
+  it('the golden-set source exists (unless LAKAR_C7_ALLOW_MISSING_SOURCES=1)', () => {
     if (!ALLOW_MISSING) expect(hasGolden).toBe(true);
   });
 
-  it.skipIf(!hasGolden)('(b) tanpa kalimat penutup baku: tidak ada n-gram 6 kata yang sama dengan prompt A–E', () => {
+  it.skipIf(!hasGolden)('(b) without the standard closing sentence: no 6-word n-gram shared with prompts A–E', () => {
     const golden = readFileSync(GOLDEN_SET_PATH, 'utf8');
     const phrases = forbiddenPhrases(GOLDEN_IDS.map((id) => withoutClosing(extractGoldenPrompt(golden, id))));
     expect(phrases.size).toBeGreaterThan(100);
     for (const p of prompts) expect(hits(withoutClosing(p.text), phrases), p.id).toEqual([]);
-    // Penjaga hidup: salinan sepotong prompt golden terdeteksi.
+    // Guard is alive: a copied piece of a golden prompt is detected.
     const sample = withoutClosing(extractGoldenPrompt(golden, 'C')).split(' ').slice(3, 12).join(' ');
     expect(hits(`Pembuka ${sample} penutup`, phrases).length).toBeGreaterThan(0);
   });
 
-  it.skipIf(!hasGolden)('(c) tanpa frasa Kriteria/Prosedur/Risiko golden dan tanpa token terlarang', () => {
+  it.skipIf(!hasGolden)('(c) no golden Kriteria/Prosedur/Risiko phrases and no forbidden tokens', () => {
     const golden = readFileSync(GOLDEN_SET_PATH, 'utf8');
     const phrases = forbiddenPhrases(forbiddenSources(golden, GOLDEN_IDS));
     expect(phrases.size).toBeGreaterThan(50);
@@ -63,21 +63,21 @@ describe('prompt latihan beku', () => {
     }
   });
 
-  it.skipIf(!hasGolden)('(d) nama produk latihan tidak ada di golden-set', () => {
+  it.skipIf(!hasGolden)('(d) practice product names are not in the golden set', () => {
     const golden = readFileSync(GOLDEN_SET_PATH, 'utf8').toLowerCase();
     for (const p of prompts) expect(golden.includes(p.name.toLowerCase()), p.name).toBe(false);
   });
 });
 
-// Seri efek (story 22): P5/P6 dibekukan dengan commit tersendiri sebelum mesin/skill/DESIGN.md diubah.
-describe('prompt efek beku (P5/P6)', () => {
+// Effect series (story 22): P5/P6 are frozen in their own commit before the engine/skills/DESIGN.md change.
+describe('frozen effect prompts (P5/P6)', () => {
   const { prompts } = loadPracticePrompts(EFFECT_PROMPTS_PATH, EFFECT_PROMPTS_SHA256);
   const earlier = loadPracticePrompts().prompts;
 
-  it('(a) sha256 effects/prompts.json = konstanta beku; id P5/P6; kalimat penutup baku', () => {
+  it('(a) sha256 of effects/prompts.json = the frozen constant; ids P5/P6; standard closing sentence', () => {
     expect(sha256(readFileSync(EFFECT_PROMPTS_PATH))).toBe(EFFECT_PROMPTS_SHA256);
-    expect(() => loadPracticePrompts(EFFECT_PROMPTS_PATH, '0'.repeat(64))).toThrow(/prompt latihan berubah/);
-    expect(() => loadPracticePrompts(EFFECT_PROMPTS_PATH)).toThrow(/prompt latihan berubah/);
+    expect(() => loadPracticePrompts(EFFECT_PROMPTS_PATH, '0'.repeat(64))).toThrow(/practice prompts changed/);
+    expect(() => loadPracticePrompts(EFFECT_PROMPTS_PATH)).toThrow(/practice prompts changed/);
     expect(prompts.map((p) => p.id)).toEqual(['P5', 'P6']);
     for (const p of prompts) expect(EFFECT_ID.test(p.id), p.id).toBe(true);
     expect(practicePromptProblems(prompts)).toEqual([]);
@@ -88,20 +88,20 @@ describe('prompt efek beku (P5/P6)', () => {
     ]);
   });
 
-  it('(b0) tanpa kalimat penutup baku: tidak ada n-gram 6 kata yang sama dengan P1–P4', () => {
+  it('(b0) without the standard closing sentence: no 6-word n-gram shared with P1–P4', () => {
     const phrases = forbiddenPhrases(earlier.map((p) => withoutClosing(p.text)));
     expect(phrases.size).toBeGreaterThan(100);
     for (const p of prompts) expect(hits(withoutClosing(p.text), phrases), p.id).toEqual([]);
     for (const p of prompts) expect(earlier.some((q) => q.name.toLowerCase() === p.name.toLowerCase()), p.name).toBe(false);
   });
 
-  it.skipIf(!hasGolden)('(b) tanpa kalimat penutup baku: tidak ada n-gram 6 kata yang sama dengan prompt A–E', () => {
+  it.skipIf(!hasGolden)('(b) without the standard closing sentence: no 6-word n-gram shared with prompts A–E', () => {
     const golden = readFileSync(GOLDEN_SET_PATH, 'utf8');
     const phrases = forbiddenPhrases(GOLDEN_IDS.map((id) => withoutClosing(extractGoldenPrompt(golden, id))));
     for (const p of prompts) expect(hits(withoutClosing(p.text), phrases), p.id).toEqual([]);
   });
 
-  it.skipIf(!hasGolden)('(c) tanpa frasa Kriteria/Prosedur/Risiko golden dan tanpa token terlarang', () => {
+  it.skipIf(!hasGolden)('(c) no golden Kriteria/Prosedur/Risiko phrases and no forbidden tokens', () => {
     const golden = readFileSync(GOLDEN_SET_PATH, 'utf8');
     const phrases = forbiddenPhrases(forbiddenSources(golden, GOLDEN_IDS));
     for (const p of prompts) {
@@ -110,20 +110,20 @@ describe('prompt efek beku (P5/P6)', () => {
     }
   });
 
-  it.skipIf(!hasGolden)('(d) nama produk efek tidak ada di golden-set', () => {
+  it.skipIf(!hasGolden)('(d) effect product names are not in the golden set', () => {
     const golden = readFileSync(GOLDEN_SET_PATH, 'utf8').toLowerCase();
     for (const p of prompts) expect(golden.includes(p.name.toLowerCase()), p.name).toBe(false);
   });
 });
 
-// Seri polish (story 23): P7–P9 dibekukan dengan commit tersendiri sebelum skill/check/render diubah.
-describe('prompt polish beku (P7–P9)', () => {
+// Polish series (story 23): P7–P9 are frozen in their own commit before the skills/check/render change.
+describe('frozen polish prompts (P7–P9)', () => {
   const { prompts } = loadPracticePrompts(POLISH_PROMPTS_PATH, POLISH_PROMPTS_SHA256);
   const earlier = [...loadPracticePrompts().prompts, ...loadPracticePrompts(EFFECT_PROMPTS_PATH, EFFECT_PROMPTS_SHA256).prompts];
 
-  it('(a) sha256 polish/prompts.json = konstanta beku; id P7–P9; kalimat penutup baku', () => {
+  it('(a) sha256 of polish/prompts.json = the frozen constant; ids P7–P9; standard closing sentence', () => {
     expect(sha256(readFileSync(POLISH_PROMPTS_PATH))).toBe(POLISH_PROMPTS_SHA256);
-    expect(() => loadPracticePrompts(POLISH_PROMPTS_PATH)).toThrow(/prompt latihan berubah/);
+    expect(() => loadPracticePrompts(POLISH_PROMPTS_PATH)).toThrow(/practice prompts changed/);
     expect(prompts.map((p) => p.id)).toEqual(['P7', 'P8', 'P9']);
     for (const p of prompts) expect(POLISH_ID.test(p.id), p.id).toBe(true);
     expect(practicePromptProblems(prompts)).toEqual([]);
@@ -134,19 +134,19 @@ describe('prompt polish beku (P7–P9)', () => {
     ]);
   });
 
-  it('(b0) tanpa kalimat penutup baku: tidak ada n-gram 6 kata yang sama dengan P1–P6; nama produk baru', () => {
+  it('(b0) without the standard closing sentence: no 6-word n-gram shared with P1–P6; new product names', () => {
     const phrases = forbiddenPhrases(earlier.map((p) => withoutClosing(p.text)));
     for (const p of prompts) expect(hits(withoutClosing(p.text), phrases), p.id).toEqual([]);
     for (const p of prompts) expect(earlier.some((q) => q.name.toLowerCase() === p.name.toLowerCase()), p.name).toBe(false);
   });
 
-  it.skipIf(!hasGolden)('(b) tanpa kalimat penutup baku: tidak ada n-gram 6 kata yang sama dengan prompt A–E', () => {
+  it.skipIf(!hasGolden)('(b) without the standard closing sentence: no 6-word n-gram shared with prompts A–E', () => {
     const golden = readFileSync(GOLDEN_SET_PATH, 'utf8');
     const phrases = forbiddenPhrases(GOLDEN_IDS.map((id) => withoutClosing(extractGoldenPrompt(golden, id))));
     for (const p of prompts) expect(hits(withoutClosing(p.text), phrases), p.id).toEqual([]);
   });
 
-  it.skipIf(!hasGolden)('(c) tanpa frasa Kriteria/Prosedur/Risiko golden dan tanpa token terlarang', () => {
+  it.skipIf(!hasGolden)('(c) no golden Kriteria/Prosedur/Risiko phrases and no forbidden tokens', () => {
     const golden = readFileSync(GOLDEN_SET_PATH, 'utf8');
     const phrases = forbiddenPhrases(forbiddenSources(golden, GOLDEN_IDS));
     for (const p of prompts) {
@@ -155,7 +155,7 @@ describe('prompt polish beku (P7–P9)', () => {
     }
   });
 
-  it.skipIf(!hasGolden)('(d) nama produk polish tidak ada di golden-set', () => {
+  it.skipIf(!hasGolden)('(d) polish product names are not in the golden set', () => {
     const golden = readFileSync(GOLDEN_SET_PATH, 'utf8').toLowerCase();
     for (const p of prompts) expect(golden.includes(p.name.toLowerCase()), p.name).toBe(false);
   });

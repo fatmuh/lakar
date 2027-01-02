@@ -1,5 +1,5 @@
-// Kelola halaman dari aplikasi (aplikasi 8): POST/DELETE /viewer/docs/:slug/pages…. Seluruh matriks I/O spec,
-// riwayat + snapshot, event aktivitas, Origin guard, dan Restore mengembalikan halaman. RenderPort palsu.
+// Page management from the app (app 8): POST/DELETE /viewer/docs/:slug/pages…. The whole spec I/O matrix,
+// history + snapshot, activity events, Origin guard, and Restore bringing a page back. Fake RenderPort.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -61,7 +61,7 @@ async function setup() {
 const names = (d: LakarDocument) => d.pages.map((p) => p.name);
 
 describe('defaultPageName', () => {
-  it('N mulai dari jumlah + 1, naik sampai nama belum dipakai', () => {
+  it('N starts at count + 1 and goes up until the name is unused', () => {
     expect(defaultPageName([{ name: 'Page 1' }])).toBe('Page 2');
     expect(defaultPageName([{ name: 'Page 1' }, { name: 'Page 3' }])).toBe('Page 4');
     expect(defaultPageName([{ name: 'Home' }, { name: 'About' }])).toBe('Page 3');
@@ -69,10 +69,10 @@ describe('defaultPageName', () => {
 });
 
 describe('POST /viewer/docs/:slug/pages', () => {
-  it('dok 1 halaman → "Page 2" di akhir, rev+1, riwayat + snapshot, event pages dari lakar-viewer', async () => {
+  it('1-page doc → "Page 2" at the end, rev+1, history + snapshot, pages event from lakar-viewer', async () => {
     const t = await setup();
     try {
-      const slug = await t.create('Satu');
+      const slug = await t.create('One');
       const before = await t.doc(slug);
       const data = await t.addPage(slug);
       expect(data).toMatchObject({ slug, rev: before.rev + 1 });
@@ -92,7 +92,7 @@ describe('POST /viewer/docs/:slug/pages', () => {
     }
   });
 
-  it('nama default bentrok: "Page 1", "Page 3" → "Page 4"; nama eksplisit di-trim', async () => {
+  it('default name clash: "Page 1", "Page 3" → "Page 4"; explicit names are trimmed', async () => {
     const t = await setup();
     try {
       const slug = await t.create('Bentrok');
@@ -106,7 +106,7 @@ describe('POST /viewer/docs/:slug/pages', () => {
     }
   });
 
-  it('ID halaman baru unik terhadap node dan halaman', async () => {
+  it('new page ID is unique against nodes and pages', async () => {
     const t = await setup();
     try {
       const slug = await t.create('Unik');
@@ -119,7 +119,7 @@ describe('POST /viewer/docs/:slug/pages', () => {
     }
   });
 
-  it('dokumen tidak ada → 404 NOT_FOUND; Origin asing → 403', async () => {
+  it('missing document → 404 NOT_FOUND; foreign Origin → 403', async () => {
     const t = await setup();
     try {
       const r = await t.post('/viewer/docs/nope/pages', {});
@@ -136,7 +136,7 @@ describe('POST /viewer/docs/:slug/pages', () => {
 });
 
 describe('POST /viewer/docs/:slug/pages/:pageId/rename', () => {
-  it('"  Home " → "Home", rev+1, riwayat "Renamed page to "Home""', async () => {
+  it('"  Home " → "Home", rev+1, history "Renamed page to "Home""', async () => {
     const t = await setup();
     try {
       const slug = await t.create('Rename');
@@ -146,7 +146,7 @@ describe('POST /viewer/docs/:slug/pages/:pageId/rename', () => {
       expect(r.json().data).toEqual({ slug, rev: d0.rev + 1, pageId: d0.pages[0]!.id });
       expect(names(await t.doc(slug))).toEqual(['Home']);
       expect((await t.history(slug)).at(-1).description).toBe('Renamed page to "Home"');
-      // Nama sama (sesudah trim) → rev tetap, tanpa entri riwayat baru.
+      // Same name (after trim) → rev unchanged, no new history entry.
       const hLen = (await t.history(slug)).length;
       const same = await t.post(`/viewer/docs/${slug}/pages/${d0.pages[0]!.id}/rename`, { name: ' Home  ' });
       expect(same.statusCode, same.body).toBe(200);
@@ -158,7 +158,7 @@ describe('POST /viewer/docs/:slug/pages/:pageId/rename', () => {
     }
   });
 
-  it('kosong / > 100 karakter → 400 SCHEMA_INVALID; pageId asing → 404', async () => {
+  it('empty / > 100 characters → 400 SCHEMA_INVALID; foreign pageId → 404', async () => {
     const t = await setup();
     try {
       const slug = await t.create('Invalid');
@@ -181,7 +181,7 @@ describe('POST /viewer/docs/:slug/pages/:pageId/rename', () => {
 });
 
 describe('POST /viewer/docs/:slug/pages/:pageId/move', () => {
-  it('3 halaman, idx 2 → 0: urutan baru, rev+1; indeks sama → rev tetap tanpa riwayat', async () => {
+  it('3 pages, idx 2 → 0: new order, rev+1; same index → rev unchanged without history', async () => {
     const t = await setup();
     try {
       const slug = await t.create('Move');
@@ -203,7 +203,7 @@ describe('POST /viewer/docs/:slug/pages/:pageId/move', () => {
     }
   });
 
-  it('indeks di luar 0..n-1 atau bukan integer → 400', async () => {
+  it('index outside 0..n-1 or not an integer → 400', async () => {
     const t = await setup();
     try {
       const slug = await t.create('Range');
@@ -220,16 +220,16 @@ describe('POST /viewer/docs/:slug/pages/:pageId/move', () => {
 });
 
 describe('DELETE /viewer/docs/:slug/pages/:pageId', () => {
-  it('halaman berisi 2 board → halaman + board hilang, rev+1; Restore rev sebelum hapus mengembalikannya', async () => {
+  it('page with 2 boards → page + boards gone, rev+1; Restore of the rev before delete brings them back', async () => {
     const t = await setup();
     try {
-      const slug = await t.create('Hapus');
+      const slug = await t.create('Delete');
       const s = (await t.post('/sessions', { client: 'claude-code' })).json().data.sessionId as string;
       expect((await t.post('/docs/open', { slug }, { 'x-lakar-session': s })).statusCode).toBe(200);
       const p2 = await t.addPage(slug);
-      // Board ke halaman 2 lewat execute (jalur viewer: add(pageId, …)).
+      // Boards onto page 2 via execute (viewer path: add(pageId, …)).
       const code = [0, 1].map((i) => `add('${p2.pageId}',{type:'board',name:'B${i}',x:${i * 500},y:0,width:390,height:844,screen:'mobile'})`).join(';');
-      const ex = await t.post('/execute', { code, description: 'dua board di halaman dua' }, { 'x-lakar-session': s });
+      const ex = await t.post('/execute', { code, description: 'two boards on page two' }, { 'x-lakar-session': s });
       expect(ex.statusCode, ex.body).toBe(200);
       const proto = await t.post(`/viewer/docs/${slug}/ops`, { ops: [{ op: 'addCodePrototype', prototype: { id: 'Proto001', pageId: p2.pageId, name: 'P', x: 0, y: 900, width: 390, height: 844, html: '<p>a</p>' } }] });
       expect(proto.statusCode, proto.body).toBe(200);
@@ -252,10 +252,10 @@ describe('DELETE /viewer/docs/:slug/pages/:pageId', () => {
     }
   });
 
-  it('halaman terakhir → 409 CONFLICT; pageId asing → 404; slug asing → 404', async () => {
+  it('last page → 409 CONFLICT; foreign pageId → 404; foreign slug → 404', async () => {
     const t = await setup();
     try {
-      const slug = await t.create('Akhir');
+      const slug = await t.create('Last');
       const d0 = await t.doc(slug);
       const last = await t.del(`/viewer/docs/${slug}/pages/${d0.pages[0]!.id}`);
       expect(last.statusCode).toBe(409);

@@ -1,5 +1,5 @@
-// State tampilan per dokumen (memori sesi, bukan localStorage): pindah tab me-remount Viewer, jadi halaman aktif,
-// node terpilih, tab panel kanan, dan kamera per halaman disimpan di sini lalu dipulihkan saat tab dibuka lagi.
+// Per document view state (session memory, not localStorage): switching tabs remounts Viewer, so the active page,
+// selected nodes, right panel tab, and per page camera are kept here and restored when the tab is opened again.
 
 export type Camera = { x: number; y: number; z: number };
 export type PanelTab = 'activity' | 'design' | 'prototype' | 'history' | 'comments';
@@ -8,7 +8,7 @@ export type ViewState = {
   pageIndex: number;
   selectedId: string | undefined;
   panel: PanelTab;
-  /** Kamera kanvas per id halaman. */
+  /** Canvas camera per page id. */
   cameras: Map<string, Camera>;
 };
 
@@ -27,7 +27,7 @@ function entry(slug: string): ViewState {
   return s;
 }
 
-/** Simpan halaman, seleksi, dan tab panel kanan. */
+/** Save page, selection, and right panel tab. */
 export function saveViewState(slug: string, v: { pageIndex: number; selectedId: string | undefined; panel: PanelTab }) {
   const s = entry(slug);
   s.pageIndex = v.pageIndex;
@@ -41,7 +41,7 @@ export function saveCamera(slug: string, pageId: string, cam: Camera) {
   entry(slug).cameras.set(pageId, cam);
 }
 
-/** Rename file: state ikut ke slug baru (state lama di slug baru, bila ada, ditimpa). */
+/** File rename: state moves to the new slug (old state under the new slug, if any, is overwritten). */
 export function moveViewState(from: string, to: string) {
   const s = states.get(from);
   states.delete(from);
@@ -49,7 +49,7 @@ export function moveViewState(from: string, to: string) {
   else states.delete(to);
 }
 
-/** Tab ditutup / file diarsip atau dihapus. */
+/** Tab closed / file archived or deleted. */
 export function dropViewState(slug: string) {
   states.delete(slug);
 }

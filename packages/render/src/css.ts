@@ -1,36 +1,37 @@
-// Pemetaan CSS tunggal (AD-5): nilai node → nilai CSS, ditulis sekali di sini dan dipakai render
-// (paint.ts, layout.ts), Copy as di viewer, dan nanti codegen. Murni: tanpa IO, tanpa DOM.
-// Nilai literal dipetakan langsung; ref `{$token}` → `var(--…)` lewat satu fungsi nama variabel (AD-11).
-// Render selalu mengirim nilai ter-resolve; Copy as/codegen boleh mengirim ref token atau nilai yang belum
-// tervalidasi, jadi setiap fungsi menerima `unknown` dan mengembalikan undefined untuk nilai yang tak terpetakan.
-// Format angka mengikuti render: angka apa adanya, tanpa pembulatan.
+// Single CSS mapping (AD-5): node value → CSS value, written once here and used by render (paint.ts, layout.ts),
+// Copy as in the viewer, and later codegen. Pure: no IO, no DOM.
+// Literal values map directly; a ref `{$token}` → `var(--…)` through one variable name function (AD-11).
+// Render always sends resolved values; Copy as/codegen may send token refs or values not yet validated, so every
+// function accepts `unknown` and returns undefined for a value it cannot map.
+// Number format follows render: numbers as they are, no rounding.
 import { NOISE_DEFAULTS, noiseLayer } from './effects.js';
 
-/** Referensi token tersimpan (`{$token:"colors.primary"}`). */
+/** Stored token reference (`{$token:"colors.primary"}`). */
 export type TokenRef = { readonly $token: string };
 
-/** Deklarasi CSS `[properti, nilai]`. */
+/** CSS declaration `[property, value]`. */
 export type CssDecl = [prop: string, value: string];
 
 export const isTokenRef = (v: unknown): v is TokenRef =>
   typeof v === 'object' && v !== null && typeof (v as { $token?: unknown }).$token === 'string';
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Nama variabel CSS token: `colors.text-primary` → `--colors-text-primary` (AD-11). */
+/** CSS variable name of a token: `colors.text-primary` → `--colors-text-primary` (AD-11). */
 export const cssVarName = (token: string): string => `--${token.replace(/\./g, '-')}`;
 
 /** Ref token → `var(--…)`. */
 export const tokenVar = (token: string | TokenRef): string => `var(${cssVarName(typeof token === 'string' ? token : token.$token)})`;
 
-/** Panjang: angka → `Npx`, token → var(); selain itu undefined. */
+/** Length: number → `Npx`, token → var(); otherwise undefined. */
 export function lengthCss(v: unknown): string | undefined {
   if (isNum(v)) return `${v}px`;
   if (isTokenRef(v)) return tokenVar(v);
   return undefined;
 }
 
-/** Warna: hex apa adanya (3 digit diperluas ke 6), token → var(); bukan string → undefined. */
+/** Color: hex as is (3 digits expanded to 6), token → var(); not a string → undefined. */
 export function colorCss(v: unknown): string | undefined {
   if (isTokenRef(v)) return tokenVar(v);
   if (typeof v !== 'string') return undefined;
@@ -38,17 +39,30 @@ export function colorCss(v: unknown): string | undefined {
   return m ? `#${m[1]}${m[1]}${m[2]}${m[2]}${m[3]}${m[3]}` : v;
 }
 
-/** Pecahan 0..1 → persen (presisi 4 desimal, sama dengan render); bukan angka → `0%`. */
+/** Fraction 0..1 → percent (4 decimal precision, same as render); not a number → `0%`. */
 export const percentCss = (n: unknown): string => (isNum(n) ? `${+(n * 100).toFixed(4)}%` : '0%');
 
 export type StopLike = { readonly offset?: unknown; readonly color?: unknown };
 
-/** Stops gradien → `c1 o1%, c2 o2%`; warna tak terpetakan → `transparent`. */
+/** Gradient stops → `c1 o1%, c2 o2%`; an unmappable color → `transparent`. */
 export function stopsCss(stops: readonly StopLike[] | undefined): string {
   return (stops ?? []).map((s) => `${colorCss(s.color) ?? 'transparent'} ${percentCss(s.offset)}`).join(', ');
 }
 
-/** Titik pusat relatif kotak `[x, y]` → `x% y%`; tanpa pusat → tengah. */
+/** Box-relative length (v26): number → `Npx`, `{pct}` → percentage; anything else → undefined. */
+export function boxLengthCss(v: unknown): string | undefined {
+  if (isNum(v)) return v === 0 ? '0' : `${v}px`;
+  return isObj(v) && isNum(v.pct) ? percentCss(v.pct) : undefined;
+}
+
+/** Pair of box-relative lengths `[x, y]` → `x y`; anything else → undefined. */
+function boxPointCss(p: unknown): string | undefined {
+  if (!Array.isArray(p) || p.length !== 2) return undefined;
+  const [x, y] = p.map(boxLengthCss);
+  return x !== undefined && y !== undefined ? `${x} ${y}` : undefined;
+}
+
+/** Center point relative to the box `[x, y]` → `x% y%`; without a center → middle. */
 const centerCss = (c: unknown): string => (Array.isArray(c) ? `${percentCss(c[0])} ${percentCss(c[1])}` : '50% 50%');
 
 export type PaintLike = {
@@ -58,38 +72,82 @@ export type PaintLike = {
   readonly center?: unknown;
   readonly radius?: unknown;
   readonly stops?: readonly StopLike[] | undefined;
+  /** v26: layer size/position/repeat, `repeating-*`, and the interpolation colour space. */
+  readonly placement?: unknown;
+  readonly repeating?: unknown;
+  readonly space?: unknown;
 };
 
-/**
- * Satu fill solid/linear/radial/conic → satu lapisan CSS `background`; tipe lain (noise, mesh, image) → undefined
- * (milik paint.ts). `solo`: solid ditulis sebagai warna polos (satu-satunya lapisan, untuk kode); default
- * `linear-gradient(c, c)` seperti render (lapisan gambar yang bisa ditumpuk).
- */
-export function gradientLayerCss(f: PaintLike, opts: { solo?: boolean } = {}): string | undefined {
+/** Gradient image (`linear-gradient(…)`) without position/size; solid → `linear-gradient(c, c)`; other types → undefined. */
+function gradientImageCss(f: PaintLike): string | undefined {
+  const fn = f.repeating === true ? 'repeating-' : '';
+  const space = typeof f.space === 'string' ? ` in ${f.space}` : '';
   switch (f.type) {
     case 'solid': {
       const c = colorCss(f.color);
-      if (!c) return undefined;
-      return opts.solo ? c : `linear-gradient(${c}, ${c})`;
+      return c ? `linear-gradient(${c}, ${c})` : undefined;
     }
     case 'linear':
-      // Sudut CSS: 0 = ke atas, 90 = ke kanan, searah jarum jam.
-      return `linear-gradient(${isNum(f.angle) ? f.angle : 180}deg, ${stopsCss(f.stops)})`;
+      // CSS angle: 0 = up, 90 = right, clockwise.
+      return `${fn}linear-gradient(${isNum(f.angle) ? f.angle : 180}deg${space}, ${stopsCss(f.stops)})`;
     case 'radial': {
-      const r = percentCss(isNum(f.radius) ? f.radius : 0.5);
-      return `radial-gradient(${r} ${r} at ${centerCss(f.center)}, ${stopsCss(f.stops)})`;
+      const [rx, ry] = Array.isArray(f.radius) ? f.radius : [f.radius, f.radius];
+      const r = (v: unknown) => percentCss(isNum(v) ? v : 0.5);
+      return `${fn}radial-gradient(${r(rx)} ${r(ry)} at ${centerCss(f.center)}${space}, ${stopsCss(f.stops)})`;
     }
     case 'conic':
-      // Sudut: 0 = atas, searah jarum jam (sama dengan CSS `from`).
-      return `conic-gradient(from ${isNum(f.angle) ? f.angle : 0}deg at ${centerCss(f.center)}, ${stopsCss(f.stops)})`;
+      // Angle: 0 = top, clockwise (same as CSS `from`).
+      return `${fn}conic-gradient(from ${isNum(f.angle) ? f.angle : 0}deg at ${centerCss(f.center)}${space}, ${stopsCss(f.stops)})`;
     default:
       return undefined;
   }
 }
 
+/** Position, size and repeat of one CSS image layer. */
+type LayerBox = { position: string; size: string; repeat: string };
+
+const REPEAT: Readonly<Record<string, string>> = { both: 'repeat', x: 'repeat-x', y: 'repeat-y', none: 'no-repeat' };
+
+/** Layer box without `placement`: `fit` for images; the whole box without repeat for gradients. */
+function defaultLayerBox(fit: unknown): LayerBox {
+  switch (fit) {
+    case 'cover':
+    case 'contain':
+      return { position: 'center', size: fit, repeat: 'no-repeat' };
+    case 'tile':
+      return { position: '0 0', size: 'auto', repeat: 'repeat' };
+    default:
+      return { position: '0 0', size: '100% 100%', repeat: 'no-repeat' };
+  }
+}
+
+/** `placement` (v26) overrides the default box for each key that is set. */
+function placedLayerBox(base: LayerBox, placement: unknown): LayerBox {
+  if (!isObj(placement)) return base;
+  const size = Array.isArray(placement.size) && placement.size.length === 2 ? placement.size.map((v) => (v === 'auto' ? 'auto' : boxLengthCss(v))) : [];
+  return {
+    position: boxPointCss(placement.position) ?? base.position,
+    size: size.length === 2 && size.every((v) => v !== undefined) ? size.join(' ') : base.size,
+    repeat: REPEAT[String(placement.repeat)] ?? base.repeat,
+  };
+}
+
+const layerCss = (image: string, b: LayerBox): string => `${image} ${b.position} / ${b.size} ${b.repeat}`;
+
 /**
- * fills → `background` untuk kode (Copy as, codegen): hanya lapisan yang terpetakan, `fills[0]` paling bawah
- * (lapisan CSS terakhir); satu lapisan solid ditulis sebagai warna polos.
+ * One solid/linear/radial/conic fill → one CSS `background` layer; other types (noise, mesh, image) → undefined
+ * (owned by paint.ts). `solo`: a solid is written as a plain colour (the only layer, for code); the default is
+ * `linear-gradient(c, c)` like the renderer (an image layer that can be stacked).
+ */
+export function gradientLayerCss(f: PaintLike, opts: { solo?: boolean } = {}): string | undefined {
+  if (f.type === 'solid' && opts.solo) return colorCss(f.color);
+  const image = gradientImageCss(f);
+  return image !== undefined && isObj(f.placement) ? layerCss(image, placedLayerBox(defaultLayerBox(undefined), f.placement)) : image;
+}
+
+/**
+ * fills → `background` for code (Copy as, codegen): mappable layers only, `fills[0]` at the bottom
+ * (the last CSS layer); a single solid layer is written as a plain color.
  */
 export function backgroundCss(fills: unknown): string | undefined {
   if (!Array.isArray(fills)) return undefined;
@@ -102,18 +160,18 @@ export function backgroundCss(fills: unknown): string | undefined {
     .join(', ');
 }
 
-/** Daftar panjang (semua entri valid) → shorthand berspasi; satu entri tak valid → undefined. */
+/** Length list (all entries valid) → space separated shorthand; one invalid entry → undefined. */
 function lengthList(list: readonly unknown[]): string | undefined {
   const v = list.map(lengthCss);
   return v.every((x) => x !== undefined) ? v.join(' ') : undefined;
 }
 
-/** radius angka | [tl,tr,br,bl] → `border-radius`. */
+/** radius number | [tl,tr,br,bl] → `border-radius`. */
 export function radiusCss(r: unknown): string | undefined {
   return Array.isArray(r) ? lengthList(r) : lengthCss(r);
 }
 
-/** padding angka | [v,h] | [t,r,b,l] → CSS shorthand dengan urutan yang sama; entri tak valid → undefined. */
+/** padding number | [v,h] | [t,r,b,l] → CSS shorthand in the same order; invalid entry → undefined. */
 export function paddingCss(p: unknown): string | undefined {
   return Array.isArray(p) ? lengthList(p) : lengthCss(p);
 }
@@ -127,40 +185,40 @@ export type ShadowLike = {
   readonly color?: unknown;
 };
 
-/** Bayangan box: drop → `x y blur spread c`, inner → `inset …`. */
+/** Box shadow: drop → `x y blur spread c`, inner → `inset …`. */
 export function shadowCss(sh: ShadowLike): string {
   const l = (v: unknown) => lengthCss(v) ?? '0px';
   return `${sh.type === 'inner' ? 'inset ' : ''}${l(sh.x)} ${l(sh.y)} ${l(sh.blur)} ${l(sh.spread)} ${colorCss(sh.color) ?? ''}`.trim();
 }
 
-/** Daftar bayangan box → nilai `box-shadow` (urutan array = urutan CSS, pertama di atas). */
+/** Box shadow list → `box-shadow` value (array order = CSS order, first on top). */
 export function boxShadowsCss(shadows: readonly ShadowLike[] | undefined): string | undefined {
   return shadows?.length ? shadows.map(shadowCss).join(', ') : undefined;
 }
 
-/** Bayangan teks: drop → `x y blur c` (blur sama semantiknya dengan box-shadow). */
+/** Text shadow: drop → `x y blur c` (blur has the same meaning as in box-shadow). */
 export function textShadowItemCss(sh: ShadowLike): string {
   const l = (v: unknown) => lengthCss(v) ?? '0px';
   return `${l(sh.x)} ${l(sh.y)} ${l(sh.blur)} ${colorCss(sh.color) ?? ''}`.trim();
 }
 
-/** Text: drop → `text-shadow`; inner diabaikan. */
+/** Text: drop → `text-shadow`; inner is ignored. */
 export function textShadowCss(shadows: readonly ShadowLike[] | undefined): string | undefined {
   const drop = (shadows ?? []).filter((s) => s.type !== 'inner');
   return drop.length ? drop.map(textShadowItemCss).join(', ') : undefined;
 }
 
-/** letterSpacing (pecahan ukuran font) → `em`; token → var(). */
+/** letterSpacing (fraction of the font size) → `em`; token → var(). */
 export function letterSpacingCss(v: unknown): string | undefined {
   if (isNum(v)) return `${v}em`;
   if (isTokenRef(v)) return tokenVar(v);
   return undefined;
 }
 
-/** lineHeight → `px` (bukan rasio); token → var(). */
+/** lineHeight → `px` (not a ratio); token → var(). */
 export const lineHeightCss = (v: unknown): string | undefined => lengthCss(v);
 
-/** fontWeight angka → `600`; token → var(). */
+/** fontWeight number → `600`; token → var(). */
 export function fontWeightCss(v: unknown): string | undefined {
   if (isNum(v)) return String(v);
   if (isTokenRef(v)) return tokenVar(v);
@@ -168,27 +226,25 @@ export function fontWeightCss(v: unknown): string | undefined {
 }
 
 /**
- * font-family untuk kode: kutip minimal (nama berspasi/koma/kutip → `"…"`), token → var(). Render tidak memakai
- * ini (render memakai `cssFamily` di fonts.ts: satu keluarga terdaftar, selalu dikutip).
+ * font-family for code: quotes unless the name is a plain CSS identifier, token → var(). Render does not use
+ * this (render uses `cssFamily` in fonts.ts: one registered family, always quoted).
  */
 export function fontFamilyCss(v: unknown): string | undefined {
   if (isTokenRef(v)) return tokenVar(v);
   if (typeof v !== 'string') return undefined;
-  return /[\s,'"]/.test(v) ? `"${v}"` : v;
+  return /^-?[A-Za-z_][\w-]*$/.test(v) ? v : `"${v.replace(/["\\]/g, '\\$&')}"`;
 }
 
-/** align flex (skema) → `align-items`. */
+/** flex align (schema) → `align-items`. */
 export const ALIGN: Readonly<Record<string, string>> = { start: 'flex-start', center: 'center', end: 'flex-end', stretch: 'stretch' };
-/** justify flex (skema) → `justify-content`. */
+/** flex justify (schema) → `justify-content`. */
 export const JUSTIFY: Readonly<Record<string, string>> = { start: 'flex-start', center: 'center', end: 'flex-end', 'space-between': 'space-between' };
 
 // ---------------------------------------------------------------------------
-// Grid (v4, AD-13): track bertipe → `grid-template-*`, penempatan → `grid-column`/`grid-row`.
+// Grid (v4, AD-13): typed tracks → `grid-template-*`, placement → `grid-column`/`grid-row`.
 // ---------------------------------------------------------------------------
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-
-/** Satu ukuran track (tanpa minmax): angka → px, `{fr}` → `Nfr`, `'auto'`. */
+/** One track size (no minmax): number → px, `{fr}` → `Nfr`, `'auto'`. */
 function trackSizeCss(t: unknown): string | undefined {
   if (isNum(t)) return `${t}px`;
   if (t === 'auto') return 'auto';
@@ -196,7 +252,7 @@ function trackSizeCss(t: unknown): string | undefined {
   return undefined;
 }
 
-/** Satu track: px | fr | auto | `{minmax:[min,max]}` → `minmax(min, max)`; tak terpetakan → undefined. */
+/** One track: px | fr | auto | `{minmax:[min,max]}` → `minmax(min, max)`; unmappable → undefined. */
 export function gridTrackCss(t: unknown): string | undefined {
   if (isObj(t) && Array.isArray(t.minmax)) {
     const [lo, hi] = t.minmax.map(trackSizeCss);
@@ -205,7 +261,7 @@ export function gridTrackCss(t: unknown): string | undefined {
   return trackSizeCss(t);
 }
 
-/** Template track → `grid-template-columns|rows` berspasi; kosong atau satu entri tak valid → undefined. */
+/** Track template → space separated `grid-template-columns|rows`; empty or one invalid entry → undefined. */
 export function gridTemplateCss(list: unknown): string | undefined {
   if (!Array.isArray(list) || !list.length) return undefined;
   const v = list.map(gridTrackCss);
@@ -213,8 +269,8 @@ export function gridTemplateCss(list: unknown): string | undefined {
 }
 
 /**
- * Penempatan `{start?, end?, span?}` → nilai `grid-column`/`grid-row`: `2`, `1 / 3`, `span 2`, `2 / span 2`,
- * `auto / 3`. Tanpa kunci yang terpetakan → undefined.
+ * Placement `{start?, end?, span?}` → `grid-column`/`grid-row` value: `2`, `1 / 3`, `span 2`, `2 / span 2`,
+ * `auto / 3`. Without a mappable key → undefined.
  */
 export function gridLineCss(p: unknown): string | undefined {
   if (!isObj(p)) return undefined;
@@ -226,31 +282,34 @@ export function gridLineCss(p: unknown): string | undefined {
   return undefined;
 }
 
+/** `stroke.style` (v26) → CSS line style; unset = solid. */
+const strokeStyleCss = (v: unknown): string => (v === 'dashed' || v === 'dotted' ? v : 'solid');
+
 /**
- * Stroke sebagai CSS `border` untuk kode (Copy as, codegen): `w solid c` di semua sisi atau per `sides`.
- * Render TIDAK memakai ini (overlay/box-shadow karena semantik `align`, lihat paint.ts).
+ * Stroke as a CSS `border` for code (Copy as, codegen): `w solid c` on all sides or per `sides`.
+ * Render does NOT use this (overlay/box-shadow because of the `align` semantics, see paint.ts).
  */
 export function strokeBorderDecls(stroke: unknown): CssDecl[] {
   if (!stroke || typeof stroke !== 'object') return [];
-  const s = stroke as { color?: unknown; width?: unknown; sides?: unknown };
+  const s = stroke as { color?: unknown; width?: unknown; sides?: unknown; style?: unknown };
   const w = lengthCss(s.width);
   const c = colorCss(s.color);
   if (!w || !c) return [];
-  const v = `${w} solid ${c}`;
+  const v = `${w} ${strokeStyleCss(s.style)} ${c}`;
   return Array.isArray(s.sides) ? s.sides.map((side): CssDecl => [`border-${String(side)}`, v]) : [['border', v]];
 }
 
 // ---------------------------------------------------------------------------
-// Deklarasi node (AD-5, epic kode story 2): aturan tata letak, teks, efek, paint box, dan stroke ditulis sekali di
-// sini sebagai `CssDecl[]`. Render (layout.ts, paint.ts) menerapkannya ke DOM dengan urutan yang sama; codegen
-// menulisnya ke CSS/Tailwind. Render mengirim node ter-resolve (angka), codegen node tersimpan (angka atau ref token):
-// angka menghasilkan string yang sama persis dengan render lama, ref token menjadi var(--…) atau calc(var(--…)).
+// Node declarations (AD-5, code epic story 2): layout, text, effect, box paint, and stroke rules are written once
+// here as `CssDecl[]`. Render (layout.ts, paint.ts) applies them to the DOM in the same order; codegen
+// writes them to CSS/Tailwind. Render sends resolved nodes (numbers), codegen stored nodes (numbers or token refs):
+// numbers produce exactly the same string as the old render, token refs become var(--…) or calc(var(--…)).
 // ---------------------------------------------------------------------------
 
-/** Konteks layout parent: arah flow, `grid`, atau `none` (semua anak absolute). */
+/** Parent layout context: flow direction, `grid`, or `none` (all children absolute). */
 export type ParentLayout = 'row' | 'column' | 'grid' | 'none';
 
-/** Properti sizing node (angka, ref token, `hug`, `fill`). */
+/** Node sizing property (number, token ref, `hug`, `fill`). */
 export type SizingLike = {
   readonly width?: unknown;
   readonly height?: unknown;
@@ -260,7 +319,7 @@ export type SizingLike = {
   readonly maxHeight?: unknown;
 };
 
-/** Node anak sejauh yang dibutuhkan deklarasi tata letak. */
+/** Child node as far as the layout declarations need it. */
 export type ChildLike = SizingLike & {
   readonly type?: unknown;
   readonly position?: unknown;
@@ -275,13 +334,13 @@ export type ChildLike = SizingLike & {
 
 const isLen = (v: unknown): boolean => lengthCss(v) !== undefined;
 
-/** `wrap` teks: nilai tersimpan, atau default `wrap` bila width tetap/fill dan `auto` bila tidak diisi/hug. */
+/** Text `wrap`: the stored value, or default `wrap` when width is fixed/fill and `auto` when unset/hug. */
 export function textWrapMode(n: { readonly wrap?: unknown; readonly width?: unknown }): 'auto' | 'wrap' | 'fixed' {
   if (n.wrap === 'auto' || n.wrap === 'wrap' || n.wrap === 'fixed') return n.wrap;
   return isLen(n.width) || n.width === 'fill' ? 'wrap' : 'auto';
 }
 
-/** Sizing efektif: icon `size`×`size`; path tanpa width/height atau hug → ukuran viewBox; teks `wrap` → tinggi hug. */
+/** Effective sizing: icon `size`×`size`; path without width/height or hug → viewBox size; text `wrap` → hug height. */
 export function effectiveSizing(n: ChildLike): SizingLike {
   if (n.type === 'icon') return { width: n.size, height: n.size };
   if (n.type === 'path' && Array.isArray(n.viewBox)) {
@@ -293,10 +352,10 @@ export function effectiveSizing(n: ChildLike): SizingLike {
 }
 
 /**
- * Deklarasi tata letak node anak terhadap parent-nya: `box-sizing`, `margin`, lalu salah satu dari absolute
- * (parent `none` atau `position:'absolute'`), item grid, atau flow flex; lalu min/max (menimpa `min-*:0` milik fill).
- * `negativeGap` (< 0, hanya anak flow ke-2 dst. di parent row/column): CSS `gap` menolak nilai negatif, jadi jarak
- * ditulis sebagai margin sisi awal (`margin: 0 0 0 g` di row, `margin: g 0 0 0` di column).
+ * Layout declarations of a child node relative to its parent: `box-sizing`, `margin`, then one of absolute
+ * (parent `none` or `position:'absolute'`), grid item, or flex flow; then min/max (overrides the `min-*:0` of fill).
+ * `negativeGap` (< 0, only the 2nd and later flow children in a row/column parent): CSS `gap` rejects negative values, so
+ * the distance is written as a margin on the start side (`margin: 0 0 0 g` in a row, `margin: g 0 0 0` in a column).
  */
 export function childLayoutDecls(n: ChildLike, parent: ParentLayout, opts: { negativeGap?: number | undefined } = {}): CssDecl[] {
   const out: CssDecl[] = [['box-sizing', 'border-box']];
@@ -320,7 +379,7 @@ export function childLayoutDecls(n: ChildLike, parent: ParentLayout, opts: { neg
   return out;
 }
 
-/** Anak flow di parent flex. Sumbu utama = arah parent. */
+/** Flow child in a flex parent. Main axis = parent direction. */
 function flowDecls(out: CssDecl[], z: SizingLike, layout: 'row' | 'column'): void {
   const mainKey = layout === 'row' ? 'width' : 'height';
   const crossKey = layout === 'row' ? 'height' : 'width';
@@ -336,12 +395,12 @@ function flowDecls(out: CssDecl[], z: SizingLike, layout: 'row' | 'column'): voi
   if (cross !== undefined) out.push([crossKey, cross]);
   else if (z[crossKey] === 'fill') out.push(['align-self', 'stretch'], [crossKey, 'auto']);
   else if (z[crossKey] === 'hug') out.push([crossKey, 'fit-content']);
-  // tidak diisi → auto (ikut align parent)
+  // unset → auto (follows the parent align)
 }
 
 /**
- * Anak flow di sel grid (v4): angka → px; `fill` → regang di sel (justify/align-self stretch, min 0); `hug` →
- * fit-content; tidak diisi → default CSS grid. Penempatan `gridColumn`/`gridRow` hanya di sini.
+ * Flow child in a grid cell (v4): number → px; `fill` → stretch in the cell (justify/align-self stretch, min 0); `hug` →
+ * fit-content; unset → CSS grid default. `gridColumn`/`gridRow` placement only here.
  */
 function gridItemDecls(out: CssDecl[], n: ChildLike, z: SizingLike): void {
   for (const [key, self, min] of [
@@ -360,7 +419,7 @@ function gridItemDecls(out: CssDecl[], n: ChildLike, z: SizingLike): void {
   if (row) out.push(['grid-row', row]);
 }
 
-/** Anak absolute (atau anak frame `none`): left/top relatif border-box parent, keluar dari flow. */
+/** Absolute child (or child of a `none` frame): left/top relative to the parent border-box, out of flow. */
 function absoluteDecls(out: CssDecl[], n: ChildLike, z: SizingLike): void {
   out.push(['position', 'absolute'], ['left', lengthCss(n.x ?? 0) ?? '0px'], ['top', lengthCss(n.y ?? 0) ?? '0px'], ['flex', '0 0 auto']);
   for (const [key, end] of [
@@ -371,16 +430,16 @@ function absoluteDecls(out: CssDecl[], n: ChildLike, z: SizingLike): void {
     const len = lengthCss(v);
     if (len !== undefined) out.push([key, len]);
     else if (v === 'fill') out.push([end, '0']);
-    // hug/tidak diisi → ukuran konten sendiri, TIDAK diperas lebar containing block (bukan fit-content).
+    // hug/unset → its own content size, NOT squeezed by the containing block width (not fit-content).
     else out.push([key, 'max-content']);
   }
 }
 
 /**
- * Reset gaya bawaan browser (UA) untuk elemen bertag semantik (v7, AD-1), ditulis codegen sebelum deklarasi node.
- * Hanya longhand yang sama dengan properti deklarasi node (`padding`, `background-color`, `font-*`, `color`), supaya
- * `mergeDecls` membuang reset yang ditimpa node dan Tailwind tidak bergantung pada urutan kelas. Margin selalu 0 lewat
- * `childLayoutDecls`; tag lain tidak butuh reset. Render canvas tidak memakai tag.
+ * Reset of built-in browser (UA) styles for semantically tagged elements (v7, AD-1), written by codegen before the node
+ * declarations. Only longhands equal to node declaration properties (`padding`, `background-color`, `font-*`, `color`), so
+ * `mergeDecls` drops a reset the node overrides and Tailwind does not depend on class order. Margin is always 0 through
+ * `childLayoutDecls`; other tags need no reset. The canvas render does not use tags.
  */
 export function tagResetDecls(tag: unknown): CssDecl[] {
   switch (tag) {
@@ -416,13 +475,13 @@ export function tagResetDecls(tag: unknown): CssDecl[] {
   }
 }
 
-/** Board: kolom flex dari kiri atas, ukuran tetap, selalu clip, blend anak dibatasi pada isi board. Latar terpisah. */
+/** Board: flex column from the top left, fixed size, always clips, child blending limited to the board content. Background separate. */
 export function boardDecls(b: { readonly width?: unknown; readonly height?: unknown }): CssDecl[] {
   return [
     ['position', 'relative'],
     ['box-sizing', 'border-box'],
     ['width', lengthCss(b.width) ?? '0px'],
-    // `height:'hug'` (v8): tinggi = isi flow (anak absolute tidak menambah tinggi); diukur dari DOM setelah mount.
+    // `height:'hug'` (v8): height = flow content (absolute children add no height); measured from the DOM after mount.
     ['height', b.height === 'hug' ? 'auto' : (lengthCss(b.height) ?? '0px')],
     ['overflow', 'hidden'],
     ['isolation', 'isolate'],
@@ -434,15 +493,15 @@ export function boardDecls(b: { readonly width?: unknown; readonly height?: unkn
 }
 
 /**
- * Anak langsung board `height:'hug'` (render dan codegen): anak flow `height:'fill'` diperlakukan hug. Board hug tidak
- * punya tinggi untuk dibagi (siklus hug/fill); tanpa ini `flex: 1 1 0px` membuat wadah fill (mis. `Halaman`) runtuh
- * ke 0. Board fixed dan anak absolute dikembalikan apa adanya (objek yang sama).
+ * Direct children of a `height:'hug'` board (render and codegen): a flow child with `height:'fill'` is treated as hug. A hug board
+ * has no height to share (hug/fill cycle); without this `flex: 1 1 0px` collapses a fill container (e.g. `Page`)
+ * to 0. Fixed boards and absolute children are returned as they are (the same object).
  */
 export function hugBoardChild<T extends { readonly height?: unknown; readonly position?: unknown }>(board: { readonly height?: unknown }, c: T): T {
   return board.height === 'hug' && c.height === 'fill' && c.position !== 'absolute' ? { ...c, height: 'hug' } : c;
 }
 
-/** Latar board tanpa fill. */
+/** Board background without fill. */
 export const BOARD_DEFAULT_BACKGROUND = '#FFFFFF';
 
 export type FrameLike = {
@@ -459,16 +518,16 @@ export type FrameLike = {
   readonly gridTemplateRows?: unknown;
 };
 
-/** Layout frame efektif (`none` bila tidak diisi). */
+/** Effective frame layout (`none` when unset). */
 export const frameLayout = (n: { readonly layout?: unknown }): ParentLayout =>
   n.layout === 'row' || n.layout === 'column' || n.layout === 'grid' ? n.layout : 'none';
 
 /**
- * Deklarasi milik frame (tanpa paint): acuan anak absolute, display/arah atau template grid, gap (negatif tidak
- * ditulis; lihat `childLayoutDecls`), gap per sumbu, align/justify, padding, clip.
+ * Declarations owned by the frame (no paint): containing block for absolute children, display/direction or grid template, gap (negative not
+ * written; see `childLayoutDecls`), per axis gap, align/justify, padding, clip.
  */
 export function frameDecls(n: FrameLike): CssDecl[] {
-  const out: CssDecl[] = [['position', 'relative']]; // acuan anak absolute (border-box = padding-box: tanpa border)
+  const out: CssDecl[] = [['position', 'relative']]; // containing block for absolute children (border-box = padding-box: no border)
   const layout = frameLayout(n);
   if (layout === 'none') {
     out.push(['display', 'block']);
@@ -481,16 +540,16 @@ export function frameDecls(n: FrameLike): CssDecl[] {
       if (rows) out.push(['grid-template-rows', rows]);
     } else {
       out.push(['display', 'flex'], ['flex-direction', layout]);
-      // `wrap` (v9): hanya boolean true → flex-wrap; layout none/grid mengabaikannya, nowrap tidak ditulis.
+      // `wrap` (v9): only boolean true → flex-wrap; none/grid layouts ignore it, nowrap is not written.
       if (n.wrap === true) out.push(['flex-wrap', 'wrap']);
     }
     if ((isNum(n.gap) && n.gap >= 0) || isTokenRef(n.gap)) out.push(['gap', lengthCss(n.gap)!]);
-    // Gap per sumbu menimpa `gap` (CSS column-gap/row-gap; berlaku juga di flex).
+    // Per axis gap overrides `gap` (CSS column-gap/row-gap; also applies in flex).
     const cg = lengthCss(n.columnGap);
     const rg = lengthCss(n.rowGap);
     if (cg !== undefined) out.push(['column-gap', cg]);
     if (rg !== undefined) out.push(['row-gap', rg]);
-    // Grid: align → align-items (posisi item di sel), justify → justify-content (distribusi track); peta sama.
+    // Grid: align → align-items (item position in the cell), justify → justify-content (track distribution); same map.
     if (typeof n.align === 'string' && ALIGN[n.align]) out.push(['align-items', ALIGN[n.align]!]);
     if (typeof n.justify === 'string' && JUSTIFY[n.justify]) out.push(['justify-content', JUSTIFY[n.justify]!]);
   }
@@ -501,6 +560,8 @@ export function frameDecls(n: FrameLike): CssDecl[] {
 }
 
 export type TextLike = {
+  readonly content?: unknown;
+  readonly runs?: unknown;
   readonly weight?: unknown;
   readonly style?: unknown;
   readonly size?: unknown;
@@ -513,16 +574,71 @@ export type TextLike = {
   readonly shadows?: readonly ShadowLike[] | undefined;
   readonly wrap?: unknown;
   readonly width?: unknown;
+  /** v26. */
+  readonly fills?: unknown;
+  readonly textStroke?: unknown;
+  readonly wrapStyle?: unknown;
+  readonly indent?: unknown;
+  readonly maxLines?: unknown;
+  readonly features?: unknown;
+  readonly variations?: unknown;
 };
 
-/** Warna teks tanpa `color`. */
+/** Text color without `color`. */
 export const DEFAULT_TEXT_COLOR = '#000000';
 
 /**
- * Deklarasi milik teks. `family` = nilai `font-family` dari pemanggil (render: satu keluarga terdaftar lewat
- * `cssFamily`; kode: `fontFamilyCss`). Bobot/gaya default 400/normal (sama dengan `DEFAULT_FONT`).
+ * Glyph paint (v26, `fills` of a text or a run): empty → undefined (use `color`); a single solid → a plain colour;
+ * anything else → background layers clipped to the glyphs (`textClipDecls`).
  */
-export function textDecls(n: TextLike, family: string): CssDecl[] {
+export function textPaint(fills: unknown): { color: unknown } | { clip: true } | undefined {
+  if (!Array.isArray(fills) || !fills.length) return undefined;
+  const only = fills.length === 1 ? (fills[0] as PaintLike) : undefined;
+  return only?.type === 'solid' ? { color: only.color } : { clip: true };
+}
+
+/** Is the text painted through background layers? Its shadows then use `drop-shadow()`: `text-shadow` would cover the glyphs. */
+export const isClipText = (n: { readonly fills?: unknown }): boolean => {
+  const p = textPaint(n.fills);
+  return p !== undefined && 'clip' in p;
+};
+
+/**
+ * Glyph paint from `background` layers (CSS order, first on top): clipped to the glyphs, with transparent text colour.
+ * `backdrop` = the run's background colour underneath, still filling the whole box.
+ */
+export function textClipDecls(layers: readonly string[], blend?: string | undefined, backdrop?: unknown): CssDecl[] {
+  if (!layers.length) return [];
+  const back = colorCss(backdrop);
+  const clip = back ? [...layers.map(() => 'text'), 'border-box'].join(', ') : 'text';
+  const out: CssDecl[] = [['background', [...layers, ...(back ? [`linear-gradient(${back}, ${back})`] : [])].join(', ')]];
+  if (blend) out.push(['background-blend-mode', back ? `${blend}, normal` : blend]);
+  out.push(['-webkit-background-clip', clip], ['background-clip', clip], ['color', 'transparent']);
+  return out;
+}
+
+/** Glyph paint for code: fills without a CSS equivalent (mesh) are skipped and counted in `skipped`; all skipped → no declarations. */
+export function codeTextFillDecls(n: { readonly fills?: unknown; readonly background?: unknown }, assetBase: string = DEFAULT_ASSET_BASE): { decls: CssDecl[]; skipped: number } {
+  if (!isClipText(n)) return { decls: [], skipped: 0 };
+  const fills = n.fills as FillLike[];
+  const usable = fills.filter((f) => fillLayerCss(f, assetBase) !== undefined);
+  return { decls: textClipDecls(usable.map((f) => fillLayerCss(f, assetBase)!).reverse(), fillsBlendModeCss(usable), n.background), skipped: fills.length - usable.length };
+}
+
+/** Font settings (`{ss01: 1}`) → `"ss01" 1, "liga" 0`; empty → undefined. */
+function fontSettingsCss(v: unknown): string | undefined {
+  if (!isObj(v)) return undefined;
+  const list = Object.entries(v).filter(([, n]) => isNum(n));
+  return list.length ? list.map(([tag, n]) => `"${tag.replace(/["\\]/g, '\\$&')}" ${String(n)}`).join(', ') : undefined;
+}
+
+/**
+ * Declarations owned by text. `family` = the caller's `font-family` value (render: one registered family through
+ * `cssFamily`; code: `fontFamilyCss`). Default weight/style 400/normal (same as `DEFAULT_FONT`).
+ * `clip` = the glyphs are painted by background layers (the caller adds `textClipDecls`): the caller writes the shadows
+ * as filters instead of `text-shadow`.
+ */
+export function textDecls(n: TextLike, family: string, clip: boolean = isClipText(n)): CssDecl[] {
   const out: CssDecl[] = [
     ['font-family', family],
     ['font-weight', fontWeightCss(n.weight ?? 400) ?? '400'],
@@ -534,29 +650,46 @@ export function textDecls(n: TextLike, family: string): CssDecl[] {
   if (lh !== undefined) out.push(['line-height', lh]);
   if (ls !== undefined) out.push(['letter-spacing', ls]);
   if (typeof n.align === 'string') out.push(['text-align', n.align]);
+  if (isNum(n.indent) && n.indent !== 0) out.push(['text-indent', `${n.indent}px`]);
   if (n.numeric === 'tabular') out.push(['font-variant-numeric', 'tabular-nums']);
-  out.push(['color', colorCss(n.color ?? DEFAULT_TEXT_COLOR) ?? DEFAULT_TEXT_COLOR]);
+  const features = fontSettingsCss(n.features);
+  const variations = fontSettingsCss(n.variations);
+  if (features) out.push(['font-feature-settings', features]);
+  if (variations) out.push(['font-variation-settings', variations]);
+  const paint = textPaint(n.fills);
+  out.push(['color', colorCss((paint && 'color' in paint ? paint.color : undefined) ?? n.color ?? DEFAULT_TEXT_COLOR) ?? DEFAULT_TEXT_COLOR]);
   const deco = decorationCss(n.decoration);
   if (deco) out.push(['text-decoration', deco]);
-  const shadow = textShadowCss(n.shadows);
+  const shadow = clip ? undefined : textShadowCss(n.shadows);
   if (shadow) out.push(['text-shadow', shadow]);
+  if (isObj(n.textStroke) && isNum(n.textStroke.width) && n.textStroke.width > 0) {
+    const c = colorCss(n.textStroke.color);
+    if (c) out.push(['-webkit-text-stroke', `${n.textStroke.width}px ${c}`]);
+  }
   const wrap = textWrapMode(n);
   if (wrap === 'auto') out.push(['white-space', 'pre']);
-  else out.push(['white-space', 'pre-wrap'], ['overflow-wrap', 'break-word']);
-  // `fixed`: overflow tidak dipotong agar teks yang meluber tetap terlihat.
+  // A background per line would also cover the space a line ends with; `pre-line` drops it and differs in nothing else here.
+  else out.push(['white-space', markedLines(n) ? 'pre-line' : 'pre-wrap'], ['overflow-wrap', 'break-word']);
+  // `fixed`: overflow is not clipped so overflowing text stays visible.
   if (wrap === 'fixed') out.push(['overflow', 'visible']);
+  // `text-wrap` also sets the wrap mode, so it is only for text that does wrap.
+  if (wrap !== 'auto' && (n.wrapStyle === 'balance' || n.wrapStyle === 'pretty')) out.push(['text-wrap', n.wrapStyle]);
+  if (isNum(n.maxLines)) out.push(['display', '-webkit-box'], ['-webkit-box-orient', 'vertical'], ['-webkit-line-clamp', String(n.maxLines)], ['overflow', 'hidden']);
   return out;
 }
 
-/** `decoration` skema (v15) → nilai `text-decoration`; `strikethrough` = `line-through` CSS. */
+const markedLines = (n: TextLike): boolean =>
+  Array.isArray(n.runs) && n.runs.some((r: unknown) => isObj(r) && isObj(r.style) && r.style.background !== undefined) && typeof n.content === 'string' && !/ {2}|\t|^ | $|\n | \n/.test(n.content);
+
+/** Schema `decoration` (v15) → `text-decoration` value; `strikethrough` = CSS `line-through`. */
 export function decorationCss(v: unknown): string | undefined {
   return v === 'underline' ? 'underline' : v === 'strikethrough' ? 'line-through' : v === 'none' ? 'none' : undefined;
 }
 
 /**
- * Override gaya satu rentang `runs[]` (v15) → deklarasi `<span>`: hanya kunci yang diisi di run; `family` =
- * nilai `font-family` hasil pemanggil (render: `cssFamily`, kode: `fontFamilyCss`) atau diabaikan bila run
- * tidak mengubah keluarga.
+ * Style override of one `runs[]` range (v15) → `<span>` declarations: only the keys set in the run; `family` =
+ * the `font-family` value from the caller (render: `cssFamily`, code: `fontFamilyCss`), or ignored when the run
+ * does not change the family.
  */
 export type TextRunLike = {
   readonly family?: unknown;
@@ -567,7 +700,20 @@ export type TextRunLike = {
   readonly letterSpacing?: unknown;
   readonly color?: unknown;
   readonly decoration?: unknown;
+  /** v26. */
+  readonly fills?: unknown;
+  readonly background?: unknown;
+  readonly backgroundPadding?: unknown;
+  readonly backgroundRadius?: unknown;
+  readonly baselineShift?: unknown;
 };
+/**
+ * The style a formatted range is painted with. A highlight covers the gradient of the text behind it, so a range with a
+ * highlight and no paint of its own gets the text's gradient for itself.
+ */
+export const runPaint = <R extends { readonly background?: unknown; readonly color?: unknown; readonly fills?: unknown }>(style: R, text: { readonly fills?: unknown }): R =>
+  style.background !== undefined && style.color === undefined && style.fills === undefined && Array.isArray(text.fills) && text.fills.length ? { ...style, fills: text.fills } : style;
+
 export function textRunDecls(r: TextRunLike, family: string | undefined): CssDecl[] {
   const out: CssDecl[] = [];
   if (r.family !== undefined && family) out.push(['font-family', family]);
@@ -578,9 +724,20 @@ export function textRunDecls(r: TextRunLike, family: string | undefined): CssDec
   if (lh !== undefined) out.push(['line-height', lh]);
   const ls = r.letterSpacing !== undefined ? letterSpacingCss(r.letterSpacing) : undefined;
   if (ls !== undefined) out.push(['letter-spacing', ls]);
-  if (r.color !== undefined) out.push(['color', colorCss(r.color) ?? DEFAULT_TEXT_COLOR]);
+  const paint = textPaint(r.fills);
+  const color = (paint && 'color' in paint ? paint.color : undefined) ?? r.color;
+  if (color !== undefined) out.push(['color', colorCss(color) ?? DEFAULT_TEXT_COLOR]);
   const deco = decorationCss(r.decoration);
   if (deco) out.push(['text-decoration', deco]);
+  const back = colorCss(r.background);
+  if (back) {
+    out.push(['background-color', back]);
+    if (Array.isArray(r.backgroundPadding) && r.backgroundPadding.length === 2) out.push(['padding', r.backgroundPadding.map((v) => lengthCss(v) ?? '0px').join(' ')]);
+    if (isNum(r.backgroundRadius)) out.push(['border-radius', `${r.backgroundRadius}px`]);
+    // Every line fragment gets its own padding and corners.
+    out.push(['-webkit-box-decoration-break', 'clone'], ['box-decoration-break', 'clone']);
+  }
+  if (isNum(r.baselineShift) && r.baselineShift) out.push(['vertical-align', `${r.baselineShift}px`]);
   return out;
 }
 
@@ -593,38 +750,124 @@ export type EffectsLike = {
   readonly flipX?: unknown;
   readonly flipY?: unknown;
   readonly hidden?: unknown;
+  /** v26. */
+  readonly filters?: unknown;
+  readonly backdropFilters?: unknown;
+  readonly clipPath?: unknown;
+  readonly mask?: unknown;
+  readonly transform?: unknown;
 };
 
+/** CSS filter functions whose value is a unitless number. */
+const AMOUNT_FILTERS = new Set(['brightness', 'contrast', 'saturate', 'grayscale', 'sepia', 'invert', 'opacity']);
+
 /**
- * Efek bersama node anak: opacity (< 1), blend, filter (`filters` awal seperti drop-shadow mendahului blur;
- * σ = blur/2), backdropBlur, dan transform `translateY(-scrollY) rotate(r)` (origin tengah).
+ * Typed filters (v26) → CSS filter functions, in the given order. Values are CSS values: `blur` and `dropShadow.blur` are
+ * written as they are here, unlike the node's `blur`/`shadows`, which use design blur (σ = blur/2).
  */
-export function effectDecls(e: EffectsLike, scrollY = 0, filters: readonly string[] = [], perspective?: number): CssDecl[] {
+export function filterFunctionsCss(list: unknown): string[] {
+  if (!Array.isArray(list)) return [];
+  return (list as Record<string, unknown>[]).flatMap((f) => {
+    if (!isObj(f)) return [];
+    if (f.type === 'dropShadow') {
+      const l = (v: unknown) => `${isNum(v) ? v : 0}px`;
+      return [`drop-shadow(${l(f.x)} ${l(f.y)} ${l(f.blur)} ${colorCss(f.color) ?? ''})`];
+    }
+    if (!isNum(f.value)) return [];
+    if (f.type === 'blur') return [`blur(${f.value}px)`];
+    if (f.type === 'hueRotate') return [`hue-rotate(${f.value}deg)`];
+    return AMOUNT_FILTERS.has(String(f.type)) ? [`${String(f.type)}(${f.value})`] : [];
+  });
+}
+
+/** Clip shape (v26) → `clip-path`; unmapped shapes → undefined. */
+export function clipPathCss(c: unknown): string | undefined {
+  if (!isObj(c)) return undefined;
+  const rule = c.rule === 'evenodd' ? 'evenodd, ' : '';
+  switch (c.type) {
+    case 'inset': {
+      const sides = [c.top, c.right, c.bottom, c.left].map(boxLengthCss);
+      if (sides.some((v) => v === undefined)) return undefined;
+      const r = c.radius === undefined ? undefined : radiusCss(c.radius);
+      return `inset(${sides.join(' ')}${r ? ` round ${r}` : ''})`;
+    }
+    case 'ellipse': {
+      const r = boxPointCss(c.radius);
+      return r ? `ellipse(${r} at ${boxPointCss(c.center) ?? '50% 50%'})` : undefined;
+    }
+    case 'polygon': {
+      const pts = Array.isArray(c.points) ? c.points.map(boxPointCss) : [];
+      return pts.length && pts.every((p) => p !== undefined) ? `polygon(${rule}${pts.join(', ')})` : undefined;
+    }
+    case 'path':
+      return typeof c.d === 'string' ? `path(${rule}"${c.d.replace(/\s+/g, ' ')}")` : undefined;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Alpha mask (v26) → `mask-*`. `layers` are in CSS order (first on top; only `subtract` depends on the order).
+ * A layer without `placement` uses the same default box as a fill.
+ */
+export function maskDecls(mask: unknown, assetBase: string = DEFAULT_ASSET_BASE): CssDecl[] {
+  if (!isObj(mask) || !Array.isArray(mask.layers)) return [];
+  const layers = (mask.layers as FillLike[]).flatMap((f) => {
+    const image = f.type === 'image' ? imageUrlCss(f, assetBase) : gradientImageCss(f);
+    return image === undefined ? [] : [{ image, ...placedLayerBox(defaultLayerBox(f.fit), f.placement) }];
+  });
+  if (!layers.length) return [];
+  const all = (k: 'image' | keyof LayerBox) => layers.map((l) => l[k]).join(', ');
+  const out: CssDecl[] = [['mask-image', all('image')], ['mask-position', all('position')], ['mask-size', all('size')], ['mask-repeat', all('repeat')]];
+  if (typeof mask.composite === 'string' && mask.composite !== 'add') out.push(['mask-composite', mask.composite]);
+  return out;
+}
+
+/** Matrix (v26) → `matrix()` / `matrix3d()`. */
+function matrixCss(t: unknown): string | undefined {
+  const m = isObj(t) ? t.matrix : undefined;
+  if (!Array.isArray(m) || !m.every(isNum)) return undefined;
+  return m.length === 6 ? `matrix(${m.join(', ')})` : m.length === 16 ? `matrix3d(${m.join(', ')})` : undefined;
+}
+
+/**
+ * Shared child node effects: opacity (< 1), blend, filter (leading `filters` such as drop-shadow come before blur;
+ * σ = blur/2; v26 typed filters follow), backdropBlur, clip shape and mask (v26), then the transform
+ * `translateY(-scrollY) rotate(r)` (centre origin) followed by the v26 matrix.
+ */
+export function effectDecls(e: EffectsLike, scrollY = 0, filters: readonly string[] = [], perspective?: number, assetBase: string = DEFAULT_ASSET_BASE): CssDecl[] {
   const out: CssDecl[] = [];
   if (isNum(e.opacity) && e.opacity < 1) out.push(['opacity', String(e.opacity)]);
   if (typeof e.blend === 'string' && e.blend !== 'normal') out.push(['mix-blend-mode', e.blend]);
   const filter = [...filters];
   if (isNum(e.blur) && e.blur) filter.push(`blur(${e.blur / 2}px)`);
+  filter.push(...filterFunctionsCss(e.filters));
   if (filter.length) out.push(['filter', filter.join(' ')]);
-  if (isNum(e.backdropBlur) && e.backdropBlur) out.push(['backdrop-filter', `blur(${e.backdropBlur / 2}px)`]);
+  const backdrop = [...(isNum(e.backdropBlur) && e.backdropBlur ? [`blur(${e.backdropBlur / 2}px)`] : []), ...filterFunctionsCss(e.backdropFilters)];
+  if (backdrop.length) out.push(['backdrop-filter', backdrop.join(' ')]);
+  const clip = clipPathCss(e.clipPath);
+  if (clip) out.push(['clip-path', clip]);
+  out.push(...maskDecls(e.mask, assetBase));
   const transform: string[] = [];
   if (perspective !== undefined) transform.push(`perspective(${perspective}px)`);
   if (scrollY) transform.push(`translateY(${-scrollY}px)`);
   if (isNum(e.rotation) && e.rotation) transform.push(`rotate(${e.rotation}deg)`);
   if (e.flipX === true || e.flipY === true) transform.push(`scale(${e.flipX === true ? -1 : 1}, ${e.flipY === true ? -1 : 1})`);
-  if (transform.length) out.push(['transform', transform.join(' ')], ['transform-origin', '50% 50%']);
-  // Disembunyikan (v20): diterapkan sesudah deklarasi layout, jadi menimpa `display` bawaan node.
+  const matrix = matrixCss(e.transform);
+  if (matrix) transform.push(matrix);
+  if (transform.length) out.push(['transform', transform.join(' ')], ['transform-origin', (matrix && boxPointCss((e.transform as Record<string, unknown>).origin)) || '50% 50%']);
+  // Hidden (v20): applied after the layout declarations, so it overrides the node's default `display`.
   if (e.hidden === true) out.push(['display', 'none']);
   return out;
 }
 
 /**
- * Faktor `drop-shadow()` agar σ sama dengan box-shadow (σ = blur/2). Chromium menafsirkan panjang blur
- * `drop-shadow()` sebagai σ langsung, jadi blur/2 (dikunci tes `bayangan-path-vs-rect`).
+ * `drop-shadow()` factor so that σ equals box-shadow (σ = blur/2). Chromium reads the `drop-shadow()` blur length
+ * as σ directly, hence blur/2 (locked by the test `bayangan-path-vs-rect`).
  */
 export const DROP_SHADOW_BLUR_FACTOR = 0.5;
 
-/** Bentuk mask (ellipse busur, path, ikon): drop → `drop-shadow()`; spread dan inner tidak didukung. */
+/** Mask shape (arc ellipse, path, icon): drop → `drop-shadow()`; spread and inner are not supported. */
 export function dropShadowFilterList(shadows: readonly ShadowLike[] | undefined): string[] {
   const n = (v: unknown) => (isNum(v) ? v : 0);
   return (shadows ?? [])
@@ -635,15 +878,15 @@ export function dropShadowFilterList(shadows: readonly ShadowLike[] | undefined)
 type Side = 'top' | 'right' | 'bottom' | 'left';
 const SIDES: readonly Side[] = ['top', 'right', 'bottom', 'left'];
 
-/** Panjang stroke: angka (px) atau ekspresi CSS (token). */
+/** Stroke length: number (px) or CSS expression (token). */
 type StrokeLen = { n?: number; css: string };
 
 const lenOf = (n: number): StrokeLen => ({ n, css: `${n}px` });
 const negLen = (l: StrokeLen): string => (l.n !== undefined ? `${-l.n}px` : `calc(-1 * ${l.css})`);
 
-export type StrokeLike = { readonly color?: unknown; readonly width?: unknown; readonly align?: unknown; readonly sides?: unknown };
+export type StrokeLike = { readonly color?: unknown; readonly width?: unknown; readonly align?: unknown; readonly sides?: unknown; readonly style?: unknown };
 
-/** Tinta stroke box di dalam dan di luar tepi (tidak ada = 0). Token: setengah lebar `center` → `calc(var / 2)`. */
+/** Box stroke ink inside and outside the edge (none = 0). Token: half of a `center` width → `calc(var / 2)`. */
 function strokeSplit(s: StrokeLike): { inside?: StrokeLen; outside?: StrokeLen } {
   if (isNum(s.width)) {
     const w = s.width;
@@ -661,8 +904,12 @@ function strokeSplit(s: StrokeLike): { inside?: StrokeLen; outside?: StrokeLen }
 
 const strokeSides = (s: StrokeLike): readonly Side[] => (Array.isArray(s.sides) ? (s.sides as Side[]) : SIDES);
 
-/** Bagian luar stroke box → box-shadow spread (semua sisi) atau offset ke arah sisi tertentu. */
+/** Dashed/dotted stroke (v26)? A box-shadow cannot be dashed, so the outer part is drawn as a line of its own. */
+const isDashed = (s: StrokeLike | undefined): boolean => s !== undefined && strokeStyleCss(s.style) !== 'solid';
+
+/** Outer part of a box stroke → box-shadow spread (all sides) or an offset towards one side. */
 function outerStrokeShadows(s: StrokeLike): string[] {
+  if (isDashed(s)) return [];
   const w = strokeSplit(s).outside;
   const c = colorCss(s.color);
   if (!w || !c) return [];
@@ -672,14 +919,27 @@ function outerStrokeShadows(s: StrokeLike): string[] {
   return sides.map((side) => `${off[side]} 0 0 ${c}`);
 }
 
-/** `box-shadow` box: stroke luar (paling atas) lalu shadows sesuai urutan. */
+/** Box `box-shadow`: outer stroke (topmost), then shadows in order. */
 export function boxShadowWithStrokeCss(stroke: StrokeLike | undefined, shadows: readonly ShadowLike[] | undefined): string | undefined {
   const own = boxShadowsCss(shadows);
   const list = [...(stroke ? outerStrokeShadows(stroke) : []), ...(own ? [own] : [])];
   return list.length ? list.join(', ') : undefined;
 }
 
-/** Paint box tanpa latar: `border-radius` lalu `box-shadow` (stroke luar + shadows). */
+/**
+ * Dashed center/outside stroke on every side → the node's own `outline`: one whole line that the frame's
+ * `overflow: hidden` does not cut. Empty otherwise (inside and partial sides: `strokeOverlayDecls`).
+ */
+function dashedOutlineDecls(s: StrokeLike | undefined): CssDecl[] {
+  if (!s || !isDashed(s) || strokeSides(s).length !== 4) return [];
+  const { inside, outside } = strokeSplit(s);
+  const w = lengthCss(s.width);
+  const c = colorCss(s.color);
+  if (!outside || !w || !c) return [];
+  return [['outline', `${w} ${strokeStyleCss(s.style)} ${c}`], ['outline-offset', inside ? negLen(inside) : '0']];
+}
+
+/** Box paint without the background: `border-radius`, then `box-shadow` (outer stroke + shadows), and the outer dashed line. */
 export function boxPaintDecls(
   n: { readonly stroke?: StrokeLike | undefined; readonly shadows?: readonly ShadowLike[] | undefined },
   radius: string | undefined,
@@ -688,21 +948,27 @@ export function boxPaintDecls(
   if (radius) out.push(['border-radius', radius]);
   const shadow = boxShadowWithStrokeCss(n.stroke, n.shadows);
   if (shadow) out.push(['box-shadow', shadow]);
+  out.push(...dashedOutlineDecls(n.stroke));
   return out;
 }
 
 /**
- * Overlay stroke box bagian dalam (render: div internal terakhir; kode: `::after`): absolute inset 0, border hanya
- * pada `sides`, radius sama, di atas anak. Tanpa bagian dalam → undefined.
+ * Inner box stroke overlay (render: last internal div; code: `::after`): absolute inset 0, border only
+ * on `sides`, same radius, above the children. No inner part → undefined.
  */
-export function strokeOverlayDecls(s: StrokeLike | undefined, radius: string | undefined): CssDecl[] | undefined {
+export function strokeOverlayDecls(s: StrokeLike | undefined, radius: string | undefined, clipped = false): CssDecl[] | undefined {
   if (!s) return undefined;
-  const w = strokeSplit(s).inside;
+  const { inside, outside } = strokeSplit(s);
+  // A dashed line past the edge is drawn whole: every side through the outline, partial sides through a widened overlay.
+  // A clipped box would cut the overlay off, so there the whole line moves inside.
+  const spill = isDashed(s) ? outside : undefined;
+  if (spill && strokeSides(s).length === 4) return undefined;
+  const w = spill ? { css: lengthCss(s.width)! } : inside;
   const c = colorCss(s.color);
   if (!w || !c) return undefined;
   const out: CssDecl[] = [
     ['position', 'absolute'],
-    ['inset', '0'],
+    ['inset', spill && !clipped ? negLen(spill) : '0'],
     ['box-sizing', 'border-box'],
     ['pointer-events', 'none'],
     ['margin', '0'],
@@ -710,7 +976,7 @@ export function strokeOverlayDecls(s: StrokeLike | undefined, radius: string | u
   ];
   if (radius) out.push(['border-radius', radius]);
   const sides = strokeSides(s);
-  for (const side of SIDES) if (sides.includes(side)) out.push([`border-${side}`, `${w.css} solid ${c}`]);
+  for (const side of SIDES) if (sides.includes(side)) out.push([`border-${side}`, `${w.css} ${strokeStyleCss(s.style)} ${c}`]);
   return out;
 }
 
@@ -724,28 +990,21 @@ export type FillLike = PaintLike & {
   readonly mono?: unknown;
 };
 
-/** Prefiks URL aset default (daemon dan harness menyajikan `/assets/<sha256>`). */
+/** Default asset URL prefix (the daemon and harness serve `/assets/<sha256>`). */
 export const DEFAULT_ASSET_BASE = '/assets/';
 
+const IMAGE_FITS: ReadonlySet<unknown> = new Set(['cover', 'contain', 'fill', 'tile']);
+const imageUrlCss = (f: FillLike, assetBase: string): string | undefined => (typeof f.assetId === 'string' ? `url("${assetBase}${f.assetId}")` : undefined);
+
 /**
- * Satu fill → satu lapisan `background` berlapis (solid → `linear-gradient(c, c)`): solid/gradien, image, noise.
- * Mesh butuh bitmap canvas (milik paint.ts) → undefined.
+ * One fill → one stacked `background` layer (solid → `linear-gradient(c, c)`): solid/gradient, image, noise.
+ * Mesh needs a canvas bitmap (owned by paint.ts) → undefined.
  */
 export function fillLayerCss(f: FillLike, assetBase: string = DEFAULT_ASSET_BASE): string | undefined {
   switch (f.type) {
     case 'image': {
-      if (typeof f.assetId !== 'string') return undefined;
-      const url = `url("${assetBase}${f.assetId}")`;
-      switch (f.fit) {
-        case 'cover':
-        case 'contain':
-          return `${url} center / ${f.fit} no-repeat`;
-        case 'fill':
-          return `${url} 0 0 / 100% 100% no-repeat`;
-        case 'tile':
-          return `${url} 0 0 / auto repeat`;
-      }
-      return undefined;
+      const url = imageUrlCss(f, assetBase);
+      return url && IMAGE_FITS.has(f.fit) ? layerCss(url, placedLayerBox(defaultLayerBox(f.fit), f.placement)) : undefined;
     }
     case 'noise':
       return noiseLayer(f as Parameters<typeof noiseLayer>[0]);
@@ -755,8 +1014,8 @@ export function fillLayerCss(f: FillLike, assetBase: string = DEFAULT_ASSET_BASE
 }
 
 /**
- * `background-blend-mode` per lapisan (urutan CSS = fills terbalik): noise memakai `blend`-nya (default overlay),
- * lapisan lain normal. Tanpa noise → undefined.
+ * `background-blend-mode` per layer (CSS order = fills reversed): noise uses its `blend` (default overlay),
+ * other layers normal. No noise → undefined.
  */
 export function fillsBlendModeCss(fills: readonly FillLike[] | undefined): string | undefined {
   if (!fills?.some((f) => f.type === 'noise')) return undefined;
@@ -767,8 +1026,8 @@ export function fillsBlendModeCss(fills: readonly FillLike[] | undefined): strin
 }
 
 /**
- * Latar untuk kode (codegen): satu fill solid → `background-color`; selain itu `background` berlapis yang sama
- * dengan render (+ `background-blend-mode` bila ada noise). Fill tanpa padanan CSS (mesh) dilewati dan dihitung di
+ * Background for code (codegen): a single solid fill → `background-color`; otherwise the same stacked `background`
+ * as render (+ `background-blend-mode` when there is noise). Fills with no CSS equivalent (mesh) are skipped and counted in
  * `skipped`.
  */
 export function codeBackgroundDecls(fills: unknown, assetBase: string = DEFAULT_ASSET_BASE): { decls: CssDecl[]; skipped: number } {
@@ -783,7 +1042,7 @@ export function codeBackgroundDecls(fills: unknown, assetBase: string = DEFAULT_
   return { decls, skipped };
 }
 
-/** Nilai token (AD-11) → nilai CSS variabel: warna hex, panjang px, bobot angka, family, letterSpacing em. */
+/** Token value (AD-11) → CSS variable value: color hex, length px, weight number, family, letterSpacing em. */
 export function tokenValueCss(type: string, value: unknown): string | undefined {
   switch (type) {
     case 'color':
@@ -800,13 +1059,13 @@ export function tokenValueCss(type: string, value: unknown): string | undefined 
 }
 
 /**
- * Spesifikasi elemen SVG murni (ikon, stroke bentuk): render membangun DOM darinya, codegen menulis JSX.
- * `attrs` = atribut SVG apa adanya; `style` = deklarasi CSS (dipakai untuk nilai token, yang tidak sah sebagai
- * atribut presentasi).
+ * Pure SVG element spec (icon, shape stroke): render builds the DOM from it, codegen writes JSX.
+ * `attrs` = SVG attributes as they are; `style` = CSS declarations (used for token values, which are not valid as
+ * presentation attributes).
  */
 export type SvgSpec = { tag: string; attrs: [name: string, value: string][]; style: CssDecl[]; children: SvgSpec[] };
 
-/** Atribut SVG `[nama, nilai]`. */
+/** SVG attribute `[name, value]`. */
 export type SvgAttr = [name: string, value: string];
 
 export type VectorLike = {
@@ -818,15 +1077,15 @@ export type VectorLike = {
   readonly svg?: unknown;
 };
 
-/** Atribut vektor node path yang sudah dipetakan ke SVG (AD-14). */
+/** Vector attributes of a path node already mapped to SVG (AD-14). */
 export type VectorSvgAttrs = {
-  /** `fill-rule` mask fill, clipPath stroke inside, dan mask stroke outside. */
+  /** `fill-rule` of the fill mask, inside stroke clipPath, and outside stroke mask. */
   rule: 'nonzero' | 'evenodd';
-  /** Atribut tambahan path mask fill (`fill-opacity`, `shape-rendering`). */
+  /** Extra attributes of the fill mask path (`fill-opacity`, `shape-rendering`). */
   fill: SvgAttr[];
-  /** Atribut path stroke: `stroke-linejoin` selalu pertama (default `miter`), lalu yang diisi. */
+  /** Stroke path attributes: `stroke-linejoin` always first (default `miter`), then the ones set. */
   stroke: SvgAttr[];
-  /** `paint-order` menaruh stroke sebelum fill → overlay stroke di bawah lapisan fill. */
+  /** `paint-order` puts the stroke before the fill → stroke overlay below the fill layer. */
   strokeUnder: boolean;
 };
 
@@ -834,7 +1093,7 @@ const CAPS = new Set(['butt', 'round', 'square']);
 const JOINS = new Set(['miter', 'round', 'bevel']);
 const svgNum = (n: number) => String(+n.toFixed(6));
 
-/** `paint-order` → stroke dilukis sebelum fill? Kata yang tidak disebut menyusul urutan bawaan fill, stroke, markers. */
+/** `paint-order` → is the stroke painted before the fill? Words not mentioned follow in the default order fill, stroke, markers. */
 export function strokeBeforeFill(order: unknown): boolean {
   if (typeof order !== 'string' || order.trim() === 'normal') return false;
   const listed = order.trim().split(/\s+/);
@@ -843,8 +1102,8 @@ export function strokeBeforeFill(order: unknown): boolean {
 }
 
 /**
- * Pemetaan tunggal properti vektor path → atribut SVG (AD-5, AD-14), dipakai render, codegen, dan serializer ekspor.
- * Nilai tak terpetakan dilewati. Node tanpa properti vektor → `{rule:'nonzero', fill:[], stroke:[['stroke-linejoin','miter']]}`.
+ * Single mapping of path vector properties → SVG attributes (AD-5, AD-14), used by render, codegen, and the export serializer.
+ * Unmappable values are skipped. A node without vector properties → `{rule:'nonzero', fill:[], stroke:[['stroke-linejoin','miter']]}`.
  */
 export function vectorSvgAttrs(n: VectorLike): VectorSvgAttrs {
   const svg = (typeof n.svg === 'object' && n.svg !== null ? n.svg : {}) as Record<string, unknown>;

@@ -1,17 +1,17 @@
-// Prototype kode (spec-code-prototype): pembungkus dokumen HTML tulisan agen untuk iframe canvas dan untuk screenshot
-// daemon, dengan kebijakan isolasi yang sama. Murni string, tanpa IO. Bentuk tersimpannya (`CodePrototype`) ada di
-// nodes.ts. Ini satu-satunya tempat HTML/CSS/JS mentah diizinkan (pengecualian AD-1).
+// Code prototype (spec-code-prototype): wraps an agent-written HTML document for the canvas iframe and for daemon
+// screenshots, with the same isolation policy. Pure strings, no IO. The stored shape (`CodePrototype`) is in
+// nodes.ts. This is the only place where raw HTML/CSS/JS is allowed (AD-1 exception).
 //
-// Isolasi: `sandbox` memberi origin opaque (tanpa cookie, storage, DOM induk, atau respons route lakard), dan CSP di
-// bawah hanya membuka jaringan ke daftar host tetap. HTML tidak bisa melonggarkannya: meta CSP tambahan hanya bisa
-// memperketat, dan `base` serta tujuan form ditolak.
+// Isolation: `sandbox` gives an opaque origin (no cookies, storage, parent DOM, or lakard route responses), and the CSP
+// below only opens the network to a fixed host list. The HTML cannot loosen it: an extra meta CSP can only
+// tighten, and `base` and form targets are refused.
 
 import { PROTOTYPE_LABEL_MAX, PROTOTYPE_PATH, PROTOTYPE_PATH_MAX, PROTOTYPE_SELECTOR_MAX } from './nodes.js';
 
-/** Nilai atribut `sandbox` iframe. `allow-forms` supaya event `submit` tetap jalan; tujuannya ditolak `form-action`. */
+/** Value of the iframe `sandbox` attribute. `allow-forms` so the `submit` event still fires; `form-action` refuses its target. */
 export const CODE_PROTOTYPE_SANDBOX = 'allow-scripts allow-forms';
 
-/** Host jaringan yang boleh dipakai prototype (library, font, foto). */
+/** Network hosts a prototype may use (libraries, fonts, photos). */
 export const CODE_PROTOTYPE_HOSTS: readonly string[] = Object.freeze([
   'https://cdn.jsdelivr.net',
   'https://unpkg.com',
@@ -22,13 +22,13 @@ export const CODE_PROTOTYPE_HOSTS: readonly string[] = Object.freeze([
   'https://images.unsplash.com',
 ]);
 
-/** CSP dokumen prototype. `assetOrigin` = origin yang menyajikan `/assets/<sha>` milik dokumen Lakar. */
+/** CSP of a prototype document. `assetOrigin` = origin that serves the Lakar document's `/assets/<sha>`. */
 export function codePrototypeCsp(assetOrigin?: string): string {
   const hosts = CODE_PROTOTYPE_HOSTS.join(' ');
   const media = `data: blob: ${hosts}${assetOrigin ? ` ${assetOrigin}/assets/` : ''}`;
   return [
     "default-src 'none'",
-    // unsafe-eval: Alpine dan sejenisnya; di origin opaque tidak memberi kemampuan melebihi skrip inline.
+    // unsafe-eval: Alpine and the like; in an opaque origin it grants nothing beyond inline scripts.
     `script-src 'unsafe-inline' 'unsafe-eval' blob: ${hosts}`,
     `style-src 'unsafe-inline' ${hosts}`,
     `font-src data: ${hosts}`,
@@ -42,8 +42,8 @@ export function codePrototypeCsp(assetOrigin?: string): string {
 }
 
 /**
- * Alat elemen untuk kedua skrip di bawah: selektor dan nama elemen di satu titik (`pick`), dan kotak elemen yang dipin
- * (`watch`). Id buatan library (`AUTO`, mis. React `useId`) berubah menurut urutan render, jadi tidak dipakai. Memakai `W`, `D`, `up`, `raf`, `si`, `ci`, dan `where` (halaman kini; kosong untuk prototype HTML).
+ * Element tools for the two scripts below: selector and name of the element at a point (`pick`), and the box of a pinned element
+ * (`watch`). Library-generated ids (`AUTO`, e.g. React `useId`) change with render order, so they are not used. Uses `W`, `D`, `up`, `raf`, `si`, `ci`, and `where` (current page; empty for HTML prototypes).
  */
 const INSPECT = String.raw`const AUTO=/^(:|«|_r_|radix-|headlessui-|mui-|react-aria)/;
 const css=(el)=>{const out=[];for(let n=el;n&&n!==D.documentElement;n=n.parentElement){const id=n.id&&!AUTO.test(n.id)&&'#'+CSS.escape(n.id);if(id&&D.querySelectorAll(id).length===1){out.unshift(id);break}
@@ -59,17 +59,17 @@ W.addEventListener('scroll',()=>{if(watched.length&&!queued){queued=true;raf(mea
 const watch=(s)=>{ci(poll);watched=s;last='';if(s.length||where().path){measure();poll=si(measure,250)}};`;
 
 /**
- * Skrip pembungkus di dalam iframe:
- * - `play`/`pause` dari induk membekukan rAF, timer, animasi, dan media di posisi terakhir tanpa memuat ulang;
- *   waktu `performance.now()`/rAF ikut berhenti supaya animasi JS tidak melompat saat dilanjutkan;
- * - `Esc` → `stop` ke induk; halaman yang memakainya sendiri (`preventDefault`, mis. menutup modal) mendapat yang
- *   pertama, Esc kedua dalam 1 detik selalu berhenti;
- * - tautan `#id` men-scroll (URL dasar srcdoc adalah aplikasi, jadi navigasi bawaan akan memuat aplikasi), tautan lain
- *   dan submit form tidak bernavigasi;
- * - storage di origin opaque melempar, jadi diganti penyimpanan memori;
- * - error halaman dikirim ke induk (`error`); `pick` menjawab elemen di satu titik (`picked`), `watch` melaporkan kotak
- *   elemen yang dipin setiap kali berubah (`rects`), `reveal` men-scroll ke elemen (spec-prototype-polish).
- * Isi pesannya berasal dari halaman yang tidak tepercaya: penerima wajib lewat `parsePrototypeMessage`.
+ * Wrapper script inside the iframe:
+ * - `play`/`pause` from the parent freeze rAF, timers, animations, and media where they are, without reloading;
+ *   `performance.now()`/rAF time stops too so JS animations do not jump on resume;
+ * - `Esc` → `stop` to the parent; a page that uses it itself (`preventDefault`, e.g. to close a modal) gets the
+ *   first one, and a second Esc within 1 second always stops;
+ * - `#id` links scroll (the srcdoc base URL is the application, so native navigation would load the app), other links
+ *   and form submits do not navigate;
+ * - storage throws in an opaque origin, so it is replaced with memory storage;
+ * - page errors are sent to the parent (`error`); `pick` answers with the element at a point (`picked`), `watch` reports the box
+ *   of the pinned elements each time it changes (`rects`), `reveal` scrolls to an element (spec-prototype-polish).
+ * The messages come from an untrusted page: receivers must go through `parsePrototypeMessage`.
  */
 const RUNTIME = String.raw`(()=>{
 const W=window,D=document,up=(t,d)=>{if(W.parent!==W)W.parent.postMessage({lakar:t,...d},'*')},where=()=>({});
@@ -113,11 +113,11 @@ for(const k of ['pushState','replaceState']){const f=history[k].bind(history);hi
 })();`;
 
 /**
- * Skrip yang dipasang pengguna di aplikasinya sendiri (spec-app-bridge), disajikan lakard di `/viewer/app-bridge.js`.
- * Hanya bekerja di dalam bingkai. Sebelum induknya terbukti lakard di `port` (origin pesan pertama), yang dikirim hanya
- * tanda `ready` tanpa data; error ditahan. Error yang sama dikirim lagi hanya sesudah 3 detik tanpa error itu, supaya
- * yang muncul lagi setelah hot reload tetap terlihat. `reveal` ke halaman lain
- * berpindah dulu: router hash tetap di dokumen yang sama, selain itu viewer mengulanginya sesudah `ready` berikutnya.
+ * Script the user adds to their own application (spec-app-bridge), served by lakard at `/viewer/app-bridge.js`.
+ * It only works inside a frame. Until the parent proves to be lakard on `port` (origin of the first message), it only sends
+ * the `ready` signal without data; errors are held back. The same error is sent again only after 3 seconds without it, so
+ * one that reappears after a hot reload is still seen. `reveal` to another page
+ * navigates first: a hash router stays in the same document, otherwise the viewer repeats it after the next `ready`.
  */
 const BRIDGE = String.raw`(()=>{
 const W=window,D=document;if(W.parent===W||W.__lakarBridge)return;W.__lakarBridge=true;
@@ -141,12 +141,12 @@ else if(d.lakar==='reveal'){if(d.path&&d.path!==where().path){go(d.path);if(d.se
 W.parent.postMessage({lakar:'ready'},'*');
 })();`;
 
-/** Isi `/viewer/app-bridge.js` untuk daemon di `port`. */
+/** Content of `/viewer/app-bridge.js` for the daemon on `port`. */
 export const buildAppBridge = (port: number): string => BRIDGE.replaceAll('PORT', String(port)).replace('PATH_MAX', String(PROTOTYPE_PATH_MAX));
 
 /**
- * Pesan iframe prototype → viewer. Khusus aplikasi berjalan: `ready` = skripnya termuat, `unlinked` = halaman termuat
- * tanpa skrip (dari wadah lakard), `path` = halaman aplikasinya.
+ * Message from a prototype iframe → viewer. Only for running applications: `ready` = its script loaded, `unlinked` = the page
+ * loaded without the script (from the lakard wrapper), `path` = the application page.
  */
 export type PrototypeMessage =
   | { lakar: 'stop' | 'ready' | 'unlinked' }
@@ -156,7 +156,7 @@ export type PrototypeMessage =
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-/** Baca pesan dari iframe. Halaman bisa mengirim apa saja: bentuk asing → undefined, teks dipotong. */
+/** Reads a message from the iframe. The page can send anything: an unknown shape → undefined, text is truncated. */
 export function parsePrototypeMessage(raw: unknown): PrototypeMessage | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const d = raw as Record<string, unknown>;
@@ -167,7 +167,7 @@ export function parsePrototypeMessage(raw: unknown): PrototypeMessage | undefine
     return message ? { lakar: 'error', message, ...page } : undefined;
   }
   if (d.lakar === 'picked' && finite(d.n)) {
-    // Selektor yang dipotong menunjuk elemen lain, jadi yang terlalu panjang dibuang.
+    // A truncated selector points at another element, so one that is too long is dropped.
     if (typeof d.selector !== 'string' || !d.selector || d.selector.length > PROTOTYPE_SELECTOR_MAX) return { lakar: 'picked', n: d.n, ...page };
     const label = typeof d.label === 'string' ? d.label.replace(/\s+/g, ' ').trim().slice(0, PROTOTYPE_LABEL_MAX) : '';
     const at = Array.isArray(d.at) && d.at.length === 2 && d.at.every((v) => finite(v) && v >= 0 && v <= 1) ? (d.at as [number, number]) : undefined;
@@ -185,19 +185,19 @@ export function parsePrototypeMessage(raw: unknown): PrototypeMessage | undefine
   return undefined;
 }
 
-/** Nomor baris error dihitung dari awal `html`, bukan dari awal dokumen yang dibungkus. */
+/** Error line numbers count from the start of `html`, not from the start of the wrapped document. */
 const WRAPPER = RUNTIME.replace('RUNTIME_LINES', String(RUNTIME.split('\n').length - 1));
 
 const ASSET_REF = /(["'(=\s,])\/assets\/([a-f0-9]{64})/g;
 
-/** Aset dokumen (`/assets/<sha>`) yang dipakai `html`, unik. */
+/** Document assets (`/assets/<sha>`) used by `html`, unique. */
 export const prototypeAssets = (html: string): string[] => [...new Set([...html.matchAll(ASSET_REF)].map((m) => m[2]!))];
 
 /**
- * Dokumen siap muat (srcdoc / respons) untuk `html` agen: CSP dan skrip pembungkus mendahului isi. Parser HTML
- * menggabungkan `<html>`/`<head>` milik agen ke head yang sudah terbuka, jadi dokumen utuh maupun potongan diterima.
- * `/assets/<sha>` diganti data URI dari `assets` (iframe viewer: origin opaque tidak membawa cookie workspace), atau
- * diarahkan ke `assetOrigin` (daemon).
+ * Ready-to-load document (srcdoc / response) for agent `html`: the CSP and the wrapper script come before the content. The HTML
+ * parser merges the agent's own `<html>`/`<head>` into the already open head, so full documents and fragments both work.
+ * `/assets/<sha>` is replaced with a data URI from `assets` (viewer iframe: an opaque origin carries no workspace cookie), or
+ * pointed at `assetOrigin` (daemon).
  */
 export function buildPrototypeDocument(html: string, opts: { assetOrigin?: string; assets?: ReadonlyMap<string, string> } = {}): string {
   const body = html.replace(ASSET_REF, (ref, lead: string, sha: string) => {

@@ -1,7 +1,7 @@
-// Route impor URL (epic adopsi open-pencil story 8): `POST /viewer/docs/:slug/import-url` (viewer, guard Origin)
-// dan `POST /viewer/import-url` (sesi, tool MCP `import_url`). Board baru berisi hasil pipeline HTML paste; satu
-// rev + satu entri riwayat; validasi URL anti-SSRF di route (fetch asli, tanpa `page`); error jaringan terpetakan;
-// undo lewat `inverse`. Fetch halaman disuntik lewat `pageFetch` (BuildOptions) untuk tes jalan sukses.
+// URL import route (open-pencil adoption epic story 8): `POST /viewer/docs/:slug/import-url` (viewer, Origin guard)
+// and `POST /viewer/import-url` (session, MCP tool `import_url`). A new board with the HTML paste pipeline result; one
+// rev + one history entry; anti-SSRF URL validation in the route (real fetch, no `page`); network errors mapped;
+// undo via `inverse`. The page fetch is injected through `pageFetch` (BuildOptions) for success path tests.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -88,11 +88,11 @@ const node = (d: LakarDocument, id: string): any => {
 const content = (d: LakarDocument) => ({ pages: d.pages, tokens: d.tokens ?? {}, tokenModes: d.tokenModes });
 
 describe('POST /viewer/docs/:slug/import-url', () => {
-  it('URL valid → board baru berisi layer hasil impor; satu rev + riwayat; undo lewat inverse', async () => {
+  it('valid URL → new board with the imported layers; one rev + history; undo via inverse', async () => {
     const seen: string[] = [];
     const t = await setup({ pageFetch: async (raw) => (seen.push(raw), { ...PAGE, finalUrl: raw }) });
     try {
-      const slug = await t.create('Impor Satu');
+      const slug = await t.create('Import One');
       const before = await t.doc(slug);
       const firstBoard = before.pages[0]!.children[0]! as BoardNode;
       const r = await t.post(`/viewer/docs/${slug}/import-url`, { url: 'https://example.com/', width: 768 });
@@ -103,13 +103,13 @@ describe('POST /viewer/docs/:slug/import-url', () => {
       expect(data.report.kind).toBe('html');
       const after = await t.doc(slug);
       const board = node(after, data.boardId);
-      // Board: preset lebar 768 (screen app), nama dari <title>, posisi kanan board pertama +80 (375+80=455), tinggi = tinggi konten impor.
+      // Board: preset width 768 (screen app), name from <title>, position right of the first board +80 (375+80=455), height = imported content height.
       expect(board).toMatchObject({ type: 'board', name: 'Cool Site', x: (firstBoard.width as number) + 80, y: 0, width: 768, screen: 'app' });
       expect(board.height).toBeGreaterThan(0);
       expect(board.children).toHaveLength(1);
       expect(board.children[0].id).toBe(data.nodeId);
       expect((await t.history(slug)).at(-1)).toMatchObject({ rev: after.rev, description: 'Import page Cool Site', client: 'lakar-viewer' });
-      // Undo lewat inverse mengembalikan dokumen (board dan isinya hilang).
+      // Undo via inverse restores the document (board and contents gone).
       const undo = await t.post(`/viewer/docs/${slug}/ops`, { ops: data.inverse });
       expect(undo.statusCode, undo.body).toBe(200);
       expect(content(await t.doc(slug))).toEqual(content(before));
@@ -118,33 +118,33 @@ describe('POST /viewer/docs/:slug/import-url', () => {
     }
   });
 
-  it('halaman lebih dari 1000 layer → satu rev, urutan utuh, undo satu langkah; daftar untuk agen terpotong', async () => {
+  it('page with more than 1000 layers → one rev, order intact, one-step undo; list for the agent truncated', async () => {
     const many = (width: number): HtmlSnapshot => {
       const s = snapshot(width);
       const one = s.body!.children[0]!;
-      s.body!.children = Array.from({ length: 1500 }, (_, i) => ({ ...one, box: [0, i * 40, 200, 40], text: { content: `Baris ${i}`, lines: 1, mixed: [] } })) as typeof s.body.children;
+      s.body!.children = Array.from({ length: 1500 }, (_, i) => ({ ...one, box: [0, i * 40, 200, 40], text: { content: `Row ${i}`, lines: 1, mixed: [] } })) as typeof s.body.children;
       s.body!.box = [0, 0, width, 60_000];
       return s;
     };
     const t = await setup({ render: { ...(fakeRender as object), snapshotHtml: async (_h: string, o: { width: number }) => many(o.width) }, pageFetch: pageFetch() });
     try {
-      const slug = await t.create('Halaman Besar');
+      const slug = await t.create('Big Page');
       const before = await t.doc(slug);
       const r = await t.post(`/viewer/docs/${slug}/import-url`, { url: 'https://example.com/' });
       expect(r.statusCode, r.body.slice(0, 300)).toBe(200);
       const data = r.json().data;
       const after = await t.doc(slug);
       expect(after.rev).toBe(before.rev + 1);
-      const isi = node(after, data.nodeId);
-      expect(isi.children).toHaveLength(1500);
-      expect([isi.children[0].content, isi.children[1499].content]).toEqual(['Baris 0', 'Baris 1499']);
+      const board = node(after, data.nodeId);
+      expect(board.children).toHaveLength(1500);
+      expect([board.children[0].content, board.children[1499].content]).toEqual(['Row 0', 'Row 1499']);
       const undo = await t.post(`/viewer/docs/${slug}/ops`, { ops: data.inverse });
       expect(undo.statusCode, undo.body.slice(0, 300)).toBe(200);
       expect(content(await t.doc(slug))).toEqual(content(before));
       expect(data.created.length).toBeGreaterThan(1500);
       expect(agentCreated(data.created)).toMatchObject({ created: { length: 200 }, createdTotal: data.created.length });
       expect(agentCreated([1, 2])).toEqual({ created: [1, 2] });
-      // Paste HTML yang sama ke board dan ke halaman.
+      // Paste the same HTML into a board and into a page.
       for (const parentId of [before.pages[0]!.children[0]!.id, before.pages[0]!.id]) {
         const p = await t.post(`/viewer/docs/${slug}/paste`, { kind: 'html', content: '<p>x</p>', parentId });
         expect(p.statusCode, p.body.slice(0, 300)).toBe(200);
@@ -155,11 +155,11 @@ describe('POST /viewer/docs/:slug/import-url', () => {
     }
   });
 
-  it('halaman dibaca beserta berkas situsnya; gagal atau tanpa pembaca → HTML saja; kosong → URL_EMPTY', async () => {
+  it('page is read with its site files; failure or no reader → HTML only; empty → URL_EMPTY', async () => {
     const viewerDir = await mkdtemp(join(root, 'viewer-'));
     const el = (o: object) => ({ k: 'el', tag: 'div', style: {}, spec: {}, children: [], ...o });
-    const capture = (children: object[]) => gzipSync(JSON.stringify({ v: 1, mode: 'page', url: 'https://example.com/', title: 'Dari Halaman', width: 768, height: 900, background: 'rgb(10, 20, 30)', base: {}, body: el({ tag: 'body', box: [0, 0, 768, 900], children }), scripts: 0, truncated: false, images: [], missing: 0 })).toString('base64');
-    const text = el({ tag: 'p', box: [0, 0, 768, 20], text: { content: 'Dari capture', lines: 1, mixed: [] } });
+    const capture = (children: object[]) => gzipSync(JSON.stringify({ v: 1, mode: 'page', url: 'https://example.com/', title: 'From Page', width: 768, height: 900, background: 'rgb(10, 20, 30)', base: {}, body: el({ tag: 'body', box: [0, 0, 768, 900], children }), scripts: 0, truncated: false, images: [], missing: 0 })).toString('base64');
+    const text = el({ tag: 'p', box: [0, 0, 768, 20], text: { content: 'From capture', lines: 1, mixed: [] } });
     const seen: unknown[] = [];
     let give: () => string = () => capture([text, { ...text, box: [0, 20, 768, 20] }]);
     const resource = async () => ({ body: Buffer.from(''), finalUrl: '', status: 200, contentType: '' });
@@ -170,19 +170,19 @@ describe('POST /viewer/docs/:slug/import-url', () => {
         const r = await t.post(`/viewer/docs/${slug}/import-url`, { url: 'https://example.com/', width: 768 });
         return { r, board: r.statusCode === 200 ? node(await t.doc(slug), r.json().data.boardId) : undefined };
       };
-      // Pembaca belum dibangun.
+      // The reader is not built yet.
       expect(JSON.stringify((await run()).board)).toContain('Hello');
       expect(seen).toEqual([]);
-      await writeFile(join(viewerDir, 'page-capture.js'), 'PEMBACA');
+      await writeFile(join(viewerDir, 'page-capture.js'), 'READER');
       const full = await run();
       expect(full.r.statusCode, full.r.body).toBe(200);
-      expect(seen).toEqual([['https://example.com/', 768, 'PEMBACA', true]]);
+      expect(seen).toEqual([['https://example.com/', 768, 'READER', true]]);
       expect(full.board).toMatchObject({ name: 'Cool Site', width: 768, height: 900, fills: [{ color: '#0A141E' }] });
-      expect(JSON.stringify(full.board)).toContain('Dari capture');
+      expect(JSON.stringify(full.board)).toContain('From capture');
       expect(full.r.json().data.nodeId).toBe(full.board.children[0].id);
       expect(full.r.json().data.report).not.toHaveProperty('source');
       give = () => {
-        throw new Error('browser mati');
+        throw new Error('browser died');
       };
       expect(JSON.stringify((await run()).board)).toContain('Hello');
       give = () => capture([]);
@@ -193,11 +193,53 @@ describe('POST /viewer/docs/:slug/import-url', () => {
     }
   });
 
-  it('URL non-publik → 400 walau pageFetch diinjeksikan (checkPageUrl di route, bukan hanya di fetcher)', async () => {
+  it('repeated parts become one component with instances, counted in the report; `components: false` keeps plain layers', async () => {
+    const viewerDir = await mkdtemp(join(root, 'viewer-'));
+    await writeFile(join(viewerDir, 'page-capture.js'), 'READER');
+    const el = (o: object) => ({ k: 'el', tag: 'div', style: {}, spec: {}, children: [], ...o });
+    const line = (content: string, y: number) => el({ tag: 'p', box: [20, y, 300, 20], text: { content, lines: 1, mixed: [] } });
+    const card = (i: number) => el({ tag: 'article', cls: 'card', box: [0, i * 120, 400, 100], style: { 'background-color': 'rgb(240, 240, 240)', 'padding-left': '20px', 'padding-top': '20px' }, children: [line(`Title ${i}`, i * 120 + 20), line(`About ${i}`, i * 120 + 40), line('More', i * 120 + 60)] });
+    const content = gzipSync(JSON.stringify({ v: 1, mode: 'page', url: 'https://example.com/', title: 'Cards', width: 768, height: 900, background: 'rgb(255, 255, 255)', base: {}, body: el({ tag: 'body', box: [0, 0, 768, 900], children: [0, 1, 2].map(card) }), scripts: 0, truncated: false, images: [], missing: 0 })).toString('base64');
+    const t = await setup({ viewerDir, pageFetch: pageFetch(), render: { ...htmlRender, capturePage: async () => content } });
+    try {
+      const slug = await t.create('Cards');
+      const r = await t.post(`/viewer/docs/${slug}/import-url`, { url: 'https://example.com/', width: 768 });
+      expect(r.statusCode, r.body).toBe(200);
+      expect(r.json().data.report.components).toEqual({ masters: 1, instances: 2 });
+      expect(JSON.stringify(node(await t.doc(slug), r.json().data.boardId)).match(/"type":"instance"/g)).toHaveLength(2);
+      const flat = await t.post(`/viewer/docs/${slug}/import-url`, { url: 'https://example.com/', width: 768, components: false });
+      expect(flat.json().data.report).not.toHaveProperty('components');
+      const at = (await t.doc(slug)).pages[0]!.id;
+      const pasted = await t.post(`/viewer/docs/${slug}/paste`, { kind: 'capture', content, parentId: at });
+      expect(pasted.json().data.report.components).toEqual({ masters: 1, instances: 2 });
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('reads the page at the given window height and color scheme', async () => {
+    const viewerDir = await mkdtemp(join(root, 'viewer-'));
+    await writeFile(join(viewerDir, 'page-capture.js'), 'READER');
+    const seen: unknown[] = [];
+    const capturePage = async (_p: unknown, o: { width: number; height?: number; colorScheme?: string }) => {
+      seen.push([o.width, o.height, o.colorScheme]);
+      throw new Error('enough');
+    };
+    const t = await setup({ viewerDir, pageFetch: pageFetch(), render: { ...htmlRender, capturePage } });
+    try {
+      const slug = await t.create('Sized Import');
+      for (const more of [{}, { height: 1080, colorScheme: 'dark' }]) expect((await t.post(`/viewer/docs/${slug}/import-url`, { url: 'https://example.com/', width: 1900, ...more })).statusCode).toBe(200);
+      expect(seen).toEqual([[1900, undefined, undefined], [1900, 1080, 'dark']]);
+    } finally {
+      await t.app.close();
+    }
+  });
+
+  it('non-public URL → 400 even with pageFetch injected (checkPageUrl in the route, not only the fetcher)', async () => {
     let called = 0;
     const t = await setup({ pageFetch: async (raw) => (called++, { ...PAGE, finalUrl: raw }) });
     try {
-      const slug = await t.create('Impor Ditolak');
+      const slug = await t.create('Import Rejected');
       for (const url of ['http://127.0.0.1/', 'file:///etc/passwd', 'http://user:pass@example.com/']) {
         const r = await t.post(`/viewer/docs/${slug}/import-url`, { url });
         expect(r.statusCode, `${url} → ${r.body}`).toBe(400);
@@ -209,11 +251,11 @@ describe('POST /viewer/docs/:slug/import-url', () => {
     }
   });
 
-  it('skema non-http(s), kredensial, dan IP non-publik → 400 SCHEMA_INVALID (fetch asli, tanpa jaringan)', async () => {
-    // Tanpa pageFetch: `fetchPageHtml` asli menjalankan `checkPageUrl` sebelum transport apa pun.
+  it('non-http(s) scheme, credentials, and non-public IP → 400 SCHEMA_INVALID (real fetch, no network)', async () => {
+    // Without pageFetch: the real `fetchPageHtml` runs `checkPageUrl` before any transport.
     const t = await setup();
     try {
-      const slug = await t.create('Impor Ditolak');
+      const slug = await t.create('Import Rejected');
       const rev = (await t.doc(slug)).rev;
       for (const url of [
         'ftp://example.com/x',
@@ -234,7 +276,7 @@ describe('POST /viewer/docs/:slug/import-url', () => {
         'http://printer.local/',
         'http://metadata.google.internal/',
         'http://intranet/',
-        'bukan-url',
+        'not-a-url',
       ]) {
         const r = await t.post(`/viewer/docs/${slug}/import-url`, { url });
         expect(r.statusCode, `${url} → ${r.body}`).toBe(400);
@@ -246,14 +288,14 @@ describe('POST /viewer/docs/:slug/import-url', () => {
     }
   });
 
-  it('error jaringan terpetakan: timeout/network/HTTP 5xx retryable EXEC_ERROR; too-large/bukan-HTML SCHEMA_INVALID', async () => {
+  it('network errors mapped: timeout/network/HTTP 5xx retryable EXEC_ERROR; too-large/not-HTML SCHEMA_INVALID', async () => {
     const cases: [NetError, number, string, boolean][] = [
-      [new NetError('timeout', 'batas waktu'), 422, 'EXEC_ERROR', true],
-      [new NetError('network', 'koneksi gagal'), 422, 'EXEC_ERROR', true],
+      [new NetError('timeout', 'time limit'), 422, 'EXEC_ERROR', true],
+      [new NetError('network', 'connection failed'), 422, 'EXEC_ERROR', true],
       [new NetError('http', 'HTTP 503', { status: 503 }), 422, 'EXEC_ERROR', true],
       [new NetError('http', 'HTTP 404', { status: 404 }), 400, 'SCHEMA_INVALID', false],
-      [new NetError('too-large', 'melewati batas'), 400, 'SCHEMA_INVALID', false],
-      [new NetError('bad-response', 'bukan HTML'), 400, 'SCHEMA_INVALID', false],
+      [new NetError('too-large', 'over the limit'), 400, 'SCHEMA_INVALID', false],
+      [new NetError('bad-response', 'not HTML'), 400, 'SCHEMA_INVALID', false],
     ];
     let impl: NetError = cases[0]![0];
     const t = await setup({
@@ -274,7 +316,7 @@ describe('POST /viewer/docs/:slug/import-url', () => {
     }
   });
 
-  it('body/halaman/dokumen salah → error jelas; tanpa snapshotter → RENDER_FAILED', async () => {
+  it('wrong body/page/document → clear error; no snapshotter → RENDER_FAILED', async () => {
     const t = await setup({ pageFetch: pageFetch() });
     try {
       const slug = await t.create('Impor Body');
@@ -284,6 +326,8 @@ describe('POST /viewer/docs/:slug/import-url', () => {
         [{ url: 'x'.repeat(2100) }, 400, 'SCHEMA_INVALID'],
         [{ url: 'https://example.com/', width: 0 }, 400, 'SCHEMA_INVALID'],
         [{ url: 'https://example.com/', screen: 'watch' }, 400, 'SCHEMA_INVALID'],
+        [{ url: 'https://example.com/', height: 10 }, 400, 'SCHEMA_INVALID'],
+        [{ url: 'https://example.com/', colorScheme: 'sepia' }, 400, 'SCHEMA_INVALID'],
         [{ url: 'https://example.com/', extra: 1 }, 400, 'SCHEMA_INVALID'],
         [{ url: 'https://example.com/', pageId: 'Page9999' }, 404, 'NOT_FOUND'],
       ] as const) {
@@ -292,8 +336,8 @@ describe('POST /viewer/docs/:slug/import-url', () => {
         expect(r.json().error.code).toBe(code);
       }
       expect((await t.post('/viewer/docs/Bad_Slug/import-url', { url: 'https://example.com/' })).statusCode).toBe(400);
-      expect((await t.post('/viewer/docs/tidak-ada/import-url', { url: 'https://example.com/' })).statusCode).toBe(404);
-      // Origin asing ditolak guard /viewer/*.
+      expect((await t.post('/viewer/docs/missing/import-url', { url: 'https://example.com/' })).statusCode).toBe(404);
+      // A foreign Origin is rejected by the /viewer/* guard.
       expect((await t.post(`/viewer/docs/${slug}/import-url`, { url: 'https://example.com/' }, { origin: 'https://evil.example' })).statusCode).toBe(403);
     } finally {
       await t.app.close();
@@ -311,7 +355,7 @@ describe('POST /viewer/docs/:slug/import-url', () => {
 });
 
 describe('POST /viewer/import-url (tool MCP import_url)', () => {
-  it('TOOL_ROUTES memetakan route; sesi tanpa dokumen → NO_ACTIVE_DOC; sukses → board+layer, riwayat sesi, Activity import_url', async () => {
+  it('TOOL_ROUTES maps the route; session without document → NO_ACTIVE_DOC; success → board+layer, session history, Activity import_url', async () => {
     expect(TOOL_ROUTES['/viewer/import-url']).toBe('import_url');
     const calls: string[] = [];
     const t = await setup({

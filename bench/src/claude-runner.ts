@@ -1,5 +1,5 @@
-// Runner generik `claude -p --output-format stream-json`: cap waktu monotonic per baris saat tiba,
-// transkrip mentah byte-identik ke stream.jsonl, cap waktu di timing.json. Tidak tahu apa pun tentang pen.dev.
+// Generic runner for `claude -p --output-format stream-json`: a monotonic timestamp per line on arrival,
+// the raw transcript byte-identical in stream.jsonl, timestamps in timing.json. Knows nothing about pen.dev.
 import { spawn } from 'node:child_process';
 import { createWriteStream, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,12 +15,12 @@ export type BuildArgsInput = {
   allowedTools: string;
 };
 
-/** argv `claude` (tanpa nama program). Hanya `--mcp-config` dan `--allowedTools` yang berbeda antar-alat. */
+/** `claude` argv (without the program name). Only `--mcp-config` and `--allowedTools` differ between tools. */
 export function buildArgs({ prompt, config, mcpConfig, allowedTools }: BuildArgsInput): string[] {
   return ['-p', prompt, '--model', config.model, ...config.claudeArgs, '--mcp-config', mcpConfig, '--allowedTools', allowedTools];
 }
 
-/** env proses claude: env pemanggil tanpa variabel berawalan `envScrubPrefixes`, ditambah `config.env`. */
+/** env of the claude process: the caller's env without variables that start with `envScrubPrefixes`, plus `config.env`. */
 export function buildEnv(base: NodeJS.ProcessEnv, config: Pick<ProtocolConfig, 'env' | 'envScrubPrefixes'>): { env: Record<string, string>; scrubbed: string[] } {
   const env: Record<string, string> = {};
   const scrubbed: string[] = [];
@@ -32,30 +32,30 @@ export function buildEnv(base: NodeJS.ProcessEnv, config: Pick<ProtocolConfig, '
   return { env: { ...env, ...config.env }, scrubbed: scrubbed.sort() };
 }
 
-/** Kutip argv untuk dicetak (sh-kompatibel; string kosong → ""). */
+/** Quote argv for printing (sh-compatible; empty string → ""). */
 export function shellQuote(args: readonly string[]): string {
   return args.map((a) => (a === '' ? '""' : /^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`)).join(' ');
 }
 
 export type RunClaudeOptions = {
-  /** Agen desain: argv dibangun `buildArgs` dari tiga field ini (wajib bila `rawArgs` tidak diberikan). */
+  /** Design agent: `buildArgs` builds argv from these three fields (required when `rawArgs` is not given). */
   prompt?: string;
   mcpConfig?: string;
   allowedTools?: string;
-  /** argv mentah (tanpa nama program) menggantikan `buildArgs`, mis. juri dengan `--input-format stream-json`. */
+  /** Raw argv (without the program name) that replaces `buildArgs`, e.g. the judge with `--input-format stream-json`. */
   rawArgs?: string[];
-  /** Ditulis ke stdin proses lalu stdin ditutup (stream-json input). Tanpa ini stdin = 'ignore'. */
+  /** Written to the process's stdin, then stdin is closed (stream-json input). Without it stdin = 'ignore'. */
   stdin?: string | Buffer;
   config: ProtocolConfig;
   outDir: string;
-  /** Dipanggil saat event init tiba; masalah ≠ [] → proses dihentikan segera. */
+  /** Called when the init event arrives; problems ≠ [] → the process is stopped at once. */
   validateInit?: (init: InitInfo) => string[];
-  /** Untuk tes: program pengganti `claude` dan argumen di depannya. */
+  /** For tests: a program that stands in for `claude`, and the arguments before it. */
   command?: string;
   prefixArgs?: string[];
-  /** Root yang tidak boleh memuat cwd run (default: tidak dicek di sini). */
+  /** Root that must not contain the run's cwd (default: not checked here). */
   forbiddenCwdRoot?: string;
-  /** Dipanggil untuk tiap baris stdout saat tiba (mis. pencatatan seketika); error hook ditelan agar run tidak mati. */
+  /** Called for every stdout line on arrival (e.g. immediate logging); hook errors are swallowed so the run does not die. */
   onLine?: (l: TimedLine) => void;
 };
 
@@ -78,31 +78,31 @@ export async function runClaude(opts: RunClaudeOptions): Promise<RunClaudeResult
   let argv: string[];
   if (opts.rawArgs) argv = [...opts.rawArgs];
   else {
-    if (opts.prompt === undefined || opts.mcpConfig === undefined || opts.allowedTools === undefined) throw new Error('runClaude: prompt, mcpConfig, dan allowedTools wajib tanpa rawArgs');
+    if (opts.prompt === undefined || opts.mcpConfig === undefined || opts.allowedTools === undefined) throw new Error('runClaude: prompt, mcpConfig and allowedTools are required without rawArgs');
     argv = buildArgs({ prompt: opts.prompt, config: opts.config, mcpConfig: opts.mcpConfig, allowedTools: opts.allowedTools });
   }
-  // Path asli (macOS: /var → /private/var) supaya sama dengan `process.cwd()` yang dilihat proses claude.
+  // The real path (macOS: /var → /private/var), so it equals the `process.cwd()` the claude process sees.
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'lakar-bench-')));
   if (opts.forbiddenCwdRoot) {
     const root = resolve(opts.forbiddenCwdRoot);
     if (cwd === root || cwd.startsWith(`${root}/`)) {
       rmSync(cwd, { recursive: true, force: true });
-      throw new Error(`cwd run ${cwd} berada di bawah ${root}`);
+      throw new Error(`the run's cwd ${cwd} is under ${root}`);
     }
   }
   const { env, scrubbed } = buildEnv(process.env, opts.config);
   const stdoutFile = createWriteStream(join(opts.outDir, 'stream.jsonl'), { flags: 'wx' });
   const stderrFile = createWriteStream(join(opts.outDir, 'stderr.txt'), { flags: 'wx' });
-  // Gagal buka/tulis (mis. file sudah ada, flag `wx`) dicatat lalu dilempar setelah proses selesai dan
-  // pembersihan berjalan, bukan event 'error' tanpa listener yang menjatuhkan seluruh harness.
+  // A failed open/write (e.g. the file already exists, flag `wx`) is recorded and thrown after the process ends and
+  // the cleanup has run, instead of an 'error' event without a listener that brings the whole harness down.
   const fileErrors: Error[] = [];
   for (const f of [stdoutFile, stderrFile]) f.on('error', (e) => fileErrors.push(e));
-  // File transkrip harus terbuka sebelum spawn: gagal buka (mis. EEXIST) → berhenti tanpa menjalankan agen berbayar.
+  // The transcript files must be open before spawning: a failed open (e.g. EEXIST) → stop without running a paid agent.
   await Promise.all([stdoutFile, stderrFile].map((f) => new Promise<void>((r) => (f.pending ? f.once('ready', () => r()).once('error', () => r()) : r()))));
   if (fileErrors.length) {
     for (const f of [stdoutFile, stderrFile]) f.destroy();
     rmSync(cwd, { recursive: true, force: true });
-    throw new Error(`transkrip run tidak bisa ditulis: ${fileErrors.map((e) => e.message).join('; ')}`);
+    throw new Error(`could not write the run transcript: ${fileErrors.map((e) => e.message).join('; ')}`);
   }
   const lines: TimedLine[] = [];
   let pending: Buffer[] = [];
@@ -115,7 +115,7 @@ export async function runClaude(opts: RunClaudeOptions): Promise<RunClaudeResult
   const t0 = performance.now();
   const child = spawn(opts.command ?? 'claude', [...(opts.prefixArgs ?? []), ...argv], { cwd, env, stdio: [opts.stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
   if (opts.stdin !== undefined) {
-    // EPIPE bila proses keluar lebih dulu: diabaikan (hasilnya terlihat dari exit/transkrip).
+    // EPIPE when the process exits first: ignored (the exit/transcript shows the result).
     child.stdin!.on('error', () => {});
     child.stdin!.end(opts.stdin);
   }
@@ -135,7 +135,7 @@ export async function runClaude(opts: RunClaudeOptions): Promise<RunClaudeResult
       try {
         opts.onLine({ t, line });
       } catch {
-        /* hook pemanggil tidak boleh menghentikan run */
+        /* a caller's hook must not stop the run */
       }
     }
     if (initSeen || !opts.validateInit || !line.includes('"init"')) return;
@@ -150,7 +150,7 @@ export async function runClaude(opts: RunClaudeOptions): Promise<RunClaudeResult
         }
       }
     } catch {
-      /* baris non-JSON: disimpan mentah, diabaikan */
+      /* non-JSON line: stored raw, ignored */
     }
   };
 
@@ -183,18 +183,18 @@ export async function runClaude(opts: RunClaudeOptions): Promise<RunClaudeResult
     }));
     if (pending.length) onLine(performance.now() - t0, Buffer.concat(pending));
   } finally {
-    // Selalu: timer dibersihkan, stream ditutup, cwd tmp dihapus (juga saat spawn 'error').
+    // Always: timers cleared, streams closed, tmp cwd deleted (also on a spawn 'error').
     clearTimeout(timer);
     await Promise.all([new Promise((r) => stdoutFile.end(r)), new Promise((r) => stderrFile.end(r))]);
     rmSync(cwd, { recursive: true, force: true });
   }
-  if (fileErrors.length) throw new Error(`transkrip run tidak bisa ditulis: ${fileErrors.map((e) => e.message).join('; ')}`);
+  if (fileErrors.length) throw new Error(`could not write the run transcript: ${fileErrors.map((e) => e.message).join('; ')}`);
 
   writeFileSync(
     join(opts.outDir, 'timing.json'),
     `${JSON.stringify(
       {
-        clock: 'performance.now() ms sejak spawn; t = saat chunk berisi akhir baris tiba',
+        clock: 'performance.now() ms since spawn; t = when the chunk with the end of the line arrived',
         startedAt,
         exitCode,
         signal,

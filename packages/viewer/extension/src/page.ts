@@ -1,9 +1,15 @@
-// Pembaca halaman untuk Import from URL: kode yang sama dengan ekstensi, dijalankan daemon di Chromium terisolasi
-// (`packages/daemon/src/paste/page-capture.ts`). Skrip milik halaman tidak pernah berjalan di sana, jadi isi yang
-// menunggu skrip untuk tampil dibuka lebih dulu.
-import { read } from './capture';
+// Page reader for Import from URL: the same code as the extension, run by the daemon in an isolated Chromium
+// (`packages/daemon/src/paste/page-capture.ts`). When the page's scripts did not run there, content that waits for a
+// script to appear is opened first.
+import { read, settlePage, showAll } from './capture';
+import { listOf } from './fonts';
+import type { MotionMode } from '@lakar/codegen/capture';
+import { buildRecording } from './motion/build';
+import { playAll } from './motion/play';
+import { Recording } from './motion/record';
+import { elementsIn } from './prepare';
 
-/** Gambar yang ditunda skrip (`data-src`) dipasang; isi alir yang disembunyikan untuk animasi muncul ditampilkan. */
+/** Sets images that scripts deferred (`data-src`); shows flow content hidden for reveal animations. */
 function wake(): void {
   for (const img of document.querySelectorAll('img')) {
     const src = img.dataset.src ?? img.dataset.lazySrc ?? img.dataset.original;
@@ -18,8 +24,9 @@ function wake(): void {
 }
 
 /**
- * React mengirim bagian halaman yang lambat di `<div hidden id="S:n">` di akhir dokumen, lalu skripnya memindahkannya ke
- * penanda `<template id="B:n">` (pengganti isi sementara sampai komentar `/$`) atau `<template id="P:n">`.
+ * React sends slow parts of a page in a `<div hidden id="S:n">` at the end of the document, and its script then moves
+ * them to the marker `<template id="B:n">` (replaces the fallback content up to the `/$` comment) or
+ * `<template id="P:n">`.
  */
 function placeStreamed(): void {
   for (const part of [...document.querySelectorAll('[hidden][id*="S:"]')]) {
@@ -46,12 +53,114 @@ function placeStreamed(): void {
   }
 }
 
-export async function readPage(): Promise<{ payload?: string; error?: string }> {
+/** Stop the page's own timers and frames for good, so what follows sees the same content. Only for a throwaway page. */
+function halt(): void {
+  for (let id = Number(setTimeout(() => undefined, 0)); id > 0; id--) {
+    clearTimeout(id);
+    clearInterval(id);
+  }
+  for (let id = requestAnimationFrame(() => undefined); id > 0; id--) cancelAnimationFrame(id);
+}
+
+type Generics = { faces: { family: string; weight: string; style: string; range: string; url: string }[]; names: Record<string, string> };
+
+/** Give generic font names (`system-ui`, `sans-serif`) the fonts the import will use. Only for a throwaway page. */
+function pinGenerics({ faces, names }: Generics): void {
+  for (const f of faces) document.fonts.add(new FontFace(f.family, `url("${f.url}") format("woff2")`, { weight: f.weight, style: f.style, unicodeRange: f.range }));
+  nameFonts(names);
+}
+
+function nameFonts(names: Generics['names']): void {
+  for (const el of elementsIn(document.documentElement, (e) => e.shadowRoot)) {
+    if (!('style' in el)) continue;
+    const own = getComputedStyle(el).fontFamily;
+    const list = listOf(own);
+    const next = list.map((f) => (Object.hasOwn(names, f.toLowerCase()) ? `"${names[f.toLowerCase()]}"` : f)).join(', ');
+    if (next !== list.join(', ')) (el as HTMLElement).style.setProperty('font-family', next, 'important');
+  }
+}
+
+let rec: Recording | undefined;
+
+/** Playable import: call before the page's own scripts run. */
+export function startRecording(opts: { truth?: boolean } = {}): void {
+  rec = new Recording({ ...opts, unseen: true });
+}
+
+/** Play the page to the end (opening, scrolling, hover, pointer), then read it with what was recorded. `budget` in ms. */
+export async function recordPage(opts: { scripts?: boolean; generics?: Generics; mode: MotionMode; budget: number; hold?: boolean }): Promise<{ payload?: string; text?: number; error?: string; truth?: unknown }> {
+  if (!rec) return { error: 'the page was not being recorded' };
+  const r = rec;
   try {
+    if (!opts.scripts) {
+      placeStreamed();
+      wake();
+    }
+    if (opts.generics) pinGenerics(opts.generics);
+    showAll();
+    const result = await playAll(r, opts.budget);
+    r.log('played');
+    const { payload } = await read('page', {
+      skip: () => false, ask: async () => undefined, onStep: () => undefined, hold: true,
+      scrolled: r.hidden ?? { show: () => () => undefined },
+      onStill: () => {
+        if (opts.generics) nameFonts(opts.generics.names);
+      },
+      motion: () => ({ mode: opts.mode, ...buildRecording(r, result) }),
+    });
+    r.log('read');
+    return { payload, text: document.body.innerText.replace(/\s+/g, ' ').trim().length, ...(r.tell ? { truth: r.truth } : {}) };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+let scrolled: { show(): () => void } | undefined;
+
+/** First half of reading: replace generic fonts and scroll through the page. The daemon then waits for what that loads. */
+export async function openPage(opts: { scripts?: boolean; generics?: Generics } = {}): Promise<void> {
+  if (!opts.scripts) {
     placeStreamed();
     wake();
-    const { payload } = await read('page', { skip: () => false, ask: async () => undefined, onStep: () => undefined });
-    return { payload };
+  }
+  if (opts.generics) pinGenerics(opts.generics);
+  showAll();
+  scrolled = await settlePage();
+}
+
+/** Until the page's scripts stop adding and removing content and the browser has time left over, or `max` ms passed. */
+export function built(max: number): Promise<void> {
+  return new Promise((done) => {
+    let idle = 0;
+    let timer = 0;
+    const finish = () => {
+      watch.disconnect();
+      clearTimeout(timer);
+      clearTimeout(last);
+      cancelIdleCallback(idle);
+      done();
+    };
+    const again = () => {
+      clearTimeout(timer);
+      cancelIdleCallback(idle);
+      timer = setTimeout(() => (idle = requestIdleCallback(finish)), 700);
+    };
+    const watch = new MutationObserver(again);
+    const last = setTimeout(finish, max);
+    watch.observe(document.documentElement, { childList: true, subtree: true });
+    again();
+  });
+}
+
+/** `scripts` = the page's own scripts ran, so what it hides is hidden on purpose. */
+export async function readPage(opts: { scripts?: boolean; /** Leave animations stopped afterwards. */ hold?: boolean; generics?: Generics } = {}): Promise<{ payload?: string; text?: number; error?: string }> {
+  try {
+    const { payload } = await read('page', { skip: () => false, ask: async () => undefined, onStep: () => undefined, ...(scrolled ? { scrolled } : {}), onStill: () => {
+        if (opts.scripts) halt();
+        // What scripts added while the page was scrolled.
+        if (opts.generics) nameFonts(opts.generics.names);
+      }, ...(opts.hold ? { hold: true } : {}) });
+    return { payload, text: document.body.innerText.replace(/\s+/g, ' ').trim().length };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }

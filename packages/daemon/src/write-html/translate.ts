@@ -1,5 +1,5 @@
-// Terjemahan HTML inline-style agen → forest node Lakar. Murni/deterministik; byte gambar data URI dikembalikan
-// sebagai aset tertunda. Tidak ada Chromium, JavaScript, atau jaringan. Keputusan subset mengikuti spec-write-html.
+// Translate inline-style HTML from the agent → Lakar node forest. Pure/deterministic; data URI image bytes are returned
+// as deferred assets. No Chromium, JavaScript, or network. The subset follows spec-write-html.
 import { createHash } from 'node:crypto';
 import { parseFragment, serializeOuter, type DefaultTreeAdapterTypes as P5 } from 'parse5';
 import {
@@ -115,7 +115,7 @@ function rasterAsset(bytes: Buffer, ctx: Ctx): string | undefined {
 const urlOf = (layer: string) => /^url\((['"]?)(.*)\1\)$/s.exec(layer.trim())?.[2];
 
 // ---------------------------------------------------------------------------
-// Teks dan rich text
+// Text and rich text
 // ---------------------------------------------------------------------------
 
 type TStyle = {
@@ -190,7 +190,7 @@ function numberTokenOr(raw: string, type: 'fontWeight' | 'fontSize' | 'lineHeigh
 function textStyleFor(el: El, inherited: TStyle, ctx: Ctx, path: string): TStyle {
   const st = styleOf(el, ctx);
   const out: TStyle = { ...inherited };
-  // Default tag heading/strong/em diterapkan sebelum inline style; inheritance CSS tetap menang bila tidak ditulis.
+  // Default heading/strong/em tags apply before inline style; CSS inheritance still wins when not written.
   if (HEADING_SIZE[el.tagName] !== undefined) {
     out.size = HEADING_SIZE[el.tagName];
     out.weight = 700;
@@ -313,7 +313,7 @@ function collectPieces(node: Child, style: TStyle, ctx: Ctx, path: string, out: 
 }
 
 function flattenPieces(pieces: Piece[]): { content: string; runs: { start: number; length: number; style: Record<string, unknown> }[] } {
-  // Satukan potongan whitespace dengan benar, lalu tulis run hanya untuk rentang yang berbeda dari gaya dasar.
+  // Join whitespace pieces correctly, then write runs only for ranges that differ from the base style.
   let content = '';
   const spans: { start: number; end: number; style: TStyle }[] = [];
   for (const piece of pieces) {
@@ -371,7 +371,7 @@ function makeText(el: El, inherited: TStyle, ctx: Ctx, path: string): WriteNode 
   const pieces: Piece[] = [];
   for (const c of el.childNodes) collectPieces(c, base, ctx, path, pieces);
   const flat = flattenPieces(pieces);
-  if (!flat.content) throw new WriteHtmlError(`elemen ${path} tidak berisi teks`);
+  if (!flat.content) throw new WriteHtmlError(`element ${path} contains no text`);
   const node: ImportedNode = { type: 'text', name: textName(flat.content), content: flat.content, size: base.size ?? 16 };
   if (TAGS.has(el.tagName)) node.tag = el.tagName;
   if (base.family !== undefined && base.family !== DEFAULT_FAMILY) node.family = base.family;
@@ -390,7 +390,7 @@ function makeText(el: El, inherited: TStyle, ctx: Ctx, path: string): WriteNode 
 }
 
 // ---------------------------------------------------------------------------
-// Box, layout, paint, efek
+// Box, layout, paint, effects
 // ---------------------------------------------------------------------------
 
 function applySizing(node: ImportedNode, st: StyleData, ctx: Ctx, path: string): void {
@@ -432,7 +432,7 @@ function marginsOf(el: El, ctx: Ctx): [number, number, number, number] | undefin
       vals[side] = n;
     }
   }
-  // Tidak ada deklarasi margin sama sekali = nol; deklarasi yang ada tetapi tidak terurai → undefined.
+  // No margin declaration at all = zero; declarations present but unparsable → undefined.
   return vals.map((v) => v ?? 0) as [number, number, number, number];
 }
 
@@ -538,7 +538,7 @@ function applyLayout(node: ImportedNode, el: El, st: StyleData, ctx: Ctx, path: 
     }
   }
 
-  // Padding shorthand dan longhand diproses berurutan kaskade sederhana.
+  // Padding shorthand and longhand are processed in order of a simple cascade.
   const pad: (number | TokenRef | undefined)[] = [undefined, undefined, undefined, undefined];
   let padSeen = false;
   for (const entry of st.entries) {
@@ -577,7 +577,7 @@ function applyPaint(node: ImportedNode, st: StyleData, ctx: Ctx, path: string): 
   }
   const bg = take(st, 'background');
   if (bg !== undefined) {
-    // Shorthand aman v1: satu warna atau satu gradien/url sederhana. Bentuk multi-layer/position kompleks dilaporkan.
+    // Safe v1 shorthand: one colour or one simple gradient/url. Complex multi-layer/position forms are reported.
     const trimmed = bg.trim();
     if (/^(linear|conic)-gradient\(/.test(trimmed)) {
       const g = gradientValue(trimmed, ctx.tokens);
@@ -636,7 +636,7 @@ function applyPaint(node: ImportedNode, st: StyleData, ctx: Ctx, path: string): 
   consume(st, 'background-position', 'background-origin', 'background-clip', 'background-attachment');
   if (fills.length) node.fills = fills;
 
-  // Border: parsing shorthand sederhana + longhand per sisi.
+  // Border: simple shorthand parsing + per-side longhand.
   const bw: (number | TokenRef | undefined)[] = [undefined, undefined, undefined, undefined];
   const bc: (string | TokenRef | undefined)[] = [undefined, undefined, undefined, undefined];
   const bs: (string | undefined)[] = [undefined, undefined, undefined, undefined];
@@ -668,7 +668,7 @@ function applyPaint(node: ImportedNode, st: StyleData, ctx: Ctx, path: string): 
       const beforeW = bw[side];
       const beforeC = bc[side];
       const beforeS = bs[side];
-      // Terapkan kata-kata hanya ke sisi ini.
+      // Apply the words only to this side.
       for (const p of splitCss(entry.value, ' ')) {
         const len = cssLength(p, ctx.tokens, ctx.report, path, entry.prop);
         if (len !== undefined) bw[side] = len;
@@ -758,8 +758,8 @@ function lengthArg(raw: string | undefined, ctx: Ctx): number | undefined {
 }
 
 /**
- * Urai daftar fungsi transform 2D yang masih punya padanan skema v16. Fungsi scale/skew/3D membuat seluruh
- * transform ditolak (jangan mengambil sebagian secara diam-diam); rotate+translate boleh digabung.
+ * Parse the list of 2D transform functions that still have a schema v16 equivalent. scale/skew/3D functions reject the whole
+ * transform (never silently take part of it); rotate+translate may be combined.
  */
 function transformMatrix2d(raw: string, ctx: Ctx): Mat2 | undefined {
   let m = MAT_IDENTITY;
@@ -805,7 +805,7 @@ function applyPositionAndEffects(node: ImportedNode, st: StyleData, ctx: Ctx, pa
     if (p === 'absolute') absolute = true;
     else if (p === 'fixed' || p === 'sticky') ctx.report.drop('value', 'position', `position:${p} is viewport/scroll dependent and is not supported`, { value: pos, path });
     else if (p === 'relative') {
-      // relative tanpa offset tidak mengubah model; offsetnya butuh layout engine.
+      // relative without offset does not change the model; its offset needs a layout engine.
     } else if (p !== 'static' && p !== 'initial' && p !== 'inherit') ctx.report.drop('value', 'position', 'only absolute, relative, and static positioning are supported', { value: pos, path });
   }
   const left = take(st, 'left');
@@ -987,7 +987,7 @@ function reportAttributes(el: El, ctx: Ctx, path: string): void {
 }
 
 // ---------------------------------------------------------------------------
-// Elemen khusus
+// Special elements
 // ---------------------------------------------------------------------------
 
 function importImage(el: El, ctx: Ctx, path: string, parentLayout?: string): WriteNode | undefined {
@@ -1035,7 +1035,7 @@ function importInlineSvg(el: El, ctx: Ctx, path: string, parentLayout?: string):
   for (const d of imported.dropped) ctx.report.drop(d.kind === 'element' ? 'element' : d.kind === 'attribute' ? 'attribute' : 'value', d.name, 'SVG feature is not supported by the Lakar vector importer', { path });
   const node = imported.node as ImportedNode;
   applyBox(node, el, ctx, path, parentLayout);
-  // Koordinat SVG adalah sistem vektor absolutnya sendiri; jangan ubah frame hasil importer menjadi auto-layout HTML.
+  // SVG coordinates are their own absolute vector system; do not turn the importer's frame into HTML auto-layout.
   if (node.type === 'frame' && !hasDecl(styleOf(el, ctx), 'display')) {
     delete node.layout;
     delete node.gap;
@@ -1065,7 +1065,7 @@ function cloneNode(el: El, ctx: Ctx, path: string): WriteNode | undefined {
   const customName = attr(el, 'layer-name')?.trim();
   if (customName) patch.name = customName.slice(0, PASTE_NAME_MAX);
   applyBox(patch as ImportedNode, el, ctx, path);
-  // Patch clone divalidasi terhadap tipe sumber. Properti layout/paint yang tidak cocok tipe tidak dikirim.
+  // Clone patches are validated against the source type. Layout/paint properties that do not match the type are not sent.
   const allowed: Record<string, Set<string>> = {
     frame: new Set(['name', 'layout', 'gap', 'padding', 'align', 'justify', 'gridTemplateColumns', 'gridTemplateRows', 'columnGap', 'rowGap', 'wrap', 'width', 'height', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'clip', 'position', 'x', 'y', 'fills', 'stroke', 'radius', 'opacity', 'blend', 'blur', 'backdropBlur', 'rotation', 'shadows', 'gridColumn', 'gridRow']),
     rect: new Set(['name', 'width', 'height', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'position', 'x', 'y', 'fills', 'stroke', 'radius', 'opacity', 'blend', 'blur', 'backdropBlur', 'rotation', 'shadows', 'gridColumn', 'gridRow']),
@@ -1091,7 +1091,7 @@ function cloneNode(el: El, ctx: Ctx, path: string): WriteNode | undefined {
 }
 
 // ---------------------------------------------------------------------------
-// Rekursi struktur
+// Structure recursion
 // ---------------------------------------------------------------------------
 
 function childPath(parent: string, el: El, counts: Map<string, number>): string {
@@ -1191,7 +1191,7 @@ function translateElement(el: El, inherited: TStyle, ctx: Ctx, path: string, par
   }
   flushInline();
   if (!children.length && !visualBox(st) && node.width === undefined && node.height === undefined) {
-    // Elemen kosong tanpa geometri tetap menjadi spacer kecil yang terlihat di struktur, bukan dihapus diam-diam.
+    // An empty element without geometry still becomes a small visible spacer in the structure, not silently removed.
     node.width = 0;
     node.height = 0;
   }
@@ -1218,7 +1218,7 @@ function translateTextRoot(node: P5.TextNode, inherited: TStyle, ctx: Ctx, path:
 function fragmentChildren(html: string): Child[] {
   const frag = parseFragment(html, { sourceCodeLocationInfo: false });
   const kids = frag.childNodes.filter((c) => !IGNORED.has(c.nodeName));
-  // Dokumen utuh: buka html/head/body. meta/title/link diabaikan; style/script tetap dilaporkan saat traversal.
+  // Full document: open html/head/body. meta/title/link are ignored; style/script are still reported during traversal.
   if (kids.length === 1 && isEl(kids[0]!) && kids[0]!.tagName === 'html') {
     const htmlEl = kids[0]!;
     const body = htmlEl.childNodes.filter(isEl).find((c) => c.tagName === 'body');
@@ -1237,7 +1237,7 @@ export type ImportWriteHtmlOptions = {
   cloneType?: (id: string) => string | undefined;
 };
 
-/** Parse + terjemahkan HTML. Mengembalikan forest; error hanya untuk input tanpa satu pun node yang dapat dibuat. */
+/** Parse + translate HTML. Returns a forest; error only for input without a single node that can be created. */
 export function importWriteHtml(html: string, opts: ImportWriteHtmlOptions = {}): WriteHtmlImport {
   const report = new Report();
   const ctx: Ctx = {
@@ -1262,6 +1262,6 @@ export function importWriteHtml(html: string, opts: ImportWriteHtmlOptions = {})
     const n = translateElement(c, inherited, ctx, p);
     if (n) roots.push(n);
   }
-  if (!roots.length) throw new WriteHtmlError('HTML tidak menghasilkan satu pun layer yang dapat dibuat');
+  if (!roots.length) throw new WriteHtmlError('HTML produced no layer that can be created');
   return { roots, report: report.finish(), assets: [...ctx.assets.entries()].map(([sha, bytes]) => ({ sha, bytes })) };
 }

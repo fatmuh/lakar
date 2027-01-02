@@ -1,8 +1,8 @@
-// Importer clipboard pen.dev (spec-paste-design-tools): `.pen` adalah pohon objek JSON (id/type per docs
-// pencil.dev). Clipboard menaruh JSON di text/plain — objek tunggal, array, atau {objects|children|layers}.
-// Mapping toleran: tipe .pen dipetakan ke tipe Lakar, properti yang namanya sama dengan shape Lakar
-// diteruskan (name/x/y/width/height/radius/opacity/rotation/layout/gap/padding/fills/stroke/content/align),
-// `fill` string → fills solid, anak lewat `children`. Yang tak dikenal → frame + laporan dropped.
+// pen.dev clipboard importer (spec-paste-design-tools): `.pen` is a JSON object tree (id/type per the
+// pencil.dev docs). The clipboard puts JSON in text/plain: one object, an array, or {objects|children|layers}.
+// Tolerant mapping: .pen types map to Lakar types, properties named like Lakar shapes are
+// passed on (name/x/y/width/height/radius/opacity/rotation/layout/gap/padding/fills/stroke/content/align),
+// a `fill` string → solid fills, children through `children`. Unknown things → frame + a dropped report.
 import type { ImportedNode } from './html.js';
 import type { PasteDropped } from './svg.js';
 
@@ -25,7 +25,7 @@ const PEN_TYPE: Record<string, string> = {
   icon: 'icon',
 };
 
-/** Kunci properti yang aman diteruskan ke ImportedNode (nama identik dengan shape Lakar). */
+/** Property keys that are safe to pass to ImportedNode (names identical to Lakar shapes). */
 const PASS = new Set([
   'width',
   'height',
@@ -59,7 +59,7 @@ const PASS = new Set([
 
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 
-/** text/plain dari clipboard → objek/array .pen, atau undefined kalau bukan JSON pohon node. */
+/** Clipboard text/plain → .pen object/array, or undefined when it is not a node tree in JSON. */
 export function penJsonSource(text: string | undefined): Record<string, unknown>[] | undefined {
   const s = text?.replace(/^﻿/, '').trim();
   if (!s || (s[0] !== '{' && s[0] !== '[')) return undefined;
@@ -73,7 +73,7 @@ export function penJsonSource(text: string | undefined): Record<string, unknown>
   return roots.length ? roots : undefined;
 }
 
-/** Akar pohon: array objek bertipe, atau objek tunggal bertipe, atau {objects|children|layers:[…]}. */
+/** Tree roots: an array of typed objects, one typed object, or {objects|children|layers:[…]}. */
 export function penRoots(parsed: unknown): Record<string, unknown>[] {
   const isNode = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && typeof (v as { type?: unknown }).type === 'string';
   if (Array.isArray(parsed)) return parsed.filter(isNode);
@@ -96,12 +96,12 @@ function mapPen(src: Record<string, unknown>, dropped: Map<string, number>): Imp
     if (!PASS.has(k) || v === undefined || v === null) continue;
     (node as Record<string, unknown>)[k] = v;
   }
-  // `fill` string (warna) → fills solid; paint object/array kompleks diteruskan via PASS.fills.
+  // `fill` string (color) → solid fills; complex paint objects/arrays are passed on through PASS.fills.
   if (typeof src.fill === 'string' && node.fills === undefined) node.fills = [{ type: 'solid', color: src.fill }];
   const kids = Array.isArray(src.children) ? src.children.filter((c): c is Record<string, unknown> => !!c && typeof c === 'object') : [];
   if (kids.length) node.children = kids.map((c) => mapPen(c, dropped));
   if (type === 'text' && typeof node.content !== 'string') node.content = '';
-  // Ukuran non-angka (token/'hug'/'fill') sudah cocok dengan Dimension; angka dibulatkan.
+  // Non-numeric sizes (token/'hug'/'fill') already fit Dimension; numbers are rounded.
   if (num(node.width) !== undefined) node.width = Math.round(node.width as number);
   if (num(node.height) !== undefined) node.height = Math.round(node.height as number);
   return node;
@@ -109,7 +109,7 @@ function mapPen(src: Record<string, unknown>, dropped: Map<string, number>): Imp
 
 export function importPen(jsonText: string, opts: { name?: string } = {}): PenImport {
   const roots = penJsonSource(jsonText);
-  if (!roots?.length) throw new PenImportError('content bukan pohon node .pen (JSON dengan properti type)');
+  if (!roots?.length) throw new PenImportError('content is not a .pen node tree (JSON with a type property)');
   const dropped = new Map<string, number>();
   const built = roots.map((r) => mapPen(r, dropped));
   const root: ImportedNode =

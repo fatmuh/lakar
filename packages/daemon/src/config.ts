@@ -1,5 +1,5 @@
-// Konfigurasi lakard: `~/.config/lakar/config.toml` (path `LAKAR_CONFIG`, opsional) + env `LAKAR_*` (env menang).
-// TOML yang didukung sengaja datar: `kunci = nilai` (string berkutip atau bilangan bulat), komentar `#`.
+// lakard configuration: `~/.config/lakar/config.toml` (path `LAKAR_CONFIG`, optional) + `LAKAR_*` env (env wins).
+// The supported TOML is deliberately flat: `key = value` (quoted string or integer), `#` comments.
 import { existsSync, readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { homedir } from 'node:os';
@@ -8,86 +8,95 @@ import { DEFAULT_TIMEOUT_MS as EXEC_TIMEOUT_DEFAULT_MS, DEFAULT_MEMORY_BYTES as 
 import { DEFAULT_LAKARD_PORT } from '@lakar/schema';
 
 /**
- * Alamat bind default (AD-14, diubah AD-C3): loopback tetap default. `LAKAR_HOST` non-loopback hanya sah bersama
- * `LAKAR_WORKSPACE_TOKEN` (ditolak saat start bila tidak, lihat `assertBindAllowed`).
+ * Default bind address (AD-14, changed by AD-C3): loopback stays the default. A non-loopback `LAKAR_HOST` is only valid
+ * together with `LAKAR_WORKSPACE_TOKEN` (otherwise rejected at start, see `assertBindAllowed`).
  */
 export const HOST = '127.0.0.1' as const;
-/** Panjang minimal `LAKAR_WORKSPACE_TOKEN` (AD-C3). Runner workspace memakai 32 byte acak. */
+/** Minimum length of `LAKAR_WORKSPACE_TOKEN` (AD-C3). The workspace runner uses 32 random bytes. */
 export const WORKSPACE_TOKEN_MIN = 16;
 export const DEFAULT_PORT = DEFAULT_LAKARD_PORT;
-/** Pool render AD-18: jumlah halaman hangat (default, min, maks). */
+/** Render pool AD-18: number of warm pages (default, min, max). */
 export const RENDER_PAGES_DEFAULT = 2;
 export const RENDER_PAGES_MIN = 2;
 export const RENDER_PAGES_MAX = 8;
 const RENDER_TIMEOUT_DEFAULT_MS = 15000;
-/** Anggaran waktu default satu permintaan ekspor unduhan batch. */
+/** Default time budget for one batch download export request. */
 export const EXPORT_DEADLINE_DEFAULT_MS = 25_000;
 
 export type DaemonConfig = {
-  /** Alamat bind (default `HOST`). Non-loopback wajib bersama `workspaceToken` (AD-C3). */
+  /** Bind address (default `HOST`). Non-loopback requires `workspaceToken` too (AD-C3). */
   host: string;
   port: number;
   dataDir: string;
   browsersPath: string;
   execTimeoutMs: number;
   execMemoryBytes: number;
-  /** Batas waktu host per sewa halaman (render + screenshot); antrean dibatasi 2× nilai ini. */
+  /** Host time limit per page lease (render + screenshot); the queue is limited to 2× this value. */
   renderTimeoutMs: number;
-  /** Anggaran waktu total satu batch export-download; baris yang tidak muat dilaporkan aditif. */
+  /** Total time budget of one export-download batch; rows that do not fit are reported additively. */
   exportDeadlineMs: number;
-  /** Jumlah halaman pool render (2..8). */
+  /** Number of render pool pages (2..8). */
   renderPages: number;
-  /** File key Pexels lama (satu baris key; mode 600, milik uid daemon): hanya lookup ref `pexels:` lama. */
+  /** Legacy Pexels key file (one key line; mode 600, owned by the daemon uid): only for old `pexels:` ref lookups. */
   pexelsKeyFile: string;
-  /** File key Unsplash (Access Key; mode 600, milik uid daemon). Tidak ada → penyedia foto Wikimedia → Openverse. */
+  /** Unsplash key file (Access Key; mode 600, owned by the daemon uid). Absent → photo providers Wikimedia → Openverse. */
   unsplashKeyFile: string;
-  /** `utm_source` atribusi Unsplash (samakan dengan nama aplikasi di dashboard Unsplash). */
+  /** `utm_source` of the Unsplash attribution (match the app name in the Unsplash dashboard). */
   unsplashAppName: string;
-  /** Direktori hasil build viewer yang disajikan di `/app/` (default `packages/viewer/dist`). */
+  /** Viewer build directory served at `/app/` (default `packages/viewer/dist`). */
   viewerDir?: string;
   /**
-   * Browser sistem untuk pool render (`chrome`, `msedge`, `auto`). Tidak diset = chromium-headless-shell Lakar di
-   * `browsersPath` (default lama). Aplikasi desktop memakai `auto`: Chrome → Edge → (Linux) chromium sistem.
+   * System browser for the render pool (`chrome`, `msedge`, `auto`). Unset = Lakar's chromium-headless-shell in
+   * `browsersPath` (old default). The desktop app uses `auto`: Chrome → Edge → (Linux) system chromium.
    */
   browserChannel?: BrowserChannel;
-  /** Entry server MCP stdio (`packages/mcp/dist/main.js`) yang ditampilkan di `GET /viewer/connections`. */
+  /**
+   * Run a site's own scripts during Import from URL (`import_scripts`): `auto` (default) only when Chromium's process
+   * sandbox works on this computer, `on` always, `off` never. Scripts never reach the network either way.
+   */
+  importScripts?: ImportScripts;
+  /** MCP stdio server entry (`packages/mcp/dist/main.js`) shown in `GET /viewer/connections`. */
   mcpEntry?: string;
   /**
-   * Runtime Node untuk `command` config MCP di `GET /viewer/connections` (default `process.execPath`). Aplikasi
-   * desktop Windows mengisinya dengan salinan Node di luar direktori instalasi agar sesi agen tidak mengunci
-   * `lakar-node.exe` saat installer memperbarui aplikasi.
+   * Node runtime for the MCP config `command` in `GET /viewer/connections` (default `process.execPath`). The Windows
+   * desktop app sets it to a Node copy outside the install directory so agent sessions do not lock
+   * `lakar-node.exe` while the installer updates the app.
    */
   mcpNode?: string;
-  /** File config yang dibaca (undefined bila tidak ada). */
+  /** Config file that was read (undefined if none). */
   configPath?: string;
   /**
-   * Token workspace cloud (`LAKAR_WORKSPACE_TOKEN`, AD-C3; env saja): bila diset, setiap route kecuali `GET /healthz`
-   * mewajibkan `Authorization: Bearer <token>`. Tidak pernah ditulis ke log atau pesan error.
+   * Cloud workspace token (`LAKAR_WORKSPACE_TOKEN`, AD-C3; env only): when set, every route except `GET /healthz`
+   * requires `Authorization: Bearer <token>`. Never written to logs or error messages.
    */
   workspaceToken?: string;
-  /** Origin publik (`LAKAR_PUBLIC_ORIGIN`, mis. `https://app.lakar.dev`) yang diterima guard Origin tulis `/viewer/*`. */
+  /** Public origin (`LAKAR_PUBLIC_ORIGIN`, e.g. `https://app.lakar.dev`) accepted by the `/viewer/*` write Origin guard. */
   publicOrigin?: string;
-  /** Mode workspace cloud (`LAKAR_CLOUD_WORKSPACE=1`): `/status` `cloud:true`, route khusus desktop → NOT_SUPPORTED. */
+  /** Cloud workspace mode (`LAKAR_CLOUD_WORKSPACE=1`): `/status` `cloud:true`, desktop-only routes → NOT_SUPPORTED. */
   cloudWorkspace?: boolean;
-  /** URL server MCP remote (`LAKAR_MCP_PUBLIC_URL`) yang dilaporkan `/status` sebagai `mcpUrl`. */
+  /** Remote MCP server URL (`LAKAR_MCP_PUBLIC_URL`) reported by `/status` as `mcpUrl`. */
   mcpPublicUrl?: string;
   /**
-   * Identitas build (`LAKAR_BUILD_VERSION`, `LAKAR_BUILD_COMMIT`; env saja, diisi image cloud). `/status` melaporkannya
-   * sebagai `build` (aditif) agar About viewer cloud menampilkan build yang berjalan. Ada hanya bila minimal satu env diset.
+   * Build identity (`LAKAR_BUILD_VERSION`, `LAKAR_BUILD_COMMIT`; env only, set by the cloud image). `/status` reports it
+   * as `build` (additive) so the cloud viewer's About shows the running build. Present only when at least one env is set.
    */
   build?: BuildInfo;
 };
 
-/** Identitas build yang dilaporkan `/status.build`. */
+/** Build identity reported by `/status.build`. */
 export type BuildInfo = { version?: string; commit?: string };
-/** Panjang maksimal nilai `LAKAR_BUILD_*`. */
+/** Maximum length of a `LAKAR_BUILD_*` value. */
 export const BUILD_VALUE_MAX = 64;
 
-/** Nilai `browser_channel` yang valid. */
+/** Valid `browser_channel` values. */
 export const BROWSER_CHANNELS = ['chrome', 'msedge', 'auto'] as const;
 export type BrowserChannel = (typeof BROWSER_CHANNELS)[number];
 
-/** Kunci config.toml → nama env pengganti. */
+/** Valid `import_scripts` values. */
+export const IMPORT_SCRIPTS = ['auto', 'on', 'off'] as const;
+export type ImportScripts = (typeof IMPORT_SCRIPTS)[number];
+
+/** config.toml key → overriding env name. */
 const KEYS = {
   port: 'LAKAR_PORT',
   data_dir: 'LAKAR_DATA_DIR',
@@ -99,6 +108,7 @@ const KEYS = {
   unsplash_key_file: 'LAKAR_UNSPLASH_KEY_FILE',
   unsplash_app_name: 'LAKAR_UNSPLASH_APP_NAME',
   browser_channel: 'LAKAR_BROWSER_CHANNEL',
+  import_scripts: 'LAKAR_IMPORT_SCRIPTS',
   viewer_dir: 'LAKAR_VIEWER_DIR',
   mcp_entry: 'LAKAR_MCP_ENTRY',
   mcp_node: 'LAKAR_MCP_NODE',
@@ -106,13 +116,13 @@ const KEYS = {
 type Key = keyof typeof KEYS;
 
 export const defaultConfigPath = (home = homedir()) => join(home, '.config', 'lakar', 'config.toml');
-/** Default file key Pexels. Key hanya dibaca dari file (bukan env), agar tidak tampil di environment proses. */
+/** Default Pexels key file. The key is only read from a file (not env), so it does not show in the process environment. */
 export const defaultPexelsKeyFile = (home = homedir()) => join(home, '.config', 'lakar', 'pexels-api-key');
-/** Default file key Unsplash (Access Key). Key hanya dibaca dari file (bukan env). */
+/** Default Unsplash key file (Access Key). The key is only read from a file (not env). */
 export const defaultUnsplashKeyFile = (home = homedir()) => join(home, '.config', 'lakar', 'unsplash-access-key');
 export const DEFAULT_UNSPLASH_APP_NAME = 'lakar';
 
-/** Parser TOML datar: `kunci = "str" | 'str' | 123`. Bagian `[x]`, kunci tak dikenal, atau nilai lain → Error. */
+/** Flat TOML parser: `key = "str" | 'str' | 123`. A `[x]` section, unknown key, or other value → Error. */
 export function parseFlatToml(text: string, file: string): Partial<Record<Key, string>> {
   const out: Partial<Record<Key, string>> = {};
   text.split(/\r?\n/).forEach((raw, i) => {
@@ -120,10 +130,10 @@ export function parseFlatToml(text: string, file: string): Partial<Record<Key, s
     const line = raw.trim();
     if (!line || line.startsWith('#')) return;
     const m = /^([A-Za-z0-9_-]+)\s*=\s*(.*)$/.exec(line);
-    if (!m) throw new Error(`${where}: baris tidak dikenal ${JSON.stringify(line)} (hanya "kunci = nilai" datar; kunci: ${Object.keys(KEYS).join(', ')})`);
+    if (!m) throw new Error(`${where}: unrecognized line ${JSON.stringify(line)} (only flat "key = value"; keys: ${Object.keys(KEYS).join(', ')})`);
     const key = m[1]!;
-    if (!(key in KEYS)) throw new Error(`${where}: kunci tak dikenal ${JSON.stringify(key)} (kunci yang dikenal: ${Object.keys(KEYS).join(', ')})`);
-    if (key in out) throw new Error(`${where}: kunci ${key} ditulis dua kali`);
+    if (!(key in KEYS)) throw new Error(`${where}: unknown key ${JSON.stringify(key)} (known keys: ${Object.keys(KEYS).join(', ')})`);
+    if (key in out) throw new Error(`${where}: key ${key} is written twice`);
     let rest = m[2]!;
     let value: string;
     const dq = /^"((?:[^"\\]|\\.)*)"\s*(#.*)?$/.exec(rest);
@@ -132,7 +142,7 @@ export function parseFlatToml(text: string, file: string): Partial<Record<Key, s
     if (dq) value = JSON.parse(`"${dq[1]}"`) as string;
     else if (sq) value = sq[1]!;
     else if (int) value = int[1]!;
-    else throw new Error(`${where}: nilai ${key} tidak valid ${JSON.stringify(rest)} (string berkutip atau bilangan bulat)`);
+    else throw new Error(`${where}: invalid value for ${key} ${JSON.stringify(rest)} (quoted string or integer)`);
     out[key as Key] = value;
   });
   return out;
@@ -140,27 +150,33 @@ export function parseFlatToml(text: string, file: string): Partial<Record<Key, s
 
 function intIn(name: string, raw: string, min: number, max: number): number {
   const n = Number(raw);
-  if (!/^\d+$/.test(raw) || n < min || n > max) throw new Error(`${name} tidak valid: ${JSON.stringify(raw)} (harus ${min}..${max})`);
+  if (!/^\d+$/.test(raw) || n < min || n > max) throw new Error(`invalid ${name}: ${JSON.stringify(raw)} (must be ${min}..${max})`);
   return n;
 }
 
-/** `unsplash_app_name`: huruf kecil, angka, `_`/`-`, 1–64 (dipakai di `utm_source`). */
+/** `unsplash_app_name`: lowercase letters, digits, `_`/`-`, 1–64 (used in `utm_source`). */
 function unsplashAppName(v: { name: string; raw: string } | undefined): string {
   if (!v) return DEFAULT_UNSPLASH_APP_NAME;
-  if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(v.raw)) throw new Error(`${v.name} tidak valid: ${JSON.stringify(v.raw)} (huruf kecil, angka, _ atau -; maks 64)`);
+  if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(v.raw)) throw new Error(`invalid ${v.name}: ${JSON.stringify(v.raw)} (lowercase letters, digits, _ or -; at most 64)`);
   return v.raw;
 }
 
-/** `browser_channel`: kosong → undefined (headless-shell); selain `chrome`/`msedge`/`auto` → Error. */
+/** `browser_channel`: empty → undefined (headless-shell); anything but `chrome`/`msedge`/`auto` → Error. */
 function browserChannel(v: { name: string; raw: string } | undefined): BrowserChannel | undefined {
   if (!v || v.raw === '') return undefined;
   if (!(BROWSER_CHANNELS as readonly string[]).includes(v.raw)) {
-    throw new Error(`${v.name} tidak valid: ${JSON.stringify(v.raw)} (nilai valid: ${BROWSER_CHANNELS.join(', ')}; kosong = chromium-headless-shell Lakar)`);
+    throw new Error(`invalid ${v.name}: ${JSON.stringify(v.raw)} (valid values: ${BROWSER_CHANNELS.join(', ')}; empty = Lakar's chromium-headless-shell)`);
   }
   return v.raw as BrowserChannel;
 }
 
-/** Loopback: `127.0.0.0/8`, `::1` (juga bentuk panjang/berkurung), `localhost`. */
+function importScripts(v: { name: string; raw: string } | undefined): ImportScripts | undefined {
+  if (!v || v.raw === '') return undefined;
+  if (!(IMPORT_SCRIPTS as readonly string[]).includes(v.raw)) throw new Error(`${v.name} is not valid: ${JSON.stringify(v.raw)} (use ${IMPORT_SCRIPTS.join(', ')})`);
+  return v.raw as ImportScripts;
+}
+
+/** Loopback: `127.0.0.0/8`, `::1` (also long/bracketed forms), `localhost`. */
 export function isLoopbackHost(host: string): boolean {
   const h = host.trim().toLowerCase().replace(/^\[(.*)\]$/, '$1');
   if (h === 'localhost' || h === '::1' || h === '0:0:0:0:0:0:0:1') return true;
@@ -169,76 +185,76 @@ export function isLoopbackHost(host: string): boolean {
 }
 
 /**
- * Penjaga bind AD-C3 (dipakai `loadConfig` dan `startDaemon`): bind non-loopback tanpa token workspace → Error;
- * token yang diset harus ≥ `WORKSPACE_TOKEN_MIN` karakter ASCII terlihat. Nilai token tidak pernah dicetak.
+ * AD-C3 bind guard (used by `loadConfig` and `startDaemon`): non-loopback bind without a workspace token → Error;
+ * a set token must be ≥ `WORKSPACE_TOKEN_MIN` visible ASCII characters. The token value is never printed.
  */
 export function assertBindAllowed(config: { host: string; workspaceToken?: string | undefined }): void {
   const token = config.workspaceToken;
   if (token !== undefined) {
-    if (token.length < WORKSPACE_TOKEN_MIN) throw new Error(`LAKAR_WORKSPACE_TOKEN terlalu pendek (minimal ${WORKSPACE_TOKEN_MIN} karakter; isi token tidak dicetak)`);
-    if (!/^[\x21-\x7e]+$/.test(token)) throw new Error('LAKAR_WORKSPACE_TOKEN tidak valid (hanya karakter ASCII terlihat, tanpa spasi; isi token tidak dicetak)');
+    if (token.length < WORKSPACE_TOKEN_MIN) throw new Error(`LAKAR_WORKSPACE_TOKEN is too short (at least ${WORKSPACE_TOKEN_MIN} characters; the token is not printed)`);
+    if (!/^[\x21-\x7e]+$/.test(token)) throw new Error('invalid LAKAR_WORKSPACE_TOKEN (visible ASCII characters only, no spaces; the token is not printed)');
   }
-  if (!config.host.trim()) throw new Error('LAKAR_HOST kosong (default 127.0.0.1)');
+  if (!config.host.trim()) throw new Error('LAKAR_HOST is empty (default 127.0.0.1)');
   if (!isLoopbackHost(config.host) && token === undefined) {
     throw new Error(
-      `bind ke ${config.host} (bukan loopback) ditolak: set LAKAR_WORKSPACE_TOKEN (minimal ${WORKSPACE_TOKEN_MIN} karakter) supaya setiap request wajib Bearer, atau pakai LAKAR_HOST=127.0.0.1`,
+      `bind to ${config.host} (not loopback) rejected: set LAKAR_WORKSPACE_TOKEN (at least ${WORKSPACE_TOKEN_MIN} characters) so every request requires Bearer, or use LAKAR_HOST=127.0.0.1`,
     );
   }
 }
 
-/** Env opsional yang dibaca hanya dari environment (bukan config.toml). */
+/** Optional env read only from the environment (not config.toml). */
 const envValue = (env: NodeJS.ProcessEnv, name: string): string | undefined => {
   const v = env[name];
   return v !== undefined && v !== '' ? v : undefined;
 };
 
 /**
- * `LAKAR_HOST`: hanya alamat IP literal atau `localhost`; kurung IPv6 (`[::1]`) dilepas untuk `listen`. Nama host lain
- * ditolak: URL internal pool render akan memakai nama itu, padahal host-resolver render (`DAEMON_BROWSER_ARGS`)
- * memetakan semua nama selain localhost ke NOTFOUND sehingga pool tidak pernah siap.
+ * `LAKAR_HOST`: only a literal IP address or `localhost`; IPv6 brackets (`[::1]`) are removed for `listen`. Other host
+ * names are rejected: the render pool's internal URL would use that name, while the render host resolver (`DAEMON_BROWSER_ARGS`)
+ * maps every name but localhost to NOTFOUND, so the pool would never be ready.
  */
 function bindHost(raw: string | undefined): string {
   if (raw === undefined) return HOST;
   const h = raw.trim().replace(/^\[(.*)\]$/, '$1');
   if (h.toLowerCase() === 'localhost') return 'localhost';
-  if (isIP(h) === 0) throw new Error(`LAKAR_HOST tidak valid: ${JSON.stringify(raw)} (hanya alamat IP atau localhost, mis. 127.0.0.1, ::1, 0.0.0.0)`);
+  if (isIP(h) === 0) throw new Error(`invalid LAKAR_HOST: ${JSON.stringify(raw)} (only an IP address or localhost, e.g. 127.0.0.1, ::1, 0.0.0.0)`);
   return h;
 }
 
-/** URL http(s) mutlak, atau Error `name tidak valid`. */
+/** Absolute http(s) URL, or Error `invalid name`. */
 function httpUrl(name: string, raw: string): URL {
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
-    throw new Error(`${name} tidak valid: ${JSON.stringify(raw)} (harus URL http:// atau https://)`);
+    throw new Error(`invalid ${name}: ${JSON.stringify(raw)} (must be an http:// or https:// URL)`);
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`${name} tidak valid: ${JSON.stringify(raw)} (harus URL http:// atau https://)`);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`invalid ${name}: ${JSON.stringify(raw)} (must be an http:// or https:// URL)`);
   return url;
 }
 
-/** `LAKAR_PUBLIC_ORIGIN`: origin persis (skema+host+port, tanpa path/query/kredensial) → bentuk kanonik `URL.origin`. */
+/** `LAKAR_PUBLIC_ORIGIN`: an exact origin (scheme+host+port, no path/query/credentials) → canonical `URL.origin`. */
 function publicOrigin(raw: string | undefined): string | undefined {
   if (raw === undefined) return undefined;
   const url = httpUrl('LAKAR_PUBLIC_ORIGIN', raw);
   if (url.pathname !== '/' || url.search || url.hash || url.username || url.password) {
-    throw new Error(`LAKAR_PUBLIC_ORIGIN tidak valid: ${JSON.stringify(raw)} (hanya origin, mis. https://app.lakar.dev — tanpa path, query, atau kredensial)`);
+    throw new Error(`invalid LAKAR_PUBLIC_ORIGIN: ${JSON.stringify(raw)} (origin only, e.g. https://app.lakar.dev — no path, query, or credentials)`);
   }
   return url.origin;
 }
 
-/** `LAKAR_CLOUD_WORKSPACE`: `1`/`true` → aktif, `0`/`false` → mati; nilai lain → Error. */
+/** `LAKAR_CLOUD_WORKSPACE`: `1`/`true` → on, `0`/`false` → off; other values → Error. */
 function cloudWorkspace(raw: string | undefined): boolean {
   if (raw === undefined) return false;
   const v = raw.trim().toLowerCase();
   if (v === '1' || v === 'true') return true;
   if (v === '0' || v === 'false') return false;
-  throw new Error(`LAKAR_CLOUD_WORKSPACE tidak valid: ${JSON.stringify(raw)} (nilai valid: 1, 0, true, false)`);
+  throw new Error(`invalid LAKAR_CLOUD_WORKSPACE: ${JSON.stringify(raw)} (valid values: 1, 0, true, false)`);
 }
 
 /**
- * `LAKAR_BUILD_*`: kosong/whitespace = tidak diset; selain itu harus 1–`BUILD_VALUE_MAX` karakter ASCII terlihat
- * (0x21–0x7E, tanpa spasi) → Error yang menyebut nama env.
+ * `LAKAR_BUILD_*`: empty/whitespace = unset; otherwise it must be 1–`BUILD_VALUE_MAX` visible ASCII characters
+ * (0x21–0x7E, no spaces) → Error naming the env.
  */
 function buildValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
   const raw = env[name];
@@ -246,12 +262,12 @@ function buildValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
   const v = raw.trim();
   if (v === '') return undefined;
   if (v.length > BUILD_VALUE_MAX || !/^[\x21-\x7e]+$/.test(v)) {
-    throw new Error(`${name} tidak valid: ${JSON.stringify(raw)} (hanya karakter ASCII terlihat tanpa spasi, maks ${BUILD_VALUE_MAX})`);
+    throw new Error(`invalid ${name}: ${JSON.stringify(raw)} (visible ASCII characters without spaces only, at most ${BUILD_VALUE_MAX})`);
   }
   return v;
 }
 
-/** Identitas build dari env; undefined bila tidak satu pun diset. */
+/** Build identity from env; undefined when none is set. */
 function buildInfo(env: NodeJS.ProcessEnv): BuildInfo | undefined {
   const version = buildValue(env, 'LAKAR_BUILD_VERSION');
   const commit = buildValue(env, 'LAKAR_BUILD_COMMIT');
@@ -260,8 +276,8 @@ function buildInfo(env: NodeJS.ProcessEnv): BuildInfo | undefined {
 }
 
 /**
- * Baca config. `LAKAR_CONFIG` menunjuk file config (bila diset, file wajib ada); default
- * `~/.config/lakar/config.toml` opsional. Nilai salah atau kunci tak dikenal → Error (gagal start yang jelas).
+ * Read the config. `LAKAR_CONFIG` points at a config file (if set, the file must exist); the default
+ * `~/.config/lakar/config.toml` is optional. Bad value or unknown key → Error (a clear start failure).
  */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
   const home = homedir();
@@ -273,7 +289,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
     file = parseFlatToml(readFileSync(path, 'utf8'), path);
     configPath = path;
   } else if (explicit) {
-    throw new Error(`LAKAR_CONFIG menunjuk file yang tidak ada: ${explicit}`);
+    throw new Error(`LAKAR_CONFIG points at a file that does not exist: ${explicit}`);
   }
   const pick = (key: Key): { name: string; raw: string } | undefined => {
     const fromEnv = env[KEYS[key]];
@@ -286,13 +302,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
   const timeout = pick('render_timeout_ms');
   const exportDeadline = pick('export_deadline_ms');
   const channel = browserChannel(pick('browser_channel'));
+  const scripts = importScripts(pick('import_scripts'));
   const viewerDir = pick('viewer_dir')?.raw;
   const mcpEntry = pick('mcp_entry')?.raw;
   const mcpNode = pick('mcp_node')?.raw;
-  // Cloud mode AD-C3: env saja (bukan kunci config.toml), semuanya opsional; tanpa env = perilaku lama.
+  // Cloud mode AD-C3: env only (not config.toml keys), all optional; without env = old behaviour.
   const workspaceToken = envValue(env, 'LAKAR_WORKSPACE_TOKEN');
-  // Kompatibel mundur (AD-14): tanpa token workspace, LAKAR_HOST diabaikan seperti dulu (host terkunci loopback),
-  // jadi config lama yang kebetulan menyetelnya tetap start. LAKAR_HOST hanya berlaku bersama LAKAR_WORKSPACE_TOKEN.
+  // Backward compatible (AD-14): without a workspace token, LAKAR_HOST is ignored as before (host locked to loopback),
+  // so old configs that happen to set it still start. LAKAR_HOST only applies together with LAKAR_WORKSPACE_TOKEN.
   const host = workspaceToken === undefined ? HOST : bindHost(envValue(env, 'LAKAR_HOST'));
   const origin = publicOrigin(envValue(env, 'LAKAR_PUBLIC_ORIGIN'));
   const cloud = cloudWorkspace(envValue(env, 'LAKAR_CLOUD_WORKSPACE'));
@@ -315,6 +332,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
     unsplashAppName: unsplashAppName(pick('unsplash_app_name')),
     ...(viewerDir ? { viewerDir } : {}),
     ...(channel ? { browserChannel: channel } : {}),
+    ...(scripts ? { importScripts: scripts } : {}),
     ...(mcpEntry ? { mcpEntry } : {}),
     ...(mcpNode ? { mcpNode } : {}),
     ...(configPath ? { configPath } : {}),

@@ -1,13 +1,13 @@
-// Registry font lokal (AD-10): keluarga arketipe DESIGN.md dari paket Fontsource terpin.
-// `{family, weight, style}` → face `/fonts/<id>/<id>-<subset>-<w>-<style>.woff2` (subset latin + latin-ext).
-// Varian yang tidak ada → FONT_MISSING (AD-6: tanpa fallback diam-diam). Tanpa unduhan saat render.
+// Local font registry (AD-10): DESIGN.md archetype families from pinned Fontsource packages.
+// `{family, weight, style}` → face `/fonts/<id>/<id>-<subset>-<w>-<style>.woff2` (latin + latin-ext subsets).
+// Missing variant → FONT_MISSING (AD-6: no silent fallback). No downloads at render time.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FontFaceSource, FontRequest, FontStyle } from '@lakar/render';
 import { LakarError } from '@lakar/schema';
 
-/** Paket Fontsource yang dikenal (dependencies @lakar/daemon, versi persis 5.3.0). */
+/** Known Fontsource packages (@lakar/daemon dependencies, exact version 5.3.0). */
 export const FONT_PACKAGES = [
   'inter',
   'plus-jakarta-sans',
@@ -29,10 +29,10 @@ export type FontFamilyEntry = {
   family: string;
   weights: number[];
   styles: FontStyle[];
-  /** Direktori `files/` paket. */
+  /** The package `files/` directory. */
   dir: string;
   unicodeRange: Record<Subset, string>;
-  /** Nama file woff2 yang boleh disajikan. */
+  /** woff2 file names that may be served. */
   files: Set<string>;
 };
 
@@ -41,10 +41,10 @@ type Metadata = { id: string; family: string; weights: number[]; styles: string[
 export class FontRegistry {
   readonly #byId = new Map<string, FontFamilyEntry>();
   readonly #byFamily = new Map<string, FontFamilyEntry>();
-  /** Paket yang tidak ter-resolve / rusak (untuk `status` story 12). */
+  /** Packages that did not resolve / are broken (for `status` story 12). */
   readonly missing: string[] = [];
 
-  /** Bangun dari `metadata.json` + `unicode.json` paket via `import.meta.resolve`. */
+  /** Built from the package `metadata.json` + `unicode.json` via `import.meta.resolve`. */
   static load(packages: readonly string[] = FONT_PACKAGES): FontRegistry {
     const reg = new FontRegistry();
     for (const id of packages) {
@@ -56,10 +56,10 @@ export class FontRegistry {
         const styles = meta.styles.filter((s): s is FontStyle => s === 'normal' || s === 'italic');
         const files = new Set<string>();
         for (const subset of FONT_SUBSETS) {
-          if (!meta.subsets.includes(subset) || !unicode[subset]) throw new Error(`subset ${subset} tidak ada`);
+          if (!meta.subsets.includes(subset) || !unicode[subset]) throw new Error(`subset ${subset} is missing`);
           for (const w of meta.weights) for (const s of styles) files.add(`${meta.id}-${subset}-${w}-${s}.woff2`);
         }
-        for (const f of files) if (!existsSync(join(dir, f))) throw new Error(`file ${f} tidak ada`);
+        for (const f of files) if (!existsSync(join(dir, f))) throw new Error(`file ${f} is missing`);
         reg.#add({
           id: meta.id,
           family: meta.family,
@@ -81,12 +81,12 @@ export class FontRegistry {
     this.#byFamily.set(e.family.toLowerCase(), e);
   }
 
-  /** Nama keluarga terdaftar. */
+  /** Registered family names. */
   families(): string[] {
     return [...this.#byId.values()].map((e) => e.family);
   }
 
-  /** Keluarga terdaftar beserta bobot dan gaya (pemilih font panel Design viewer). */
+  /** Registered families with weights and styles (font picker of the viewer Design panel). */
   entries(): { family: string; weights: number[]; styles: FontStyle[] }[] {
     return [...this.#byId.values()].map((e) => ({ family: e.family, weights: [...e.weights], styles: [...e.styles] }));
   }
@@ -95,13 +95,19 @@ export class FontRegistry {
     return this.#byFamily.get(family.toLowerCase());
   }
 
-  /** Face untuk setiap request, atau `LakarError FONT_MISSING` (non-retryable). */
+  /** Whether this exact variant is installed. */
+  has(req: FontRequest): boolean {
+    const e = this.entry(req.family);
+    return !!e && e.weights.includes(req.weight) && e.styles.includes(req.style);
+  }
+
+  /** Faces for every request, or `LakarError FONT_MISSING` (non-retryable). */
   resolveFaces(requests: readonly FontRequest[]): FontFaceSource[] {
     const out: FontFaceSource[] = [];
     const missing: { req: FontRequest; e: FontFamilyEntry | undefined }[] = [];
     for (const req of requests) {
       const e = this.entry(req.family);
-      if (!e || !e.weights.includes(req.weight) || !e.styles.includes(req.style)) {
+      if (!e || !this.has(req)) {
         missing.push({ req, e });
         continue;
       }
@@ -119,17 +125,17 @@ export class FontRegistry {
       const what = missing.map(({ req }) => `${req.family} ${req.weight} ${req.style}`).join(', ');
       const variants = missing
         .filter((m) => m.e)
-        .map(({ e }) => `${e!.family} tersedia weight ${e!.weights.join('/')} style ${e!.styles.join('/')}`);
+        .map(({ e }) => `${e!.family} has weights ${e!.weights.join('/')} styles ${e!.styles.join('/')}`);
       const unique = [...new Set(variants)];
-      throw new LakarError('FONT_MISSING', `font tidak tersedia: ${what}`, {
-        hint: [`keluarga terdaftar: ${this.families().join(', ')}`, ...unique].join('; ') + '. Pakai salah satu varian itu (default Inter 400 normal).',
+      throw new LakarError('FONT_MISSING', `font not available: ${what}`, {
+        hint: [`registered families: ${this.families().join(', ')}`, ...unique].join('; ') + '. Use one of those variants (default Inter 400 normal).',
         retryable: false,
       });
     }
     return out;
   }
 
-  /** Path file woff2 untuk disajikan, hanya untuk id terdaftar + nama file valid yang ada di registry. */
+  /** woff2 file path to serve, only for a registered id + valid file name present in the registry. */
   filePath(id: string, file: string): string | undefined {
     const e = this.#byId.get(id);
     if (!e || !FILE_PATTERN.test(file) || !e.files.has(file)) return undefined;

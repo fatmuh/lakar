@@ -1,5 +1,5 @@
-// Tool MCP fix_check (spec-check-autofix): registrasi + skema input, body diteruskan ke /viewer/fix-check, output ringkas,
-// error daemon, dan kalimat instruksi server.
+// fix_check MCP tool (spec-check-autofix): registration + input schema, body forwarded to /viewer/fix-check, compact output,
+// daemon errors, and the server instruction sentence.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
@@ -42,7 +42,7 @@ beforeAll(async () => {
     };
     if (req.url === '/sessions') return send(200, { ok: true, data: { sessionId: 's1', version: LAKAR_VERSION, schemaVersion: SCHEMA_VERSION } });
     if (req.url === '/viewer/fix-check') {
-      if (body.boardId === 'Zzzzzzzz') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'board Zzzzzzzz tidak ada di dokumen a', hint: 'pakai ID board', retryable: false } });
+      if (body.boardId === 'Zzzzzzzz') return send(404, { ok: false, error: { code: 'NOT_FOUND', message: 'board Zzzzzzzz is not in document a', hint: 'use a board ID', retryable: false } });
       return send(200, { ok: true, data: { docId: 'Dddddddd', slug: 'a', ...DATA } });
     }
     send(404, {});
@@ -61,18 +61,18 @@ async function connect() {
 }
 
 describe('fix_check (MCP)', () => {
-  it('terdaftar dengan skema {boardId?, codes?, suggestions?, dryRun?}; deskripsi menyebut satu rev dan alasan skipped', async () => {
+  it('registered with schema {boardId?, codes?, suggestions?, dryRun?}; the description names one rev and the skipped reasons', async () => {
     const c = await connect();
     const tool = (await c.listTools()).tools.find((t) => t.name === 'fix_check')!;
     expect(Object.keys((tool.inputSchema as any).properties).sort()).toEqual(['boardId', 'codes', 'dryRun', 'suggestions']);
     expect((tool.inputSchema as any).required ?? []).toEqual([]);
     expect(tool.description).toBe(FIX_CHECK_DESCRIPTION);
-    expect(FIX_CHECK_DESCRIPTION).toContain('satu rev (satu langkah undo');
+    expect(FIX_CHECK_DESCRIPTION).toContain('one rev (one undo step');
     expect(FIX_CHECK_DESCRIPTION).toMatch(/stale.*token.*conflict.*invalid/);
     expect(SERVER_INSTRUCTIONS).toContain('fix_check');
   });
 
-  it('argumen diteruskan apa adanya (tanpa undefined); output ringkas: kepala, diterapkan, dilewati, sisa + saran', async () => {
+  it('arguments are forwarded as they are (without undefined); compact output: header, applied, skipped, remaining + suggestions', async () => {
     const c = await connect();
     seen.length = 0;
     const r = await c.callTool({ name: 'fix_check', arguments: { codes: ['LC-30'], suggestions: true } });
@@ -80,15 +80,15 @@ describe('fix_check (MCP)', () => {
     const text = (r.content as any)[0].text as string;
     expect(text).toBe(formatFixCheck(DATA));
     expect(text.split('\n')).toEqual([
-      'fix_check rev 7: 1 diterapkan, 1 dilewati; sesudah: 1 error (1 gerbang), 0 warning',
-      'diterapkan · fix · LC-30 · Jam (Tttt0001) · Fix punctuation',
-      'dilewati · stale · LC-29 · Tipis (Tttt0002) · Weight 400 · target Tttt0002 changed since the check',
-      'sisa · error·gerbang · LC-05 · Kecil (Tttt0003) · size 10px · ≥ 12 · saran: Size 12',
+      'fix_check rev 7: 1 applied, 1 skipped; after: 1 error (1 gate), 0 warning',
+      'applied · fix · LC-30 · Jam (Tttt0001) · Fix punctuation',
+      'skipped · stale · LC-29 · Tipis (Tttt0002) · Weight 400 · target Tttt0002 changed since the check',
+      'remaining · error·gate · LC-05 · Kecil (Tttt0003) · size 10px · ≥ 12 · suggestion: Size 12',
     ]);
-    expect(formatFixCheck({ ...DATA, dryRun: true }).split('\n')[0]).toContain('(dryRun: tidak di-commit)');
+    expect(formatFixCheck({ ...DATA, dryRun: true }).split('\n')[0]).toContain('(dryRun: not committed)');
   });
 
-  it('kode tool tak dikenal ditolak skema; error daemon → isError dengan kode', async () => {
+  it('unknown tool codes are rejected by the schema; daemon error → isError with the code', async () => {
     const c = await connect();
     const nf = await c.callTool({ name: 'fix_check', arguments: { boardId: 'Zzzzzzzz' } });
     expect(nf.isError).toBe(true);

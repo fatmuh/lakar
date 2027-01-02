@@ -1,22 +1,22 @@
-// Model murni manajer Variables (paritas Figma "Local variables"): Collections dan Groups diturunkan dari nama token
-// bertitik — segmen pertama = collection, segmen tengah = group (bisa bertingkat), segmen terakhir = variabel.
-// `dimension.spacing.4` → collection "Dimension", group "Spacing", variabel "4". Token satu segmen (`primary`)
-// berada di collection tanpa nama ("Ungrouped"). Tanpa skema baru: rename collection/group = `renameToken` massal.
+// Pure model of the Variables manager (Figma "Local variables" parity): Collections and Groups are derived from dotted
+// token names — first segment = collection, middle segments = group (may be nested), last segment = variable.
+// `dimension.spacing.4` → collection "Dimension", group "Spacing", variable "4". A single segment token (`primary`)
+// is in the unnamed collection ("Ungrouped"). No new schema: renaming a collection/group = a bulk `renameToken`.
 import type { DocOp } from '@lakar/schema';
 import { tokenNameError, type Built, type TokenDefLike, type TokenMap } from './themeModel.js';
 
-/** Kunci collection token (`''` = tanpa collection). */
+/** Collection key of a token (`''` = no collection). */
 export const collectionOf = (name: string): string => (name.includes('.') ? name.slice(0, name.indexOf('.')) : '');
-/** Path group di dalam collection (`''` = langsung di collection). */
+/** Group path inside the collection (`''` = directly in the collection). */
 export function groupOf(name: string): string {
   const segs = name.split('.');
   if (segs.length <= 2) return '';
   return segs.slice(1, -1).join('.');
 }
-/** Nama tampil variabel (segmen terakhir). */
+/** Variable display name (last segment). */
 export const leafOf = (name: string): string => name.slice(name.lastIndexOf('.') + 1);
 
-/** Label tampil segmen: huruf pertama kapital, `-` → spasi ("font-size" → "Font size"). */
+/** Segment display label: first letter capitalized, `-` → space ("font-size" → "Font size"). */
 export const segLabel = (seg: string): string => (seg ? seg.charAt(0).toUpperCase() + seg.slice(1).replace(/-/g, ' ') : 'Ungrouped');
 /** Label path group: "font.size" → "Font / Size". */
 export const groupLabel = (group: string): string => group.split('.').map(segLabel).join(' / ');
@@ -29,7 +29,7 @@ export type GroupRow = {
   count: number;
 };
 
-/** Daftar collection (urut abjad, "Ungrouped" terakhir) + collection kosong lokal (`extra`). */
+/** Collection list (alphabetical, "Ungrouped" last) + local empty collections (`extra`). */
 export function collections(tokens: TokenMap = {}, extra: readonly string[] = []): CollectionRow[] {
   const counts = new Map<string, number>();
   for (const name of Object.keys(tokens)) counts.set(collectionOf(name), (counts.get(collectionOf(name)) ?? 0) + 1);
@@ -39,7 +39,7 @@ export function collections(tokens: TokenMap = {}, extra: readonly string[] = []
     .map(([key, count]) => ({ key, label: segLabel(key), count }));
 }
 
-/** Group dalam `collection` sebagai pohon datar (induk sebelum anak, `depth` untuk indentasi), dengan jumlah. */
+/** Groups in `collection` as a flat tree (parent before child, `depth` for indentation), with counts. */
 export function groups(tokens: TokenMap = {}, collection: string): GroupRow[] {
   const counts = new Map<string, number>();
   for (const name of Object.keys(tokens)) {
@@ -66,8 +66,8 @@ export type VariableSection = {
 };
 
 /**
- * Variabel collection (opsional terbatas pada `group` beserta sub-group-nya), dikelompokkan per group (urutan: tanpa
- * group dulu, lalu abjad); `search` mencocokkan nama penuh tanpa beda huruf besar.
+ * Variables of a collection (optionally limited to `group` and its subgroups), grouped by group (order: no
+ * group first, then alphabetical); `search` matches the full name case-insensitively.
  */
 export function sections(tokens: TokenMap = {}, collection: string, group: string | undefined, search = ''): VariableSection[] {
   const q = search.trim().toLowerCase();
@@ -90,11 +90,11 @@ export function sections(tokens: TokenMap = {}, collection: string, group: strin
     }));
 }
 
-/** Nama token penuh dari collection + group + nama variabel. */
+/** Full token name from collection + group + variable name. */
 export const joinName = (collection: string, group: string, leaf: string): string =>
   [collection, ...(group ? group.split('.') : []), leaf].filter(Boolean).join('.');
 
-/** Nama variabel baru unik di collection/group: `new`, `new-2`, … */
+/** New unique variable name in the collection/group: `new`, `new-2`, … */
 export function newVariableName(tokens: TokenMap = {}, collection: string, group: string): string {
   let name = joinName(collection, group, 'new');
   for (let i = 2; Object.hasOwn(tokens, name); i++) name = joinName(collection, group, `new-${i}`);
@@ -102,8 +102,8 @@ export function newVariableName(tokens: TokenMap = {}, collection: string, group
 }
 
 /**
- * Ganti prefiks nama (rename collection atau group): `renameToken` untuk setiap token di bawah `from` (segmen utuh)
- * menjadi `to`; satu commit. Nama hasil tidak sah/bentrok → error.
+ * Change a name prefix (rename collection or group): `renameToken` for every token under `from` (whole segments)
+ * to `to`; one commit. Invalid/clashing result names → error.
  */
 export function renamePrefixOps(tokens: TokenMap = {}, from: string, to: string, what: 'collection' | 'group'): Built {
   const next = to.trim();

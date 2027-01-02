@@ -1,5 +1,5 @@
-// Persepsi baca-saja (spec-perceptual-parity): /viewer/computed-styles, /viewer/find-nodes, /viewer/tokens,
-// dan peningkatan /pages/tree (format/maxNodes/stats/marker instance+virtual). RenderPort palsu.
+// Read-only perception (spec-perceptual-parity): /viewer/computed-styles, /viewer/find-nodes, /viewer/tokens,
+// and the /pages/tree upgrade (format/maxNodes/stats/instance+virtual markers). Fake RenderPort.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,7 @@ import { buildServer, loadConfig } from './index.js';
 
 const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-test/unsplash-access-key', pexelsKeyFile: '/nonexistent/lakar-test/pexels-api-key' };
 
-/** Measure palsu: kotak deterministik per node berdasarkan urutan. */
+/** Fake measure: deterministic box per node by order. */
 const fakeRender = {
   screenshot: async () => new Uint8Array(),
   measure: async (doc: any, boardId: string) => {
@@ -56,7 +56,7 @@ async function setup() {
   return { ...daemon, post, session, create, ops, open };
 }
 
-/** Fixture: master komponen Card (teks T ber-token warna, radius ber-token) + instance dengan prop title + teks biasa. */
+/** Fixture: Card component master (text T with colour token, radius token) + instance with title prop + plain text. */
 async function fixture(t: Awaited<ReturnType<typeof setup>>, slug: string) {
   const r1 = await t.ops(slug, [
       { op: 'setTokens', tokens: { 'colors.brand': { type: 'color', value: '#0057FF', modes: { dark: '#88AAFF' } }, 'radius.md': { type: 'radius', value: 12 } } },
@@ -66,7 +66,7 @@ async function fixture(t: Awaited<ReturnType<typeof setup>>, slug: string) {
       { op: 'add', parentId: '@m', node: { type: 'text', name: 'Title', content: 'Default title', color: { $token: 'colors.brand' }, size: 20 }, ref: 't' },
       { op: 'add', parentId: '@b', node: { type: 'text', name: 'Plain note', content: 'Just a note', size: 14 }, ref: 'p' },
   ]);
-  // Fase dua dengan ID minted nyata: ref @… tidak disubstitusi di dalam binds/props instance.
+  // Phase two with real minted IDs: @… refs are not substituted inside instance binds/props.
   const r2 = await t.ops(slug, [
       { op: 'setComponent', id: r1.refs.m, component: { props: [{ name: 'title', type: 'text', default: 'Default title', binds: [{ nodeId: r1.refs.t, prop: 'content' }] }], slots: [] } },
       { op: 'add', parentId: r1.refs.b, node: { type: 'instance', name: 'Card instance', componentId: r1.refs.m, props: { title: 'Custom hello' } }, ref: 'i' },
@@ -75,7 +75,7 @@ return { board: r1.refs.b as string, master: r1.refs.m as string, text: r1.refs.
 }
 
 describe('POST /viewer/computed-styles', () => {
-  it('node biasa: nilai efektif + bounds terukur; tanpa tokenSources untuk properti literal', async () => {
+  it('plain node: effective values + measured bounds; no tokenSources for literal properties', async () => {
     const t = await setup();
     const slug = await t.create('Persepsi');
     const f = await fixture(t, slug);
@@ -107,15 +107,15 @@ describe('POST /viewer/computed-styles', () => {
     expect(r.statusCode, r.body).toBe(200);
     const d = r.json().data;
     const [rootInst, inner] = d.nodes;
-    // Root instance: component context + propCount di tree tidak, tetapi component.instanceId ada.
+    // Instance root: component context + propCount not in the tree, but component.instanceId is.
     expect(rootInst.address).toBe(f.inst);
     expect(rootInst.component.instanceId).toBe(f.inst);
     expect(rootInst.component.componentName).toBe('Card');
-    // Nilai efektif radius dari token radius.md.
+    // Effective radius from token radius.md.
     expect(rootInst.node.radius).toBe(12);
     expect(rootInst.tokenSources.radius.token).toBe('radius.md');
     expect(rootInst.tokenSources.radius.value).toBe(12);
-    // Anak virtual: alamat komposit, prop title ter-apply, warna dari token.
+    // Virtual child: composite address, title prop applied, colour from token.
     expect(inner.address).toBe(`${f.inst}/${f.text}`);
     expect(inner.virtual).toBe(true);
     expect(inner.id).toBe(f.text);
@@ -124,11 +124,11 @@ describe('POST /viewer/computed-styles', () => {
     expect(inner.tokenSources.color.token).toBe('colors.brand');
     expect(inner.tokenSources.color.value).toBe('#0057FF');
     expect(inner.component.componentId).toBe(f.master);
-    // Tanpa bounds saat includeBounds:false.
+    // No bounds when includeBounds:false.
     expect(inner.bounds).toBeUndefined();
   });
 
-  it('mode paksa dark: tokenSources dan nilai efektif mengikuti mode dark', async () => {
+  it('forced dark mode: tokenSources and effective values follow dark mode', async () => {
     const t = await setup();
     const slug = await t.create('Persepsi3');
     const f = await fixture(t, slug);
@@ -143,7 +143,7 @@ describe('POST /viewer/computed-styles', () => {
     expect(n.tokenSources.color.baseValue).toBe('#0057FF');
   });
 
-  it('missing: sebagian id tidak ada → missing; semua tidak ada → NOT_FOUND 404', async () => {
+  it('missing: some ids absent → missing; all absent → NOT_FOUND 404', async () => {
     const t = await setup();
     const slug = await t.create('Persepsi4');
     const f = await fixture(t, slug);
@@ -157,7 +157,7 @@ describe('POST /viewer/computed-styles', () => {
     expect(all.json().error.code).toBe('NOT_FOUND');
   });
 
-  it('validasi: ids kosong/lebih 20/field asing → VALIDATION 400', async () => {
+  it('validation: empty/over 20 ids/foreign field → VALIDATION 400', async () => {
     const t = await setup();
     const slug = await t.create('Persepsi5');
     const f = await fixture(t, slug);
@@ -187,7 +187,7 @@ describe('POST /viewer/find-nodes', () => {
     expect(d.query.text).toBe('note');
   });
 
-  it('token usage: node virtual dalam instance ikut cocok dengan alamat komposit', async () => {
+  it('token usage: virtual nodes inside instances match with composite addresses', async () => {
     const t = await setup();
     const slug = await t.create('Find2');
     const f = await fixture(t, slug);
@@ -197,7 +197,7 @@ describe('POST /viewer/find-nodes', () => {
     expect(r.statusCode, r.body).toBe(200);
     const d = r.json().data;
     const addrs = d.nodes.map((n: any) => n.address);
-    // Master Tttttt01 dan salinan virtual Iiiiiii1/Tttttt01 sama-sama mereferensikan token.
+    // Master Tttttt01 and the virtual copy Iiiiiii1/Tttttt01 both reference the token.
     expect(addrs).toContain(f.text);
     expect(addrs).toContain(`${f.inst}/${f.text}`);
     const virt = d.nodes.find((n: any) => n.address === `${f.inst}/${f.text}`);
@@ -205,7 +205,7 @@ describe('POST /viewer/find-nodes', () => {
     expect(virt.matched.some((m: string) => m.startsWith('token:'))).toBe(true);
   });
 
-  it('styles exact pada nilai resolved + type filter + scope within instance', async () => {
+  it('exact styles on resolved values + type filter + scope within instance', async () => {
     const t = await setup();
     const slug = await t.create('Find3');
     const f = await fixture(t, slug);
@@ -215,11 +215,11 @@ describe('POST /viewer/find-nodes', () => {
     expect(byStyle.json().data.total).toBeGreaterThanOrEqual(2);
     const byType = await t.post('/viewer/find-nodes', { styles: { color: '#0057FF' }, type: 'text', within: f.inst }, s);
     const scoped = byType.json().data;
-    // Scope instance: hanya salinan di dalam instance, bukan master.
+    // Instance scope: only the copy inside the instance, not the master.
     expect(scoped.nodes.map((n: any) => n.address)).toEqual([`${f.inst}/${f.text}`]);
   });
 
-  it('props matcher melihat {$token} mentah; tanpa kriteria → VALIDATION', async () => {
+  it('props matcher sees the raw {$token}; no criteria → VALIDATION', async () => {
     const t = await setup();
     const slug = await t.create('Find4');
     const f = await fixture(t, slug);
@@ -232,7 +232,7 @@ describe('POST /viewer/find-nodes', () => {
     expect((await t.post('/viewer/find-nodes', {}, s)).statusCode).toBe(400);
   });
 
-  it('limit memotong nodes tetapi total penuh + truncated:true', async () => {
+  it('limit cuts nodes but total stays full + truncated:true', async () => {
     const t = await setup();
     const slug = await t.create('Find5');
     const f = await fixture(t, slug);
@@ -247,11 +247,11 @@ describe('POST /viewer/find-nodes', () => {
 });
 
 describe('POST /viewer/tokens', () => {
-  it('daftar token + modes; uses menghitung referensi di master, instance, dan node biasa', async () => {
+  it('token list + modes; uses counts references in masters, instances, and plain nodes', async () => {
     const t = await setup();
     const slug = await t.create('Tokens1');
     const f = await fixture(t, slug);
-    // Node biasa memakai token juga.
+    // Plain nodes use tokens too.
     await t.ops(slug, [{ op: 'update', id: f.plain, patch: { color: { $token: 'colors.brand' } } }]);
     const s = await t.session();
     await t.open(s, slug);
@@ -273,7 +273,7 @@ describe('POST /viewer/tokens', () => {
     expect(radius.uses.nodes.some((u: any) => u.nodeId === f.master)).toBe(true);
   });
 
-  it('token tak terpakai tetap muncul dengan count 0; type filter membatasi', async () => {
+  it('unused tokens still show with count 0; type filter limits', async () => {
     const t = await setup();
     const slug = await t.create('Tokens2');
     const f = await fixture(t, slug);
@@ -286,14 +286,14 @@ describe('POST /viewer/tokens', () => {
     const orphan = d.tokens.find((x: any) => x.name === 'colors.orphan');
     expect(orphan.uses.count).toBe(0);
     const brand = d.tokens.find((x: any) => x.name === 'colors.brand');
-    // maxUses 1 memotong daftar tetapi count tetap total.
+    // maxUses 1 cuts the list but count stays total.
     expect(brand.uses.nodes.length).toBeLessThanOrEqual(1);
     expect(brand.uses.count).toBeGreaterThanOrEqual(1);
   });
 });
 
 describe('/pages/tree peningkatan (spec-perceptual-parity P1)', () => {
-  it('kompatibel mundur: input lama {page?, depth?} valid; respons punya children + stats baru', async () => {
+  it('backward compatible: old input {page?, depth?} valid; response has children + new stats', async () => {
     const t = await setup();
     const slug = await t.create('Tree1');
     const f = await fixture(t, slug);
@@ -309,7 +309,7 @@ describe('/pages/tree peningkatan (spec-perceptual-parity P1)', () => {
     expect(d.truncatedReasons).toBeUndefined();
   });
 
-  it('marker instance root + virtual pada node hasil ekspansi', async () => {
+  it('instance root + virtual markers on expanded nodes', async () => {
     const t = await setup();
     const slug = await t.create('Tree2');
     const f = await fixture(t, slug);
@@ -329,13 +329,13 @@ describe('/pages/tree peningkatan (spec-perceptual-parity P1)', () => {
     expect(instRoot.instance.propCount).toBe(1);
     const virt = flat.find((n) => n.id === `${f.inst}/${f.text}`);
     expect(virt.virtual).toBe(true);
-    // Node biasa tanpa marker.
+    // Plain nodes have no marker.
     const plain = flat.find((n) => n.id === f.plain);
     expect(plain.virtual).toBeUndefined();
     expect(plain.instance).toBeUndefined();
   });
 
-  it('format outline: teks indentasi dua spasi + field outline ada; children ringkas', async () => {
+  it('outline format: two-space indented text + outline field; children compact', async () => {
     const t = await setup();
     const slug = await t.create('Tree3');
     const f = await fixture(t, slug);
@@ -349,12 +349,12 @@ describe('/pages/tree peningkatan (spec-perceptual-parity P1)', () => {
     expect(lines.some((l: string) => l.startsWith('  '))).toBe(true);
     expect(lines.some((l: string) => l.includes('instance → Card'))).toBe(true);
     expect(lines.some((l: string) => l.includes('virtual'))).toBe(true);
-    // Children ringkas: board root dengan childCount, tanpa anak bersarang.
+    // Compact children: board roots with childCount, without nested children.
     expect(d.children[0].children).toBeUndefined();
     expect(d.children.some((c: any) => (c.childCount ?? 0) >= 1)).toBe(true);
   });
 
-  it('maxNodes membatasi emisi depth-first dengan truncatedReasons maxNodes', async () => {
+  it('maxNodes limits depth-first emission with truncatedReasons maxNodes', async () => {
     const t = await setup();
     const slug = await t.create('Tree4');
     const f = await fixture(t, slug);
@@ -365,13 +365,13 @@ describe('/pages/tree peningkatan (spec-perceptual-parity P1)', () => {
     expect(d.stats.returnedNodeCount).toBe(2);
     expect(d.truncated).toBe(true);
     expect(d.truncatedReasons).toContain('maxNodes');
-    // stats.nodeCount tetap total penuh.
+    // stats.nodeCount stays the full total.
     expect(d.stats.nodeCount).toBeGreaterThan(2);
   });
 });
 
-describe('get_selection alamat komposit (hygiene spec-perceptual-parity)', () => {
-  it('deep-selection isi instance tidak lagi missing', async () => {
+describe('get_selection composite address (hygiene spec-perceptual-parity)', () => {
+  it('deep selection of instance content is no longer missing', async () => {
     const t = await setup();
     const slug = await t.create('Sel1');
     const f = await fixture(t, slug);
@@ -389,7 +389,7 @@ describe('get_selection alamat komposit (hygiene spec-perceptual-parity)', () =>
   });
 });
 
-/** PUT selection lewat route viewer (memakai instance app dari setup). */
+/** PUT selection through the viewer route (uses the app instance from setup). */
 async function app_put_selection(t: Awaited<ReturnType<typeof setup>>, slug: string, addresses: string[]) {
   const r = await t.app.inject({ method: 'PUT', url: `/viewer/docs/${slug}/selection`, payload: { addresses } });
   return r.statusCode;

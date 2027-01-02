@@ -1,13 +1,13 @@
-// Dialog "Import from URL" (epic adopsi open-pencil story 8, desain section 11): alamat halaman + preset lebar
-// board, lalu daemon mengambil halaman secara eksplisit (anti-SSRF, 15 s/10 MB, tanpa skrip) dan melewatkannya ke
-// pipeline HTML yang sama dengan paste. Pola mengikuti NewFileDialog: Modal (Escape/klik scrim, dikunci saat sibuk).
+// "Import from URL" dialog (epic adopsi open-pencil story 8, design section 11): page address + board width preset,
+// then the daemon explicitly fetches the page (anti-SSRF, 15 s/10 MB, no scripts) and runs it through the
+// same HTML pipeline as paste. Follows the NewFileDialog pattern: Modal (Escape/scrim click, locked while busy).
 import { useState } from 'react';
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { ApiError, type ImportUrlBody } from './api';
-import { IMPORT_PRESETS, IMPORT_STEPS, validPageUrl, type ImportPresetId } from './importUrl';
+import { ApiError, type ImportMotion, type ImportUrlBody } from './api';
+import { IMPORT_PRESETS, IMPORT_STEPS, MOTION_CHOICES, importView, presetWidth, validPageUrl, type ImportPresetId } from './importUrl';
 import { Modal } from './NewFileDialog';
 
-/** Penyebab dari `detailCode` daemon (pesan daemon sendiri ditujukan ke agen). */
+/** Cause from the daemon's `detailCode` (the daemon's own message is meant for agents). */
 const IMPORT_ERRORS: Record<string, string> = {
   URL_BLOCKED: 'This address can’t be imported. Use the public address of the page.',
   URL_TIMEOUT: 'The site took too long to answer. Try again in a moment.',
@@ -27,24 +27,56 @@ export function importErrorText(err: unknown): string {
   return IMPORT_ERRORS[detail] ?? 'This page couldn’t be imported. Try again, or capture it from your browser.';
 }
 
-/** Dialog impor URL: dirender saat dibuka; `onSubmit` dipanggil dengan body route `…/import-url` (pageId = page aktif). */
+/** One choice out of a few cards: a single Tab stop, arrows move choice and focus, Enter submits. */
+function Choice<T extends string>({ label, hint, options, value, disabled, onChange, onEnter }: { label: string; hint: string; options: readonly { id: T; label: string; note: string }[]; value: T; disabled: boolean; onChange: (id: T) => void; onEnter: () => void }) {
+  const key = (e: ReactKeyboardEvent<HTMLButtonElement>, i: number) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      onEnter();
+      return;
+    }
+    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const next = (i + d + options.length) % options.length;
+    onChange(options[next]!.id);
+    (e.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+  };
+  return (
+    <div className="field">
+      <span className="field-label">{label}</span>
+      <div className="presets" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role="radiogroup" aria-label={label}>
+        {options.map((o, i) => (
+          <button key={o.id} type="button" role="radio" aria-checked={value === o.id} tabIndex={value === o.id ? 0 : -1} className={`preset${value === o.id ? ' active' : ''}`} disabled={disabled} onClick={() => onChange(o.id)} onKeyDown={(e) => key(e, i)}>
+            <span className="preset-name">{o.label}</span>
+            <span className="preset-size">{o.note}</span>
+          </button>
+        ))}
+      </div>
+      <p className="field-hint">{hint}</p>
+    </div>
+  );
+}
+
+/** URL import dialog: rendered when opened; `onSubmit` is called with the body of the `…/import-url` route (pageId = active page). */
 export function ImportUrlDialog({
   busy,
   onSubmit,
   onClose,
   onCapture,
 }: {
-  /** Sementara permintaan impor berjalan: field dikunci, langkah progres ditampilkan, Escape/scrim tak menutup. */
+  /** While the import request runs: fields locked, progress steps shown, Escape/scrim do not close. */
   busy: boolean;
-  /** Dipanggil dengan body `POST /viewer/docs/:slug/import-url`; resolve → dialog tutup, reject → error ditampilkan. */
+  /** Called with the body of `POST /viewer/docs/:slug/import-url`; resolve → dialog closes, reject → error shown. */
   onSubmit: (body: Omit<ImportUrlBody, 'pageId'>) => Promise<void>;
-  /** Tutup dialog (unmount). */
+  /** Close the dialog (unmount). */
   onClose: () => void;
-  /** Buka dialog Lakar Capture (spec-browser-capture) sebagai gantinya. */
+  /** Open the Lakar Capture dialog (spec-browser-capture) instead. */
   onCapture?: () => void;
 }) {
   const [url, setUrl] = useState('');
-  const [preset, setPreset] = useState<ImportPresetId>('desktop');
+  const [preset, setPreset] = useState<ImportPresetId>('auto');
+  const [motion, setMotion] = useState<ImportMotion>('static');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -56,10 +88,9 @@ export function ImportUrlDialog({
 
   const doSubmit = () => {
     if (!canSubmit) return;
-    const p = IMPORT_PRESETS.find((x) => x.id === preset) ?? IMPORT_PRESETS[0];
     setError(null);
     setSubmitting(true);
-    void onSubmit({ url: url.trim(), width: p.width, screen: p.screen })
+    void onSubmit({ url: url.trim(), ...importView(preset, window.screen, !!window.matchMedia?.('(prefers-color-scheme: dark)').matches), ...(motion === 'static' ? {} : { motion }) })
       .then(() => onClose())
       .catch((err) => {
         setSubmitting(false);
@@ -70,21 +101,6 @@ export function ImportUrlDialog({
     e.preventDefault();
     doSubmit();
   };
-  // Pola radiogroup seperti NewFileDialog: satu Tab stop (roving tabindex), panah memindah pilihan+fokus, Enter mengirim.
-  const presetKey = (e: ReactKeyboardEvent<HTMLButtonElement>, i: number) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      doSubmit();
-      return;
-    }
-    const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    if (!d) return;
-    e.preventDefault();
-    const next = (i + d + IMPORT_PRESETS.length) % IMPORT_PRESETS.length;
-    setPreset(IMPORT_PRESETS[next]!.id);
-    (e.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
-  };
-
   return (
     <Modal label="Import from URL" onClose={tryClose}>
       <form onSubmit={submit}>
@@ -112,28 +128,16 @@ export function ImportUrlDialog({
           {!error && url.trim() !== '' && !validPageUrl(url) && <p className="field-hint danger">Enter an http(s) page address.</p>}
           {error && <p className="field-hint danger">{error}</p>}
         </div>
-        <div className="field">
-          <span className="field-label">Board width</span>
-          <div className="presets" role="radiogroup" aria-label="Board width">
-            {IMPORT_PRESETS.map((p, i) => (
-              <button
-                key={p.id}
-                type="button"
-                role="radio"
-                aria-checked={preset === p.id}
-                tabIndex={preset === p.id ? 0 : -1}
-                className={`preset${preset === p.id ? ' active' : ''}`}
-                disabled={locked}
-                onClick={() => setPreset(p.id)}
-                onKeyDown={(e) => presetKey(e, i)}
-              >
-                <span className="preset-name">{p.label}</span>
-                <span className="preset-size">{p.width} px</span>
-              </button>
-            ))}
-          </div>
-          <p className="field-hint">Loads the page with its styles and images. Page scripts don’t run, so parts they add are left out.</p>
-        </div>
+        <Choice label="Motion" hint={MOTION_CHOICES.find((m) => m.id === motion)!.hint} options={MOTION_CHOICES} value={motion} disabled={locked} onChange={setMotion} onEnter={doSubmit} />
+        <Choice
+          label="Board width"
+          hint={preset === 'auto' ? 'Loads the page as it looks on your screen, with its images and fonts.' : 'Loads the page at this width, with its images and fonts.'}
+          options={IMPORT_PRESETS.map((p) => ({ id: p.id, label: p.label, note: `${presetWidth(p.id, window.screen)} px` }))}
+          value={preset}
+          disabled={locked}
+          onChange={setPreset}
+          onEnter={doSubmit}
+        />
         {onCapture && !locked && (
           <p className="field-hint">
             Page needs a sign-in or looks wrong?{' '}

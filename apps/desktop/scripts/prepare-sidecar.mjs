@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Siapkan sidecar aplikasi desktop sebelum `tauri build`:
-//   src-tauri/resources/sidecar/{daemon,mcp,viewer}  — hasil `pnpm deploy --prod` (node-linker hoisted, tanpa symlink)
-//   src-tauri/binaries/lakar-node-<target>[.exe]      — runtime Node resmi, SHA256 diverifikasi dengan SHASUMS256.txt
-// Prasyarat: `pnpm build` di root repo (dist daemon, mcp, render, viewer).
-// Pakai: node scripts/prepare-sidecar.mjs [--target <rust-triple>] [--skip-deploy] [--skip-node]
+// Prepare the desktop app sidecar before `tauri build`:
+//   src-tauri/resources/sidecar/{daemon,mcp,viewer}  — output of `pnpm deploy --prod` (node-linker hoisted, no symlinks)
+//   src-tauri/binaries/lakar-node-<target>[.exe]      — official Node runtime, SHA256 checked against SHASUMS256.txt
+// Prerequisite: `pnpm build` in the repo root (dist of daemon, mcp, render, viewer).
+// Usage: node scripts/prepare-sidecar.mjs [--target <rust-triple>] [--skip-deploy] [--skip-node]
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -11,11 +11,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// macOS minimum aplikasi (bundle.macOS.minimumSystemVersion di tauri.conf.json) harus >= minos binary Node ini
-// (`otool -l <node> | grep minos`; Node 26.13.1 darwin-arm64 dan darwin-x64 = 13.5). Naikkan keduanya bersama.
+// The app's minimum macOS (bundle.macOS.minimumSystemVersion in tauri.conf.json) must be >= the minos of this Node binary
+// (`otool -l <node> | grep minos`; Node 26.13.1 darwin-arm64 and darwin-x64 = 13.5). Raise both together.
 const NODE_VERSION =process.env.LAKAR_DESKTOP_NODE_VERSION || '26.13.1';
 
-/** Rust target triple → nama distribusi Node resmi. */
+/** Rust target triple → official Node distribution name. */
 const NODE_DIST = {
   'x86_64-pc-windows-msvc': { platform: 'win-x64', ext: 'zip', bin: 'node.exe' },
   'aarch64-pc-windows-msvc': { platform: 'win-arm64', ext: 'zip', bin: 'node.exe' },
@@ -41,7 +41,7 @@ const flag = (name) => process.argv.includes(name);
 function hostTriple() {
   const out = execFileSync('rustc', ['-vV'], { encoding: 'utf8' });
   const m = /^host:\s*(\S+)/m.exec(out);
-  if (!m) throw new Error('target host tidak terbaca dari `rustc -vV`');
+  if (!m) throw new Error('could not read the host target from `rustc -vV`');
   return m[1];
 }
 
@@ -49,21 +49,21 @@ function log(msg) {
   console.log(`prepare-sidecar: ${msg}`);
 }
 
-/** Jalankan pnpm (Windows butuh shell untuk pnpm.cmd; argumen dikutip karena shell menggabungkannya). */
+/** Run pnpm (Windows needs a shell for pnpm.cmd; arguments are quoted because the shell joins them). */
 function pnpm(args) {
   const win = process.platform === 'win32';
   const argv = win ? args.map((a) => (/[\s"]/.test(a) ? `"${a.replaceAll('"', '\\"')}"` : a)) : args;
   execFileSync('pnpm', argv, { cwd: repoRoot, stdio: 'inherit', shell: win });
 }
 
-/** Buang file yang tidak dibaca daemon saat runtime (menghemat ~60 MB dan ribuan file installer). */
+/** Drop files the daemon never reads at runtime (saves ~60 MB and thousands of installer files). */
 function prune(nodeModules) {
   const lucide = join(nodeModules, 'lucide-static');
   if (existsSync(lucide)) {
     rmSync(join(lucide, 'font'), { recursive: true, force: true });
     rmSync(join(lucide, 'sprite.svg'), { force: true });
-    // Daemon membaca dist/esm/lucide-static.mjs dan me-resolve entry `main` paket (packages/icons/src/data.ts
-    // `packageRoot`); file dist lain dibuang.
+    // The daemon reads dist/esm/lucide-static.mjs and resolves the package's `main` entry (packages/icons/src/data.ts
+    // `packageRoot`); the other dist files are removed.
     const main = JSON.parse(readFileSync(join(lucide, 'package.json'), 'utf8')).main;
     const keep = new Set(['esm/lucide-static.mjs', ...(typeof main === 'string' ? [main.replace(/^\.\//, '').replace(/^dist\//, '')] : [])]);
     const dist = join(lucide, 'dist');
@@ -78,8 +78,8 @@ function prune(nodeModules) {
     };
     if (existsSync(dist)) walk(dist, '');
   }
-  // Shim .bin bisa berupa symlink (tidak dipakai daemon, dan resource Tauri tidak boleh berisi symlink);
-  // metadata pnpm tidak dibutuhkan saat runtime.
+  // .bin shims can be symlinks (the daemon does not use them, and Tauri resources must not contain symlinks);
+  // pnpm metadata is not needed at runtime.
   for (const meta of ['.bin', '.pnpm', '.modules.yaml', '.pnpm-workspace-state-v1.json']) {
     rmSync(join(nodeModules, meta), { recursive: true, force: true });
   }
@@ -95,7 +95,7 @@ function deploy(pkg, name) {
 
 function assertBuilt() {
   for (const rel of ['packages/daemon/dist/main.js', 'packages/mcp/dist/main.js', 'packages/render/dist/index.js', 'packages/viewer/dist/index.html']) {
-    if (!existsSync(join(repoRoot, rel))) throw new Error(`${rel} belum ada; jalankan \`pnpm build\` di root repo dulu`);
+    if (!existsSync(join(repoRoot, rel))) throw new Error(`${rel} does not exist yet; run \`pnpm build\` in the repo root first`);
   }
 }
 
@@ -106,48 +106,48 @@ function prepareResources() {
   deploy('@lakar/daemon', 'daemon');
   deploy('@lakar/mcp', 'mcp');
   cpSync(join(repoRoot, 'packages/viewer/dist'), join(sidecarDir, 'viewer'), { recursive: true });
-  // File skill wajib ikut (packages/skills `files`), kalau tidak read_skill gagal di aplikasi.
+  // The skill files must be included (packages/skills `files`), otherwise read_skill fails in the app.
   if (!existsSync(join(sidecarDir, 'daemon/node_modules/@lakar/skills/skills'))) {
-    throw new Error('file skill tidak ikut ter-deploy (cek "files" di packages/skills/package.json)');
+    throw new Error('the skill files were not deployed (check "files" in packages/skills/package.json)');
   }
 }
 
 async function download(url) {
   const res = await fetch(url, { signal: AbortSignal.timeout(300_000) });
-  if (!res.ok) throw new Error(`unduh ${url} gagal: HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`download of ${url} failed: HTTP ${res.status}`);
   return Buffer.from(await res.arrayBuffer());
 }
 
 async function prepareNode(target) {
   const dist = NODE_DIST[target];
-  if (!dist) throw new Error(`target ${target} tidak didukung (dukungan: ${Object.keys(NODE_DIST).join(', ')})`);
+  if (!dist) throw new Error(`target ${target} is not supported (supported: ${Object.keys(NODE_DIST).join(', ')})`);
   const suffix = target.includes('windows') ? '.exe' : '';
   const outFile = join(binDir, `lakar-node-${target}${suffix}`);
   const marker = `${outFile}.version`;
   if (existsSync(outFile) && existsSync(marker) && readFileSync(marker, 'utf8').trim() === NODE_VERSION) {
-    log(`Node ${NODE_VERSION} untuk ${target} sudah ada`);
+    log(`Node ${NODE_VERSION} for ${target} is already there`);
     return;
   }
   const base = `https://nodejs.org/dist/v${NODE_VERSION}`;
   const archive = `node-v${NODE_VERSION}-${dist.platform}.${dist.ext}`;
-  log(`unduh ${base}/${archive}`);
+  log(`downloading ${base}/${archive}`);
   const sums = (await download(`${base}/SHASUMS256.txt`)).toString('utf8');
   const expected = sums
     .split('\n')
     .map((l) => l.trim().split(/\s+/))
     .find(([, file]) => file === archive)?.[0];
-  if (!expected) throw new Error(`${archive} tidak ada di SHASUMS256.txt`);
+  if (!expected) throw new Error(`${archive} is not in SHASUMS256.txt`);
   const data = await download(`${base}/${archive}`);
   const actual = createHash('sha256').update(data).digest('hex');
-  if (actual !== expected) throw new Error(`SHA256 ${archive} tidak cocok: ${actual} ≠ ${expected}`);
+  if (actual !== expected) throw new Error(`SHA256 mismatch for ${archive}: ${actual} ≠ ${expected}`);
 
   const work = mkdtempSync(join(tmpdir(), 'lakar-node-'));
   try {
     const file = join(work, archive);
     writeFileSync(file, data);
     const inner = `node-v${NODE_VERSION}-${dist.platform}/${dist.bin}`;
-    // tar membaca tar.gz dan tar.xz; di Windows pakai bsdtar bawaan (System32) yang juga membaca zip —
-    // GNU tar dari Git Bash bisa lebih dulu di PATH dan tidak mengenal zip.
+    // tar reads tar.gz and tar.xz; on Windows use the built-in bsdtar (System32), which also reads zip.
+    // GNU tar from Git Bash may come first in PATH and does not know zip.
     const tar = process.platform === 'win32' ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
     execFileSync(tar, ['-xf', archive, inner], { cwd: work, stdio: 'inherit' });
     mkdirSync(binDir, { recursive: true });
@@ -162,4 +162,4 @@ async function prepareNode(target) {
 
 if (!flag('--skip-deploy')) prepareResources();
 if (!flag('--skip-node')) await prepareNode(arg('--target') || hostTriple());
-log('selesai');
+log('done');

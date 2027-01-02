@@ -1,6 +1,6 @@
-// Pemilih ikon (Insert icon / Change icon): ikon milik file ini di atas, lalu hasil cari katalog lewat /icons/search.
-// SVG sendiri ditambahkan dengan tombol, tempel, atau seret ke dialog (spec-custom-icons); "Manage" membuka daftar
-// untuk mengganti nama, mengganti SVG, dan menghapus.
+// Icon picker (Insert icon / Change icon): this file's icons on top, then catalog search results through /icons/search.
+// Own SVGs are added with a button, paste, or drag into the dialog (spec-custom-icons); "Manage" opens a list
+// to rename, replace the SVG, and delete.
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react';
 import type { CustomIcon, DocOp, LakarDocument } from '@lakar/schema';
 import { searchCustomIcons } from '@lakar/schema';
@@ -12,7 +12,7 @@ import { Modal } from './NewFileDialog';
 
 export type PickedIcon = { lib: string; icon: string };
 
-/** Gambar ikon milik file; ikon satu warna mengikuti warna teks. */
+/** File icon image; single color icons follow the text color. */
 export function CustomIconImage({ icon, size }: { icon: CustomIcon; size: number }) {
   return (
     <svg viewBox={icon.viewBox.join(' ')} width={size} height={size} fill="none" overflow="visible" aria-hidden="true" focusable="false">
@@ -53,7 +53,7 @@ export function IconPicker({
 }: {
   title: string;
   doc: LakarDocument;
-  /** false = file hanya bisa dibaca: tanpa tambah dan kelola. */
+  /** false = the file is read only: no add or manage. */
   editable: boolean;
   onPick: (icon: PickedIcon) => void;
   onCommit: (ops: DocOp[], description: string) => Promise<boolean>;
@@ -98,7 +98,7 @@ export function IconPicker({
         }
       }
       setBusy(false);
-      // Ikon baru harus terlihat, bukan tersaring pencarian lama.
+      // A new icon must be visible, not filtered out by an old search.
       setQuery('');
     }
     setNote(importSummary(r));
@@ -240,7 +240,7 @@ export function IconPicker({
   );
 }
 
-/** Daftar kelola: nama (hanya selama belum dipakai), jumlah pemakaian, ganti SVG, hapus. */
+/** Manage list: name (only while unused), usage count, replace SVG, delete. */
 function ManageIcons({ names, icons, usage, onCommit, onNote }: { names: readonly string[]; icons: IconTable; usage: ReadonlyMap<string, number>; onCommit: (ops: DocOp[], description: string) => Promise<boolean>; onNote: (note: Note | undefined) => void }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const replacing = useRef<string | undefined>(undefined);

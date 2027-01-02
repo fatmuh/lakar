@@ -1,223 +1,223 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`laporan (snapshot) > putaran G1: bagian Keputusan G1 menggantikan G0, R3/R7 per prompt, hash per prompt di Versi beku 1`] = `
-"# Putaran 3: Lakar vs pen.dev
+exports[`report (snapshot) > G1 round: the G1 decision section replaces G0, R3/R7 per prompt, hash per prompt in Frozen versions 1`] = `
+"# Round 3: Lakar vs pen.dev
 
-Status: **lengkap**. Tanggal: 2026-11-18T00:00:00.000Z.
+Status: **lengkap**. Date: 2026-11-18T00:00:00.000Z.
 
-Keputusan di laporan ini **sementara, menunggu konfirmasi Adam**.
+The decisions in this report are **provisional, waiting for Adam to confirm**.
 
-## Ringkasan
+## Summary
 
-| Prompt | Waktu Lakar (dtk) | Waktu pen.dev (dtk) | Lakar/pen.dev | Lakar/baseline | Biaya Lakar | Biaya pen.dev | Gerbang Lakar | Total Lakar (maks 16) | Total pen.dev | Daya tarik Lakar | Daya tarik pen.dev | Keputusan |
+| Prompt | Lakar time (s) | pen.dev time (s) | Lakar/pen.dev | Lakar/baseline | Lakar cost | pen.dev cost | Lakar gate | Lakar total (max 16) | pen.dev total | Lakar appeal | pen.dev appeal | Decision |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| B | 120.0 | 130.0 | 0.92 | 0.91 | $0.70 | $0.60 | lolos | 8 | 12 | 2 | 3 | Kalah (sementara, menunggu konfirmasi Adam) |
-| C | 120.0 | 130.0 | 0.92 | – | $0.70 | $0.60 | gagal | 8 | 12 | 2 | 3 | Kalah (sementara, menunggu konfirmasi Adam) |
+| B | 120.0 | 130.0 | 0.92 | 0.91 | $0.70 | $0.60 | pass | 8 | 12 | 2 | 3 | Kalah (provisional, waiting for Adam to confirm) |
+| C | 120.0 | 130.0 | 0.92 | – | $0.70 | $0.60 | fail | 8 | 12 | 2 | 3 | Kalah (provisional, waiting for Adam to confirm) |
 
-## Keputusan G1 (sementara, menunggu konfirmasi Adam)
+## G1 decision (provisional, waiting for Adam to confirm)
 
-Keputusan G1: **tidak dapat diputuskan** (sementara, menunggu konfirmasi Adam). Alasan: prompt A tidak ada di putaran.
+G1 decision: **tidak dapat diputuskan** (provisional, waiting for Adam to confirm). Reason: prompt A missing from the round.
 
-| Prompt | Keputusan | Alasan | Rasio waktu (Lakar/baseline) | Emoji Lakar (a) / (b) / (c) | R3 / R7 | Baseline pen.dev (dtk, biaya, sumber) |
+| Prompt | Decision | Reason | Time ratio (Lakar/baseline) | Lakar emoji (a) / (b) / (c) | R3 / R7 | pen.dev baseline (s, cost, source) |
 |---|---|---|---|---|---|---|
 | B | Kalah | total 8 < 12 − 1 | 0.91 | 0 / 0 / 0 | 1 / 2 | 131.3, –, \`bench/baseline-pendev.json\` |
-| C | Kalah | gerbang gagal: R3/R7 tidak terukur (temuan layout_check tidak ada); waktu tidak terukur | – | 0 / 0 / 0 | tidak terukur | –, –, belum diukur |
+| C | Kalah | gate failed: R3/R7 not measured (no layout_check findings); time not measured | – | 0 / 0 / 0 | not measured | –, –, not measured yet |
 
-Aturan (Lampiran B): putaran dibatalkan → tidak dapat diputuskan; lolos bila ≥ 4 dari 5 prompt (A, B, C, D, E) Setara/Lebih baik, ≥ 1 Lebih baik, emoji Lakar (a)/(b)/(c) = 0 dan rasio waktu ≤ 1.5 di semua prompt; gagal bila ada emoji > 0, rasio > 1.5, atau jumlah itu tidak bisa tercapai lagi; selebihnya (prompt hilang/tidak dapat dinilai yang masih bisa mengubah hasil, waktu/emoji tidak terukur) → tidak dapat diputuskan. Biaya hanya dilaporkan (C8).
+Rules (Lampiran B): cancelled round → "tidak dapat diputuskan" (undecided); "lolos" (pass) when ≥ 4 of 5 prompts (A, B, C, D, E) are Setara/Lebih baik, ≥ 1 Lebih baik, and Lakar emoji (a)/(b)/(c) = 0 and the time ratio ≤ 1.5 on every prompt; "gagal" (fail) when there is emoji > 0, a ratio > 1.5, or those counts can no longer be reached; anything else (a prompt that is missing or cannot be judged and could still change the result, or time/emoji not measured) → "tidak dapat diputuskan". Cost is only reported (C8).
 
-- Gerbang Lakar G1 menambah R3/R7 mekanis: R3 = 2 bila LC-07, LC-11, LC-06 semuanya 0, 1 bila totalnya ≤ 5, 0 bila lebih; R7 = 2 bila 0 error non-gerbang dan ≤ 3 warning struktural (LC-03/LC-13/LC-14/LC-17/LC-18/LC-21), 1 bila ≤ 2 error non-gerbang (ditandai "periksa Adam: false positive?") dan ≤ 8 warning struktural, 0 selebihnya. R3 = 0 atau R7 = 0 → gerbang gagal (Kalah).
-- Keputusan G1 final hanya dari Adam; agen tidak mengonfirmasi atau menutup G1.
+- The Lakar G1 gate adds mechanical R3/R7: R3 = 2 when LC-07, LC-11, LC-06 are all 0, 1 when their total is ≤ 5, 0 above that; R7 = 2 when there are 0 non-gate errors and ≤ 3 structural warnings (LC-03/LC-13/LC-14/LC-17/LC-18/LC-21), 1 when there are ≤ 2 non-gate errors (flagged "Adam to check: false positive?") and ≤ 8 structural warnings, 0 otherwise. R3 = 0 or R7 = 0 → the gate fails (Kalah).
+- Only Adam makes the final G1 decision; an agent never confirms or closes G1.
 
 ## Prompt B
 
-### Waktu dan biaya
+### Time and cost
 
-| Alat | Status | Wall (dtk) | duration_ms | Biaya | Turns | Tool call | Board/frame | Run |
+| Tool | Status | Wall (s) | duration_ms | Cost | Turns | Tool call | Board/frame | Run |
 |---|---|---|---|---|---|---|---|---|
 | Lakar | success | 120.0 | – | $0.70 | 9 | 8 | 390×844 | \`bench/runs/rounds/uji-1/B-lakar\` |
 | pen.dev | success | 130.0 | – | $0.60 | – | – | 390×844 | \`bench/runs/rounds/uji-1/B-pendev\` |
 
-- Rasio Lakar/pen.dev (putaran ini): 0.92
-- Rasio Lakar/median baseline pen.dev (131.3 dtk): 0.91
-- Rasio pen.dev putaran ini/median baseline pen.dev: 0.99 (indikator drift, bukan gerbang)
+- Lakar/pen.dev ratio (this round): 0.92
+- Lakar/pen.dev baseline median ratio (131.3 s): 0.91
+- pen.dev this round/pen.dev baseline median ratio: 0.99 (a drift indicator, not a gate)
 
-### Gerbang G1 Lakar (otomatis)
+### Lakar G1 gate (automatic)
 
-- layout_check harness: gate = 0, error 0, warning 1 (rev 4)
-- Ukuran board: Beranda 390×844 → sesuai
-- Waktu ≤ 1,5 × median baseline: rasio 0.91
-- R3/R7 mekanis (temuan layout_check final per ID aturan): R3 = 1 (LC-07 0, LC-11 0, LC-06 1), R7 = 2 (0 error non-gerbang, 0 warning struktural)
-- Hasil: **lolos**
-- Aturan R3/R7 yang belum ada di katalog dihitung 0 temuan: aturan LC-03/06/07/11/13/14/17/18/21 belum ada di \`G0_RULES\`.
-- Dokumen Lakar: slug \`gerak-beranda\` (dibuka agen: gerak-beranda), salinan \`bench/runs/rounds/uji-1/B-lakar/doc/gerak-beranda.lakar.json\`
+- Harness layout_check: gate = 0, error 0, warning 1 (rev 4)
+- Board size: Beranda 390×844 → matches
+- Time ≤ 1.5 × baseline median: ratio 0.91
+- Mechanical R3/R7 (final layout_check findings per rule ID): R3 = 1 (LC-07 0, LC-11 0, LC-06 1), R7 = 2 (0 non-gate errors, 0 structural warnings)
+- Result: **pass**
+- R3/R7 rules missing from the catalog count as 0 findings: rules LC-03/06/07/11/13/14/17/18/21 are not in \`G0_RULES\` yet.
+- Lakar document: slug \`gerak-beranda\` (opened by the agent: gerak-beranda), copy \`bench/runs/rounds/uji-1/B-lakar/doc/gerak-beranda.lakar.json\`
 
 ### Emoji
 
-| Alat | (a) di input tool_use agen | glyph LC-01b di input (terpisah) | (b) LC-01a / LC-01b layout_check | (c) juri (median, rentang) |
+| Tool | (a) in the agent's tool_use input | LC-01b glyphs in the input (separate) | (b) LC-01a / LC-01b layout_check | (c) judge (median, range) |
 |---|---|---|---|---|
-| Lakar | 0 | 1 | 0 / 0 | 0 (rentang 0) |
-| pen.dev | 2 (🔥) | 0 | tidak dilint (EULA) | 0 (rentang 0) |
+| Lakar | 0 | 1 | 0 / 0 | 0 (range 0) |
+| pen.dev | 2 (🔥) | 0 | not linted (EULA) | 0 (range 0) |
 
-### Reconnect (dilaporkan terpisah, tidak dikurangkan dari waktu)
+### Reconnect (reported separately, not subtracted from the time)
 
-| Alat | Jumlah | ms tool_use→tool_result terdampak | Kejadian |
+| Tool | Count | affected tool_use→tool_result ms | Events |
 |---|---|---|---|
 | Lakar | 0 | 0 | – |
 | pen.dev | 1 | 900 | mcp__pencil__execute (900 ms): error |
 
-### Skor juri (median 3 ulangan)
+### Judge scores (median of 3 repetitions)
 
-Ulangan valid: 2 dari 3. Detail dan bukti: \`bench/score-B.md\`.
+Valid repetitions: 2 of 3. Details and evidence: \`bench/score-B.md\`.
 
-| Kriteria | Lakar | pen.dev |
+| Criterion | Lakar | pen.dev |
 |---|---|---|
-| R1 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R2 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R4 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R5 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R6 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R8 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R9 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R10 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| **Total (jumlah median, maks 16)** | **8** | **12** |
-| **Daya tarik D = R9 + R10 (maks 4)** | **2** | **3** |
-| Slop (juri) | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
+| R1 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R2 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R4 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R5 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R6 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R8 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R9 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R10 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| **Total (sum of medians, max 16)** | **8** | **12** |
+| **Appeal D = R9 + R10 (max 4)** | **2** | **3** |
+| Slop (judge) | 1 (range 2) **Adam to check** | 1.5 (range 1) |
 
-Brief mengikat pen.dev (ukuran frame): sesuai.
+Binding pen.dev brief (frame size): matches.
 
-### Keputusan: **Kalah** (sementara, menunggu konfirmasi Adam)
+### Decision: **Kalah** (provisional, waiting for Adam to confirm)
 
-Alasan: total 8 < 12 − 1.
+Reason: total 8 < 12 − 1.
 
 Strip: \`bench/runs/rounds/uji-1/B-lakar.png\` (390×844, 1 board), pen.dev –
 
 ## Prompt C
 
-### Waktu dan biaya
+### Time and cost
 
-| Alat | Status | Wall (dtk) | duration_ms | Biaya | Turns | Tool call | Board/frame | Run |
+| Tool | Status | Wall (s) | duration_ms | Cost | Turns | Tool call | Board/frame | Run |
 |---|---|---|---|---|---|---|---|---|
 | Lakar | success | 120.0 | – | $0.70 | 9 | 8 | 390×844 | \`bench/runs/rounds/uji-1/B-lakar\` |
 | pen.dev | success | 130.0 | – | $0.60 | – | – | 390×844 | \`bench/runs/rounds/uji-1/B-pendev\` |
 
-- Rasio Lakar/pen.dev (putaran ini): 0.92
-- Rasio Lakar/median baseline pen.dev (– dtk): –
-- Rasio pen.dev putaran ini/median baseline pen.dev: – (indikator drift, bukan gerbang)
+- Lakar/pen.dev ratio (this round): 0.92
+- Lakar/pen.dev baseline median ratio (– s): –
+- pen.dev this round/pen.dev baseline median ratio: – (a drift indicator, not a gate)
 
-### Gerbang G1 Lakar (otomatis)
+### Lakar G1 gate (automatic)
 
-- layout_check harness: gate = 0, error 0, warning 1 (rev 4)
-- Ukuran board: Beranda 390×844 → sesuai
-- Waktu ≤ 1,5 × median baseline: –
-- R3/R7 mekanis (temuan layout_check final per ID aturan): tidak terukur (temuan layout_check tidak ada) → gerbang gagal
-- Hasil: **gagal** (R3/R7 tidak terukur (temuan layout_check tidak ada); waktu tidak terukur)
-- Aturan R3/R7 yang belum ada di katalog dihitung 0 temuan: aturan LC-03/06/07/11/13/14/17/18/21 belum ada di \`G0_RULES\`.
-- Dokumen Lakar: slug \`gerak-beranda\` (dibuka agen: gerak-beranda), salinan \`bench/runs/rounds/uji-1/B-lakar/doc/gerak-beranda.lakar.json\`
+- Harness layout_check: gate = 0, error 0, warning 1 (rev 4)
+- Board size: Beranda 390×844 → matches
+- Time ≤ 1.5 × baseline median: –
+- Mechanical R3/R7 (final layout_check findings per rule ID): not measured (no layout_check findings) → gate fails
+- Result: **fail** (R3/R7 not measured (no layout_check findings); time not measured)
+- R3/R7 rules missing from the catalog count as 0 findings: rules LC-03/06/07/11/13/14/17/18/21 are not in \`G0_RULES\` yet.
+- Lakar document: slug \`gerak-beranda\` (opened by the agent: gerak-beranda), copy \`bench/runs/rounds/uji-1/B-lakar/doc/gerak-beranda.lakar.json\`
 
 ### Emoji
 
-| Alat | (a) di input tool_use agen | glyph LC-01b di input (terpisah) | (b) LC-01a / LC-01b layout_check | (c) juri (median, rentang) |
+| Tool | (a) in the agent's tool_use input | LC-01b glyphs in the input (separate) | (b) LC-01a / LC-01b layout_check | (c) judge (median, range) |
 |---|---|---|---|---|
-| Lakar | 0 | 1 | 0 / 0 | 0 (rentang 0) |
-| pen.dev | 2 (🔥) | 0 | tidak dilint (EULA) | 0 (rentang 0) |
+| Lakar | 0 | 1 | 0 / 0 | 0 (range 0) |
+| pen.dev | 2 (🔥) | 0 | not linted (EULA) | 0 (range 0) |
 
-### Reconnect (dilaporkan terpisah, tidak dikurangkan dari waktu)
+### Reconnect (reported separately, not subtracted from the time)
 
-| Alat | Jumlah | ms tool_use→tool_result terdampak | Kejadian |
+| Tool | Count | affected tool_use→tool_result ms | Events |
 |---|---|---|---|
 | Lakar | 0 | 0 | – |
 | pen.dev | 1 | 900 | mcp__pencil__execute (900 ms): error |
 
-### Skor juri (median 3 ulangan)
+### Judge scores (median of 3 repetitions)
 
-Ulangan valid: 2 dari 3. Detail dan bukti: \`bench/score-C.md\`.
+Valid repetitions: 2 of 3. Details and evidence: \`bench/score-C.md\`.
 
-| Kriteria | Lakar | pen.dev |
+| Criterion | Lakar | pen.dev |
 |---|---|---|
-| R1 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R2 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R4 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R5 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R6 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R8 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R9 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R10 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| **Total (jumlah median, maks 16)** | **8** | **12** |
-| **Daya tarik D = R9 + R10 (maks 4)** | **2** | **3** |
-| Slop (juri) | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
+| R1 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R2 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R4 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R5 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R6 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R8 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R9 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R10 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| **Total (sum of medians, max 16)** | **8** | **12** |
+| **Appeal D = R9 + R10 (max 4)** | **2** | **3** |
+| Slop (judge) | 1 (range 2) **Adam to check** | 1.5 (range 1) |
 
-Brief mengikat pen.dev (ukuran frame): sesuai.
+Binding pen.dev brief (frame size): matches.
 
-### Keputusan: **Kalah** (sementara, menunggu konfirmasi Adam)
+### Decision: **Kalah** (provisional, waiting for Adam to confirm)
 
-Alasan: gerbang gagal: R3/R7 tidak terukur (temuan layout_check tidak ada); waktu tidak terukur.
+Reason: gate failed: R3/R7 not measured (no layout_check findings); time not measured.
 
 Strip: \`bench/runs/rounds/uji-1/B-lakar.png\` (390×844, 1 board), pen.dev –
 
-Biaya juri total: $0.50.
+Total judge cost: $0.50.
 
-## Evaluasi arah
+## Direction review
 
-G1 **tidak dapat diputuskan** (sementara, menunggu konfirmasi Adam). Fakta per prompt:
+G1 **tidak dapat diputuskan** (provisional, waiting for Adam to confirm). Facts per prompt:
 
 - **B** — Kalah: total 8 < 12 − 1.
-  - Gerbang: lolos.
-  - Total: Lakar 8 vs pen.dev 12; daya tarik: Lakar 2 vs pen.dev 3.
-  - R dengan Lakar 0 vs pen.dev 2: tidak ada.
-  - Pelanggaran brief pen.dev: tidak ada.
-  - Rasio waktu Lakar/median baseline: 0.91; Lakar/pen.dev putaran ini: 0.92.
-- **C** — Kalah: gerbang gagal: R3/R7 tidak terukur (temuan layout_check tidak ada); waktu tidak terukur.
-  - Gerbang: gagal (R3/R7 tidak terukur (temuan layout_check tidak ada); waktu tidak terukur).
-  - Total: Lakar 8 vs pen.dev 12; daya tarik: Lakar – vs pen.dev –.
-  - R dengan Lakar 0 vs pen.dev 2: –.
-  - Pelanggaran brief pen.dev: –.
-  - Rasio waktu Lakar/median baseline: –; Lakar/pen.dev putaran ini: 0.92.
+  - Gate: pass.
+  - Total: Lakar 8 vs pen.dev 12; appeal: Lakar 2 vs pen.dev 3.
+  - R with Lakar 0 vs pen.dev 2: none.
+  - pen.dev brief violations: none.
+  - Lakar time/baseline median ratio: 0.91; Lakar/pen.dev this round: 0.92.
+- **C** — Kalah: gate failed: R3/R7 not measured (no layout_check findings); time not measured.
+  - Gate: fail (R3/R7 not measured (no layout_check findings); time not measured).
+  - Total: Lakar 8 vs pen.dev 12; appeal: Lakar – vs pen.dev –.
+  - R with Lakar 0 vs pen.dev 2: –.
+  - pen.dev brief violations: –.
+  - Lakar time/baseline median ratio: –; Lakar/pen.dev this round: 0.92.
 
-- Keputusan G1 final hanya dari Adam; agen tidak mengonfirmasi atau menutup G1.
-- Opsi yang menunggu konfirmasi Adam (agen tidak memilih):
-  1. Perbaiki penyebabnya, lalu putaran resmi baru \`--round 4\` untuk B, C (putaran baru, bukan mengulang run; C8).
-  2. Evaluasi ulang arah editor milik Lakar.
+- Only Adam makes the final G1 decision; an agent never confirms or closes G1.
+- Options for Adam to decide (an agent does not choose):
+  1. Fix the cause, then run a new official round \`--round 4\` for B, C (a new round, not a repeat of the runs; C8).
+  2. Reconsider the direction of Lakar's own editor.
 
-## PNG untuk Adam
+## PNGs for Adam
 
-| Prompt | Alat | Strip | Status commit |
+| Prompt | Tool | Strip | Commit status |
 |---|---|---|---|
-| B | Lakar | \`bench/runs/rounds/uji-1/B-lakar.png\` | lokal (putaran uji, gitignored) |
-| B | pen.dev | – | strip tidak ada |
+| B | Lakar | \`bench/runs/rounds/uji-1/B-lakar.png\` | local (trial round, gitignored) |
+| B | pen.dev | – | no strip |
 
 ## Konfirmasi Adam
 
-Status: **menunggu konfirmasi Adam**. Bagian ini hanya diisi Adam; agen tidak pernah mengisinya.
+Status: **menunggu konfirmasi Adam**. Only Adam fills in this section; an agent never does.
 
-| Prompt | Keputusan sementara | Kriteria rentang > 1 | Keputusan Adam | Koreksi skor |
+| Prompt | Provisional decision | Criteria with range > 1 | Adam's decision | Score corrections |
 |---|---|---|---|---|
 | B | Kalah | R1 Lakar, R2 Lakar, R4 Lakar, R5 Lakar, R6 Lakar, R8 Lakar, R9 Lakar, R10 Lakar | menunggu konfirmasi Adam | menunggu konfirmasi Adam |
 | C | Kalah | R1 Lakar, R2 Lakar, R4 Lakar, R5 Lakar, R6 Lakar, R8 Lakar, R9 Lakar, R10 Lakar | menunggu konfirmasi Adam | menunggu konfirmasi Adam |
 
-Keputusan G1 final: menunggu konfirmasi Adam (sementara: tidak dapat diputuskan).
+Final G1 decision: menunggu konfirmasi Adam (provisional: tidak dapat diputuskan).
 
-## Versi beku
+## Frozen versions
 
-- git HEAD: \`abc\`; \`git status --porcelain -- packages tools .mcp.json\`: kosong
-- protocolHash (info, byte ketiga file protokol): \`h\`; penjaga baseline = hash per prompt
-- hash prompt B: \`hb\` (baseline \`bench/baseline-pendev.json\` 2026-11-17: sama)
-- hash prompt C: \`hc\` (**baseline belum diukur**)
-- Model agen dan juri: \`claude-opus-5-5\`; Claude Code: 2.1.325
-- Baseline pen.dev B (\`bench/baseline-pendev.json\`): model \`claude-opus-5-5\`, Claude Code 2.1.325, pen.dev desktop 1.2.23
-- Baseline pen.dev C: belum diukur
-- lakard: version 0.1.0, schemaVersion 25, pid –, startedAt –, Chromium –
-- Ikon (/status): lucide 1.74.0
+- git HEAD: \`abc\`; \`git status --porcelain -- packages tools .mcp.json\`: empty
+- protocolHash (info, bytes of the three protocol files): \`h\`; the baseline guard = the hash per prompt
+- prompt B hash: \`hb\` (baseline \`bench/baseline-pendev.json\` 2026-11-17: same)
+- prompt C hash: \`hc\` (**baseline not measured yet**)
+- Agent and judge model: \`claude-opus-5-5\`; Claude Code: 2.1.325
+- pen.dev baseline B (\`bench/baseline-pendev.json\`): model \`claude-opus-5-5\`, Claude Code 2.1.325, pen.dev desktop 1.2.23
+- pen.dev baseline C: not measured yet
+- lakard: version 0.1.0, schemaVersion 26, pid –, startedAt –, Chromium –
+- Icons (/status): lucide 1.74.0
 - skill \`core.md\` sha256 \`aa\`
 - \`G0_RULES\`: \`{}\`
 - sha256 \`packages/check/dist\`: \`cc\`
 - pen.dev desktop: 1.2.23; MCP server: pencil 1.0.0
-- Juri: model \`claude-opus-5-5\`; argv \`claude -p\`
-- Versi rubrik: 2
-- sha256 teks juri B: \`b2\`
+- Judge: model \`claude-opus-5-5\`; argv \`claude -p\`
+- Rubric version: 2
+- judge text sha256 B: \`b2\`
 
 ## Protokol
 
-### Pembungkus (bench/protocol/wrapper.txt, kata per kata)
+### Wrapper (bench/protocol/wrapper.txt, word for word)
 
 \`\`\`
 W {{PROMPT}}
@@ -229,7 +229,7 @@ W {{PROMPT}}
 prompt B
 \`\`\`
 
-### Argumen claude
+### claude arguments
 
 Lakar:
 
@@ -243,251 +243,251 @@ pen.dev:
 b
 \`\`\`
 
-Juri:
+Judge:
 
 \`\`\`
 c
 \`\`\`
 
-Env proses claude (agen dan juri): \`ENABLE_TOOL_SEARCH=false\`; dibuang dari env pemanggil: \`CLAUDE_EFFORT\`
+claude process env (agent and judge): \`ENABLE_TOOL_SEARCH=false\`; removed from the caller's env: \`CLAUDE_EFFORT\`
 
-### Konvensi putaran
+### Round conventions
 
 - k
 
-### Definisi waktu dan reconnect
+### Time and reconnect definitions
 
 - d
 
-## Penjaga .pen lama
+## Guard for existing .pen files
 
-- 3 file \`.pen\` di-md5 sebelum putaran (\`~/.pencil/documents\`, \`/root/lakar/design\`, \`/root/comprice\`, \`/opt/pen\`).
-- Berubah: tidak ada; hilang: tidak ada; baru: 1.
-- \`systemctl --user is-active lakard\` sesudah putaran: active
+- 3 \`.pen\` files hashed with md5 before the round (\`~/.pencil/documents\`, \`/root/lakar/design\`, \`/root/comprice\`, \`/opt/pen\`).
+- Changed: none; missing: none; new: 1.
+- \`systemctl --user is-active lakard\` after the round: active
 "
 `;
 
-exports[`laporan (snapshot) > putaran resmi: Keputusan G0 setelah Ringkasan; Evaluasi arah/PNG/Konfirmasi Adam sebelum Versi beku; Konfirmasi tidak diisi 1`] = `
-"# Putaran 1: Lakar vs pen.dev
+exports[`report (snapshot) > official round: G0 decision after Summary; Direction review/PNGs/Konfirmasi Adam before Frozen versions; the confirmation is not filled in 1`] = `
+"# Round 1: Lakar vs pen.dev
 
-Status: **lengkap**. Tanggal: 2026-11-18T00:00:00.000Z.
+Status: **lengkap**. Date: 2026-11-18T00:00:00.000Z.
 
-Keputusan di laporan ini **sementara, menunggu konfirmasi Adam**.
+The decisions in this report are **provisional, waiting for Adam to confirm**.
 
-## Ringkasan
+## Summary
 
-| Prompt | Waktu Lakar (dtk) | Waktu pen.dev (dtk) | Lakar/pen.dev | Lakar/baseline | Biaya Lakar | Biaya pen.dev | Gerbang Lakar | Total Lakar (maks 16) | Total pen.dev | Daya tarik Lakar | Daya tarik pen.dev | Keputusan |
+| Prompt | Lakar time (s) | pen.dev time (s) | Lakar/pen.dev | Lakar/baseline | Lakar cost | pen.dev cost | Lakar gate | Lakar total (max 16) | pen.dev total | Lakar appeal | pen.dev appeal | Decision |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| A | 120.0 | 130.0 | 0.92 | 0.91 | $0.70 | $0.60 | lolos | 8 | 12 | 2 | 3 | Kalah (sementara, menunggu konfirmasi Adam) |
-| B | 120.0 | 130.0 | 0.92 | 0.91 | $0.70 | $0.60 | lolos | 8 | 12 | 2 | 3 | Kalah (sementara, menunggu konfirmasi Adam) |
+| A | 120.0 | 130.0 | 0.92 | 0.91 | $0.70 | $0.60 | pass | 8 | 12 | 2 | 3 | Kalah (provisional, waiting for Adam to confirm) |
+| B | 120.0 | 130.0 | 0.92 | 0.91 | $0.70 | $0.60 | pass | 8 | 12 | 2 | 3 | Kalah (provisional, waiting for Adam to confirm) |
 
-## Keputusan G0 (sementara, menunggu konfirmasi Adam)
+## G0 decision (provisional, waiting for Adam to confirm)
 
-Keputusan G0: **gagal** (sementara, menunggu konfirmasi Adam). Alasan: Kalah di prompt B.
+G0 decision: **gagal** (provisional, waiting for Adam to confirm). Reason: Kalah on prompt B.
 
-| Prompt | Keputusan | Alasan | Median waktu baseline pen.dev (dtk) | Median biaya baseline pen.dev |
+| Prompt | Decision | Reason | pen.dev baseline median time (s) | pen.dev baseline median cost |
 |---|---|---|---|---|
 | A | Kalah | total 8 < 12 − 1 | 131.3 | $0.84 |
 | B | Kalah | total 6 < 9 − 1 | 131.3 | – |
 
-Aturan: putaran dibatalkan → tidak dapat diputuskan; ada prompt Kalah → gagal; A dan B sama-sama Setara/Lebih baik → lolos; selebihnya → tidak dapat diputuskan. Biaya hanya dilaporkan (C8).
+Rules: cancelled round → "tidak dapat diputuskan" (undecided); any prompt is Kalah → "gagal" (fail); A and B are both Setara/Lebih baik → "lolos" (pass); anything else → "tidak dapat diputuskan". Cost is only reported (C8).
 
-- C4: G1 tidak dimulai sebelum G0 lolos dan dikonfirmasi Adam.
+- C4: G1 does not start until G0 has passed and Adam has confirmed it.
 
 ## Prompt A
 
-### Waktu dan biaya
+### Time and cost
 
-| Alat | Status | Wall (dtk) | duration_ms | Biaya | Turns | Tool call | Board/frame | Run |
+| Tool | Status | Wall (s) | duration_ms | Cost | Turns | Tool call | Board/frame | Run |
 |---|---|---|---|---|---|---|---|---|
 | Lakar | success | 120.0 | – | $0.70 | 9 | 8 | 390×844 | \`bench/runs/rounds/uji-1/B-lakar\` |
 | pen.dev | success | 130.0 | – | $0.60 | – | – | 390×844 | \`bench/runs/rounds/uji-1/B-pendev\` |
 
-- Rasio Lakar/pen.dev (putaran ini): 0.92
-- Rasio Lakar/median baseline pen.dev (131.3 dtk): 0.91
-- Rasio pen.dev putaran ini/median baseline pen.dev: 0.99 (indikator drift, bukan gerbang)
+- Lakar/pen.dev ratio (this round): 0.92
+- Lakar/pen.dev baseline median ratio (131.3 s): 0.91
+- pen.dev this round/pen.dev baseline median ratio: 0.99 (a drift indicator, not a gate)
 
-### Gerbang G0 Lakar (otomatis)
+### Lakar G0 gate (automatic)
 
-- layout_check harness: gate = 0, error 0, warning 1 (rev 4)
-- Ukuran board: Beranda 390×844 → sesuai
-- Waktu ≤ 1,5 × median baseline: rasio 0.91
-- Hasil: **lolos**
-- R3/R7 tidak dihitung di G0 (keputusan epic): aturan LC-03/06/07/11/13/14/17/18/21 belum ada di \`G0_RULES\`.
-- Dokumen Lakar: slug \`gerak-beranda\` (dibuka agen: gerak-beranda), salinan \`bench/runs/rounds/uji-1/B-lakar/doc/gerak-beranda.lakar.json\`
+- Harness layout_check: gate = 0, error 0, warning 1 (rev 4)
+- Board size: Beranda 390×844 → matches
+- Time ≤ 1.5 × baseline median: ratio 0.91
+- Result: **pass**
+- R3/R7 are not counted in G0 (epic decision): rules LC-03/06/07/11/13/14/17/18/21 are not in \`G0_RULES\` yet.
+- Lakar document: slug \`gerak-beranda\` (opened by the agent: gerak-beranda), copy \`bench/runs/rounds/uji-1/B-lakar/doc/gerak-beranda.lakar.json\`
 
 ### Emoji
 
-| Alat | (a) di input tool_use agen | glyph LC-01b di input (terpisah) | (b) LC-01a / LC-01b layout_check | (c) juri (median, rentang) |
+| Tool | (a) in the agent's tool_use input | LC-01b glyphs in the input (separate) | (b) LC-01a / LC-01b layout_check | (c) judge (median, range) |
 |---|---|---|---|---|
-| Lakar | 0 | 1 | 0 / 0 | 0 (rentang 0) |
-| pen.dev | 2 (🔥) | 0 | tidak dilint (EULA) | 0 (rentang 0) |
+| Lakar | 0 | 1 | 0 / 0 | 0 (range 0) |
+| pen.dev | 2 (🔥) | 0 | not linted (EULA) | 0 (range 0) |
 
-### Reconnect (dilaporkan terpisah, tidak dikurangkan dari waktu)
+### Reconnect (reported separately, not subtracted from the time)
 
-| Alat | Jumlah | ms tool_use→tool_result terdampak | Kejadian |
+| Tool | Count | affected tool_use→tool_result ms | Events |
 |---|---|---|---|
 | Lakar | 0 | 0 | – |
 | pen.dev | 1 | 900 | mcp__pencil__execute (900 ms): error |
 
-### Skor juri (median 3 ulangan)
+### Judge scores (median of 3 repetitions)
 
-Ulangan valid: 2 dari 3. Detail dan bukti: \`bench/score-A.md\`.
+Valid repetitions: 2 of 3. Details and evidence: \`bench/score-A.md\`.
 
-| Kriteria | Lakar | pen.dev |
+| Criterion | Lakar | pen.dev |
 |---|---|---|
-| R1 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R2 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R4 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R5 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R6 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R8 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R9 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R10 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| **Total (jumlah median, maks 16)** | **8** | **12** |
-| **Daya tarik D = R9 + R10 (maks 4)** | **2** | **3** |
-| Slop (juri) | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
+| R1 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R2 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R4 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R5 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R6 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R8 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R9 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R10 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| **Total (sum of medians, max 16)** | **8** | **12** |
+| **Appeal D = R9 + R10 (max 4)** | **2** | **3** |
+| Slop (judge) | 1 (range 2) **Adam to check** | 1.5 (range 1) |
 
-Brief mengikat pen.dev (ukuran frame): sesuai.
+Binding pen.dev brief (frame size): matches.
 
-### Keputusan: **Kalah** (sementara, menunggu konfirmasi Adam)
+### Decision: **Kalah** (provisional, waiting for Adam to confirm)
 
-Alasan: total 8 < 12 − 1.
+Reason: total 8 < 12 − 1.
 
 Strip: \`bench/runs/rounds/uji-1/B-lakar.png\` (390×844, 1 board), pen.dev –
 
 ## Prompt B
 
-### Waktu dan biaya
+### Time and cost
 
-| Alat | Status | Wall (dtk) | duration_ms | Biaya | Turns | Tool call | Board/frame | Run |
+| Tool | Status | Wall (s) | duration_ms | Cost | Turns | Tool call | Board/frame | Run |
 |---|---|---|---|---|---|---|---|---|
 | Lakar | success | 120.0 | – | $0.70 | 9 | 8 | 390×844 | \`bench/runs/rounds/uji-1/B-lakar\` |
 | pen.dev | success | 130.0 | – | $0.60 | – | – | 390×844 | \`bench/runs/rounds/uji-1/B-pendev\` |
 
-- Rasio Lakar/pen.dev (putaran ini): 0.92
-- Rasio Lakar/median baseline pen.dev (131.3 dtk): 0.91
-- Rasio pen.dev putaran ini/median baseline pen.dev: 0.99 (indikator drift, bukan gerbang)
+- Lakar/pen.dev ratio (this round): 0.92
+- Lakar/pen.dev baseline median ratio (131.3 s): 0.91
+- pen.dev this round/pen.dev baseline median ratio: 0.99 (a drift indicator, not a gate)
 
-### Gerbang G0 Lakar (otomatis)
+### Lakar G0 gate (automatic)
 
-- layout_check harness: gate = 0, error 0, warning 1 (rev 4)
-- Ukuran board: Beranda 390×844 → sesuai
-- Waktu ≤ 1,5 × median baseline: rasio 0.91
-- Hasil: **lolos**
-- R3/R7 tidak dihitung di G0 (keputusan epic): aturan LC-03/06/07/11/13/14/17/18/21 belum ada di \`G0_RULES\`.
-- Dokumen Lakar: slug \`gerak-beranda\` (dibuka agen: gerak-beranda), salinan \`bench/runs/rounds/uji-1/B-lakar/doc/gerak-beranda.lakar.json\`
+- Harness layout_check: gate = 0, error 0, warning 1 (rev 4)
+- Board size: Beranda 390×844 → matches
+- Time ≤ 1.5 × baseline median: ratio 0.91
+- Result: **pass**
+- R3/R7 are not counted in G0 (epic decision): rules LC-03/06/07/11/13/14/17/18/21 are not in \`G0_RULES\` yet.
+- Lakar document: slug \`gerak-beranda\` (opened by the agent: gerak-beranda), copy \`bench/runs/rounds/uji-1/B-lakar/doc/gerak-beranda.lakar.json\`
 
 ### Emoji
 
-| Alat | (a) di input tool_use agen | glyph LC-01b di input (terpisah) | (b) LC-01a / LC-01b layout_check | (c) juri (median, rentang) |
+| Tool | (a) in the agent's tool_use input | LC-01b glyphs in the input (separate) | (b) LC-01a / LC-01b layout_check | (c) judge (median, range) |
 |---|---|---|---|---|
-| Lakar | 0 | 1 | 0 / 0 | 0 (rentang 0) |
-| pen.dev | 2 (🔥) | 0 | tidak dilint (EULA) | 0 (rentang 0) |
+| Lakar | 0 | 1 | 0 / 0 | 0 (range 0) |
+| pen.dev | 2 (🔥) | 0 | not linted (EULA) | 0 (range 0) |
 
-### Reconnect (dilaporkan terpisah, tidak dikurangkan dari waktu)
+### Reconnect (reported separately, not subtracted from the time)
 
-| Alat | Jumlah | ms tool_use→tool_result terdampak | Kejadian |
+| Tool | Count | affected tool_use→tool_result ms | Events |
 |---|---|---|---|
 | Lakar | 0 | 0 | – |
 | pen.dev | 1 | 900 | mcp__pencil__execute (900 ms): error |
 
-### Skor juri (median 3 ulangan)
+### Judge scores (median of 3 repetitions)
 
-Ulangan valid: 2 dari 3. Detail dan bukti: \`bench/score-B.md\`.
+Valid repetitions: 2 of 3. Details and evidence: \`bench/score-B.md\`.
 
-| Kriteria | Lakar | pen.dev |
+| Criterion | Lakar | pen.dev |
 |---|---|---|
-| R1 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R2 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R4 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R5 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R6 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R8 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R9 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R10 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| **Total (jumlah median, maks 16)** | **8** | **12** |
-| **Daya tarik D = R9 + R10 (maks 4)** | **2** | **3** |
-| Slop (juri) | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
+| R1 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R2 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R4 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R5 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R6 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R8 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R9 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R10 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| **Total (sum of medians, max 16)** | **8** | **12** |
+| **Appeal D = R9 + R10 (max 4)** | **2** | **3** |
+| Slop (judge) | 1 (range 2) **Adam to check** | 1.5 (range 1) |
 
-Brief mengikat pen.dev (ukuran frame): sesuai.
+Binding pen.dev brief (frame size): matches.
 
-### Keputusan: **Kalah** (sementara, menunggu konfirmasi Adam)
+### Decision: **Kalah** (provisional, waiting for Adam to confirm)
 
-Alasan: total 6 < 9 − 1.
+Reason: total 6 < 9 − 1.
 
 Strip: \`bench/runs/rounds/uji-1/B-lakar.png\` (390×844, 1 board), pen.dev –
 
-Biaya juri total: $0.50.
+Total judge cost: $0.50.
 
-## Evaluasi arah
+## Direction review
 
-G0 **gagal** (sementara, menunggu konfirmasi Adam). Fakta per prompt:
+G0 **gagal** (provisional, waiting for Adam to confirm). Facts per prompt:
 
 - **A** — Kalah: total 8 < 12 − 1.
-  - Gerbang: lolos.
-  - Total: Lakar 8 vs pen.dev 12; daya tarik: Lakar 2 vs pen.dev 3.
-  - R dengan Lakar 0 vs pen.dev 2: tidak ada.
-  - Pelanggaran brief pen.dev: tidak ada.
-  - Rasio waktu Lakar/median baseline: 0.91; Lakar/pen.dev putaran ini: 0.92.
+  - Gate: pass.
+  - Total: Lakar 8 vs pen.dev 12; appeal: Lakar 2 vs pen.dev 3.
+  - R with Lakar 0 vs pen.dev 2: none.
+  - pen.dev brief violations: none.
+  - Lakar time/baseline median ratio: 0.91; Lakar/pen.dev this round: 0.92.
 - **B** — Kalah: total 6 < 9 − 1.
-  - Gerbang: lolos.
-  - Total: Lakar 8 vs pen.dev 12; daya tarik: Lakar – vs pen.dev –.
-  - R dengan Lakar 0 vs pen.dev 2: –.
-  - Pelanggaran brief pen.dev: –.
-  - Rasio waktu Lakar/median baseline: 0.91; Lakar/pen.dev putaran ini: 0.92.
+  - Gate: pass.
+  - Total: Lakar 8 vs pen.dev 12; appeal: Lakar – vs pen.dev –.
+  - R with Lakar 0 vs pen.dev 2: –.
+  - pen.dev brief violations: –.
+  - Lakar time/baseline median ratio: 0.91; Lakar/pen.dev this round: 0.92.
 
-- C4: G1 tidak dimulai sebelum G0 lolos dan dikonfirmasi Adam.
-- Opsi yang menunggu konfirmasi Adam (agen tidak memilih):
-  1. Perbaiki penyebabnya, lalu putaran resmi baru \`--round 2\` untuk A dan B (putaran baru, bukan mengulang run; C8).
-  2. Evaluasi ulang arah editor milik Lakar.
+- C4: G1 does not start until G0 has passed and Adam has confirmed it.
+- Options for Adam to decide (an agent does not choose):
+  1. Fix the cause, then run a new official round \`--round 2\` for A and B (a new round, not a repeat of the runs; C8).
+  2. Reconsider the direction of Lakar's own editor.
 
-## PNG untuk Adam
+## PNGs for Adam
 
-| Prompt | Alat | Strip | Status commit |
+| Prompt | Tool | Strip | Commit status |
 |---|---|---|---|
-| A | Lakar | \`bench/round-1/A-lakar.png\` | tracked, di-commit bersama laporan |
+| A | Lakar | \`bench/round-1/A-lakar.png\` | tracked, committed with the report |
 
 ## Konfirmasi Adam
 
-Status: **menunggu konfirmasi Adam**. Bagian ini hanya diisi Adam; agen tidak pernah mengisinya.
+Status: **menunggu konfirmasi Adam**. Only Adam fills in this section; an agent never does.
 
-| Prompt | Keputusan sementara | Kriteria rentang > 1 | Keputusan Adam | Koreksi skor |
+| Prompt | Provisional decision | Criteria with range > 1 | Adam's decision | Score corrections |
 |---|---|---|---|---|
 | A | Kalah | R1 Lakar, R2 Lakar, R4 Lakar, R5 Lakar, R6 Lakar, R8 Lakar, R9 Lakar, R10 Lakar | menunggu konfirmasi Adam | menunggu konfirmasi Adam |
 | B | Kalah | R1 Lakar, R2 Lakar, R4 Lakar, R5 Lakar, R6 Lakar, R8 Lakar, R9 Lakar, R10 Lakar | menunggu konfirmasi Adam | menunggu konfirmasi Adam |
 
-Keputusan G0 final: menunggu konfirmasi Adam (sementara: gagal).
+Final G0 decision: menunggu konfirmasi Adam (provisional: gagal).
 
-## Versi beku
+## Frozen versions
 
-- git HEAD: \`abc\`; \`git status --porcelain -- packages tools .mcp.json\`: kosong
-- \`git status --porcelain -- packages tools scripts bench/src bench/protocol bench/mcp bench/package.json package.json pnpm-lock.yaml .mcp.json\`: kosong
-- \`git status --porcelain\` penuh: 
+- git HEAD: \`abc\`; \`git status --porcelain -- packages tools .mcp.json\`: empty
+- \`git status --porcelain -- packages tools scripts bench/src bench/protocol bench/mcp bench/package.json package.json pnpm-lock.yaml .mcp.json\`: empty
+- \`git status --porcelain\` in full: 
 
 \`\`\`
 ?? plan.md
 \`\`\`
 
-- protocolHash: \`h\` (baseline: \`h\`, sama)
-- Model agen dan juri: \`claude-opus-5-5\`; Claude Code: 2.1.325
-- Baseline pen.dev (\`bench/baseline-pendev.json\`): model \`claude-opus-5-5\`, Claude Code 2.1.325, pen.dev desktop 1.2.23
-- lakard: version 0.1.0, schemaVersion 25, pid –, startedAt –, Chromium –, Node v26.13.1
+- protocolHash: \`h\` (baseline: \`h\`, same)
+- Agent and judge model: \`claude-opus-5-5\`; Claude Code: 2.1.325
+- pen.dev baseline (\`bench/baseline-pendev.json\`): model \`claude-opus-5-5\`, Claude Code 2.1.325, pen.dev desktop 1.2.23
+- lakard: version 0.1.0, schemaVersion 26, pid –, startedAt –, Chromium –, Node v26.13.1
 - playwright-core: 1.65.1
-- Font (/status): Inter; missing: []; paket: @fontsource/inter 5.3.0
-- Ikon (/status): lucide 1.74.0
+- Fonts (/status): Inter; missing: []; packages: @fontsource/inter 5.3.0
+- Icons (/status): lucide 1.74.0
 - skill \`core.md\` sha256 \`aa\`
 - \`G0_RULES\`: \`{}\`
 - sha256 \`packages/check/dist\`: \`cc\`
 - sha256 \`packages/daemon/dist\`: \`d1\`
 - pen.dev desktop: 1.2.23; MCP server: pencil 1.0.0
-- Juri: model \`claude-opus-5-5\`; argv \`claude -p\`
-- Versi rubrik: 2
-- sha256 teks juri B: \`b2\`
+- Judge: model \`claude-opus-5-5\`; argv \`claude -p\`
+- Rubric version: 2
+- judge text sha256 B: \`b2\`
 
 ## Protokol
 
-### Pembungkus (bench/protocol/wrapper.txt, kata per kata)
+### Wrapper (bench/protocol/wrapper.txt, word for word)
 
 \`\`\`
 W {{PROMPT}}
@@ -499,7 +499,7 @@ W {{PROMPT}}
 prompt B
 \`\`\`
 
-### Argumen claude
+### claude arguments
 
 Lakar:
 
@@ -513,370 +513,370 @@ pen.dev:
 b
 \`\`\`
 
-Juri:
+Judge:
 
 \`\`\`
 c
 \`\`\`
 
-Env proses claude (agen dan juri): \`ENABLE_TOOL_SEARCH=false\`; dibuang dari env pemanggil: \`CLAUDE_EFFORT\`
+claude process env (agent and judge): \`ENABLE_TOOL_SEARCH=false\`; removed from the caller's env: \`CLAUDE_EFFORT\`
 
-### Konvensi putaran
-
-- k
-
-### Definisi waktu dan reconnect
-
-- d
-
-## Penjaga .pen lama
-
-- 3 file \`.pen\` di-md5 sebelum putaran (\`~/.pencil/documents\`, \`/root/lakar/design\`, \`/root/comprice\`, \`/opt/pen\`).
-- Berubah: tidak ada; hilang: tidak ada; baru: 1.
-- \`systemctl --user is-active lakard\` sesudah putaran: active
-"
-`;
-
-exports[`laporan (snapshot) > round md memuat semua bagian AC 1`] = `
-"# Putaran uji-1: Lakar vs pen.dev
-
-Status: **lengkap**. Tanggal: 2026-11-18T00:00:00.000Z.
-
-Keputusan di laporan ini **sementara, menunggu konfirmasi Adam**.
-
-## Ringkasan
-
-| Prompt | Waktu Lakar (dtk) | Waktu pen.dev (dtk) | Lakar/pen.dev | Lakar/baseline | Biaya Lakar | Biaya pen.dev | Gerbang Lakar | Total Lakar (maks 16) | Total pen.dev | Daya tarik Lakar | Daya tarik pen.dev | Keputusan |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| B | 120.0 | 130.0 | 0.92 | 0.91 | $0.70 | $0.60 | lolos | 8 | 12 | 2 | 3 | Kalah (sementara, menunggu konfirmasi Adam) |
-
-## Keputusan G0 (sementara, menunggu konfirmasi Adam)
-
-Keputusan G0: **gagal** (sementara, menunggu konfirmasi Adam). Alasan: Kalah di prompt B.
-
-| Prompt | Keputusan | Alasan | Median waktu baseline pen.dev (dtk) | Median biaya baseline pen.dev |
-|---|---|---|---|---|
-| B | Kalah | total 8 < 12 − 1 | 131.3 | – |
-
-Aturan: putaran dibatalkan → tidak dapat diputuskan; ada prompt Kalah → gagal; A dan B sama-sama Setara/Lebih baik → lolos; selebihnya → tidak dapat diputuskan. Biaya hanya dilaporkan (C8).
-
-- C4: G1 tidak dimulai sebelum G0 lolos dan dikonfirmasi Adam.
-
-## Prompt B
-
-### Waktu dan biaya
-
-| Alat | Status | Wall (dtk) | duration_ms | Biaya | Turns | Tool call | Board/frame | Run |
-|---|---|---|---|---|---|---|---|---|
-| Lakar | success | 120.0 | – | $0.70 | 9 | 8 | 390×844 | \`bench/runs/rounds/uji-1/B-lakar\` |
-| pen.dev | success | 130.0 | – | $0.60 | – | – | 390×844 | \`bench/runs/rounds/uji-1/B-pendev\` |
-
-- Rasio Lakar/pen.dev (putaran ini): 0.92
-- Rasio Lakar/median baseline pen.dev (131.3 dtk): 0.91
-- Rasio pen.dev putaran ini/median baseline pen.dev: 0.99 (indikator drift, bukan gerbang)
-
-### Gerbang G0 Lakar (otomatis)
-
-- layout_check harness: gate = 0, error 0, warning 1 (rev 4)
-- Ukuran board: Beranda 390×844 → sesuai
-- Waktu ≤ 1,5 × median baseline: rasio 0.91
-- Hasil: **lolos**
-- R3/R7 tidak dihitung di G0 (keputusan epic): aturan LC-03/06/07/11/13/14/17/18/21 belum ada di \`G0_RULES\`.
-- Dokumen Lakar: slug \`gerak-beranda\` (dibuka agen: gerak-beranda), salinan \`bench/runs/rounds/uji-1/B-lakar/doc/gerak-beranda.lakar.json\`
-
-### Emoji
-
-| Alat | (a) di input tool_use agen | glyph LC-01b di input (terpisah) | (b) LC-01a / LC-01b layout_check | (c) juri (median, rentang) |
-|---|---|---|---|---|
-| Lakar | 0 | 1 | 0 / 0 | 0 (rentang 0) |
-| pen.dev | 2 (🔥) | 0 | tidak dilint (EULA) | 0 (rentang 0) |
-
-### Reconnect (dilaporkan terpisah, tidak dikurangkan dari waktu)
-
-| Alat | Jumlah | ms tool_use→tool_result terdampak | Kejadian |
-|---|---|---|---|
-| Lakar | 0 | 0 | – |
-| pen.dev | 1 | 900 | mcp__pencil__execute (900 ms): error |
-
-### Skor juri (median 3 ulangan)
-
-Ulangan valid: 2 dari 3. Detail dan bukti: \`bench/score-B.md\`.
-
-| Kriteria | Lakar | pen.dev |
-|---|---|---|
-| R1 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R2 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R4 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R5 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R6 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R8 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R9 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| R10 | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-| **Total (jumlah median, maks 16)** | **8** | **12** |
-| **Daya tarik D = R9 + R10 (maks 4)** | **2** | **3** |
-| Slop (juri) | 1 (rentang 2) **periksa Adam** | 1.5 (rentang 1) |
-
-Brief mengikat pen.dev (ukuran frame): sesuai.
-
-### Keputusan: **Kalah** (sementara, menunggu konfirmasi Adam)
-
-Alasan: total 8 < 12 − 1.
-
-Strip: \`bench/runs/rounds/uji-1/B-lakar.png\` (390×844, 1 board), pen.dev –
-
-Biaya juri total: $0.50.
-
-## Evaluasi arah
-
-G0 **gagal** (sementara, menunggu konfirmasi Adam). Fakta per prompt:
-
-- **B** — Kalah: total 8 < 12 − 1.
-  - Gerbang: lolos.
-  - Total: Lakar 8 vs pen.dev 12; daya tarik: Lakar 2 vs pen.dev 3.
-  - R dengan Lakar 0 vs pen.dev 2: tidak ada.
-  - Pelanggaran brief pen.dev: tidak ada.
-  - Rasio waktu Lakar/median baseline: 0.91; Lakar/pen.dev putaran ini: 0.92.
-
-- C4: G1 tidak dimulai sebelum G0 lolos dan dikonfirmasi Adam.
-- Opsi yang menunggu konfirmasi Adam (agen tidak memilih):
-  1. Perbaiki penyebabnya, lalu putaran resmi baru \`--round <n+1>\` untuk A dan B (putaran baru, bukan mengulang run; C8).
-  2. Evaluasi ulang arah editor milik Lakar.
-
-## PNG untuk Adam
-
-| Prompt | Alat | Strip | Status commit |
-|---|---|---|---|
-| B | Lakar | \`bench/runs/rounds/uji-1/B-lakar.png\` | lokal (putaran uji, gitignored) |
-| B | pen.dev | – | strip tidak ada |
-
-## Konfirmasi Adam
-
-Status: **menunggu konfirmasi Adam**. Bagian ini hanya diisi Adam; agen tidak pernah mengisinya.
-
-| Prompt | Keputusan sementara | Kriteria rentang > 1 | Keputusan Adam | Koreksi skor |
-|---|---|---|---|---|
-| B | Kalah | R1 Lakar, R2 Lakar, R4 Lakar, R5 Lakar, R6 Lakar, R8 Lakar, R9 Lakar, R10 Lakar | menunggu konfirmasi Adam | menunggu konfirmasi Adam |
-
-Keputusan G0 final: menunggu konfirmasi Adam (sementara: gagal).
-
-## Versi beku
-
-- git HEAD: \`abc\`; \`git status --porcelain -- packages tools .mcp.json\`: kosong
-- protocolHash: \`h\` (baseline: \`h\`, sama)
-- Model agen dan juri: \`claude-opus-5-5\`; Claude Code: 2.1.325
-- lakard: version 0.1.0, schemaVersion 25, pid –, startedAt –, Chromium –
-- Ikon (/status): lucide 1.74.0
-- skill \`core.md\` sha256 \`aa\`
-- \`G0_RULES\`: \`{}\`
-- sha256 \`packages/check/dist\`: \`cc\`
-- pen.dev desktop: 1.2.23; MCP server: pencil 1.0.0
-- Juri: model \`claude-opus-5-5\`; argv \`claude -p\`
-- Versi rubrik: 2
-- sha256 teks juri B: \`b2\`
-
-## Protokol
-
-### Pembungkus (bench/protocol/wrapper.txt, kata per kata)
-
-\`\`\`
-W {{PROMPT}}
-\`\`\`
-
-### Prompt B
-
-\`\`\`
-prompt B
-\`\`\`
-
-### Argumen claude
-
-Lakar:
-
-\`\`\`
-a
-\`\`\`
-
-pen.dev:
-
-\`\`\`
-b
-\`\`\`
-
-Juri:
-
-\`\`\`
-c
-\`\`\`
-
-Env proses claude (agen dan juri): \`ENABLE_TOOL_SEARCH=false\`; dibuang dari env pemanggil: \`CLAUDE_EFFORT\`
-
-### Konvensi putaran
+### Round conventions
 
 - k
 
-### Definisi waktu dan reconnect
+### Time and reconnect definitions
 
 - d
 
-## Penjaga .pen lama
+## Guard for existing .pen files
 
-- 3 file \`.pen\` di-md5 sebelum putaran (\`~/.pencil/documents\`, \`/root/lakar/design\`, \`/root/comprice\`, \`/opt/pen\`).
-- Berubah: tidak ada; hilang: tidak ada; baru: 1.
-- \`systemctl --user is-active lakard\` sesudah putaran: active
+- 3 \`.pen\` files hashed with md5 before the round (\`~/.pencil/documents\`, \`/root/lakar/design\`, \`/root/comprice\`, \`/opt/pen\`).
+- Changed: none; missing: none; new: 1.
+- \`systemctl --user is-active lakard\` after the round: active
 "
 `;
 
-exports[`laporan (snapshot) > score md: 8 kriteria × 2 alat, bukti per ulangan, pemetaan X/Y setelah penilaian, ulangan failed dicatat 1`] = `
-"# Skor juri prompt B (putaran uji-1)
+exports[`report (snapshot) > score md: 8 criteria × 2 tools, evidence per repetition, X/Y mapping after judging, failed repetitions listed 1`] = `
+"# Judge scores for prompt B (round uji-1)
 
-Juri LLM buta, 3 ulangan dengan label X/Y diacak. Keputusan **Kalah** (sementara, menunggu konfirmasi Adam): total 8 < 12 − 1.
+Blind LLM judge, 3 repetitions with shuffled X/Y labels. Decision **Kalah** (provisional, waiting for Adam to confirm): total 8 < 12 − 1.
 
-Ulangan valid: 2 dari 3.
+Valid repetitions: 2 of 3.
 
-## Skor per kriteria
+## Scores per criterion
 
-| Kriteria | Alat | Ulangan 1 | Ulangan 2 | Ulangan 3 | Median | Rentang | Periksa |
+| Criterion | Tool | Repetition 1 | Repetition 2 | Repetition 3 | Median | Range | Check |
 |---|---|---|---|---|---|---|---|
-| R1 | Lakar | 2 | 0 | – | 1 | 2 | **periksa Adam** |
+| R1 | Lakar | 2 | 0 | – | 1 | 2 | **Adam to check** |
 | R1 | pen.dev | 1 | 2 | – | 1.5 | 1 |  |
-| R2 | Lakar | 2 | 0 | – | 1 | 2 | **periksa Adam** |
+| R2 | Lakar | 2 | 0 | – | 1 | 2 | **Adam to check** |
 | R2 | pen.dev | 1 | 2 | – | 1.5 | 1 |  |
-| R4 | Lakar | 2 | 0 | – | 1 | 2 | **periksa Adam** |
+| R4 | Lakar | 2 | 0 | – | 1 | 2 | **Adam to check** |
 | R4 | pen.dev | 1 | 2 | – | 1.5 | 1 |  |
-| R5 | Lakar | 2 | 0 | – | 1 | 2 | **periksa Adam** |
+| R5 | Lakar | 2 | 0 | – | 1 | 2 | **Adam to check** |
 | R5 | pen.dev | 1 | 2 | – | 1.5 | 1 |  |
-| R6 | Lakar | 2 | 0 | – | 1 | 2 | **periksa Adam** |
+| R6 | Lakar | 2 | 0 | – | 1 | 2 | **Adam to check** |
 | R6 | pen.dev | 1 | 2 | – | 1.5 | 1 |  |
-| R8 | Lakar | 2 | 0 | – | 1 | 2 | **periksa Adam** |
+| R8 | Lakar | 2 | 0 | – | 1 | 2 | **Adam to check** |
 | R8 | pen.dev | 1 | 2 | – | 1.5 | 1 |  |
-| R9 | Lakar | 2 | 0 | – | 1 | 2 | **periksa Adam** |
+| R9 | Lakar | 2 | 0 | – | 1 | 2 | **Adam to check** |
 | R9 | pen.dev | 1 | 2 | – | 1.5 | 1 |  |
-| R10 | Lakar | 2 | 0 | – | 1 | 2 | **periksa Adam** |
+| R10 | Lakar | 2 | 0 | – | 1 | 2 | **Adam to check** |
 | R10 | pen.dev | 1 | 2 | – | 1.5 | 1 |  |
 | **Total** | Lakar |  |  |  | **8** | | |
 | **Total** | pen.dev |  |  |  | **12** | | |
-| **Daya tarik (R9 + R10)** | Lakar |  |  |  | **2** | | |
-| **Daya tarik (R9 + R10)** | pen.dev |  |  |  | **3** | | |
+| **Appeal (R9 + R10)** | Lakar |  |  |  | **2** | | |
+| **Appeal (R9 + R10)** | pen.dev |  |  |  | **3** | | |
 
-## Slop dan emoji menurut juri
+## Slop and emoji according to the judge
 
-| Alat | Slop (median, rentang) | Emoji terlihat (median, rentang) |
+| Tool | Slop (median, range) | Visible emoji (median, range) |
 |---|---|---|
-| Lakar | 1 (rentang 2) **periksa Adam** | 0 (rentang 0) |
-| pen.dev | 1.5 (rentang 1) | 0 (rentang 0) |
+| Lakar | 1 (range 2) **Adam to check** | 0 (range 0) |
+| pen.dev | 1.5 (range 1) | 0 (range 0) |
 
-## Bukti per ulangan
+## Evidence per repetition
 
 ### Lakar
 
 **R1**
 
-- Ulangan 1 (skor 2): R1 2
-- Ulangan 2 (skor 0): R1 0
+- Repetition 1 (score 2): R1 2
+- Repetition 2 (score 0): R1 0
 
 **R2**
 
-- Ulangan 1 (skor 2): b
-- Ulangan 2 (skor 0): b
+- Repetition 1 (score 2): b
+- Repetition 2 (score 0): b
 
 **R4**
 
-- Ulangan 1 (skor 2): b
-- Ulangan 2 (skor 0): b
+- Repetition 1 (score 2): b
+- Repetition 2 (score 0): b
 
 **R5**
 
-- Ulangan 1 (skor 2): b
-- Ulangan 2 (skor 0): b
+- Repetition 1 (score 2): b
+- Repetition 2 (score 0): b
 
 **R6**
 
-- Ulangan 1 (skor 2): b
-- Ulangan 2 (skor 0): b
+- Repetition 1 (score 2): b
+- Repetition 2 (score 0): b
 
 **R8**
 
-- Ulangan 1 (skor 2): b
-- Ulangan 2 (skor 0): b
+- Repetition 1 (score 2): b
+- Repetition 2 (score 0): b
 
 **R9**
 
-- Ulangan 1 (skor 2): R9 2
-- Ulangan 2 (skor 0): R9 0
+- Repetition 1 (score 2): R9 2
+- Repetition 2 (score 0): R9 0
 
 **R10**
 
-- Ulangan 1 (skor 2): b
-- Ulangan 2 (skor 0): b
+- Repetition 1 (score 2): b
+- Repetition 2 (score 0): b
 
-**Titik fokus (R2)**
+**Focal point (R2)**
 
-- Ulangan 1: hero
-- Ulangan 2: hero
+- Repetition 1: hero
+- Repetition 2: hero
 
 **Slop**
 
-- Ulangan 1: 1: x · 2: x
-- Ulangan 2: tidak ada
+- Repetition 1: 1: x · 2: x
+- Repetition 2: none
 
 ### pen.dev
 
 **R1**
 
-- Ulangan 1 (skor 1): R1 1
-- Ulangan 2 (skor 2): R1 2
+- Repetition 1 (score 1): R1 1
+- Repetition 2 (score 2): R1 2
 
 **R2**
 
-- Ulangan 1 (skor 1): b
-- Ulangan 2 (skor 2): b
+- Repetition 1 (score 1): b
+- Repetition 2 (score 2): b
 
 **R4**
 
-- Ulangan 1 (skor 1): b
-- Ulangan 2 (skor 2): b
+- Repetition 1 (score 1): b
+- Repetition 2 (score 2): b
 
 **R5**
 
-- Ulangan 1 (skor 1): b
-- Ulangan 2 (skor 2): b
+- Repetition 1 (score 1): b
+- Repetition 2 (score 2): b
 
 **R6**
 
-- Ulangan 1 (skor 1): b
-- Ulangan 2 (skor 2): b
+- Repetition 1 (score 1): b
+- Repetition 2 (score 2): b
 
 **R8**
 
-- Ulangan 1 (skor 1): b
-- Ulangan 2 (skor 2): b
+- Repetition 1 (score 1): b
+- Repetition 2 (score 2): b
 
 **R9**
 
-- Ulangan 1 (skor 1): R9 1
-- Ulangan 2 (skor 2): R9 2
+- Repetition 1 (score 1): R9 1
+- Repetition 2 (score 2): R9 2
 
 **R10**
 
-- Ulangan 1 (skor 1): b
-- Ulangan 2 (skor 2): b
+- Repetition 1 (score 1): b
+- Repetition 2 (score 2): b
 
-**Titik fokus (R2)**
+**Focal point (R2)**
 
-- Ulangan 1: hero
-- Ulangan 2: hero
+- Repetition 1: hero
+- Repetition 2: hero
 
 **Slop**
 
-- Ulangan 1: 1: x
-- Ulangan 2: 1: x · 2: x
+- Repetition 1: 1: x
+- Repetition 2: 1: x · 2: x
 
-## Pemetaan X/Y per ulangan (dibuka setelah penilaian)
+## X/Y mapping per repetition (revealed after judging)
 
-| Ulangan | Desain X | Desain Y | Status | Biaya |
+| Repetition | Design X | Design Y | Status | Cost |
 |---|---|---|---|---|
 | 1 | Lakar | pen.dev | ok | $0.10 |
 | 2 | pen.dev | Lakar | ok | $0.10 |
-| 3 | Lakar | pen.dev | failed (1 percobaan ulang): percobaan 1 invalid_output [bukan JSON]; percobaan 2 invalid_output [X.R1.skor harus 0, 1, atau 2 (dapat 3)] | $0.10 |
+| 3 | Lakar | pen.dev | failed (1 retry): attempt 1 invalid_output [not JSON]; attempt 2 invalid_output [X.R1.skor must be 0, 1 or 2 (got 3)] | $0.10 |
+"
+`;
+
+exports[`report (snapshot) > the round md has every AC section 1`] = `
+"# Round uji-1: Lakar vs pen.dev
+
+Status: **lengkap**. Date: 2026-11-18T00:00:00.000Z.
+
+The decisions in this report are **provisional, waiting for Adam to confirm**.
+
+## Summary
+
+| Prompt | Lakar time (s) | pen.dev time (s) | Lakar/pen.dev | Lakar/baseline | Lakar cost | pen.dev cost | Lakar gate | Lakar total (max 16) | pen.dev total | Lakar appeal | pen.dev appeal | Decision |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| B | 120.0 | 130.0 | 0.92 | 0.91 | $0.70 | $0.60 | pass | 8 | 12 | 2 | 3 | Kalah (provisional, waiting for Adam to confirm) |
+
+## G0 decision (provisional, waiting for Adam to confirm)
+
+G0 decision: **gagal** (provisional, waiting for Adam to confirm). Reason: Kalah on prompt B.
+
+| Prompt | Decision | Reason | pen.dev baseline median time (s) | pen.dev baseline median cost |
+|---|---|---|---|---|
+| B | Kalah | total 8 < 12 − 1 | 131.3 | – |
+
+Rules: cancelled round → "tidak dapat diputuskan" (undecided); any prompt is Kalah → "gagal" (fail); A and B are both Setara/Lebih baik → "lolos" (pass); anything else → "tidak dapat diputuskan". Cost is only reported (C8).
+
+- C4: G1 does not start until G0 has passed and Adam has confirmed it.
+
+## Prompt B
+
+### Time and cost
+
+| Tool | Status | Wall (s) | duration_ms | Cost | Turns | Tool call | Board/frame | Run |
+|---|---|---|---|---|---|---|---|---|
+| Lakar | success | 120.0 | – | $0.70 | 9 | 8 | 390×844 | \`bench/runs/rounds/uji-1/B-lakar\` |
+| pen.dev | success | 130.0 | – | $0.60 | – | – | 390×844 | \`bench/runs/rounds/uji-1/B-pendev\` |
+
+- Lakar/pen.dev ratio (this round): 0.92
+- Lakar/pen.dev baseline median ratio (131.3 s): 0.91
+- pen.dev this round/pen.dev baseline median ratio: 0.99 (a drift indicator, not a gate)
+
+### Lakar G0 gate (automatic)
+
+- Harness layout_check: gate = 0, error 0, warning 1 (rev 4)
+- Board size: Beranda 390×844 → matches
+- Time ≤ 1.5 × baseline median: ratio 0.91
+- Result: **pass**
+- R3/R7 are not counted in G0 (epic decision): rules LC-03/06/07/11/13/14/17/18/21 are not in \`G0_RULES\` yet.
+- Lakar document: slug \`gerak-beranda\` (opened by the agent: gerak-beranda), copy \`bench/runs/rounds/uji-1/B-lakar/doc/gerak-beranda.lakar.json\`
+
+### Emoji
+
+| Tool | (a) in the agent's tool_use input | LC-01b glyphs in the input (separate) | (b) LC-01a / LC-01b layout_check | (c) judge (median, range) |
+|---|---|---|---|---|
+| Lakar | 0 | 1 | 0 / 0 | 0 (range 0) |
+| pen.dev | 2 (🔥) | 0 | not linted (EULA) | 0 (range 0) |
+
+### Reconnect (reported separately, not subtracted from the time)
+
+| Tool | Count | affected tool_use→tool_result ms | Events |
+|---|---|---|---|
+| Lakar | 0 | 0 | – |
+| pen.dev | 1 | 900 | mcp__pencil__execute (900 ms): error |
+
+### Judge scores (median of 3 repetitions)
+
+Valid repetitions: 2 of 3. Details and evidence: \`bench/score-B.md\`.
+
+| Criterion | Lakar | pen.dev |
+|---|---|---|
+| R1 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R2 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R4 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R5 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R6 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R8 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R9 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| R10 | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+| **Total (sum of medians, max 16)** | **8** | **12** |
+| **Appeal D = R9 + R10 (max 4)** | **2** | **3** |
+| Slop (judge) | 1 (range 2) **Adam to check** | 1.5 (range 1) |
+
+Binding pen.dev brief (frame size): matches.
+
+### Decision: **Kalah** (provisional, waiting for Adam to confirm)
+
+Reason: total 8 < 12 − 1.
+
+Strip: \`bench/runs/rounds/uji-1/B-lakar.png\` (390×844, 1 board), pen.dev –
+
+Total judge cost: $0.50.
+
+## Direction review
+
+G0 **gagal** (provisional, waiting for Adam to confirm). Facts per prompt:
+
+- **B** — Kalah: total 8 < 12 − 1.
+  - Gate: pass.
+  - Total: Lakar 8 vs pen.dev 12; appeal: Lakar 2 vs pen.dev 3.
+  - R with Lakar 0 vs pen.dev 2: none.
+  - pen.dev brief violations: none.
+  - Lakar time/baseline median ratio: 0.91; Lakar/pen.dev this round: 0.92.
+
+- C4: G1 does not start until G0 has passed and Adam has confirmed it.
+- Options for Adam to decide (an agent does not choose):
+  1. Fix the cause, then run a new official round \`--round <n+1>\` for A and B (a new round, not a repeat of the runs; C8).
+  2. Reconsider the direction of Lakar's own editor.
+
+## PNGs for Adam
+
+| Prompt | Tool | Strip | Commit status |
+|---|---|---|---|
+| B | Lakar | \`bench/runs/rounds/uji-1/B-lakar.png\` | local (trial round, gitignored) |
+| B | pen.dev | – | no strip |
+
+## Konfirmasi Adam
+
+Status: **menunggu konfirmasi Adam**. Only Adam fills in this section; an agent never does.
+
+| Prompt | Provisional decision | Criteria with range > 1 | Adam's decision | Score corrections |
+|---|---|---|---|---|
+| B | Kalah | R1 Lakar, R2 Lakar, R4 Lakar, R5 Lakar, R6 Lakar, R8 Lakar, R9 Lakar, R10 Lakar | menunggu konfirmasi Adam | menunggu konfirmasi Adam |
+
+Final G0 decision: menunggu konfirmasi Adam (provisional: gagal).
+
+## Frozen versions
+
+- git HEAD: \`abc\`; \`git status --porcelain -- packages tools .mcp.json\`: empty
+- protocolHash: \`h\` (baseline: \`h\`, same)
+- Agent and judge model: \`claude-opus-5-5\`; Claude Code: 2.1.325
+- lakard: version 0.1.0, schemaVersion 26, pid –, startedAt –, Chromium –
+- Icons (/status): lucide 1.74.0
+- skill \`core.md\` sha256 \`aa\`
+- \`G0_RULES\`: \`{}\`
+- sha256 \`packages/check/dist\`: \`cc\`
+- pen.dev desktop: 1.2.23; MCP server: pencil 1.0.0
+- Judge: model \`claude-opus-5-5\`; argv \`claude -p\`
+- Rubric version: 2
+- judge text sha256 B: \`b2\`
+
+## Protokol
+
+### Wrapper (bench/protocol/wrapper.txt, word for word)
+
+\`\`\`
+W {{PROMPT}}
+\`\`\`
+
+### Prompt B
+
+\`\`\`
+prompt B
+\`\`\`
+
+### claude arguments
+
+Lakar:
+
+\`\`\`
+a
+\`\`\`
+
+pen.dev:
+
+\`\`\`
+b
+\`\`\`
+
+Judge:
+
+\`\`\`
+c
+\`\`\`
+
+claude process env (agent and judge): \`ENABLE_TOOL_SEARCH=false\`; removed from the caller's env: \`CLAUDE_EFFORT\`
+
+### Round conventions
+
+- k
+
+### Time and reconnect definitions
+
+- d
+
+## Guard for existing .pen files
+
+- 3 \`.pen\` files hashed with md5 before the round (\`~/.pencil/documents\`, \`/root/lakar/design\`, \`/root/comprice\`, \`/opt/pen\`).
+- Changed: none; missing: none; new: 1.
+- \`systemctl --user is-active lakard\` after the round: active
 "
 `;

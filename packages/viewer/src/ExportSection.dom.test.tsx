@@ -1,8 +1,8 @@
-// Seksi Export di tab Design (spec-design-panel-figma): baris preset ala Figma (skala ▾ + format ▾ + sufiks + −).
-// Desktop tanpa form Folder/Name; browser mempertahankan Name lama sebagai override basis. Nama file mendapat
-// timestamp lokal compact; satu timestamp dipakai semua preset dalam satu klik. Browser: satu POST /export-download
-// lalu unduhan `<a download>`; desktop (`__TAURI__`): klik Export langsung membuka picker direktori native lalu loop
-// POST /export-file. Seksi Code terpisah.
+// Export section in the Design tab (spec-design-panel-figma): Figma-like preset rows (scale ▾ + format ▾ + suffix + −).
+// Desktop without a Folder/Name form; the browser keeps the old Name as a base override. File names get a
+// compact local timestamp; one timestamp for all presets of one click. Browser: one POST /export-download
+// then an `<a download>`; desktop (`__TAURI__`): clicking Export opens the native directory picker then loops
+// POST /export-file. The Code section is separate.
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CodeSection, ExportSection, EXPORT_DIR_KEY } from './ExportSection';
@@ -13,7 +13,7 @@ const AUTO_BASE = /^card-item-(\d{8}-\d{6})/;
 
 type InvokeCall = { cmd: string; args: unknown };
 
-/** Browser = tanpa __TAURI__; desktop = stub invoke. isDesktop dibaca saat render, jadi pasang sebelum renderUi. */
+/** Browser = without __TAURI__; desktop = stubbed invoke. isDesktop is read on render, so install before renderUi. */
 const setTauri = (respond?: (cmd: string, args: unknown) => unknown): InvokeCall[] => {
   const calls: InvokeCall[] = [];
   (window as unknown as Record<string, unknown>).__TAURI__ = {
@@ -47,8 +47,8 @@ afterEach(() => {
   delete (window as unknown as Record<string, unknown>).__TAURI__;
 });
 
-describe('ExportSection — preset + unduhan browser (tanpa __TAURI__)', () => {
-  it('tanpa seleksi: tombol Export nonaktif; dengan seleksi: dua preset default dan Name browser tetap ada', () => {
+describe('ExportSection — presets + browser download (without __TAURI__)', () => {
+  it('without selection: Export button disabled; with selection: two default presets and the browser Name field remains', () => {
     const off = renderUi(<ExportSection slug="doc" sel={undefined} />);
     expect((off.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(true);
     off.unmount();
@@ -63,18 +63,18 @@ describe('ExportSection — preset + unduhan browser (tanpa __TAURI__)', () => {
     expect((t.getByLabelText('File name') as HTMLInputElement).value).toBe('card-item');
   });
 
-  it('baris preset = select skala + select format + input sufiks + tombol − (tanpa menu "···" FIGMA-ONLY)', () => {
+  it('preset row = scale select + format select + suffix input + − button (without the FIGMA-ONLY "···" menu)', () => {
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
     const row = t.container.querySelector('.export-preset')!;
     expect(row.querySelectorAll('.dp-select').length).toBe(2);
     expect(row.querySelectorAll('input').length).toBe(1);
     expect(row.querySelectorAll('button:not([role="combobox"])').length).toBe(1);
-    // Tombol Export netral (bukan primary putih) dan labelnya statis.
+    // The Export button is neutral (not white primary) and its label is static.
     const run = t.getByRole('button', { name: 'Export' });
     expect(run.className).not.toContain('primary');
   });
 
-  it('klik Export → satu POST /export-download berisi semua preset; nama otomatis bertimestamp dipakai untuk unduhan', async () => {
+  it('clicking Export → one POST /export-download with all presets; the automatic timestamped name is used for the download', async () => {
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
     dom().daemon.on('POST', /^\/viewer\/docs\/doc\/export-download$/, (req) => {
       const name = (req.body as { name?: string }).name ?? 'export';
@@ -99,14 +99,14 @@ describe('ExportSection — preset + unduhan browser (tanpa __TAURI__)', () => {
         { scale: 1, format: 'svg', suffix: '' },
       ],
     });
-    // Tidak ada pemanggilan route lama; nama zip mengikuti basis otomatis yang dikirim viewer.
+    // The old route is not called; the zip name follows the automatic base sent by the viewer.
     expect(dom().daemon.find('POST', '/viewer/docs/doc/export-file')).toHaveLength(0);
     await waitFor(() => expect(downloads).toHaveLength(1));
     expect(downloads[0]).toBe(`${body.name}.zip`);
     expect(await t.findByRole('status')).toHaveTextContent(`Download started: ${body.name}.zip`);
   });
 
-  it('Name browser tetap menjadi override basis lama; timestamp otomatis tetap ditambahkan', async () => {
+  it('the browser Name is still the old base override; the automatic timestamp is still added', async () => {
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
     const input = t.getByLabelText('File name');
     await t.user.clear(input);
@@ -120,7 +120,7 @@ describe('ExportSection — preset + unduhan browser (tanpa __TAURI__)', () => {
     expect(body.name).toMatch(/^custom-\d{8}-\d{6}$/);
   });
 
-  it('preset video: pilihan MP4/WebM + duration/fps global ikut body export-download; nilai tidak valid menonaktifkan Export', async () => {
+  it('video preset: MP4/WebM choice + global duration/fps go in the export-download body; invalid values disable Export', async () => {
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
     const format = t.getAllByLabelText('Format')[0]!;
     await t.user.click(format);
@@ -148,7 +148,7 @@ describe('ExportSection — preset + unduhan browser (tanpa __TAURI__)', () => {
     expect((t.getByRole('button', { name: 'Export' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('indikator deadline daemon → unduhan tetap dimulai dan status menjelaskan batch parsial', async () => {
+  it('daemon deadline indicator → the download still starts and the status explains the partial batch', async () => {
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
     const rows = [{ index: 1, scale: 1, format: 'svg', suffix: '' }];
     dom().daemon.on('POST', /^\/viewer\/docs\/doc\/export-download$/, (req) => {
@@ -171,7 +171,7 @@ describe('ExportSection — preset + unduhan browser (tanpa __TAURI__)', () => {
     expect(note.className).toContain('warning');
   });
 
-  it('error route → pesan AD-11 tampil', async () => {
+  it('route error → the AD-11 message shows', async () => {
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
     await t.user.click(t.getByRole('button', { name: 'Export' }));
     await t.findByRole('alert');
@@ -179,7 +179,7 @@ describe('ExportSection — preset + unduhan browser (tanpa __TAURI__)', () => {
 });
 
 describe('ExportSection — mode desktop (picker native + export-file)', () => {
-  it('klik Export langsung membuka picker; pilihan memulai loop /export-file dengan nama otomatis berbagi timestamp', async () => {
+  it('clicking Export opens the picker right away; choosing starts the /export-file loop with automatic names sharing a timestamp', async () => {
     const pick = deferred<string | null>();
     const calls = setTauri((cmd) => (cmd === 'plugin:dialog|open' ? pick.promise : undefined));
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
@@ -191,7 +191,7 @@ describe('ExportSection — mode desktop (picker native + export-file)', () => {
     });
 
     await t.user.click(t.getByRole('button', { name: 'Export' }));
-    // Picker terbuka sebelum ada request export apa pun.
+    // The picker opens before any export request.
     expect(calls).toEqual([{ cmd: 'plugin:dialog|open', args: { options: { directory: true, multiple: false, title: 'Choose export folder' } } }]);
     expect(dom().daemon.find('POST', '/viewer/docs/doc/export-file')).toHaveLength(0);
 
@@ -204,13 +204,13 @@ describe('ExportSection — mode desktop (picker native + export-file)', () => {
     expect(bodies[1]!.name).toMatch(/^card-item-\d{8}-\d{6}$/);
     expect(timestampOf(bodies[0]!.name)).toBeDefined();
     expect(timestampOf(bodies[1]!.name)).toBe(timestampOf(bodies[0]!.name));
-    // Jalur unduhan browser tidak dipakai; folder pilihan diingat untuk picker berikutnya.
+    // The browser download path is not used; the chosen folder is remembered for the next picker.
     expect(dom().daemon.find('POST', '/viewer/docs/doc/export-download')).toHaveLength(0);
     expect(localStorage.getItem(EXPORT_DIR_KEY)).toBe('/picked/out');
     expect(await t.findByRole('status')).toHaveTextContent('Saved 2 files to /picked/out');
   });
 
-  it('folder picker terakhir menjadi defaultPath; batal tidak menulis storage atau memanggil export', async () => {
+  it('the last picker folder becomes defaultPath; cancel writes no storage and calls no export', async () => {
     localStorage.setItem(EXPORT_DIR_KEY, '/remembered/out');
     const calls = setTauri(() => null);
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
@@ -225,7 +225,7 @@ describe('ExportSection — mode desktop (picker native + export-file)', () => {
     expect(localStorage.getItem(EXPORT_DIR_KEY)).toBe('/remembered/out');
   });
 
-  it('cancel picker tanpa folder tersimpan → no-op sunyi dan tanpa defaultPath', async () => {
+  it('cancel the picker without a stored folder → silent no-op and no defaultPath', async () => {
     const calls = setTauri(() => null);
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
 
@@ -239,7 +239,7 @@ describe('ExportSection — mode desktop (picker native + export-file)', () => {
     expect(localStorage.getItem(EXPORT_DIR_KEY)).toBeNull();
   });
 
-  it('memori `~` peninggalan input manual lama tidak dikirim sebagai defaultPath native', async () => {
+  it('a `~` memory from old manual input is not sent as the native defaultPath', async () => {
     localStorage.setItem(EXPORT_DIR_KEY, '~/Downloads');
     const calls = setTauri(() => null);
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
@@ -250,7 +250,7 @@ describe('ExportSection — mode desktop (picker native + export-file)', () => {
     expect(localStorage.getItem(EXPORT_DIR_KEY)).toBe('~/Downloads');
   });
 
-  it('klik berulang saat picker masih terbuka tidak membuka picker kedua', async () => {
+  it('repeated clicks while the picker is open do not open a second picker', async () => {
     const pick = deferred<string | null>();
     const calls = setTauri(() => pick.promise);
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
@@ -269,10 +269,10 @@ describe('ExportSection — mode desktop (picker native + export-file)', () => {
     expect(dom().daemon.find('POST', '/viewer/docs/doc/export-file')).toHaveLength(0);
   });
 
-  it('multi-preset format sama tidak bertabrakan: suffix membedakan nama dengan timestamp yang sama', async () => {
+  it('multiple presets of the same format do not clash: suffixes differentiate names with the same timestamp', async () => {
     setTauri(() => '/picked/out');
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
-    // Preset kedua awalnya SVG 1x suffix kosong; ubah ke PNG agar ada dua nama PNG yang hanya dibedakan suffix.
+    // The second preset starts as SVG 1x with an empty suffix; change to PNG so two PNG names differ only by suffix.
     pickOption(t.getAllByLabelText('Format')[1]!, 'png');
     dom().daemon.on('POST', /^\/viewer\/docs\/doc\/export-file$/, (req) => {
       const b = req.body as { name: string };
@@ -289,7 +289,7 @@ describe('ExportSection — mode desktop (picker native + export-file)', () => {
     expect(timestampOf(bodies[0]!.name)).toBe(timestampOf(bodies[1]!.name));
   });
 
-  it('preset video desktop tetap membawa duration/fps dalam nama otomatis yang sama', async () => {
+  it('desktop video preset still carries duration/fps under the same automatic name', async () => {
     setTauri(() => '/picked/out');
     const t = renderUi(<ExportSection slug="doc" sel={SEL} />);
     pickOption(t.getAllByLabelText('Format')[0]!, 'mp4');
@@ -309,7 +309,7 @@ describe('ExportSection — mode desktop (picker native + export-file)', () => {
     expect(timestampOf(bodies[0]!.name)).toBe(timestampOf(bodies[1]!.name));
   });
 
-  it('error dialog tampil sebagai status; error route tetap pesan AD-11', async () => {
+  it('dialog errors show as status; route errors keep the AD-11 message', async () => {
     const calls = setTauri(() => {
       throw new Error('dialog unavailable');
     });
@@ -328,7 +328,7 @@ describe('ExportSection — mode desktop (picker native + export-file)', () => {
 });
 
 describe('CodeSection — target + Export…', () => {
-  it('tanpa seleksi tombol nonaktif; dengan seleksi memanggil onExportCode(id, target pilihan)', async () => {
+  it('without selection the button is disabled; with selection calls onExportCode(id, chosen target)', async () => {
     const onCode = vi.fn();
     const t = renderUi(<CodeSection sel={undefined} onExportCode={onCode} />);
     expect((t.getByRole('button', { name: 'Export…' }) as HTMLButtonElement).disabled).toBe(true);
@@ -344,7 +344,7 @@ describe('CodeSection — target + Export…', () => {
     expect(onCode).toHaveBeenCalledWith('Frame01', 'react-css');
   });
 
-  it('tanpa onExportCode seksi tidak dirender', () => {
+  it('without onExportCode the section is not rendered', () => {
     const t = renderUi(<CodeSection sel={SEL} />);
     expect(t.container.querySelector('.code-section')).toBeNull();
   });

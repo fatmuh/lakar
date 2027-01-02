@@ -1,19 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PEER_LOCKS_MAX, PRESENCE_GLOBAL_BURST_MAX, PRESENCE_JSON_MAX, PRESENCE_RATE_MAX, PRESENCE_WIRE_MAX, PresenceRateLimiter, parseServerMessage, presenceWithinLimit } from './room-client.js';
 
-describe('batas presence room', () => {
-  it('payload <= 16 KiB diterima; payload besar ditolak', () => {
+describe('room presence limits', () => {
+  it('payload <= 16 KiB accepted; large payload rejected', () => {
     expect(presenceWithinLimit({ cursor: { x: 1, y: 2 }, selection: ['a'] })).toBe(true);
     expect(presenceWithinLimit({ chat: 'x'.repeat(PRESENCE_JSON_MAX) })).toBe(false);
     expect(presenceWithinLimit(undefined)).toBe(false);
   });
 
-  it('rate limiter meneruskan burst normal dan menahan flood per peer', () => {
+  it('rate limiter passes a normal burst and holds back a flood per peer', () => {
     let now = 0;
     const rl = new PresenceRateLimiter(() => now);
     for (let i = 0; i < PRESENCE_RATE_MAX; i++) expect(rl.allow('p')).toBe(true);
     expect(rl.allow('p')).toBe(false);
-    expect(rl.allow('lain')).toBe(true);
+    expect(rl.allow('other')).toBe(true);
     now = 1001;
     expect(rl.allow('p')).toBe(true);
   });
@@ -21,7 +21,7 @@ describe('batas presence room', () => {
 
 
 describe('parseServerMessage', () => {
-  it('menerima welcome valid dan memfilter peer cacat', () => {
+  it('accepts a valid welcome and filters broken peers', () => {
     const msg = parseServerMessage(JSON.stringify({
       type: 'welcome',
       peerId: 'p1',
@@ -36,7 +36,7 @@ describe('parseServerMessage', () => {
     if (msg?.type === 'welcome') expect(msg.peers.map((x) => x.peerId)).toEqual(['p2']);
   });
 
-  it('menolak ops dan pesan kontrol berbentuk salah', () => {
+  it('rejects malformed ops and control messages', () => {
     expect(parseServerMessage(JSON.stringify({ type: 'ops', rev: 1, ops: 'x', seed: 's', at: 't', from: { peerId: 'p', name: 'n', kind: 'human' } }))).toBeUndefined();
     expect(parseServerMessage(JSON.stringify({ type: 'peer_join', peer: { peerId: 'p', name: 'n', kind: 'human', access: 'edit' } }))?.type).toBe('peer_join');
     expect(parseServerMessage('not json')).toBeUndefined();
@@ -46,16 +46,16 @@ describe('parseServerMessage', () => {
 
 
 describe('rate limiter presence agregat', () => {
-  it('token bucket global menahan bypass rejoin/rotasi peerId', () => {
+  it('the global token bucket stops a bypass by rejoining/rotating peerId', () => {
     let now = 0;
     const rl = new PresenceRateLimiter(() => now);
     for (let i = 0; i < PRESENCE_GLOBAL_BURST_MAX; i++) expect(rl.allow(`p${i}`)).toBe(true);
-    expect(rl.allow('baru-lagi')).toBe(false);
+    expect(rl.allow('new-again')).toBe(false);
     now = 1000;
-    expect(rl.allow('baru-lagi')).toBe(true);
+    expect(rl.allow('new-again')).toBe(true);
   });
 
-  it('evict/retain melepaskan bucket per peer; cap id tidak melempar', () => {
+  it('evict/retain release per-peer buckets; the id cap does not throw', () => {
     const rl = new PresenceRateLimiter(() => 0);
     for (let i = 0; i < PRESENCE_RATE_MAX; i++) expect(rl.allow('p')).toBe(true);
     expect(rl.allow('p')).toBe(false);
@@ -69,8 +69,8 @@ describe('rate limiter presence agregat', () => {
   });
 });
 
-describe('wire cap dan sanitasi inbound', () => {
-  it('frame presence terlalu besar ditolak SEBELUM JSON.parse', () => {
+describe('wire cap and inbound sanitising', () => {
+  it('an oversized presence frame is rejected BEFORE JSON.parse', () => {
     const raw = `{"type":"peer","peerId":"p","presence":{"chat":"${'x'.repeat(PRESENCE_WIRE_MAX)}`;
     const spy = vi.spyOn(JSON, 'parse');
     try {
@@ -82,7 +82,7 @@ describe('wire cap dan sanitasi inbound', () => {
     }
   });
 
-  it('nama peer/ops dibersihkan dari kontrol dan bidi; cap lock satu konstanta', () => {
+  it('peer/ops names are cleared of control and bidi characters; lock cap is one constant', () => {
     const locks = Array.from({ length: PEER_LOCKS_MAX + 1 }, (_, i) => `n${i}`);
     const join = parseServerMessage(JSON.stringify({ type: 'peer_join', peer: { peerId: 'p', name: '  Rina\u202e\u0007  X  ', kind: 'human', access: 'edit', locks } }));
     expect(join?.type).toBe('peer_join');

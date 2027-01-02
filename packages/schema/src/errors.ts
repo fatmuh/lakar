@@ -1,4 +1,4 @@
-// Kontrak error AD-11: enum kode, bentuk respons, LakarError. Tanpa IO.
+// AD-11 error contract: code enum, response shape, LakarError. No IO.
 import { z } from 'zod';
 
 export const ErrorCode = z.enum([
@@ -17,25 +17,25 @@ export const ErrorCode = z.enum([
   'VERSION_MISMATCH',
   'NOT_SUPPORTED',
   'FORBIDDEN',
-  // GET /viewer/docs/:slug/screenshot?rev=n (spec-design-batch item 3): revisi tanpa snapshot (dipangkas/lama), 404.
-  // Kode baru khusus kasus ini; route lama tetap NOT_FOUND.
+  // GET /viewer/docs/:slug/screenshot?rev=n (spec-design-batch item 3): a revision without a snapshot (pruned/old), 404.
+  // New code only for this case; the old route stays NOT_FOUND.
   'E_NO_SNAPSHOT',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
-/** `editId` (AD-7): ada hanya bila snippet gagal dan bisa diperbaiki lewat `execute({editId, edits})`. */
+/** `editId` (AD-7): present only when a snippet failed and can be fixed with `execute({editId, edits})`. */
 export type ApiErrorBody = {
   code: ErrorCode;
   message: string;
   hint: string;
   retryable: boolean;
   editId?: string;
-  /** Pembeda aditif di dalam satu `code` lama (mis. URL_BLOCKED untuk input SSRF); tidak mengganti `code`. */
+  /** Additive distinction inside one old `code` (e.g. URL_BLOCKED for SSRF input); does not replace `code`. */
   detailCode?: string;
 };
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiErrorBody };
 
-/** Error berkode AD-11. Dilempar lintas paket, dipetakan ke `{ok:false,error}` di tepi HTTP. */
+/** AD-11 coded error. Thrown across packages, mapped to `{ok:false,error}` at the HTTP edge. */
 export class LakarError extends Error {
   readonly code: ErrorCode;
   readonly hint: string;
@@ -60,8 +60,8 @@ export class LakarError extends Error {
 }
 
 /**
- * Pesan dari nilai yang dilempar: `message` bila berupa string (Error, atau objek mirip Error), selain itu
- * `String(e)`. Untuk `Error` biasa sama persis dengan `e.message`.
+   * Message of a thrown value: `message` when it is a string (Error, or an Error-like object), otherwise
+   * `String(e)`. For a normal `Error` it is exactly `e.message`.
  */
 export function errorMessage(e: unknown): string {
   const m = (e as { message?: unknown } | null | undefined)?.message;

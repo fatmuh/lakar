@@ -1,17 +1,17 @@
-// Efek canvas saat agen bekerja (spec-canvas-agent-effects, desain bagian 04 "Agents at work"). Murni, tanpa DOM:
-// warna per sesi agen, pilihan unit reveal bertahap dan jadwalnya, antrean fade per board/rev, kamera Follow ke seksi baru,
-// kursor yang sedang keluar, dan board yang sedang "Generating". Bagian DOM (Web Animations) ada di agentFx.ts.
+// Canvas effects while an agent works (spec-canvas-agent-effects, design section 04 "Agents at work"). Pure, no DOM:
+// color per agent session, choice and schedule of staggered reveal units, fade queue per board/rev, Follow camera to new sections,
+// exiting cursors, and "Generating" boards. The DOM part (Web Animations) is in agentFx.ts.
 import { harnessColor, type SessionView } from './activity.js';
 
 /**
- * Palet warna agen (kelas CSS bernama sama, app.css). `lakar` = accent Lakar: warna agen pertama apa pun harness-nya
- * (spec-agent-scan-build). `codex` = warna identitas Codex (History, komentar) dan cadangan.
+ * Agent color palette (CSS classes of the same name, app.css). `lakar` = Lakar accent: color of the first agent whatever its harness
+ * (spec-agent-scan-build). `codex` = Codex identity color (History, comments) and reserve.
  */
 export const AGENT_COLORS = ['lakar', 'violet', 'emerald', 'pink', 'codex'] as const;
 export type AgentColor = (typeof AGENT_COLORS)[number];
 const EXTRA: readonly AgentColor[] = ['violet', 'emerald', 'pink'];
 
-/** Hash string kecil yang stabil (FNV-1a 32 bit). */
+/** Small stable string hash (32-bit FNV-1a). */
 function hash(s: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
@@ -22,8 +22,8 @@ function hash(s: string): number {
 }
 
 /**
- * Warna identitas sebuah harness (penulis komentar; warna sesi Live memakai `assignAgentColors`): Codex → `codex`;
- * Claude, klien MCP tanpa nama harness, atau tanpa identitas → `lakar`; harness lain → salah satu warna tambahan dari hash namanya (stabil antar-sesi).
+ * Identity color of a harness (comment author; Live session colors use `assignAgentColors`): Codex → `codex`;
+ * Claude, an MCP client without a harness name, or no identity → `lakar`; other harnesses → one of the extra colors from a hash of the name (stable across sessions).
  */
 export function preferredColor(who: string | undefined): AgentColor {
   if (harnessColor(who) === 'codex') return 'codex';
@@ -35,8 +35,8 @@ export function preferredColor(who: string | undefined): AgentColor {
 export type ColorSession = { id: string; createdAt: string };
 
 /**
- * Warna per sesi: urut `createdAt` (lalu id), setiap sesi memakai warna bebas berikutnya di `AGENT_COLORS`. Agen
- * tunggal selalu `lakar`; palet habis → `lakar` (boleh kembar).
+ * Color per session: ordered by `createdAt` (then id), each session takes the next free color in `AGENT_COLORS`. A single
+ * agent is always `lakar`; palette used up → `lakar` (duplicates allowed).
  */
 export function assignAgentColors(sessions: readonly ColorSession[]): Map<string, AgentColor> {
   const sorted = [...sessions].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -44,29 +44,29 @@ export function assignAgentColors(sessions: readonly ColorSession[]): Map<string
 }
 
 /**
- * Warna sesi Live sebuah dokumen (`views` dari `sessionsForSlug`): satu sumber untuk kursor canvas, Layers, panel
- * Activity, dan badge Live, supaya sesi kedua violet di semua tempat. Sesi idle tidak ikut dibagi.
+ * Live session colors of a document (`views` from `sessionsForSlug`): one source for the canvas cursor, Layers, the Activity
+ * panel and the Live badge, so the second session is violet everywhere. Idle sessions take no share.
  */
 export function liveSessionColors(views: readonly SessionView[]): Map<string, AgentColor> {
   return assignAgentColors(views.filter((v) => v.live).map((v) => ({ id: v.session.id, createdAt: v.session.createdAt })));
 }
 
-/** Warna sebuah sesi: warna sesi Live bila ada, selain itu `lakar` (sesi idle/berakhir). */
+/** A session's color: the Live session color if any, otherwise `lakar` (idle/ended session). */
 export function sessionColor(colors: ReadonlyMap<string, AgentColor>, session: { id: string }): AgentColor {
   return colors.get(session.id) ?? 'lakar';
 }
 
-/** Nilai CSS warna agen (token tokens.css) untuk gaya inline yang melintasi shadow root. */
+/** CSS value of an agent color (tokens.css token) for inline styles that cross the shadow root. */
 export const agentVar = (color: AgentColor): string => (color === 'codex' ? 'var(--codex)' : `var(--agent-${color})`);
 
-/** Umur entri antrean fade: lewat ini board yang baru di-mount tidak lagi memutar efek. */
+/** Age of a fade queue entry: past this a newly mounted board no longer plays the effect. */
 export const FADE_TTL_MS = 10_000;
-/** Toleransi jam: execute yang selesai sedikit sebelum canvas dibuka masih dihitung "sudah ada" (tanpa efek). */
+/** Clock tolerance: an execute finishing shortly before the canvas opened still counts as "already there" (no effect). */
 export const FADE_SINCE_SLACK_MS = 1_000;
 
 /**
- * Id yang tidak punya leluhur di himpunan `ids` (anak node baru ikut induknya, tidak dianimasikan sendiri).
- * `parentOf` mengembalikan id induk (undefined di akar). Urutan asal dipertahankan, maks `max`.
+ * Ids that have no ancestor in the `ids` set (children of new nodes follow their parent, not animated on their own).
+ * `parentOf` returns the parent id (undefined at the root). Original order kept, at most `max`.
  */
 export function topmost(ids: readonly string[], parentOf: (id: string) => string | undefined, max = Number.POSITIVE_INFINITY): string[] {
   const set = new Set(ids);
@@ -74,7 +74,7 @@ export function topmost(ids: readonly string[], parentOf: (id: string) => string
   for (const id of ids) {
     let p = parentOf(id);
     let nested = false;
-    // Batas langkah menjaga dari siklus (seharusnya tidak ada di pohon dokumen).
+    // The step limit guards against cycles (there should be none in the document tree).
     for (let guard = 0; p !== undefined && guard < 256; guard++) {
       if (set.has(p)) {
         nested = true;
@@ -88,33 +88,33 @@ export function topmost(ids: readonly string[], parentOf: (id: string) => string
   return out;
 }
 
-// ---- Reveal bertahap (spec-progressive-live-build) ----
-// Node baru satu execute tidak lagi muncul sebagai satu blok: akar baru (`topmost`) dipecah menjadi "blok" (baris,
-// kartu, judul, gambar) dalam urutan dokumen, lalu blok-blok itu masuk satu per satu dari atas ke bawah. Wadah yang
-// dipecah (board baru, `Halaman`, seksi) menjadi "cangkang": hanya opacity singkat, supaya latar seksi tidak meloncat
-// sebelum isinya.
+// ---- Staggered reveal (spec-progressive-live-build) ----
+// New nodes of one execute no longer appear as one block: new roots (`topmost`) are split into "blocks" (rows,
+// cards, titles, images) in document order, then the blocks enter one by one from top to bottom. Split containers
+// (new board, page wrapper, sections) become "shells": only a short opacity fade, so a section background does not jump in
+// before its content.
 
-/** Maks unit yang dianimasikan per reveal (bukan ribuan daun). */
+/** Max units animated per reveal (not thousands of leaves). */
 export const REVEAL_MAX_UNITS = 32;
-/** Kedalaman pecah maks dari akar baru: board → Halaman → seksi → baris/grid → kartu. */
+/** Max split depth from a new root: board → page → section → row/grid → card. */
 export const REVEAL_MAX_DEPTH = 4;
-/** Node dengan turunan ≤ ini tetap satu unit (tombol, badge, ikon + teks). */
+/** A node with ≤ this many descendants stays one unit (button, badge, icon + text). */
 export const REVEAL_ATOM = 3;
-/** Durasi satu unit, jeda antar-unit maks, dan batas total reveal (ms). Riset: g-build 650ms, Paper 300ms. */
+/** Duration of one unit, max delay between units, and total reveal limit (ms). Research: g-build 650ms, Paper 300ms. */
 export const REVEAL_MS = 600;
 export const REVEAL_STEP_MS = 60;
 export const REVEAL_TOTAL_MAX_MS = 1500;
-/** Durasi fade cangkang (opacity saja). */
+/** Shell fade duration (opacity only). */
 export const REVEAL_SHELL_MS = 240;
 
-/** Hasil pemilihan unit: unit dalam urutan dokumen, dan cangkang dengan indeks unit pertama di dalamnya. */
+/** Result of picking units: units in document order, and shells with the index of the first unit inside them. */
 export type RevealPick<T> = { units: T[]; shells: { node: T; first: number }[] };
 
 /**
- * Pecah akar baru menjadi unit reveal. Mulai dari `roots` (urutan dokumen); selama anggaran cukup, unit terbesar
- * (jumlah turunan `size`) yang masih boleh dipecah (kedalaman < `maxDepth`, punya anak, lebih besar dari atom, dan
- * hasilnya ≤ `max` unit) diganti anak-anaknya di tempat yang sama, sehingga urutan dokumen terjaga. Node yang dipecah
- * menjadi cangkang. Murni: `kids` dan `size` disediakan pemanggil (DOM di agentFx.ts, objek biasa di tes).
+ * Split new roots into reveal units. Start from `roots` (document order); while the budget allows, the largest unit
+ * (descendant count `size`) that can still be split (depth < `maxDepth`, has children, larger than an atom, and
+ * the result is ≤ `max` units) is replaced by its children in place, so document order is kept. Split nodes
+ * become shells. Pure: `kids` and `size` are provided by the caller (DOM in agentFx.ts, plain objects in tests).
  */
 export function revealUnits<T>(
   roots: readonly T[],
@@ -126,7 +126,7 @@ export function revealUnits<T>(
   const maxDepth = opts.maxDepth ?? REVEAL_MAX_DEPTH;
   const atom = opts.atom ?? REVEAL_ATOM;
   type Item = { node: T; depth: number; shells: number[] };
-  // Akar melebihi anggaran: hanya `max` akar pertama yang dianimasikan; sisanya langsung tampil.
+  // Roots exceed the budget: only the first `max` roots are animated; the rest show at once.
   let items: Item[] = roots.slice(0, max).map((node) => ({ node, depth: 0, shells: [] }));
   const shells: { node: T; first: number }[] = [];
   for (;;) {
@@ -154,8 +154,8 @@ export function revealUnits<T>(
 }
 
 /**
- * Jadwal reveal `n` unit: jeda antar-unit `REVEAL_STEP_MS`, dipadatkan supaya unit terakhir selesai ≤
- * `REVEAL_TOTAL_MAX_MS` (execute besar tidak membuat pengguna menunggu).
+ * Schedule for revealing `n` units: delay between units `REVEAL_STEP_MS`, compressed so the last unit finishes ≤
+ * `REVEAL_TOTAL_MAX_MS` (a large execute does not make the user wait).
  */
 export function revealSchedule(n: number): { step: number; duration: number; total: number } {
   const duration = REVEAL_MS;
@@ -163,21 +163,21 @@ export function revealSchedule(n: number): { step: number; duration: number; tot
   return { step, duration, total: n <= 0 ? 0 : (n - 1) * step + duration };
 }
 
-// ---- Scan dan Build (spec-agent-scan-build) ----
+// ---- Scan and Build (spec-agent-scan-build) ----
 
-/** Wilayah reveal minimum (px board) supaya garis build digambar; lebih kecil → reveal saja. */
+/** Minimum reveal area (board px) for a build line to be drawn; smaller → reveal only. */
 export const BUILD_MIN_HEIGHT = 48;
-/** Lama garis build menuruni wilayah setinggi `height` px board; ditambah satu unit tetap ≤ `REVEAL_TOTAL_MAX_MS`. */
+/** Time for the build line to go down an area `height` board px tall; plus one unit it stays ≤ `REVEAL_TOTAL_MAX_MS`. */
 export const buildSweepMs = (height: number): number => Math.round(Math.min(REVEAL_TOTAL_MAX_MS - REVEAL_MS, 300 + height * 0.6));
-/** Satu putaran scan (sapuan + jeda) untuk board/node setinggi `height` px board: yang tinggi tidak menyapu terlalu cepat. */
+/** One scan cycle (sweep + pause) for a board/node `height` board px tall: tall ones do not sweep too fast. */
 export const scanMs = (height: number): number => Math.round(Math.min(4200, 1600 + height * 0.8));
 
 type Box = readonly [number, number, number, number];
-/** Jeda unit (ms) = saat garis build melewati titik tengah vertikalnya. */
+/** Unit delay (ms) = when the build line passes its vertical middle. */
 export const buildDelay = (unit: Box, region: Box, sweep: number): number =>
   region[3] <= 0 ? 0 : Math.round(Math.min(1, Math.max(0, (unit[1] + unit[3] / 2 - region[1]) / region[3])) * sweep);
 
-/** Gabungan kotak (undefined bila kosong). */
+/** Union of boxes (undefined when empty). */
 export function unionBox(boxes: readonly Box[]): [number, number, number, number] | undefined {
   if (!boxes.length) return undefined;
   const x = Math.min(...boxes.map((b) => b[0]));
@@ -185,22 +185,22 @@ export function unionBox(boxes: readonly Box[]): [number, number, number, number
   return [x, y, Math.max(...boxes.map((b) => b[0] + b[2])) - x, Math.max(...boxes.map((b) => b[1] + b[3])) - y];
 }
 
-/** Buang sorotan yang berada di dalam node baru lain pada board yang sama; `keep` (node bertag Added) selalu tampil. */
+/** Drop highlights that are inside another new node on the same board; `keep` (node tagged Added) always shows. */
 export function outerChanges<C extends { id: string; boardId: string; rect: Box; created: boolean }>(changed: readonly C[], keep?: string): C[] {
   const inside = (a: Box, b: Box) => a[0] >= b[0] && a[1] >= b[1] && a[0] + a[2] <= b[0] + b[2] && a[1] + a[3] <= b[1] + b[3];
   return changed.filter((c, i) => c.id === keep || !changed.some((o, j) => j !== i && o.created && o.boardId === c.boardId && inside(c.rect, o.rect) && (j < i || !inside(o.rect, c.rect))));
 }
 
-// ---- Follow agent ke seksi baru (spec-progressive-live-build) ----
+// ---- Follow agent to new sections (spec-progressive-live-build) ----
 
-/** Wilayah dokumen (koordinat halaman). */
+/** Document area (page coordinates). */
 export type Region = { x: number; y: number; width: number; height: number };
 type Cam = { x: number; y: number; z: number };
 const FOLLOW_PAD = 56;
-/** Ruang atas untuk label board. */
+/** Space on top for the board label. */
 const FOLLOW_LABEL = 24;
 
-/** Wilayah terlihat utuh di viewport `w × h` dengan kamera `c`? */
+/** Is the area fully visible in a `w × h` viewport with camera `c`? */
 export function regionVisible(r: Region, c: Cam, w: number, h: number): boolean {
   const left = c.x + r.x * c.z;
   const top = c.y + r.y * c.z;
@@ -208,9 +208,9 @@ export function regionVisible(r: Region, c: Cam, w: number, h: number): boolean 
 }
 
 /**
- * Kamera Follow untuk seksi baru: zoom saat ini dipertahankan kecuali lebar wilayah tidak muat (tidak di-zoom-out
- * demi tinggi). Wilayah muat setinggi viewport → dipusatkan; lebih tinggi → tepi atasnya di bawah label board, supaya
- * awal seksi baru yang terlihat.
+ * Follow camera for a new section: the current zoom is kept unless the area width does not fit (no zoom-out
+ * for height). An area that fits the viewport height → centred; taller → its top edge under the board label, so
+ * the start of the new section shows.
  */
 export function followCamera(r: Region, c: Cam, w: number, h: number, zoom: { min: number; max: number }): Cam {
   const z = Math.min(zoom.max, Math.max(zoom.min, Math.min(c.z, (w - FOLLOW_PAD * 2) / Math.max(1, r.width))));
@@ -220,19 +220,19 @@ export function followCamera(r: Region, c: Cam, w: number, h: number, zoom: { mi
   return { x, y, z };
 }
 
-// ---- Follow berirama untuk banyak execute kecil (spec-skeleton-live-build) ----
+// ---- Paced Follow for many small executes (spec-skeleton-live-build) ----
 
-/** Jarak minimum antar-geser kamera Follow; target yang tiba lebih cepat digabung (yang terbaru dipakai). */
+/** Minimum interval between Follow camera pans; targets arriving sooner are merged (the newest is used). */
 export const FOLLOW_SETTLE_MS = 1200;
-/** Bagian tinggi viewport yang cukup memperlihatkan blok tinggi (blok kecil harus terlihat utuh). */
+/** Share of the viewport height that shows enough of a tall block (a small block must be fully visible). */
 const FOLLOW_VISIBLE_H = 0.4;
-/** Bagian lebar viewport yang cukup untuk wilayah lebar (seksi selebar board). */
+/** Share of the viewport width enough for a wide area (a section as wide as the board). */
 const FOLLOW_VISIBLE_W = 0.8;
 
 /**
- * Wilayah cukup terlihat sehingga Follow tidak perlu menggeser kamera: bagian yang terlihat (di bawah label board)
- * ≥ min(tinggi wilayah, 40% viewport) dan ≥ min(lebar wilayah, 80% viewport). Blok kecil di seksi yang sudah
- * terlihat → diam; blok yang terpotong tepi atau di luar layar → geser.
+ * The area is visible enough that Follow need not move the camera: the visible part (below the board label)
+ * ≥ min(area height, 40% viewport) and ≥ min(area width, 80% viewport). A small block in a section already
+ * visible → stay; a block cut by an edge or off screen → pan.
  */
 export function regionInView(r: Region, c: Cam, w: number, h: number): boolean {
   const left = c.x + r.x * c.z;
@@ -244,25 +244,25 @@ export function regionInView(r: Region, c: Cam, w: number, h: number): boolean {
   return visW >= Math.min(rw, w * FOLLOW_VISIBLE_W) - 1 && visH >= Math.min(rh, (h - 18) * FOLLOW_VISIBLE_H) - 1;
 }
 
-/** Board (atau wilayah) beririsan dengan viewport sama sekali. */
+/** The board (or area) intersects the viewport at all. */
 export function regionTouchesView(r: Region, c: Cam, w: number, h: number): boolean {
   const left = c.x + r.x * c.z;
   const top = c.y + r.y * c.z;
   return left < w && top < h && left + r.width * c.z > 0 && top + r.height * c.z > 0;
 }
 
-/** Sisa tunggu sebelum geser Follow berikutnya boleh dimulai (0 = sekarang). */
+/** Remaining wait before the next Follow pan may start (0 = now). */
 export const followWait = (lastPanAt: number | undefined, now: number): number => (lastPanAt === undefined ? 0 : Math.max(0, lastPanAt + FOLLOW_SETTLE_MS - now));
 
-/** Rencana fade dari satu execute agen: kunci (callId), rev hasil, waktu selesai, dan id node yang dibuat. */
+/** Fade plan from one agent execute: key (callId), resulting rev, finish time, and ids of created nodes. */
 export type FadePlan = { key: string; rev: number; endMs: number; ids: readonly string[] };
 
 type FadeEntry = FadePlan & { at: number; boards: Set<string> };
 
 /**
- * Antrean fade per canvas. `offer` mencatat rencana yang execute-nya selesai sesudah canvas dibuka (`since`), sekali
- * per kunci. `take(board, mountRev)` mengembalikan id dari rencana yang rev-nya sudah termuat di board itu dan belum
- * diputar untuk board tersebut; DOM memilih id yang memang ada di board.
+ * Fade queue per canvas. `offer` records plans whose execute finished after the canvas opened (`since`), once
+ * per key. `take(board, mountRev)` returns ids from plans whose rev is loaded on that board and not yet
+ * played for that board; the DOM picks the ids that really are on the board.
  */
 export class FadeQueue {
   readonly #since: number;
@@ -273,7 +273,7 @@ export class FadeQueue {
     this.#since = since;
     this.#ttl = ttl;
   }
-  /** Catat rencana; false bila lama (sebelum canvas dibuka), kosong, atau kuncinya sudah pernah dilihat. */
+  /** Record a plan; false when old (before the canvas opened), empty, or its key was already seen. */
   offer(plan: FadePlan, now: number): boolean {
     if (this.#seen.has(plan.key)) return false;
     this.#seen.add(plan.key);
@@ -282,8 +282,8 @@ export class FadeQueue {
     return true;
   }
   /**
-   * Id yang harus di-fade-in pada board `boardId` yang baru di-mount dari dokumen rev `mountRev`, satu kelompok per
-   * execute (Canvas menggabungkannya menjadi satu reveal per mount).
+   * Ids to fade in on board `boardId` just mounted from document rev `mountRev`, one group per
+   * execute (Canvas merges them into one reveal per mount).
    */
   take(boardId: string, mountRev: number, now: number): string[][] {
     const out: string[][] = [];
@@ -298,7 +298,7 @@ export class FadeQueue {
     }
     return out;
   }
-  /** Tandai rencana sebagai sudah ada tanpa memutarnya (snapshot `hello` sesudah reconnect). */
+  /** Mark plans as already present without playing them (`hello` snapshot after a reconnect). */
   prime(plans: readonly FadePlan[]): void {
     for (const p of plans) this.#seen.add(p.key);
   }
@@ -307,12 +307,12 @@ export class FadeQueue {
   }
 }
 
-/** Item yang tampil, `goneAt` = saat hilang dari daftar terkini (sedang animasi keluar). */
+/** An item shown, `goneAt` = when it disappeared from the current list (playing its exit animation). */
 export type Shown<T> = { key: string; value: T; goneAt?: number };
 
 /**
- * Daftar tampil dengan item yang baru hilang tetap ada selama `exitMs` (animasi keluar kursor). Item terkini dulu
- * (urutan `current`), lalu item yang sedang keluar; item yang kembali sebelum habis langsung aktif lagi.
+ * Display list where just-removed items stay for `exitMs` (cursor exit animation). Current items first
+ * (`current` order), then exiting items; an item that returns before it is gone becomes active again.
  */
 export function withExiting<T>(prev: readonly Shown<T>[], current: readonly T[], keyOf: (t: T) => string, now: number, exitMs: number): Shown<T>[] {
   const out: Shown<T>[] = current.map((value) => ({ key: keyOf(value), value }));
@@ -326,8 +326,8 @@ export function withExiting<T>(prev: readonly Shown<T>[], current: readonly T[],
 }
 
 /**
- * Board yang sedang dikerjakan → presence pertama yang menunjuknya: working (call berjalan), lalu building (board
- * `[WIP] ` di antara execute, spec-progressive-live-build). Working menang bila dua sesi menunjuk board yang sama.
+ * Boards being worked on → the first presence pointing at them: working (a call is running), then building (a
+ * `[WIP] ` board between executes, spec-progressive-live-build). Working wins when two sessions point at the same board.
  */
 export function generatingBoards<P extends { working: boolean; building?: boolean | undefined; boardId: string }>(presence: readonly P[]): Map<string, P> {
   const out = new Map<string, P>();
@@ -336,5 +336,5 @@ export function generatingBoards<P extends { working: boolean; building?: boolea
   return out;
 }
 
-/** Teks label board yang sedang dikerjakan (desain "✦ Generating · nama"). */
+/** Label text of a board being worked on ("✦ Generating · name" design). */
 export const generatingText = (boardName: string): string => `✦ Generating · ${boardName}`;

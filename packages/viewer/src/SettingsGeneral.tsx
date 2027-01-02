@@ -1,16 +1,16 @@
-// Settings (desain 02 "Settings — Dark/Light", tablet/mobile): judul (nama tab) + sub-nav General / Connections /
-// Updates / Changelog (desktop: kolom 200px di kiri; ≤768px: tab horizontal di atas). General berisi Appearance (Light / Dark /
-// System, theme.ts) dan "About" dari `GET /status` (versi, channel, daemon, folder data + Copy build info + lisensi
-// sumber terbuka — revisi About desain "Settings · About" section 11). Tab Updates hanya ada di aplikasi desktop
-// (updates.ts `isDesktop`). Language dan Notifications sengaja tidak ada (UI hanya bahasa Inggris, isi Notifications
-// belum didesain).
-// Varian (spec-viewer-cloud-parity):
-// - Workspace cloud (`/status` `cloud:true`): section "Account" di atas Appearance (akun gateway + Sign out form POST,
-//   `CloudAccount.tsx`); About memakai deskripsi cloud dan Version dari `/status.build` (fallback versi lakard), tanpa
-//   Channel/Daemon/Data folder (Daemon tetap ada di Copy build info).
-// - Aplikasi desktop (Tauri): Version = versi aplikasi (`app_version` updater), Channel dari state updater (fallback
-//   nightly/stable dari versi); Daemon + Data folder tetap.
-// - Browser lokal: seperti semula (versi lakard, channel stable).
+// Settings (design 02 "Settings — Dark/Light", tablet/mobile): title (tab name) + General / Connections /
+// Updates / Changelog sub-nav (desktop: 200px column on the left; ≤768px: horizontal tabs on top). General holds Appearance (Light / Dark /
+// System, theme.ts) and "About" from `GET /status` (version, channel, daemon, data folder + Copy build info + open
+// source licenses — About revision from design "Settings · About" section 11). The Updates tab exists only in the desktop app
+// (updates.ts `isDesktop`). Language and Notifications are intentionally absent (the UI is English only, Notifications content
+// is not designed yet).
+// Variants (spec-viewer-cloud-parity):
+// - Cloud workspace (`/status` `cloud:true`): "Account" section above Appearance (gateway account + Sign out POST form,
+//   `CloudAccount.tsx`); About uses the cloud description and Version from `/status.build` (fallback lakard version), without
+//   Channel/Daemon/Data folder (Daemon stays in Copy build info).
+// - Desktop app (Tauri): Version = app version (updater `app_version`), Channel from updater state (fallback
+//   nightly/stable from the version); Daemon + Data folder stay.
+// - Local browser: as before (lakard version, stable channel).
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, type DaemonStatus } from './api';
 import { CloudAccountSection } from './CloudAccount';
@@ -29,21 +29,21 @@ const TABS: { id: SettingsTab; label: string; icon: IconName; href: string }[] =
   { id: 'general', label: 'General', icon: 'settings', href: SETTINGS_HASH },
   { id: 'connections', label: 'Connections', icon: 'plug', href: CONNECTIONS_HASH },
   { id: 'updates', label: 'Updates', icon: 'download', href: UPDATES_HASH },
-  // Changelog (spec-changelog-screen) tampil juga di browser: datanya dari lakard, bukan updater aplikasi.
+  // The Changelog (spec-changelog-screen) also shows in the browser: its data comes from lakard, not the app updater.
   { id: 'changelog', label: 'Changelog', icon: 'scrollText', href: CHANGELOG_HASH },
 ];
 
-/** Kerangka halaman Settings: judul, sub-nav/tab, isi. */
+/** Settings page frame: title, sub-nav/tabs, content. */
 export function SettingsLayout({ tab, children }: { tab: SettingsTab; children: ReactNode }) {
   return (
     <section className="main settings-main">
       <div className="main-header">
-        {/* Desain: judul halaman mengikuti tab ("Settings" / "Connections" / "Updates"). */}
+        {/* Design: the page title follows the tab ("Settings" / "Connections" / "Updates"). */}
         <h1>{tab === 'general' ? 'Settings' : TABS.find((t) => t.id === tab)?.label}</h1>
       </div>
       <div className="settings-body">
         <nav className="settings-nav" aria-label="Settings">
-          {/* Tab Updates hanya di aplikasi desktop (browser tidak punya updater). */}
+          {/* The Updates tab is desktop app only (a browser has no updater). */}
           {TABS.filter((t) => t.id !== 'updates' || isDesktop()).map((t) => (
             <a key={t.id} href={t.href} className={`settings-nav-item${t.id === tab ? ' active' : ''}`} aria-current={t.id === tab ? 'page' : undefined}>
               <Icon name={t.icon} size={16} />
@@ -57,7 +57,7 @@ export function SettingsLayout({ tab, children }: { tab: SettingsTab; children: 
   );
 }
 
-/** Section Settings (desain "Section Intro" 220px + "Section Fields", garis bawah). Diekspor untuk halaman lain (Updates). */
+/** Settings section (design "Section Intro" 220px + "Section Fields", bottom border). Exported for other pages (Updates). */
 export function SettingsSection({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   return (
     <section className="settings-section">
@@ -72,7 +72,7 @@ export function SettingsSection({ title, description, children }: { title: strin
 
 const THEME_LABEL: Record<ThemePref, string> = { light: 'Light', dark: 'Dark', system: 'System' };
 
-/** Pratinjau mini tema (sidebar + dua blok isi); System = separuh terang, separuh gelap. */
+/** Mini theme preview (sidebar + two content blocks); System = half light, half dark. */
 function ThemePreview({ pref }: { pref: ThemePref }) {
   return (
     <span className={`theme-preview ${pref}`} aria-hidden="true">
@@ -102,10 +102,10 @@ function Appearance() {
   );
 }
 
-/** `undefined` = memuat, `null` = gagal / offline. */
+/** `undefined` = loading, `null` = failed / offline. */
 type StatusState = DaemonStatus | null | undefined;
 
-/** Baris About: kunci muted kiri + nilai kanan (mono untuk versi/path). */
+/** About row: muted key on the left + value on the right (mono for version/path). */
 function AboutRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="about-row">
@@ -115,7 +115,7 @@ function AboutRow({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Lisensi pihak ketiga utama yang dibundel (dialog "Open-source licenses"). */
+/** Main bundled third-party licenses ("Open-source licenses" dialog). */
 const LICENSES: [string, string][] = [
   ['React & ReactDOM', 'MIT'],
   ['Vite', 'MIT'],
@@ -150,10 +150,10 @@ function LicensesDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Commit build dipotong 7 karakter (gaya `git --short`). */
+/** Build commit cut to 7 characters (`git --short` style). */
 const shortCommit = (c: string) => c.slice(0, 7);
 
-/** Versi tampil About cloud: `build.version` (fallback versi lakard) + ` · <commit 7>` bila commit diketahui. */
+/** Version shown in cloud About: `build.version` (fallback lakard version) + ` · <commit 7>` when the commit is known. */
 export function cloudVersionText(status: DaemonStatus): string {
   const version = status.build?.version ?? status.version;
   const commit = status.build?.commit;
@@ -161,9 +161,9 @@ export function cloudVersionText(status: DaemonStatus): string {
 }
 
 /**
- * "About" (desain "Settings · About"): versi/channel/daemon/data folder + Copy build info + lisensi. Workspace cloud
- * diturunkan dari `status.cloud === true` (status milik About sendiri); aplikasi desktop memakai versi + channel
- * updater (`useUpdateState`), browser lokal tetap versi lakard + channel stable.
+ * "About" (design "Settings · About"): version/channel/daemon/data folder + Copy build info + licenses. A cloud workspace
+ * is derived from `status.cloud === true` (About's own status); the desktop app uses the updater's version + channel
+ * (`useUpdateState`), a local browser keeps the lakard version + stable channel.
  */
 function About() {
   const [status, setStatus] = useState<StatusState>(undefined);
@@ -177,9 +177,9 @@ function About() {
   useEffect(load, [load]);
   useRetry(load);
 
-  // `/status` gagal (null) → status cloud terakhir yang diketahui, agar workspace cloud tidak jatuh ke baris desktop.
+  // `/status` failed (null) → last known cloud status, so a cloud workspace does not fall back to the desktop rows.
   const cloud = status ? status.cloud === true : knownCloudStatus()?.cloud === true;
-  // Aplikasi desktop: versi rilis aplikasi (bukan versi lakard dari @lakar/schema); belum dimuat → versi lakard.
+  // Desktop app: the app release version (not the lakard version from @lakar/schema); not loaded yet → lakard version.
   const appVersion = desktop ? updates.appVersion : undefined;
   const version = appVersion ?? status?.version;
   const channel = desktop ? (updates.channel ?? (isNightlyVersion(appVersion) ? 'nightly' : 'stable')) : 'stable';
@@ -200,7 +200,7 @@ function About() {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      // clipboard tidak tersedia: biarkan tombol tanpa umpan balik
+      // clipboard unavailable: leave the button without feedback
     }
   };
 
@@ -246,8 +246,8 @@ const ABOUT_LOCAL = 'Lakar runs locally. Your files stay on this computer, serve
 const ABOUT_CLOUD = 'Lakar Cloud workspace. Your files are stored in your Lakar workspace and sync live across browsers and connected agents.';
 
 /**
- * Settings → General. Section Account hanya bila `cloud === true`. Deskripsi About: aplikasi desktop selalu lokal;
- * di browser menunggu `/status` (kosong selama belum terjawab, agar workspace cloud tidak sempat menampilkan copy lokal).
+ * Settings → General. Account section only when `cloud === true`. About description: the desktop app is always local;
+ * in the browser it waits for `/status` (empty until answered, so a cloud workspace never shows the local copy).
  */
 export function SettingsGeneral() {
   const cloud = useCloudWorkspace();

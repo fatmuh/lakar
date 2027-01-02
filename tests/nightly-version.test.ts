@@ -1,6 +1,6 @@
-// apps/desktop/scripts/nightly-version.mjs: baseline = tag stable tertinggi +1 patch,
-// sufiks UTC YYYYMMDDHHmm; tag non-final diabaikan; gagal jelas tanpa tag stable.
-// (pola latest-json.test.ts: skrip dipanggil lewat spawn, tidak diimpor ke typecheck .mjs).
+// apps/desktop/scripts/nightly-version.mjs: baseline = highest stable tag +1 patch,
+// UTC suffix YYYYMMDDHHmm; non-final tags are ignored; fails clearly without a stable tag.
+// (same pattern as latest-json.test.ts: the script is spawned, not imported, so .mjs stays out of typecheck).
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,33 +34,33 @@ describe('nightly-version.mjs', () => {
     expect(r.stdout.trim()).toBe('0.1.9-nightly.202611251800');
   });
 
-  it('urut semver, bukan leksikal: v0.1.10 mengalahkan v0.1.9', () => {
+  it('sorted by semver, not lexically: v0.1.10 beats v0.1.9', () => {
     const r = run(['v0.1.9', 'v0.1.10', 'v0.1.2']);
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout.trim()).toBe('0.1.11-nightly.202611251800');
   });
 
-  it('tag pra-rilis dan `nightly` diabaikan sebagai baseline', () => {
+  it('pre-release and `nightly` tags are ignored as a baseline', () => {
     const r = run(['v0.1.8', 'v0.2.0-rc1', 'nightly', 'v0.1.9-beta.20261101']);
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout.trim()).toBe('0.1.9-nightly.202611251800');
   });
 
-  it('tanpa tag stable → exit bukan nol dengan pesan jelas', () => {
+  it('no stable tag → non-zero exit with a clear message', () => {
     const r = run(['nightly', 'v0.1.9-rc1']);
     expect(r.status).not.toBe(0);
-    expect(r.stderr).toContain('tidak ada tag stable');
+    expect(r.stderr).toContain('no stable tag');
   });
 
-  it('T 12 digit UTC; --now di zona lain dinormalkan', () => {
-    // 19:30 di +07:00 = 12:30 UTC.
+  it('T is 12 UTC digits; --now in another zone is normalized', () => {
+    // 19:30 at +07:00 = 12:30 UTC.
     const r = run(['v1.0.0'], '2026-11-25T19:30:00+07:00');
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout.trim()).toBe('1.0.1-nightly.202611251230');
   });
 
-  it('--now tak valid → gagal', () => {
-    const r = run(['v0.1.8'], 'bukan-tanggal');
+  it('invalid --now → fails', () => {
+    const r = run(['v0.1.8'], 'not-a-date');
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain('--now');
   });

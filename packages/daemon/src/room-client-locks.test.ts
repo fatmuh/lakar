@@ -1,6 +1,6 @@
-// Lock node milik peer di klien room: welcome/peer_join membawa `locks`, siaran `locked`/`unlocked` memutakhirkannya
-// lewat `onPeers`, dan penolakan ops karena lock membawa `detailCode` NODE_LOCKED. Server sync tiruan (ws) mengikuti
-// protokol yang dicerminkan room-client.ts.
+// Peer node locks in the room client: welcome/peer_join carry `locks`, `locked`/`unlocked` broadcasts update them
+// through `onPeers`, and an ops rejection because of a lock carries `detailCode` NODE_LOCKED. Fake sync server (ws) follows
+// the protocol mirrored in room-client.ts.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { createDocument } from '@lakar/core';
@@ -9,7 +9,7 @@ import { NODE_LOCKED_DETAIL, RoomClient, type RoomPeer } from './room-client.js'
 
 type Mock = { url: string; socket: () => Promise<WebSocket>; close: () => Promise<void> };
 
-/** Server tiruan: kirim welcome dengan peer `others` (+ diri sendiri `me`) begitu klien tersambung. */
+/** Fake server: send welcome with peers `others` (+ itself `me`) as soon as the client connects. */
 async function mockServer(others: RoomPeer[]): Promise<Mock> {
   const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
   await new Promise<void>((r) => wss.once('listening', () => r()));
@@ -34,14 +34,14 @@ async function mockServer(others: RoomPeer[]): Promise<Mock> {
   };
 }
 
-/** Tunggu event `onPeers` berikutnya yang memenuhi `pred`. */
+/** Wait for the next `onPeers` event that matches `pred`. */
 function peersWhere(events: RoomPeer[][], pred: (peers: RoomPeer[]) => boolean, from = 0): Promise<RoomPeer[]> {
   return new Promise((resolve, reject) => {
     const started = Date.now();
     const tick = () => {
       const hit = events.slice(from).find(pred);
       if (hit) return resolve(hit);
-      if (Date.now() - started > 2000) return reject(new Error(`peers tidak pernah cocok: ${JSON.stringify(events.at(-1))}`));
+      if (Date.now() - started > 2000) return reject(new Error(`peers never matched: ${JSON.stringify(events.at(-1))}`));
       setTimeout(tick, 5);
     };
     tick();
@@ -113,7 +113,7 @@ describe('RoomClient peer locks', () => {
     ws.send(JSON.stringify({ type: 'locked', peerId: 'ghost', nodeIds: ['X'] }));
     ws.send(JSON.stringify({ type: 'locked', peerId: 'p1', nodeIds: ['A'] }));
     ws.send(JSON.stringify({ type: 'unlocked', peerId: 'p1', nodeIds: ['Z'] }));
-    // Penanda urutan: lock nyata sesudah semua pesan di atas.
+    // Order marker: a real lock after all the messages above.
     ws.send(JSON.stringify({ type: 'locked', peerId: 'p1', nodeIds: ['C'] }));
     await peersWhere(events, (p) => locksOf(p, 'p1')?.join() === 'A,C');
     expect(events.length).toBe(before + 1);
@@ -139,7 +139,7 @@ describe('RoomClient peer locks', () => {
     );
     expect(err).toBeInstanceOf(LakarError);
     expect(err).toMatchObject({ code: 'CONFLICT', retryable: true, detailCode: NODE_LOCKED_DETAIL });
-    // Bentuk penolakan tidak menambah lock ke peer mana pun.
+    // The rejection shape adds no lock to any peer.
     expect(locksOf(client.peerList, 'p1')).toBeUndefined();
   });
 });

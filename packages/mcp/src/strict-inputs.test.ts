@@ -1,5 +1,5 @@
-// Input strict (spec-mcp-strict-inputs): semua inputSchema tool = z.object().strict() —
-// kunci argumen salah eja/tak dikenal → error validasi (bukan di-strip diam-diam).
+// Strict inputs (spec-mcp-strict-inputs): every tool inputSchema = z.object().strict() —
+// a misspelled or unknown argument key → validation error (not silently stripped).
 import { afterEach, describe, expect, it } from 'vitest';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { createServer, type Server } from 'node:http';
@@ -42,8 +42,8 @@ describe('inputSchema strict', () => {
     ['read_skill', { name: 'core', salah_eja: 'x' }, 'salah_eja'],
     ['undo', { step: 2 }, 'step'],
     ['status', { foo: 1 }, 'foo'],
-    ['inspect', { id: 'Abcdef01', kedalaman: 3 }, 'kedalaman'],
-  ])('%s dengan kunci tak dikenal → error validasi menyebut kuncinya', async (tool, args, key) => {
+    ['inspect', { id: 'Abcdef01', deepness: 3 }, 'deepness'],
+  ])('%s with an unknown key → validation error naming the key', async (tool, args, key) => {
     const c = await connect(await fakeDaemon());
     const r = await c.callTool({ name: tool, arguments: args });
     expect(r.isError, JSON.stringify(r.content)).toBe(true);
@@ -51,7 +51,7 @@ describe('inputSchema strict', () => {
     await c.close();
   });
 
-  it('argumen valid tetap lolos validasi (sampai ke daemon)', async () => {
+  it('valid arguments still pass validation (and reach the daemon)', async () => {
     const c = await connect(await fakeDaemon());
     const r = await c.callTool({ name: 'list_boards', arguments: {} });
     expect(r.isError, JSON.stringify(r.content)).toBeFalsy();

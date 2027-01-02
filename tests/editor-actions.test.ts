@@ -1,6 +1,6 @@
-// Aksi edit canvas (editor-canvas story 6): plan dari editActions.ts dijalankan lewat `applyOps` core sungguhan
-// (tanpa daemon) supaya op lolos validasi Transaction, mendarat di tempat yang benar, dan inversnya (AD-8)
-// mengembalikan dokumen persis — juga bila agen mengubah node lain di antaranya.
+// Canvas edit actions (editor-canvas story 6): plans from editActions.ts run through the real core `applyOps`
+// (no daemon) so the ops pass Transaction validation, land in the right place, and their inverses (AD-8)
+// restore the document exactly — even when an agent changes other nodes in between.
 import { describe, expect, it } from 'vitest';
 import type { DocOp, LakarDocument } from '../packages/schema/src/index.ts';
 import { applyOps, beginTransaction, createDocument, transact } from '../packages/core/src/index.ts';
@@ -13,7 +13,7 @@ const seeded = (seed: number) => {
   return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 0x1_0000_0000);
 };
 
-/** Board B1 (100,100): A, C absolut; Row R (R1..R3); frame F `none` absolut (F1, F2). Board B2 (600,100). */
+/** Board B1 (100,100): A, C absolute; Row R (R1..R3); frame F `none` absolute (F1, F2). Board B2 (600,100). */
 function fixture() {
   const tx = beginTransaction(createDocument(seeded(1)), { sessionId: 's', random: seeded(2) });
   const b1 = tx.add(null, { type: 'board', name: 'Home', x: 100, y: 100, width: 400, height: 300, screen: 'app' });
@@ -32,7 +32,7 @@ function fixture() {
   return { doc, ids, scene: sceneOf(ids) };
 }
 
-/** Geometri yang akan diukur canvas untuk fixture (koordinat halaman). */
+/** Geometry the canvas would measure for the fixture (page coordinates). */
 function sceneOf(id: Record<string, string>): GeoNode[] {
   const n = (key: string, box: Box, o: Partial<GeoNode> = {}): GeoNode => ({ id: id[key]!, type: 'rect', name: key, box, parentId: undefined, absolute: false, x: 0, y: 0, layout: undefined, children: [], ...o });
   const link = (p: GeoNode): GeoNode => {
@@ -87,11 +87,11 @@ const childIds = (doc: LakarDocument, id: string) => (find(doc, id)!.children as
 
 function planOf(kind: EditAction, scene: GeoNode[], ids: string[]): EditPlan {
   const p = planAction(kind, scene, ids);
-  if (!p || !('ops' in p)) throw new Error(`tanpa plan: ${JSON.stringify(p)}`);
+  if (!p || !('ops' in p)) throw new Error(`no plan: ${JSON.stringify(p)}`);
   return p;
 }
 
-/** Plan → satu commit; invers → isi semula; invers undo → isi sesudah. */
+/** Plan → one commit; inverse → original content; inverse of undo → content after. */
 async function roundTrip(doc: LakarDocument, plan: EditPlan) {
   const done = await run(doc, plan.ops);
   expect(done.doc.rev).toBe(doc.rev + 1);
@@ -102,8 +102,8 @@ async function roundTrip(doc: LakarDocument, plan: EditPlan) {
   return done;
 }
 
-describe('aksi edit lewat applyOps core', () => {
-  it('group node absolut: frame Group di posisi z, anak relatif, undo/redo persis', async () => {
+describe('edit actions through core applyOps', () => {
+  it('group absolute nodes: a Group frame at the z position, relative children, exact undo/redo', async () => {
     const { doc, ids, scene } = fixture();
     const done = await roundTrip(doc, planOf('group', scene, [ids.c, ids.a]));
     const g = done.value.refs.group!;
@@ -112,7 +112,7 @@ describe('aksi edit lewat applyOps core', () => {
     expect(find(done.doc, ids.c)).toMatchObject({ position: 'absolute', x: 80, y: 20 });
   });
 
-  it('group anak flow dan ungroup frame absolut / flow', async () => {
+  it('group flow children and ungroup absolute / flow frames', async () => {
     const { doc, ids, scene } = fixture();
     const grouped = await roundTrip(doc, planOf('group', scene, [ids.r2, ids.r3]));
     expect(childIds(grouped.doc, ids.r)).toEqual([ids.r1, grouped.value.refs.group!]);
@@ -122,7 +122,7 @@ describe('aksi edit lewat applyOps core', () => {
     expect(find(ung.doc, ids.r1)).not.toHaveProperty('position');
   });
 
-  it('duplicate, delete teratas, z-order, align, distribute, edit teks', async () => {
+  it('duplicate, delete topmost, z-order, align, distribute, edit text', async () => {
     const { doc, ids, scene } = fixture();
     const dup = await roundTrip(doc, planOf('duplicate', scene, [ids.a, ids.b2, ids.r1]));
     expect(find(dup.doc, dup.value.refs.dup0!)).toMatchObject({ x: 30, y: 40 });
@@ -143,7 +143,7 @@ describe('aksi edit lewat applyOps core', () => {
     expect(find(text.doc, ids.r3)).toMatchObject({ content: 'Hello\nworld' });
   });
 
-  it('undo sesudah agen menulis node lain: hanya aksi pengguna yang dibatalkan', async () => {
+  it('undo after the agent wrote other nodes: only the user action is reverted', async () => {
     const { doc, ids, scene } = fixture();
     const user = await run(doc, planOf('delete', scene, [ids.a, ids.f]).ops);
     const agent = await transact(user.doc, { sessionId: 'agent', description: 'agent edit' }, (tx) => {
@@ -154,21 +154,21 @@ describe('aksi edit lewat applyOps core', () => {
     expect(childIds(undone.doc, ids.b1).slice(0, 4)).toEqual([ids.a, ids.c, ids.r, ids.f]);
     expect(find(undone.doc, ids.r1)).toMatchObject({ width: 222 });
     expect(find(undone.doc, agent.created[0]!.id)).toMatchObject({ name: 'Agent' });
-    // Agen menghapus anggota group: invers group basi → NOT_FOUND, tanpa undo sebagian (viewer membuang entri, AD-8).
+    // The agent removes a group member: the group inverse is stale → NOT_FOUND, no partial undo (the viewer drops the entry, AD-8).
     const grouped = await run(doc, planOf('group', scene, [ids.a, ids.c]).ops);
     const agentDel = await transact(grouped.doc, { sessionId: 'agent', description: 'agent delete' }, (tx) => tx.remove(ids.a));
     await expect(run(agentDel.doc, grouped.inverse)).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    // Redo menghapus lagi tanpa menyentuh perubahan agen.
+    // Redo removes again without touching the agent changes.
     const redone = await run(undone.doc, undone.inverse);
     expect(find(redone.doc, ids.a)).toBeUndefined();
     expect(find(redone.doc, ids.r1)).toMatchObject({ width: 222 });
   });
 });
 
-// Komponen di viewer (epic komponen story 4): Create component, sisip instance, override + reset, dan detach dari
-// componentModel.ts/editActions.ts lewat `applyOps` core, masing-masing satu commit dengan invers yang persis.
-describe('aksi komponen lewat applyOps core', () => {
-  it('create component dari frame, sisip instance, override, reset grup/all, detach', async () => {
+// Components in the viewer (epic komponen story 4): Create component, insert instance, override + reset, and detach from
+// componentModel.ts/editActions.ts through core `applyOps`, each one commit with an exact inverse.
+describe('component actions through core applyOps', () => {
+  it('create component from a frame, insert an instance, override, reset group/all, detach', async () => {
     const { doc, ids, scene } = fixture();
     const created = await roundTrip(doc, planOf('create-component', scene, [ids.f]));
     expect(find(created.doc, ids.f)).toMatchObject({ component: { props: [], slots: [] } });
@@ -180,7 +180,7 @@ describe('aksi komponen lewat applyOps core', () => {
     const inst = inserted.value.refs.instance!;
     expect(find(inserted.doc, inst)).toMatchObject({ type: 'instance', componentId: ids.f, name: 'F' });
 
-    // Panel Design: fill akar instance dan lebar isi instance (alamat komposit) menjadi override.
+    // Design panel: the instance root fill and child width (composite address) become overrides.
     const edited = await roundTrip(inserted.doc, {
       ops: [
         { op: 'update', id: inst, patch: { fills: [{ type: 'solid', color: '#FF0000' }] } },
@@ -204,7 +204,7 @@ describe('aksi komponen lewat applyOps core', () => {
     expect(find(detached.doc, inst)).toBeUndefined();
   });
 
-  it('create component dari dua layer: frame Component dijadikan master; + dari isi master menyisip di sampingnya', async () => {
+  it('create component from two layers: a Component frame becomes the master; + from master content inserts beside it', async () => {
     const { doc, ids, scene } = fixture();
     const done = await roundTrip(doc, planOf('create-component', scene, [ids.a, ids.c]));
     const g = done.value.refs.group!;

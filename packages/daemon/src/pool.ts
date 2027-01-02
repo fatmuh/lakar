@@ -1,9 +1,9 @@
-// Pool render AD-18: satu chromium-headless-shell, N halaman hangat, sewa eksklusif FIFO.
-// - Setiap sewa memegang satu slot sampai selesai; batas waktu host per sewa, antrean dibatasi 2× nilai itu.
-// - Kegagalan halaman (crash/close/evaluate gagal/lewat batas waktu) → HANYA slot itu dibuang dan dibuat ulang.
-// - Browser putus → browser + semua halaman dibuat ulang.
-// - LakarError dari isi sewa (FONT_MISSING / NOT_FOUND / ICON_UNKNOWN / SCHEMA_INVALID) = kesalahan dokumen:
-//   halaman tetap dipakai.
+// AD-18 render pool: one chromium-headless-shell, N warm pages, exclusive FIFO leases.
+// - Each lease holds one slot until done; host time limit per lease, the queue is limited to 2× that value.
+// - Page failure (crash/close/evaluate failed/time limit) → ONLY that slot is discarded and recreated.
+// - Browser disconnect → browser + all pages recreated.
+// - LakarError from lease content (FONT_MISSING / NOT_FOUND / ICON_UNKNOWN / SCHEMA_INVALID) = document error:
+//   the page stays in use.
 import type { RenderStatus } from '@lakar/ports';
 import { LakarError, errorMessage } from '@lakar/schema';
 import type { Browser, Page } from 'playwright-core';
@@ -11,15 +11,15 @@ import type { Browser, Page } from 'playwright-core';
 export type PoolOptions = {
   size: number;
   timeoutMs: number;
-  /** Jalankan browser baru. */
+  /** Launch a new browser. */
   launch(): Promise<Browser>;
-  /** Buka halaman render siap pakai (`__lakarReady`) dengan rasio piksel `dpr`. */
+  /** Open a ready render page (`__lakarReady`) with pixel ratio `dpr`. */
   openPage(browser: Browser, dpr: 1 | 2): Promise<Page>;
 };
 
 /**
- * Kegagalan menjalankan browser yang pesannya sudah jelas untuk pengguna (mis. "Chrome atau Edge tidak ditemukan"):
- * pool memakai pesannya apa adanya di `lastError`, tanpa awalan "browser gagal dijalankan:".
+ * Browser launch failure whose message is already clear to users (e.g. "Chrome or Edge was not found"):
+ * the pool uses the message as is in `lastError`, without the "failed to launch browser:" prefix.
  */
 export class BrowserLaunchError extends Error {
   override name = 'BrowserLaunchError';
@@ -27,32 +27,32 @@ export class BrowserLaunchError extends Error {
 
 type Slot = {
   index: number;
-  /** Naik setiap slot dibuang: sewa lama (mis. yang lewat batas waktu) tidak boleh menyentuh halaman baru. */
+  /** Goes up every time the slot is discarded: an old lease (e.g. past its time limit) must not touch the new page. */
   gen: number;
   page: Page | undefined;
-  /** Halaman DPR 2 milik slot (dibuat malas, disewa bersama slotnya). */
+  /** The slot's DPR 2 page (created lazily, leased together with its slot). */
   page2: Page | undefined;
   busy: boolean;
-  /** Halaman crash/tertutup saat disewa: dibuang begitu sewa dilepas. */
+  /** Page crashed/closed while leased: discarded once the lease is released. */
   dead: boolean;
-  /** Pernah punya halaman: pembuatan berikutnya dihitung `recreated`. */
+  /** Has had a page: the next creation counts as `recreated`. */
   hadPage: boolean;
   creating: Promise<Page> | undefined;
-  /** Pembuatan halaman DPR 2 yang sedang berjalan (satu per slot; panggilan `page2()` paralel berbagi). */
+  /** DPR 2 page creation in progress (one per slot; parallel `page2()` calls share it). */
   creating2: Promise<Page> | undefined;
 };
 
-/** Akses halaman selama sewa. */
+/** Page access during a lease. */
 export type Lease = {
-  /** Halaman DPR 1 slot ini. */
+  /** This slot's DPR 1 page. */
   page: Page;
-  /** Halaman DPR 2 slot ini (dibuat malas). */
+  /** This slot's DPR 2 page (created lazily). */
   page2(): Promise<Page>;
 };
 
 type Waiter = { resolve(slot: Slot): void; reject(e: Error): void; timer: NodeJS.Timeout };
 
-const RETRY_HINT = 'coba lagi; bila terus gagal jalankan scripts/install-browser.sh lalu systemctl --user restart lakard';
+const RETRY_HINT = 'try again; if it keeps failing run scripts/install-browser.sh then systemctl --user restart lakard';
 
 const renderFailed = (message: string) => new LakarError('RENDER_FAILED', message, { hint: RETRY_HINT, retryable: true });
 
@@ -85,7 +85,7 @@ export class RenderPool {
     }));
   }
 
-  /** Buat semua halaman hangat. Tidak pernah melempar: gagal → `lastError`, permintaan → RENDER_FAILED. */
+  /** Create all warm pages. Never throws: failure → `lastError`, requests → RENDER_FAILED. */
   async warm(): Promise<void> {
     await Promise.all(this.#slots.map((s) => (s.busy ? undefined : this.#ensurePage(s).catch(() => {}))));
   }
@@ -107,11 +107,11 @@ export class RenderPool {
   }
 
   /**
-   * Sewa satu halaman eksklusif untuk `fn`. Batas waktu host `timeoutMs` mencakup penyiapan halaman + `fn`.
-   * Error non-LakarError atau lewat batas waktu → slot dibuang (dibuat ulang di latar) dan RENDER_FAILED retryable.
+   * Lease one page exclusively for `fn`. Host time limit `timeoutMs` covers page preparation + `fn`.
+   * Non-LakarError error or time limit → slot discarded (recreated in the background) and retryable RENDER_FAILED.
    */
   async lease<T>(fn: (lease: Lease) => Promise<T>, opts: { timeoutMs?: number } = {}): Promise<T> {
-    if (this.#closed) throw renderFailed('pool render sudah ditutup');
+    if (this.#closed) throw renderFailed('the render pool is closed');
     const slot = await this.#acquire();
     const gen = slot.gen;
     const timeoutMs = opts.timeoutMs ?? this.#opts.timeoutMs;
@@ -121,25 +121,25 @@ export class RenderPool {
     });
     const work = (async () => {
       const page = await this.#ensurePage(slot);
-      if (slot.gen !== gen) throw new Error('slot dibuang selama penyiapan');
+      if (slot.gen !== gen) throw new Error('slot discarded during preparation');
       const lease: Lease = {
         page,
         page2: () => this.#ensurePage2(slot, gen),
       };
       return fn(lease);
     })();
-    work.catch(() => {}); // pemenang race bisa timeout; hasil sewa lama dibuang tanpa unhandled rejection
+        work.catch(() => {}); // the race winner can be the timeout; the old lease result is dropped without unhandled rejection
     try {
       return await Promise.race([work, timeout]);
     } catch (e) {
-      // Kesalahan dokumen: halaman sehat, tetap dipakai.
+      // Document error: the page is healthy and stays in use.
       if (e instanceof LakarError && e.code !== 'RENDER_FAILED') throw e;
       const message =
         e instanceof LeaseTimeout
-          ? `render melewati batas waktu ${timeoutMs} ms; halaman dibuat ulang`
+          ? `render exceeded the time limit of ${timeoutMs} ms; page recreated`
           : e instanceof BrowserLaunchError
             ? e.message
-            : `render Chromium gagal: ${firstLine(e)}`;
+            : `Chromium render failed: ${firstLine(e)}`;
       this.#lastError = message;
       this.#discard(slot);
       throw renderFailed(message);
@@ -153,7 +153,7 @@ export class RenderPool {
     this.#closed = true;
     for (const w of this.#waiters.splice(0)) {
       clearTimeout(w.timer);
-      w.reject(renderFailed('pool render ditutup'));
+      w.reject(renderFailed('render pool closed'));
     }
     for (const s of this.#slots) {
       s.gen++;
@@ -186,7 +186,7 @@ export class RenderPool {
         timer: setTimeout(() => {
           const i = this.#waiters.indexOf(waiter);
           if (i >= 0) this.#waiters.splice(i, 1);
-          reject(renderFailed(`antrean render penuh: tidak ada halaman bebas dalam ${waitMs} ms`));
+          reject(renderFailed(`render queue full: no free page within ${waitMs} ms`));
         }, waitMs),
       };
       this.#waiters.push(waiter);
@@ -203,13 +203,13 @@ export class RenderPool {
     const next = this.#waiters.shift();
     if (next) {
       clearTimeout(next.timer);
-      next.resolve(slot); // slot tetap sibuk, langsung diserahkan (FIFO)
+            next.resolve(slot); // the slot stays busy and is handed over directly (FIFO)
       return;
     }
     slot.busy = false;
   }
 
-  /** Buang halaman slot (hanya slot ini); buat ulang di latar agar pool kembali penuh. */
+  /** Discard the slot's page (this slot only); recreate in the background so the pool fills up again. */
   #discard(slot: Slot): void {
     slot.gen++;
     slot.dead = false;
@@ -229,7 +229,7 @@ export class RenderPool {
         const b = await this.#opts.launch();
         if (this.#closed) {
           await b.close().catch(() => {});
-          throw new Error('pool render ditutup');
+          throw new Error('render pool closed');
         }
         this.#browser = b;
         this.#browserVersion = b.version();
@@ -238,22 +238,22 @@ export class RenderPool {
       })();
       this.#browserPromise = p;
       p.catch((e: unknown) => {
-        this.#lastError = e instanceof BrowserLaunchError ? e.message : `browser gagal dijalankan: ${firstLine(e)}`;
+        this.#lastError = e instanceof BrowserLaunchError ? e.message : `failed to launch browser: ${firstLine(e)}`;
         if (this.#browserPromise === p) this.#browserPromise = undefined;
       });
     }
     return this.#browserPromise;
   }
 
-  /** Browser putus: semua halaman dibuat ulang bersama browser baru. */
+  /** Browser disconnected: all pages are recreated with a new browser. */
   #onDisconnected(b: Browser): void {
     if (this.#browser !== b) return;
     this.#browser = undefined;
     this.#browserPromise = undefined;
     if (this.#closed) return;
-    this.#lastError = 'browser Chromium terputus; browser dan semua halaman dibuat ulang';
+    this.#lastError = 'Chromium browser disconnected; browser and all pages recreated';
     for (const s of this.#slots) {
-      // Slot sibuk gagal sendiri (evaluate menolak) lalu dibuang lewat jalur sewa.
+      // Busy slots fail on their own (evaluate rejects) and are discarded through the lease path.
       if (s.busy) continue;
       this.#discard(s);
     }
@@ -268,7 +268,7 @@ export class RenderPool {
         const page = await this.#opts.openPage(browser, 1);
         if (slot.gen !== gen || this.#closed) {
           await page.context().close().catch(() => {});
-          throw new Error('slot dibuang selama pembuatan halaman');
+          throw new Error('slot discarded during page creation');
         }
         if (slot.hadPage) this.#recreated++;
         slot.hadPage = true;
@@ -281,26 +281,26 @@ export class RenderPool {
       };
       p.then(clear, (e: unknown) => {
         clear();
-        if (slot.gen === gen) this.#lastError = e instanceof BrowserLaunchError ? e.message : `halaman render gagal dibuat: ${firstLine(e)}`;
+        if (slot.gen === gen) this.#lastError = e instanceof BrowserLaunchError ? e.message : `failed to create render page: ${firstLine(e)}`;
       });
     }
     return slot.creating;
   }
 
   /**
-   * Halaman DPR 2 slot untuk sewa generasi `gen`. Halaman dibuka ke variabel lokal dan baru disimpan di slot bila
-   * generasinya masih sama; slot yang dibuang selama pembukaan → halaman itu ditutup (tidak bocor). Panggilan
-   * paralel berbagi satu promise sehingga hanya satu context yang dibuka.
+   * The slot's DPR 2 page for lease generation `gen`. The page is opened into a local variable and only stored in the slot if
+   * the generation is still the same; slot discarded while opening → that page is closed (no leak). Parallel
+   * calls share one promise so only one context is opened.
    */
   #ensurePage2(slot: Slot, gen: number): Promise<Page> {
-    if (slot.gen !== gen) return Promise.reject(new Error('slot sudah dibuang'));
+    if (slot.gen !== gen) return Promise.reject(new Error('slot already discarded'));
     if (slot.page2 && !slot.page2.isClosed()) return Promise.resolve(slot.page2);
     if (!slot.creating2) {
       const p = (async () => {
         const page = await this.#opts.openPage(await this.#ensureBrowser(), 2);
         if (slot.gen !== gen || this.#closed) {
           await page.context().close().catch(() => {});
-          throw new Error('slot sudah dibuang');
+          throw new Error('slot already discarded');
         }
         slot.page2 = this.#watch(slot, page);
         return page;
@@ -314,24 +314,24 @@ export class RenderPool {
     return slot.creating2;
   }
 
-  /** Halaman crash/tertutup di luar sewa → slot dibuang dan dibuat ulang. Saat disewa: sewa itu yang gagal. */
+  /** Page crashed/closed outside a lease → slot discarded and recreated. While leased: that lease fails. */
   #watch(slot: Slot, page: Page): Page {
     const gen = slot.gen;
     const onDead = (why: string) => {
       if (slot.gen !== gen || this.#closed) return;
       if (slot.page !== page && slot.page2 !== page) return;
-      this.#lastError = `halaman render ${why}`;
+      this.#lastError = `render page ${why}`;
       if (slot.busy) slot.dead = true;
       else this.#discard(slot);
     };
     page.on('crash', () => onDead('crash'));
-    page.on('close', () => onDead('tertutup'));
+    page.on('close', () => onDead('closed'));
     return page;
   }
 }
 
 class LeaseTimeout extends Error {
   constructor(ms: number) {
-    super(`sewa melewati ${ms} ms`);
+    super(`lease exceeded ${ms} ms`);
   }
 }

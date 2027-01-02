@@ -1,14 +1,14 @@
-// Nama tampilan file (case-sensitive, mis. "My Landing") untuk tempat yang hanya tahu slug: tab title bar, header
-// editor, judul jendela. Sumbernya `name` di GET /viewer/docs; dimuat ulang setiap kali daftar file berubah.
-// File tanpa nama tersimpan (dibuat agen lewat slug, atau file lama) tetap tampil sebagai slug.
+// File display name (case-sensitive, e.g. "My Landing") for places that only know the slug: title bar tabs, editor
+// header, window title. The source is `name` in GET /viewer/docs; reloaded every time the file list changes.
+// Files without a stored name (created by an agent by slug, or old files) keep showing the slug.
 import { useSyncExternalStore } from 'react';
 import { api, type DocSummary } from './api';
 
-/** Nama tampilan sebuah ringkasan dokumen: `name` bila ada, selain itu slug. */
+/** Display name of a document summary: `name` if present, otherwise slug. */
 export const displayName = (d: Pick<DocSummary, 'slug' | 'name'>): string => d.name ?? d.slug;
 
 let names: ReadonlyMap<string, string> = new Map();
-/** Tim pemilik per slug (file tim, spec-teams); objeknya stabil selama daftar tidak dimuat ulang. */
+/** Owning team per slug (team files, spec-teams); the object is stable while the list is not reloaded. */
 let teams: ReadonlyMap<string, { id: string; name: string }> = new Map();
 const listeners = new Set<() => void>();
 let started = false;
@@ -19,8 +19,8 @@ function refresh(): void {
   api.listDocs().then(
     (docs) => {
       if (mine !== seq) return;
-      // Nama dan tim file yang baru hilang dari daftar tetap diingat selama jendela hidup: tab dan pesan "tidak ada lagi"
-      // masih harus menyebut nama filenya, bukan slug.
+      // Names and teams of files that just left the list are remembered while the window lives: tabs and the "no longer exists"
+      // message still have to name the file, not the slug.
       const listed = new Set(docs.map((d) => d.slug));
       const kept = <T>(m: ReadonlyMap<string, T>) => [...m].filter(([slug]) => !listed.has(slug));
       names = new Map([...kept(names), ...docs.filter((d) => d.name).map((d): [string, string] => [d.slug, d.name!])]);
@@ -41,12 +41,12 @@ function subscribe(l: () => void): () => void {
   return () => listeners.delete(l);
 }
 
-/** Nama tampilan untuk `slug` (slug sendiri bila belum ada nama); ikut berubah saat file di-rename. */
+/** Display name for `slug` (the slug itself while there is no name); updates when the file is renamed. */
 export function useDocName(slug: string): string {
   return useSyncExternalStore(subscribe, () => names.get(slug) ?? slug);
 }
 
-/** Tim pemilik `slug`; undefined untuk file lokal dan room biasa. */
+/** Team owning `slug`; undefined for local files and ordinary rooms. */
 export function useDocTeam(slug: string): { id: string; name: string } | undefined {
   return useSyncExternalStore(subscribe, () => teams.get(slug));
 }

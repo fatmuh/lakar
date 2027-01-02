@@ -1,5 +1,5 @@
-// Agen di dokumen terbuka (spec-agent-open-doc): FocusStore, PUT /viewer/focus, open_doc tanpa slug (viewer /
-// dibuat / slug), pin sesi, target di respons, list_documents, event openTab. Hanya di memori; RenderPort palsu.
+// Agents on the open document (spec-agent-open-doc): FocusStore, PUT /viewer/focus, open_doc without slug (viewer /
+// created / slug), session pin, target in responses, list_documents, openTab event. Memory only; fake RenderPort.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -49,17 +49,17 @@ async function setup() {
 }
 
 describe('FocusStore', () => {
-  it('per origin; fokus terakhir menang; null menghapus entri jendela itu saja; isOpen; lastOrigin', () => {
+  it('per origin; last focus wins; null removes only that window\'s entry; isOpen; lastOrigin', () => {
     const f = new FocusStore();
     expect(f.current()).toBeUndefined();
     f.set('A', 'a');
     f.set('B', 'b');
     expect(f.current()).toBe('b');
     expect(f.isOpen('a') && f.isOpen('b')).toBe(true);
-    // Jendela A difokuskan lagi dengan dokumen sama → A terbaru.
+    // Window A focused again with the same document → A is newest.
     f.set('A', 'a');
     expect(f.current()).toBe('a');
-    // A kembali ke Dashboard: entri A hilang, B tetap.
+    // A goes back to the Dashboard: entry A is gone, B stays.
     f.set('A', null);
     expect(f.current()).toBe('b');
     expect(f.isOpen('a')).toBe(false);
@@ -67,7 +67,7 @@ describe('FocusStore', () => {
     expect(f.size).toBe(1);
   });
 
-  it('onFileChange: rename memindah slug; archive/delete menghapus; delete arsip tidak', () => {
+  it('onFileChange: rename moves the slug; archive/delete remove it; deleting an archive copy does not', () => {
     const f = new FocusStore();
     f.set('A', 'a');
     f.set('B', 'b');
@@ -84,10 +84,10 @@ describe('FocusStore', () => {
 });
 
 describe('PUT /viewer/focus', () => {
-  it('menyimpan per origin, validasi slug 400, dokumen tak ada 404, Origin asing 403; dokumen/riwayat tidak berubah', async () => {
+  it('stores per origin, slug validation 400, missing document 404, foreign Origin 403; document/history unchanged', async () => {
     const t = await setup();
     try {
-      const a = await t.create('Fokus A');
+      const a = await t.create('Focus A');
       const before = await readFile(join(t.dir, 'docs', `${a}.lakar.json`), 'utf8');
       const r = await t.report(a, 'winA');
       expect(r.statusCode, r.body).toBe(200);
@@ -96,7 +96,7 @@ describe('PUT /viewer/focus', () => {
       expect((await t.report('Bad Slug', 'winA')).statusCode).toBe(400);
       expect((await t.inject('PUT', '/viewer/focus', { slug: 1 })).statusCode).toBe(400);
       expect((await t.inject('PUT', '/viewer/focus', {})).statusCode).toBe(400);
-      expect((await t.report('tidak-ada', 'winA')).statusCode).toBe(404);
+      expect((await t.report('missing', 'winA')).statusCode).toBe(404);
       const cross = await t.inject('PUT', '/viewer/focus', { slug: a }, { origin: 'https://evil.example' });
       expect(cross.statusCode).toBe(403);
       expect((await t.report(null, 'winA')).json().data).toEqual({ slug: null, focused: null });
@@ -107,8 +107,8 @@ describe('PUT /viewer/focus', () => {
   });
 });
 
-describe('open_doc tanpa slug', () => {
-  it('dokumen viewer: sesi dipaku ke dokumen fokus; respons membawa source, target, viewerOpen', async () => {
+describe('open_doc without slug', () => {
+  it('viewer document: the session is pinned to the focused document; response has source, target, viewerOpen', async () => {
     const t = await setup();
     const detach = t.activity.attachViewer();
     try {
@@ -129,26 +129,26 @@ describe('open_doc tanpa slug', () => {
     }
   });
 
-  it('tidak ada dokumen terbuka + viewer terhubung: dokumen baru (slug dari name, unik termasuk arsip), event change create + openTab ke jendela terakhir', async () => {
+  it('no open document + viewer connected: new document (slug from name, unique including archive), change create event + openTab to the last window', async () => {
     const t = await setup();
     const detach = t.activity.attachViewer('winA');
     try {
-      const old = await t.create('Kopi Landing');
+      const old = await t.create('Coffee Landing');
       await t.report(old, 'winA');
-      await t.report(null, 'winA'); // kembali ke Dashboard
+      await t.report(null, 'winA'); // back to the Dashboard
       const sid = await t.session();
-      const r = await t.open(sid, { name: 'Kopi Landing' });
+      const r = await t.open(sid, { name: 'Coffee Landing' });
       expect(r.statusCode, r.body).toBe(200);
       const data = r.json().data;
-      expect(data).toMatchObject({ slug: 'kopi-landing-2', rev: 0, created: true, source: 'created', viewerOpen: true, target: { slug: 'kopi-landing-2', boardIds: [] } });
-      expect(existsSync(join(t.dir, 'docs', 'kopi-landing-2.lakar.json'))).toBe(true);
-      expect(t.openTabs()).toEqual([{ slug: 'kopi-landing-2', origin: 'winA' }]);
-      expect(t.events.some((e) => e.type === 'change' && e.change.kind === 'create' && e.change.slug === 'kopi-landing-2')).toBe(true);
-      expect(t.sessions.byId(sid)!.activeSlug).toBe('kopi-landing-2');
-      // Tanpa name: default Untitled.
+      expect(data).toMatchObject({ slug: 'coffee-landing-2', rev: 0, created: true, source: 'created', viewerOpen: true, target: { slug: 'coffee-landing-2', boardIds: [] } });
+      expect(existsSync(join(t.dir, 'docs', 'coffee-landing-2.lakar.json'))).toBe(true);
+      expect(t.openTabs()).toEqual([{ slug: 'coffee-landing-2', origin: 'winA' }]);
+      expect(t.events.some((e) => e.type === 'change' && e.change.kind === 'create' && e.change.slug === 'coffee-landing-2')).toBe(true);
+      expect(t.sessions.byId(sid)!.activeSlug).toBe('coffee-landing-2');
+      // Without name: default Untitled.
       const sid2 = await t.session();
       expect((await t.open(sid2)).json().data).toMatchObject({ slug: 'untitled', source: 'created' });
-      // Slug di arsip tidak dipakai ulang.
+      // A slug in the archive is not reused.
       expect((await t.inject('POST', '/viewer/docs/untitled/archive')).statusCode).toBe(200);
       expect((await t.open(await t.session())).json().data.slug).toBe('untitled-2');
       expect((await t.open(sid, { name: '***' })).statusCode).toBe(400);
@@ -158,27 +158,27 @@ describe('open_doc tanpa slug', () => {
     }
   });
 
-  it('aplikasi tidak jalan: dokumen baru, viewerOpen false + hint, tanpa event openTab', async () => {
+  it('app not running: new document, viewerOpen false + hint, no openTab event', async () => {
     const t = await setup();
     try {
       const sid = await t.session();
       const data = (await t.open(sid)).json().data;
       expect(data).toMatchObject({ slug: 'untitled', created: true, source: 'created', viewerOpen: false });
-      expect(data.hint).toMatch(/buka.*aplikasi Lakar/);
+      expect(data.hint).toMatch(/open the Lakar app/);
       expect(t.openTabs()).toEqual([]);
     } finally {
       await t.app.close();
     }
   });
 
-  it('slug eksplisit: perilaku lama + source slug; open_doc {slug} belum ada → dibuat dengan field lama', async () => {
+  it('explicit slug: old behaviour + source slug; open_doc {slug} that does not exist → created with the old fields', async () => {
     const t = await setup();
     try {
-      const a = await t.create('Fokus Dua');
+      const a = await t.create('Focus Two');
       await t.report(a, 'winA');
       const sid = await t.session();
-      const data = (await t.open(sid, { slug: 'baru-sekali' })).json().data;
-      expect(data).toMatchObject({ docId: expect.any(String), slug: 'baru-sekali', rev: 0, created: true, source: 'slug', viewerOpen: false });
+      const data = (await t.open(sid, { slug: 'brand-new' })).json().data;
+      expect(data).toMatchObject({ docId: expect.any(String), slug: 'brand-new', rev: 0, created: true, source: 'slug', viewerOpen: false });
       expect(t.openTabs()).toEqual([]);
       expect((await t.open(sid, { slug: 'Bad Slug' })).statusCode).toBe(400);
     } finally {
@@ -186,7 +186,7 @@ describe('open_doc tanpa slug', () => {
     }
   });
 
-  it('pin sesi: pindah tab tidak memindahkan execute; target menyebut dokumen terpaku; dokumen terpaku diarsip → NO_ACTIVE_DOC dengan hint open_doc', async () => {
+  it('session pin: switching tabs does not move execute; target names the pinned document; pinned document archived → NO_ACTIVE_DOC with an open_doc hint', async () => {
     const t = await setup();
     try {
       const a = await t.create('Pin A');
@@ -194,18 +194,18 @@ describe('open_doc tanpa slug', () => {
       await t.report(a, 'winA');
       const sid = await t.session();
       await t.open(sid);
-      await t.report(b, 'winA'); // pengguna pindah tab
-      const ex = await t.inject('POST', '/execute', { code: BOARD, description: 'tambah board ekstra mobile' }, { 'x-lakar-session': sid });
+      await t.report(b, 'winA'); // the user switches tabs
+      const ex = await t.inject('POST', '/execute', { code: BOARD, description: 'add an extra mobile board' }, { 'x-lakar-session': sid });
       expect(ex.statusCode, ex.body).toBe(200);
       expect(ex.json().data.target).toMatchObject({ slug: a, name: a });
       expect(ex.json().data.target.boardIds).toHaveLength(2);
       expect(t.sessions.byId(sid)!.activeSlug).toBe(a);
       expect((await t.inject('POST', `/viewer/docs/${a}/archive`)).statusCode).toBe(200);
-      const gone = await t.inject('POST', '/execute', { code: BOARD, description: 'tambah board ekstra mobile' }, { 'x-lakar-session': sid });
+      const gone = await t.inject('POST', '/execute', { code: BOARD, description: 'add an extra mobile board' }, { 'x-lakar-session': sid });
       expect(gone.statusCode).toBe(409);
       expect(gone.json().error.code).toBe('NO_ACTIVE_DOC');
       expect(gone.json().error.hint).toContain('open_doc {}');
-      // list_boards tanpa open_doc: tanpa fallback diam-diam.
+      // list_boards without open_doc: no silent fallback.
       const fresh = await t.session();
       const lb = await t.inject('POST', '/boards', {}, { 'x-lakar-session': fresh });
       expect(lb.json().error).toMatchObject({ code: 'NO_ACTIVE_DOC', hint: expect.stringContaining('open_doc {}') });
@@ -214,19 +214,19 @@ describe('open_doc tanpa slug', () => {
     }
   });
 
-  it('rename dokumen fokus → fokus ikut slug baru; event running open_doc tanpa slug membawa slug fokus', async () => {
+  it('rename the focused document → focus follows the new slug; running open_doc event without slug carries the focus slug', async () => {
     const t = await setup();
     try {
-      const a = await t.create('Ganti Nama');
+      const a = await t.create('Rename Me');
       await t.report(a, 'winA');
-      expect((await t.inject('POST', `/viewer/docs/${a}/rename`, { name: 'Nama Baru' })).statusCode).toBe(200);
-      expect(t.focus.current()).toBe('nama-baru');
+      expect((await t.inject('POST', `/viewer/docs/${a}/rename`, { name: 'New Name' })).statusCode).toBe(200);
+      expect(t.focus.current()).toBe('new-name');
       const sid = await t.session();
-      expect((await t.open(sid)).json().data).toMatchObject({ slug: 'nama-baru', source: 'viewer' });
+      expect((await t.open(sid)).json().data).toMatchObject({ slug: 'new-name', source: 'viewer' });
       const calls = t.activity.recent().flatMap((e) => (e.type === 'call' && e.call.tool === 'open_doc' ? [e.call] : []));
       expect(calls.map((c) => [c.status, c.slug])).toEqual([
-        ['running', 'nama-baru'],
-        ['done', 'nama-baru'],
+        ['running', 'new-name'],
+        ['done', 'new-name'],
       ]);
     } finally {
       await t.app.close();
@@ -235,12 +235,12 @@ describe('open_doc tanpa slug', () => {
 });
 
 describe('list_documents', () => {
-  it('dokumen aktif (tanpa arsip) + open/focused/active; sesi wajib; dicatat sebagai tool list_documents', async () => {
+  it('active documents (no archive) + open/focused/active; session required; recorded as tool list_documents', async () => {
     const t = await setup();
     try {
-      const a = await t.create('Daftar A');
-      const b = await t.create('Daftar B');
-      const c = await t.create('Daftar C');
+      const a = await t.create('List A');
+      const b = await t.create('List B');
+      const c = await t.create('List C');
       expect((await t.inject('POST', `/viewer/docs/${c}/archive`)).statusCode).toBe(200);
       await t.report(a, 'winA');
       await t.report(b, 'winB');
@@ -266,12 +266,12 @@ describe('list_documents', () => {
   });
 });
 
-describe('get_selection memakai fokus', () => {
-  it('sesi tanpa open_doc: dokumen fokus dipakai sebelum seleksi terakhir', async () => {
+describe('get_selection uses the focus', () => {
+  it('session without open_doc: the focused document is used before the last selection', async () => {
     const t = await setup();
     try {
-      const a = await t.create('Sel Fokus A');
-      const b = await t.create('Sel Fokus B');
+      const a = await t.create('Sel Focus A');
+      const b = await t.create('Sel Focus B');
       await t.inject('PUT', `/viewer/docs/${b}/selection`, { addresses: [] });
       const docB = JSON.parse(await readFile(join(t.dir, 'docs', `${b}.lakar.json`), 'utf8'));
       await t.inject('PUT', `/viewer/docs/${b}/selection`, { addresses: [docB.pages[0].children[0].id] });
@@ -285,8 +285,8 @@ describe('get_selection memakai fokus', () => {
   });
 });
 
-describe('umur fokus = stream jendela', () => {
-  /** Buka stream `/viewer/events?origin=` dan tunggu `hello`. */
+describe('focus lifetime = window stream', () => {
+  /** Open stream `/viewer/events?origin=` and wait for `hello`. */
   const stream = async (port: number, origin: string) => {
     const ac = new AbortController();
     const res = await fetch(`http://127.0.0.1:${port}/viewer/events?origin=${origin}`, { signal: ac.signal });
@@ -304,7 +304,7 @@ describe('umur fokus = stream jendela', () => {
     expect(cond()).toBe(true);
   };
 
-  it('stream jendela tertutup (reload/tutup) → fokusnya dibuang; open_doc {} membuat dokumen baru; jendela lain tetap', async () => {
+  it('window stream closed (reload/close) → its focus is dropped; open_doc {} creates a new document; other windows stay', async () => {
     const t = await setup();
     try {
       await t.app.listen({ port: 0, host: '127.0.0.1' });
@@ -316,13 +316,13 @@ describe('umur fokus = stream jendela', () => {
       await t.report(b, 'winB');
       await t.report(a, 'winA');
       expect(t.activity.hasViewer('winA')).toBe(true);
-      closeA(); // jendela A di-reload: PUT pagehide hilang, tetapi stream tertutup
+      closeA(); // window A reloaded: the pagehide PUT is lost, but the stream closed
       await until(() => !t.activity.hasViewer('winA'));
       expect(t.focus.current()).toBe(b);
       expect(t.focus.isOpen(a)).toBe(false);
       closeB();
       await until(() => t.focus.size === 0);
-      // Origin tidak valid di query diabaikan (stream tetap dihitung sebagai viewer).
+      // Invalid origin in the query is ignored (the stream still counts as a viewer).
       const closeBad = await stream(port, 'bad%20origin');
       expect(t.activity.viewerCount).toBe(1);
       const data = (await t.open(await t.session())).json().data;
@@ -333,7 +333,7 @@ describe('umur fokus = stream jendela', () => {
     }
   });
 
-  it('openTab hanya menuju origin yang stream-nya masih terbuka; selain itu tanpa origin', async () => {
+  it('openTab only targets an origin whose stream is still open; otherwise no origin', async () => {
     const t = await setup();
     try {
       await t.app.listen({ port: 0, host: '127.0.0.1' });
@@ -341,18 +341,18 @@ describe('umur fokus = stream jendela', () => {
       const closeA = await stream(port, 'winA');
       const closeB = await stream(port, 'winB');
       await t.report(null, 'winA');
-      expect((await t.open(await t.session(), { name: 'Satu' })).json().data.slug).toBe('satu');
-      expect(t.openTabs().at(-1)).toEqual({ slug: 'satu', origin: 'winA' });
-      // Jendela B melapor null (pagehide) lalu tertutup: tujuan jatuh ke jendela mana pun.
+      expect((await t.open(await t.session(), { name: 'One' })).json().data.slug).toBe('one');
+      expect(t.openTabs().at(-1)).toEqual({ slug: 'one', origin: 'winA' });
+      // Window B reports null (pagehide) then closes: the target falls back to any window.
       await t.report(null, 'winB');
       closeB();
       await until(() => !t.activity.hasViewer('winB'));
-      expect((await t.open(await t.session(), { name: 'Dua' })).json().data.slug).toBe('dua');
-      expect(t.openTabs().at(-1)).toEqual({ slug: 'dua' });
-      // Laporan null dari origin tanpa stream (jendela sudah tertutup) juga tidak dipakai.
+      expect((await t.open(await t.session(), { name: 'Two' })).json().data.slug).toBe('two');
+      expect(t.openTabs().at(-1)).toEqual({ slug: 'two' });
+      // A null report from an origin without a stream (window already closed) is not used either.
       await t.report(null, 'winZ');
-      await t.open(await t.session(), { name: 'Tiga' });
-      expect(t.openTabs().at(-1)).toEqual({ slug: 'tiga' });
+      await t.open(await t.session(), { name: 'Three' });
+      expect(t.openTabs().at(-1)).toEqual({ slug: 'three' });
       closeA();
     } finally {
       await t.app.close();
@@ -361,7 +361,7 @@ describe('umur fokus = stream jendela', () => {
 });
 
 describe('open_doc body (AD-4)', () => {
-  it('dengan slug, kunci lain diabaikan seperti dulu (name bukan string tetap sah); tanpa slug name divalidasi', async () => {
+  it('with a slug, other keys are ignored as before (non-string name stays valid); without slug the name is validated', async () => {
     const t = await setup();
     try {
       const sid = await t.session();
@@ -377,7 +377,7 @@ describe('open_doc body (AD-4)', () => {
 });
 
 describe('SSE', () => {
-  it('stream viewer dihitung (viewerOpen) dan menulis event: openTab', async () => {
+  it('viewer streams are counted (viewerOpen) and write event: openTab', async () => {
     const t = await setup();
     try {
       await t.app.listen({ port: 0, host: '127.0.0.1' });
@@ -397,11 +397,11 @@ describe('SSE', () => {
       await until('event: hello');
       expect(t.activity.viewerCount).toBe(1);
       const sid = await t.session();
-      const data = (await t.open(sid, { name: 'Dari Agen' })).json().data;
-      expect(data).toMatchObject({ slug: 'dari-agen', source: 'created', viewerOpen: true });
+      const data = (await t.open(sid, { name: 'From Agent' })).json().data;
+      expect(data).toMatchObject({ slug: 'from-agent', source: 'created', viewerOpen: true });
       await until('event: openTab');
       const line = buf.split('\n').find((l, i, all) => all[i - 1] === 'event: openTab' && l.startsWith('data: '))!;
-      expect(JSON.parse(line.slice(6))).toMatchObject({ type: 'openTab', openTab: { slug: 'dari-agen' } });
+      expect(JSON.parse(line.slice(6))).toMatchObject({ type: 'openTab', openTab: { slug: 'from-agent' } });
       ac.abort();
     } finally {
       await t.app.close();

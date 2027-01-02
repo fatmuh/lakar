@@ -1,10 +1,10 @@
-// Penulis ZIP store (route export-download): struktur dibaca balik lewat central directory,
-// CRC sama dengan zlib, deterministik.
+// ZIP store writer (export-download route): the structure is read back through the central directory,
+// CRC matches zlib, deterministic.
 import { describe, expect, it } from 'vitest';
 import { crc32 as zlibCrc32 } from 'node:zlib';
 import { crc32, zipFiles } from './zip.js';
 
-/** Baca ZIP store lewat central directory (tanpa pustaka). */
+/** Read a ZIP store through the central directory (no library). */
 function unzip(buf: Uint8Array): { path: string; contents: Uint8Array; crc: number; flags: number; date: number }[] {
   const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   const endAt = buf.length - 22;
@@ -34,18 +34,18 @@ function unzip(buf: Uint8Array): { path: string; contents: Uint8Array; crc: numb
 }
 
 describe('zipFiles', () => {
-  it('crc32 sama dengan zlib', () => {
-    for (const s of ['', 'a', 'Lakar → unduhan', 'x'.repeat(10_000)]) {
+  it('crc32 matches zlib', () => {
+    for (const s of ['', 'a', 'Lakar → download', 'x'.repeat(10_000)]) {
       const b = new TextEncoder().encode(s);
       expect(crc32(b)).toBe(zlibCrc32(b));
     }
   });
 
-  it('isi, urutan, nama UTF-8, dan tanggal tetap terbaca balik', () => {
+  it('contents, order, UTF-8 names, and date read back', () => {
     const files = [
       { path: 'card@2x.png', contents: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]) },
       { path: 'card.svg', contents: '<svg viewBox="0 0 1 1"/>\n' },
-      { path: 'ikon-é.svg', contents: '<svg/>\n' },
+      { path: 'icon-é.svg', contents: '<svg/>\n' },
     ];
     const back = unzip(zipFiles(files));
     expect(back.map((f) => f.path)).toEqual(files.map((f) => f.path));
@@ -54,7 +54,7 @@ describe('zipFiles', () => {
     expect(back.every((f) => f.flags === 0x0800 && f.date === 33)).toBe(true);
   });
 
-  it('deterministik: isi sama → byte sama; arsip kosong valid', () => {
+  it('deterministic: same contents → same bytes; an empty archive is valid', () => {
     const files = [{ path: 'a.png', contents: new Uint8Array([1, 2, 3]) }];
     expect(zipFiles(files)).toEqual(zipFiles(files));
     expect(unzip(zipFiles([]))).toEqual([]);

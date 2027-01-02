@@ -1,6 +1,6 @@
-// Cloud mode lakard (AD-C3, spec-lakard-cloud-mode): config env baru + penjaga bind, token workspace + `/healthz`,
-// origin publik, gerbang route desktop (501 NOT_SUPPORTED), field `/status` aditif, startDaemon menolak bind, dan pool
-// render tetap hangat saat token aktif (bila Chromium terpasang).
+// lakard cloud mode (AD-C3, spec-lakard-cloud-mode): new env config + bind guard, workspace token + `/healthz`,
+// public origin, desktop route gate (501 NOT_SUPPORTED), additive `/status` fields, startDaemon refusing to bind, and the render
+// pool staying warm while the token is on (when Chromium is installed).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -39,7 +39,7 @@ beforeAll(async () => {
 });
 afterAll(() => rm(root, { recursive: true, force: true }));
 
-/** Error yang dilempar `fn` (undefined bila tidak melempar — assert pemanggil lalu gagal). */
+/** Error thrown by `fn` (undefined when it does not throw — the caller's assert then fails). */
 function thrown(fn: () => unknown): unknown {
   try {
     fn();
@@ -54,8 +54,8 @@ async function server(extra: Partial<DaemonConfig> = {}, port = 0) {
   return buildServer({ config: { ...baseConfig, port, dataDir, ...extra }, render: fakeRender });
 }
 
-describe('config cloud mode (env saja)', () => {
-  it('default tanpa env baru: host 127.0.0.1, tanpa field cloud', () => {
+describe('config cloud mode (env only)', () => {
+  it('defaults without new env: host 127.0.0.1, no cloud field', () => {
     const c = loadConfig({});
     expect(c.host).toBe(HOST);
     expect(c).not.toHaveProperty('workspaceToken');
@@ -65,7 +65,7 @@ describe('config cloud mode (env saja)', () => {
     expect(c).not.toHaveProperty('build');
   });
 
-  it('tanpa token LAKAR_HOST diabaikan (host terkunci, kompatibel mundur); dengan token → bind sesuai LAKAR_HOST', () => {
+  it('without a token LAKAR_HOST is ignored (host locked, backward compatible); with a token → bind as LAKAR_HOST', () => {
     for (const host of ['0.0.0.0', '::', '10.0.0.5', '::1', 'localhost', 'bad host', 'example.com']) {
       expect(loadConfig({ LAKAR_HOST: host }).host, host).toBe(HOST);
     }
@@ -75,7 +75,7 @@ describe('config cloud mode (env saja)', () => {
     expect(loadConfig({ LAKAR_HOST: 'LocalHost', LAKAR_WORKSPACE_TOKEN: TOKEN }).host).toBe('localhost');
   });
 
-  it('bind non-loopback tanpa token lewat config eksplisit (startDaemon) → Error yang menyebut LAKAR_WORKSPACE_TOKEN', () => {
+  it('non-loopback bind without token through explicit config (startDaemon) → Error naming LAKAR_WORKSPACE_TOKEN', () => {
     for (const host of ['0.0.0.0', '::', '10.0.0.5']) {
       expect(() => assertBindAllowed({ host }), host).toThrow(/LAKAR_WORKSPACE_TOKEN/);
     }
@@ -84,46 +84,46 @@ describe('config cloud mode (env saja)', () => {
     }
   });
 
-  it('LAKAR_HOST nama host selain localhost bersama token → Error (pool render tidak bisa me-resolve-nya)', () => {
+  it('LAKAR_HOST as a host name other than localhost with a token → Error (the render pool cannot resolve it)', () => {
     for (const host of ['example.com', 'my-box', 'localhost.evil', '127.0.0.1.nip.io', 'bad host']) {
-      expect(() => loadConfig({ LAKAR_HOST: host, LAKAR_WORKSPACE_TOKEN: TOKEN }), host).toThrow(/LAKAR_HOST tidak valid/);
+      expect(() => loadConfig({ LAKAR_HOST: host, LAKAR_WORKSPACE_TOKEN: TOKEN }), host).toThrow(/invalid LAKAR_HOST/);
     }
   });
 
-  it('token < 16 karakter atau berspasi → Error tanpa mencetak token', () => {
-    const short = 'pendek-rahasia';
-    expect(() => loadConfig({ LAKAR_WORKSPACE_TOKEN: short })).toThrow(/terlalu pendek/);
+  it('token < 16 characters or with spaces → Error without printing the token', () => {
+    const short = 'short-secret';
+    expect(() => loadConfig({ LAKAR_WORKSPACE_TOKEN: short })).toThrow(/too short/);
     const errShort = thrown(() => loadConfig({ LAKAR_HOST: '0.0.0.0', LAKAR_WORKSPACE_TOKEN: short }));
     expect(errShort).toBeInstanceOf(Error);
     expect(String(errShort)).not.toContain(short);
-    const spaced = 'rahasia dengan spasi 1234';
-    expect(() => loadConfig({ LAKAR_WORKSPACE_TOKEN: spaced })).toThrow(/tidak valid/);
+    const spaced = 'secret with spaces 1234';
+    expect(() => loadConfig({ LAKAR_WORKSPACE_TOKEN: spaced })).toThrow(/invalid/);
     const errSpaced = thrown(() => loadConfig({ LAKAR_WORKSPACE_TOKEN: spaced }));
     expect(errSpaced).toBeInstanceOf(Error);
     expect(String(errSpaced)).not.toContain(spaced);
   });
 
-  it('LAKAR_PUBLIC_ORIGIN: origin http(s) dinormalkan; skema lain, bukan URL, atau ber-path → Error', () => {
+  it('LAKAR_PUBLIC_ORIGIN: http(s) origin normalised; other scheme, not a URL, or with a path → Error', () => {
     expect(loadConfig({ LAKAR_PUBLIC_ORIGIN: 'https://app.lakar.dev' }).publicOrigin).toBe('https://app.lakar.dev');
     expect(loadConfig({ LAKAR_PUBLIC_ORIGIN: 'https://App.Lakar.dev:443/' }).publicOrigin).toBe('https://app.lakar.dev');
     expect(loadConfig({ LAKAR_PUBLIC_ORIGIN: 'http://localhost:5173' }).publicOrigin).toBe('http://localhost:5173');
-    for (const bad of ['ftp://x', 'bukan url', 'https://app.lakar.dev/app', 'https://app.lakar.dev?x=1', 'https://u:p@app.lakar.dev']) {
-      expect(() => loadConfig({ LAKAR_PUBLIC_ORIGIN: bad }), bad).toThrow(/LAKAR_PUBLIC_ORIGIN tidak valid/);
+    for (const bad of ['ftp://x', 'not a url', 'https://app.lakar.dev/app', 'https://app.lakar.dev?x=1', 'https://u:p@app.lakar.dev']) {
+      expect(() => loadConfig({ LAKAR_PUBLIC_ORIGIN: bad }), bad).toThrow(/invalid LAKAR_PUBLIC_ORIGIN/);
     }
   });
 
-  it('LAKAR_CLOUD_WORKSPACE 1/true → cloud; 0/false → mati; nilai lain → Error', () => {
+  it('LAKAR_CLOUD_WORKSPACE 1/true → cloud; 0/false → off; other values → Error', () => {
     expect(loadConfig({ LAKAR_CLOUD_WORKSPACE: '1' }).cloudWorkspace).toBe(true);
     expect(loadConfig({ LAKAR_CLOUD_WORKSPACE: 'true' }).cloudWorkspace).toBe(true);
     expect(loadConfig({ LAKAR_CLOUD_WORKSPACE: '0' })).not.toHaveProperty('cloudWorkspace');
     expect(loadConfig({ LAKAR_CLOUD_WORKSPACE: 'false' })).not.toHaveProperty('cloudWorkspace');
-    expect(() => loadConfig({ LAKAR_CLOUD_WORKSPACE: 'yes' })).toThrow(/LAKAR_CLOUD_WORKSPACE tidak valid/);
+    expect(() => loadConfig({ LAKAR_CLOUD_WORKSPACE: 'yes' })).toThrow(/invalid LAKAR_CLOUD_WORKSPACE/);
   });
 
-  it('LAKAR_MCP_PUBLIC_URL http(s) → mcpPublicUrl; selain itu → Error', () => {
+  it('LAKAR_MCP_PUBLIC_URL http(s) → mcpPublicUrl; otherwise → Error', () => {
     expect(loadConfig({ LAKAR_MCP_PUBLIC_URL: 'https://mcp.lakar.dev/mcp' }).mcpPublicUrl).toBe('https://mcp.lakar.dev/mcp');
-    expect(() => loadConfig({ LAKAR_MCP_PUBLIC_URL: 'ws://mcp.lakar.dev/mcp' })).toThrow(/LAKAR_MCP_PUBLIC_URL tidak valid/);
-    expect(() => loadConfig({ LAKAR_MCP_PUBLIC_URL: 'mcp.lakar.dev' })).toThrow(/LAKAR_MCP_PUBLIC_URL tidak valid/);
+    expect(() => loadConfig({ LAKAR_MCP_PUBLIC_URL: 'ws://mcp.lakar.dev/mcp' })).toThrow(/invalid LAKAR_MCP_PUBLIC_URL/);
+    expect(() => loadConfig({ LAKAR_MCP_PUBLIC_URL: 'mcp.lakar.dev' })).toThrow(/invalid LAKAR_MCP_PUBLIC_URL/);
   });
 
   it('helper: isLoopbackHost, assertBindAllowed, connectHost', () => {
@@ -131,7 +131,7 @@ describe('config cloud mode (env saja)', () => {
     expect(['0.0.0.0', '::', '128.0.0.1', '127.0.0.256', '10.0.0.1', 'localhost.evil', '127.0.0.1.nip.io'].some(isLoopbackHost)).toBe(false);
     expect(() => assertBindAllowed({ host: '0.0.0.0' })).toThrow(/LAKAR_WORKSPACE_TOKEN/);
     expect(() => assertBindAllowed({ host: '0.0.0.0', workspaceToken: TOKEN })).not.toThrow();
-    expect(() => assertBindAllowed({ host: '127.0.0.1', workspaceToken: 'x' })).toThrow(/terlalu pendek/);
+    expect(() => assertBindAllowed({ host: '127.0.0.1', workspaceToken: 'x' })).toThrow(/too short/);
     expect(connectHost('127.0.0.1')).toBe('127.0.0.1');
     expect(connectHost('0.0.0.0')).toBe('127.0.0.1');
     expect(connectHost('::')).toBe('127.0.0.1');
@@ -139,7 +139,7 @@ describe('config cloud mode (env saja)', () => {
     expect(connectHost('localhost')).toBe('localhost');
   });
 
-  it('bearerToken (skema case-insensitive) + tokenMatches constant-time', () => {
+  it('bearerToken (case-insensitive scheme) + tokenMatches constant-time', () => {
     expect(bearerToken(`Bearer ${TOKEN}`)).toBe(TOKEN);
     expect(bearerToken(`bearer ${TOKEN}`)).toBe(TOKEN);
     expect(bearerToken(`BEARER  ${TOKEN} `)).toBe(TOKEN);
@@ -153,8 +153,8 @@ describe('config cloud mode (env saja)', () => {
   });
 });
 
-describe('default tanpa env baru', () => {
-  it('route tanpa auth; /status tanpa cloud/mcpUrl; /healthz 200; route desktop tidak digerbang', async () => {
+describe('defaults without new env', () => {
+  it('routes without auth; /status without cloud/mcpUrl; /healthz 200; desktop routes not gated', async () => {
     const { app } = await server();
     try {
       const st = await app.inject({ method: 'GET', url: '/status' });
@@ -175,19 +175,19 @@ describe('default tanpa env baru', () => {
 });
 
 describe('token workspace', () => {
-  it('tanpa/beda Bearer → 401 UNAUTHORIZED (retryable:false, token tidak bocor); Bearer sah → route normal', async () => {
+  it('missing/wrong Bearer → 401 UNAUTHORIZED (retryable:false, token not leaked); valid Bearer → normal route', async () => {
     const { app } = await server({ workspaceToken: TOKEN });
     try {
-      for (const headers of [{}, { authorization: 'Bearer salah-token-yang-panjang-sekali' }, { authorization: TOKEN }, { authorization: `Basic ${TOKEN}` }]) {
+      for (const headers of [{}, { authorization: 'Bearer wrong-token-that-is-very-long' }, { authorization: TOKEN }, { authorization: `Basic ${TOKEN}` }]) {
         const r = await app.inject({ method: 'GET', url: '/status', headers });
         expect(r.statusCode, JSON.stringify(headers)).toBe(401);
         expect(r.json()).toMatchObject({ ok: false, error: { code: 'UNAUTHORIZED', retryable: false } });
         expect(r.body).not.toContain(TOKEN);
       }
-      // Route tulis, SSE, route tak dikenal, dan viewer statis juga dijaga (hook paling awal).
+      // Write routes, SSE, unknown routes, and the static viewer are guarded too (earliest hook).
       expect((await app.inject({ method: 'POST', url: '/sessions', payload: {} })).statusCode).toBe(401);
       expect((await app.inject({ method: 'POST', url: '/viewer/docs', payload: { name: 'X' } })).statusCode).toBe(401);
-      expect((await app.inject({ method: 'GET', url: '/tidak-ada' })).statusCode).toBe(401);
+      expect((await app.inject({ method: 'GET', url: '/missing' })).statusCode).toBe(401);
       expect((await app.inject({ method: 'GET', url: '/app/' })).statusCode).toBe(401);
 
       const ok = await app.inject({ method: 'GET', url: '/status', headers: { authorization: `Bearer ${TOKEN}` } });
@@ -196,14 +196,14 @@ describe('token workspace', () => {
       expect((await app.inject({ method: 'GET', url: '/status', headers: { authorization: `bearer ${TOKEN}` } })).statusCode).toBe(200);
       const s = await app.inject({ method: 'POST', url: '/sessions', payload: {}, headers: { authorization: `Bearer ${TOKEN}` } });
       expect(s.statusCode).toBe(200);
-      const nf = await app.inject({ method: 'GET', url: '/tidak-ada', headers: { authorization: `Bearer ${TOKEN}` } });
+      const nf = await app.inject({ method: 'GET', url: '/missing', headers: { authorization: `Bearer ${TOKEN}` } });
       expect(nf.statusCode).toBe(404);
     } finally {
       await app.close();
     }
   });
 
-  it('GET/HEAD /healthz tanpa token → 200; metode lain tetap 401', async () => {
+  it('GET/HEAD /healthz without token → 200; other methods still 401', async () => {
     const { app } = await server({ workspaceToken: TOKEN });
     try {
       const get = await app.inject({ method: 'GET', url: '/healthz' });
@@ -218,8 +218,8 @@ describe('token workspace', () => {
   });
 });
 
-describe('origin publik', () => {
-  it('LAKAR_PUBLIC_ORIGIN persis → boleh; origin loopback lama tetap; origin asing / beda port / beda skema → 403', async () => {
+describe('public origin', () => {
+  it('LAKAR_PUBLIC_ORIGIN exactly → allowed; old loopback origins stay; foreign origin / other port / other scheme → 403', async () => {
     const { app } = await server({ publicOrigin: 'https://app.lakar.dev' }, 7466);
     try {
       const post = (origin: string, name: string) => app.inject({ method: 'POST', url: '/viewer/docs', payload: { name }, headers: { origin } });
@@ -235,7 +235,7 @@ describe('origin publik', () => {
     }
   });
 
-  it('publicOrigin aditif di /status dan POST /sessions (AD-C6); tanpa env field tidak ada', async () => {
+  it('additive publicOrigin in /status and POST /sessions (AD-C6); without env the field is absent', async () => {
     const a = await server({ publicOrigin: 'https://app.lakar.dev' });
     const b = await server();
     try {
@@ -248,7 +248,7 @@ describe('origin publik', () => {
     }
   });
 
-  it('origin publik + token: gateway (Bearer + Origin publik) lolos keduanya', async () => {
+  it('public origin + token: gateway (Bearer + public Origin) passes both', async () => {
     const { app } = await server({ publicOrigin: 'https://app.lakar.dev', workspaceToken: TOKEN });
     try {
       const r = await app.inject({ method: 'POST', url: '/viewer/docs', payload: { name: 'Via Gateway' }, headers: { origin: 'https://app.lakar.dev', authorization: `Bearer ${TOKEN}` } });
@@ -260,7 +260,7 @@ describe('origin publik', () => {
 });
 
 describe('workspace cloud (LAKAR_CLOUD_WORKSPACE=1)', () => {
-  it('/status cloud:true + mcpUrl; tanpa mcpPublicUrl field mcpUrl tidak ada', async () => {
+  it('/status cloud:true + mcpUrl; without mcpPublicUrl the mcpUrl field is absent', async () => {
     const a = await server({ cloudWorkspace: true, mcpPublicUrl: 'https://mcp.lakar.dev/mcp' });
     const b = await server({ cloudWorkspace: true });
     const c = await server({ mcpPublicUrl: 'https://mcp.lakar.dev/mcp' });
@@ -277,7 +277,7 @@ describe('workspace cloud (LAKAR_CLOUD_WORKSPACE=1)', () => {
     }
   });
 
-  it('route desktop → 501 NOT_SUPPORTED + hint (retryable:false); route bersama tidak digerbang', async () => {
+  it('desktop routes → 501 NOT_SUPPORTED + hint (retryable:false); shared routes not gated', async () => {
     const { app } = await server({ cloudWorkspace: true });
     try {
       const desktop: [string, string][] = [
@@ -306,17 +306,17 @@ describe('workspace cloud (LAKAR_CLOUD_WORKSPACE=1)', () => {
         expect(err).toMatchObject({ code: 'NOT_SUPPORTED', retryable: false });
         expect(err.hint.length, `${method} ${url}`).toBeGreaterThan(0);
       }
-      // AD-C2: status auth, onboarding, room/share/komentar, export-download tetap seperti desktop.
+      // AD-C2: auth status, onboarding, room/share/comments, export-download stay as on desktop.
       expect((await app.inject({ method: 'GET', url: '/viewer/auth/status' })).statusCode).toBe(200);
       expect((await app.inject({ method: 'GET', url: '/viewer/docs' })).statusCode).toBe(200);
-      expect((await app.inject({ method: 'POST', url: '/viewer/docs/tidak-ada/export-download', payload: {} })).statusCode).not.toBe(501);
-      expect((await app.inject({ method: 'POST', url: '/viewer/docs/tidak-ada/export', payload: {} })).statusCode).not.toBe(501);
+      expect((await app.inject({ method: 'POST', url: '/viewer/docs/missing/export-download', payload: {} })).statusCode).not.toBe(501);
+      expect((await app.inject({ method: 'POST', url: '/viewer/docs/missing/export', payload: {} })).statusCode).not.toBe(501);
     } finally {
       await app.close();
     }
   });
 
-  it('gerbang cloud berjalan sesudah token: tanpa Bearer tetap 401, dengan Bearer → 501', async () => {
+  it('the cloud gate runs after the token: without Bearer still 401, with Bearer → 501', async () => {
     const { app } = await server({ cloudWorkspace: true, workspaceToken: TOKEN });
     try {
       expect((await app.inject({ method: 'GET', url: '/viewer/connections' })).statusCode).toBe(401);
@@ -328,12 +328,12 @@ describe('workspace cloud (LAKAR_CLOUD_WORKSPACE=1)', () => {
 });
 
 describe('identitas build (LAKAR_BUILD_VERSION / LAKAR_BUILD_COMMIT)', () => {
-  it('tidak diset / kosong / whitespace → tanpa field build', () => {
+  it('unset / empty / whitespace → no build field', () => {
     expect(loadConfig({})).not.toHaveProperty('build');
     expect(loadConfig({ LAKAR_BUILD_VERSION: '', LAKAR_BUILD_COMMIT: '   ' })).not.toHaveProperty('build');
   });
 
-  it('lengkap → {version, commit}; sebagian → hanya field yang diset (nilai di-trim)', () => {
+  it('complete → {version, commit}; partial → only set fields (values trimmed)', () => {
     expect(loadConfig({ LAKAR_BUILD_VERSION: '0.1.9-nightly.202612310100', LAKAR_BUILD_COMMIT: 'abc1234def' }).build).toEqual({
       version: '0.1.9-nightly.202612310100',
       commit: 'abc1234def',
@@ -342,14 +342,14 @@ describe('identitas build (LAKAR_BUILD_VERSION / LAKAR_BUILD_COMMIT)', () => {
     expect(loadConfig({ LAKAR_BUILD_VERSION: ' 0.1.9 ', LAKAR_BUILD_COMMIT: '' }).build).toEqual({ version: '0.1.9' });
   });
 
-  it('nilai tidak valid (spasi di tengah, bukan ASCII terlihat, > 64 karakter) → Error yang menyebut nama env', () => {
+  it('invalid value (inner space, not visible ASCII, > 64 characters) → Error naming the env', () => {
     expect(() => loadConfig({ LAKAR_BUILD_VERSION: '0.1.9 nightly' })).toThrow(/LAKAR_BUILD_VERSION/);
-    expect(() => loadConfig({ LAKAR_BUILD_VERSION: 'versi-é' })).toThrow(/LAKAR_BUILD_VERSION/);
+    expect(() => loadConfig({ LAKAR_BUILD_VERSION: 'version-é' })).toThrow(/LAKAR_BUILD_VERSION/);
     expect(() => loadConfig({ LAKAR_BUILD_COMMIT: 'a'.repeat(65) })).toThrow(/LAKAR_BUILD_COMMIT/);
     expect(loadConfig({ LAKAR_BUILD_COMMIT: 'a'.repeat(64) }).build).toEqual({ commit: 'a'.repeat(64) });
   });
 
-  it('/status: build aditif hanya bila diset', async () => {
+  it('/status: additive build only when set', async () => {
     const a = await server({ cloudWorkspace: true, build: { version: '0.1.9-nightly.202612310100', commit: 'abc1234def' } });
     const b = await server({ build: { commit: 'abc1234def' } });
     const c = await server();
@@ -366,16 +366,16 @@ describe('identitas build (LAKAR_BUILD_VERSION / LAKAR_BUILD_COMMIT)', () => {
   });
 });
 
-describe('startDaemon menolak bind', () => {
-  it('config langsung: 0.0.0.0 tanpa token / token pendek → reject sebelum listen', async () => {
+describe('startDaemon refuses to bind', () => {
+  it('direct config: 0.0.0.0 without token / short token → reject before listen', async () => {
     const dataDir = await mkdtemp(join(root, 'start-'));
     await expect(startDaemon({ ...baseConfig, host: '0.0.0.0', port: 0, dataDir })).rejects.toThrow(/LAKAR_WORKSPACE_TOKEN/);
-    await expect(startDaemon({ ...baseConfig, port: 0, dataDir, workspaceToken: 'pendek' })).rejects.toThrow(/terlalu pendek/);
+    await expect(startDaemon({ ...baseConfig, port: 0, dataDir, workspaceToken: 'short' })).rejects.toThrow(/too short/);
   });
 
-  it('lakard LAKAR_HOST=0.0.0.0 dengan token terlalu pendek → exit 1 + pesan menyebut LAKAR_WORKSPACE_TOKEN', async () => {
+  it('lakard LAKAR_HOST=0.0.0.0 with a too short token → exit 1 + message naming LAKAR_WORKSPACE_TOKEN', async () => {
     const dataDir = await mkdtemp(join(root, 'main-'));
-    const env: NodeJS.ProcessEnv = { ...process.env, LAKAR_HOST: '0.0.0.0', LAKAR_PORT: '0', LAKAR_DATA_DIR: dataDir, LAKAR_WORKSPACE_TOKEN: 'pendek' };
+    const env: NodeJS.ProcessEnv = { ...process.env, LAKAR_HOST: '0.0.0.0', LAKAR_PORT: '0', LAKAR_DATA_DIR: dataDir, LAKAR_WORKSPACE_TOKEN: 'short' };
     const child = spawn(process.execPath, [mainJs], { env });
     let stderr = '';
     child.stderr.on('data', (c) => (stderr += c));
@@ -385,7 +385,7 @@ describe('startDaemon menolak bind', () => {
   });
 });
 
-describe.skipIf(!chromiumInstalled(browsersPath))('pool render bertoken (Chromium asli)', () => {
+describe.skipIf(!chromiumInstalled(browsersPath))('render pool with token (real Chromium)', () => {
   let d: RunningDaemon;
   let dataDir: string;
   beforeAll(async () => {
@@ -408,7 +408,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('pool render bertoken (Chromiu
     return { status: r.status, body: (await r.json()) as { ok: boolean; data?: any; error?: { code: string } } };
   };
 
-  it('bind 0.0.0.0 → URL internal 127.0.0.1; pool ready === size; tanpa Bearer 401', async () => {
+  it('bind 0.0.0.0 → internal URL 127.0.0.1; pool ready === size; without Bearer 401', async () => {
     expect(d.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     const noAuth = await fetch(`${d.url}/status`);
     expect(noAuth.status).toBe(401);
@@ -417,14 +417,14 @@ describe.skipIf(!chromiumInstalled(browsersPath))('pool render bertoken (Chromiu
     expect(st.data.pool.ready).toBe(st.data.pool.size);
   });
 
-  it('screenshot board berteks (font + modul render dari daemon bertoken) → PNG', async () => {
+  it('screenshot of a text board (font + render module from the token daemon) → PNG', async () => {
     const s = (await post('/sessions', {})).body.data.sessionId as string;
     expect((await post('/docs/open', { slug: 'cloud-pool' }, s)).status).toBe(200);
     const ex = await post(
       '/execute',
       {
-        code: "const b=add(null,{type:'board',name:'B',x:0,y:0,width:320,height:200,screen:'mobile',fills:[{type:'solid',color:'#ff0000'}]}); add(b,{type:'text',name:'T',content:'Halo',size:24}); b",
-        description: 'board uji pool bertoken',
+        code: "const b=add(null,{type:'board',name:'B',x:0,y:0,width:320,height:200,screen:'mobile',fills:[{type:'solid',color:'#ff0000'}]}); add(b,{type:'text',name:'T',content:'Hello',size:24}); b",
+        description: 'token pool test board',
       },
       s,
     );

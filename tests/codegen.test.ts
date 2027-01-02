@@ -1,5 +1,5 @@
-// Tes @lakar/codegen atas korpus (spec kode-2): golden deterministik per dokumen/target, deklarasi CSS sama dengan
-// css.ts, var() token sama dengan Copy as, pulang-pergi tokens.css lewat parseCssVariables, dan typecheck TSX.
+// @lakar/codegen tests over the corpus (kode-2 spec): deterministic goldens per document/target, CSS declarations equal to
+// css.ts, token var() same as Copy as, tokens.css round trip through parseCssVariables, and TSX typecheck.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,6 +13,8 @@ import {
   boxPaintDecls,
   childLayoutDecls,
   codeBackgroundDecls,
+  codeTextFillDecls,
+  isClipText,
   dropShadowFilterList,
   effectDecls,
   fontFamilyCss,
@@ -56,10 +58,10 @@ const corpus = loadDocCorpus().map((d) => ({ label: `v${d.version}-${d.name}`, d
 
 type Walked = { n: ExpandedChildNode; layout: ParentLayout; scrollY: number; negativeGap: number | undefined };
 
-/** Semua node ter-ekspansi board `boardId` beserta konteks parent (urutan pohon, gap negatif seperti render). */
+/** All expanded nodes of board `boardId` with their parent context (tree order, negative gap like render). */
 function walkBoard(doc: LakarDocument, boardId: string): Walked[] {
   const r = expandInstances(doc).pages.flatMap((p) => p.children).find((x) => x.id === boardId)!;
-  // Node bebas (v20): akar tunggal di pembungkus kolom (sama dengan `mountRootNode` render).
+  // Free node (v20): a single root in a column wrapper (same as render `mountRootNode`).
   const b = (r.type === 'board' ? r : { children: [r] }) as ExpandedBoardNode;
   const out: Walked[] = [];
   const walk = (nodes: readonly ExpandedChildNode[], layout: ParentLayout, scrollY: number, gap: unknown) => {
@@ -78,7 +80,7 @@ function walkBoard(doc: LakarDocument, boardId: string): Walked[] {
   return out;
 }
 
-/** Glyph semua ikon yang dipakai dokumen sesudah ekspansi instance (termasuk override ikon), dari katalog asli. */
+/** Glyphs of all icons used by the document after instance expansion (including icon overrides), from the real catalog. */
 function glyphsOf(doc: LakarDocument): IconGlyph[] {
   const refs = expandInstances(doc)
     .pages.flatMap((p) => p.children)
@@ -87,18 +89,18 @@ function glyphsOf(doc: LakarDocument): IconGlyph[] {
   return IconCatalog.load().glyphs(refs);
 }
 
-/** Glyph yang diminta ekspor satu node dengan komponen (termasuk varian enum), lewat `iconRefs`. */
+/** Glyphs requested by exporting one node with components (including enum variants), through `iconRefs`. */
 const glyphsFor = (doc: LakarDocument, nodeId: string): IconGlyph[] => IconCatalog.load().glyphs(iconRefs(doc, { nodeId }));
 
 const boards = (doc: LakarDocument) => doc.pages.flatMap((p) => p.children);
 
-/** Fixture komponen (master, instance ber-override, slot, row/absolute) khusus tes codegen. */
+/** Component fixture (master, overridden instances, slot, row/absolute) just for the codegen test. */
 const fixture = parseDocument(JSON.parse(readFileSync(join(root, 'tests', 'fixtures', 'codegen', 'komponen.lakar.json'), 'utf8'))) as LakarDocument;
-/** Fixture paritas (spec kode-4): landing page bertoken + komponen, dan interaksi prop komponen. */
+/** Parity fixtures (kode-4 spec): tokenized landing page + components, and component prop interaction. */
 const fixtureOf = (name: string) => parseDocument(JSON.parse(readFileSync(join(root, 'tests', 'fixtures', 'codegen', name), 'utf8'))) as LakarDocument;
 const docs = [...corpus, { label: 'komponen', doc: fixture }, { label: 'landing', doc: fixtureOf('landing.lakar.json') }, { label: 'interaksi', doc: fixtureOf('interaksi.lakar.json') }];
 
-/** Semua keluaran satu dokumen untuk satu target, digabung per board dengan pemisah berkas. `components:false` = story 2. */
+/** All outputs of one document for one target, joined per board with file separators. `components:false` = story 2. */
 function bundle(doc: LakarDocument, target: CodegenTarget, components: boolean): string {
   const all = glyphsOf(doc);
   return boards(doc)
@@ -111,12 +113,12 @@ function bundle(doc: LakarDocument, target: CodegenTarget, components: boolean):
     .join('\n');
 }
 
-describe('codegen: golden korpus', () => {
-  it('korpus tidak kosong', () => {
+describe('codegen: corpus goldens', () => {
+  it('the corpus is not empty', () => {
     expect(corpus.length).toBeGreaterThan(0);
   });
 
-  it.each(corpus.flatMap((c) => TARGETS.map((t): [string, CodegenTarget, LakarDocument] => [c.label, t, c.doc])))('%s %s components:false: deterministik dan sama dengan golden story 2', async (label, target, doc) => {
+  it.each(corpus.flatMap((c) => TARGETS.map((t): [string, CodegenTarget, LakarDocument] => [c.label, t, c.doc])))('%s %s components:false: deterministic and equal to the story 2 golden', async (label, target, doc) => {
     const a = bundle(doc, target, false);
     expect(bundle(structuredClone(doc), target, false)).toBe(a);
     await expect(a).toMatchFileSnapshot(join(root, 'tests', 'fixtures', 'codegen', `${label}.${target}.txt`));
@@ -124,7 +126,7 @@ describe('codegen: golden korpus', () => {
 
   const withComponents = (d: LakarDocument) => JSON.stringify(d).includes('"componentId"');
   it.each(docs.filter((c) => withComponents(c.doc)).flatMap((c) => TARGETS.map((t): [string, CodegenTarget, LakarDocument] => [c.label, t, c.doc])))(
-    '%s %s dengan komponen: deterministik dan sama dengan golden',
+    '%s %s with components: deterministic and equal to the golden',
     async (label, target, doc) => {
       const a = bundle(doc, target, true);
       expect(bundle(structuredClone(doc), target, true)).toBe(a);
@@ -133,22 +135,22 @@ describe('codegen: golden korpus', () => {
   );
 
   it.each(corpus.filter((c) => !withComponents(c.doc)).flatMap((c) => TARGETS.map((t): [string, CodegenTarget, LakarDocument] => [c.label, t, c.doc])))(
-    '%s %s tanpa komponen: keluaran default identik byte dengan components:false',
+    '%s %s without components: default output byte-identical to components:false',
     (_label, target, doc) => {
       expect(bundle(doc, target, true)).toBe(bundle(doc, target, false));
     },
   );
 });
 
-/** Pohon efektif ekspor dengan komponen: berkas utama dievaluasi (komponen dengan props, kelas pemakai, slot). */
+/** Effective export tree with components: the main file is evaluated (components with props, consumer classes, slots). */
 function effectiveTree(doc: LakarDocument, nodeId: string, icons: readonly IconGlyph[]): CodeElement {
   const m = exportModel(doc, { nodeId, icons });
   if (m.main) return evalComponent(m.main, fullProps(m.main, []), new Map())!;
   return evalNodes([m.root!])[0] as CodeElement;
 }
 
-describe('codegen: komponen setara dengan inline (story 2)', () => {
-  it.each(docs.map((c): [string, LakarDocument] => [c.label, c.doc]))('%s: setiap board, setiap master, dan setiap instance', (_label, doc) => {
+describe('codegen: components equivalent to inline (story 2)', () => {
+  it.each(docs.map((c): [string, LakarDocument] => [c.label, c.doc]))('%s: every board, every master, and every instance', (_label, doc) => {
     const nodes = boards(doc).flatMap((b) => [b.id, ...walkBoard(doc, b.id).filter(({ n }) => !n.id.includes('/') && (n as { component?: unknown }).component !== undefined).map(({ n }) => n.id)]);
     const stored: string[] = [];
     const walk = (list: readonly { id: string; type: string; children?: unknown }[]) => {
@@ -157,27 +159,27 @@ describe('codegen: komponen setara dengan inline (story 2)', () => {
         if (Array.isArray(x.children)) walk(x.children);
       }
     };
-    // Node bebas (v20): akar halaman itu sendiri bisa instance.
+    // Free node (v20): the page root itself can be an instance.
     for (const p of doc.pages) for (const b of p.children) walk(b.type === 'board' ? (b as BoardNode).children : [b]);
     const masters = new Set(nodes.filter((id) => !boards(doc).some((b) => b.id === id)));
     for (const id of [...nodes, ...stored]) {
       const icons = glyphsFor(doc, id);
-      // Ekspor master = komponen dengan props default; pembandingnya instance default master itu (spec kode-4),
-      // bukan master tersimpan (bind `visible`/nilai default tidak diterapkan pada master di canvas).
+      // Master export = component with default props; compared against that master's default instance (kode-4 spec),
+      // not the stored master (bind `visible`/default values do not apply to the master on canvas).
       const inline = masters.has(id)
         ? buildTree(withDefaultInstance(doc, id), { nodeId: DEFAULT_INSTANCE_ID, icons }, []).root
         : buildTree(doc, { nodeId: id, icons }, []).root;
       expect(sameTree(effectiveTree(doc, id, icons), inline, false), id).toBe(true);
     }
-    // Fixture interaksi (spec kode-4) mengekspor ~30 instance, masing-masing membangun komponennya: > 5 s saat suite penuh paralel.
+    // The interaction fixture (kode-4 spec) exports ~30 instances, each building its component: > 5 s when the full suite runs in parallel.
   }, 60_000);
 });
 
-describe('codegen: fixture komponen', () => {
+describe('codegen: component fixture', () => {
   const files = (target: CodegenTarget, d: LakarDocument = fixture) =>
     Object.fromEntries(generateCode(d, { nodeId: 'BrdCgK01', target, icons: glyphsFor(d, 'BrdCgK01') }).files.map((f) => [f.path, f.contents]));
 
-  it('satu berkas per komponen di components/, berkas utama mengimpor dan memakainya', () => {
+  it('one file per component in components/, the main file imports and uses them', () => {
     const css = files('react-css');
     expect(Object.keys(css)).toEqual(['Halaman.tsx', 'Halaman.module.css', 'components/Tombol.tsx', 'components/Tombol.module.css', 'components/Kartu.tsx', 'components/Kartu.module.css', 'tokens.css']);
     const main = css['Halaman.tsx']!;
@@ -197,21 +199,21 @@ describe('codegen: fixture komponen', () => {
     expect(tw['Halaman.tsx']).toContain('<Kartu title="Promo" className="bg-[#FEF3C7]!" />');
   });
 
-  it('override yang tidak bisa dinyatakan → inline + warning; instance bersarang di dalamnya tetap dicoba', () => {
+  it('an inexpressible override → inline + warning; nested instances inside it are still tried', () => {
     const r = generateCode(fixture, { nodeId: 'BrdCgK01', target: 'react-css' });
     expect(r.warnings.filter((w) => w.code === 'instance-inlined').map((w) => w.nodeId)).toEqual(['InsKrt06', 'InsKrt06/InsTmb01']);
-    // v5: Card / promo di-inline (override di dalam Badge bersarang), Badge di dalamnya tetap pemakaian dengan prop.
+    // v5: Card / promo is inlined (override inside a nested Badge), the Badge inside stays a usage with a prop.
     const v5 = corpus.find((c) => c.label === 'v5-komponen-kartu')!.doc;
     const tsx = generateCode(v5, { nodeId: 'BrdKm001', target: 'react-css' }).files[0]!.contents;
     expect(tsx).toContain('<Badge label="Hemat" className={styles.badge} />');
     expect(tsx).toContain('<Card\n            showBadge={false}\n            tone="check"\n            body={');
   });
 
-  it('mengubah master mengubah berkas komponen tanpa mengubah berkas utama', () => {
-    // Tanpa instance yang memang di-inline (InsKrt06): isinya salinan master.
+  it('editing a master changes the component file without changing the main file', () => {
+    // Without the instance that really is inlined (InsKrt06): its content is a copy of the master.
     const base = structuredClone(fixture);
-    const daftar = (base.pages[0]!.children[0] as BoardNode).children[1] as { children: { id: string }[] };
-    daftar.children = daftar.children.filter((c) => c.id !== 'InsKrt06');
+    const list = (base.pages[0]!.children[0] as BoardNode).children[1] as { children: { id: string }[] };
+    list.children = list.children.filter((c) => c.id !== 'InsKrt06');
     const files = (target: CodegenTarget, d: LakarDocument) =>
       Object.fromEntries(generateCode(d, { nodeId: 'BrdCgK01', target, icons: glyphsFor(d, 'BrdCgK01') }).files.map((f) => [f.path, f.contents]));
     const changed = structuredClone(base);
@@ -227,7 +229,7 @@ describe('codegen: fixture komponen', () => {
     }
   });
 
-  it('nodeId master → berkas utama adalah komponen itu; iconRefs memuat varian ikon', () => {
+  it('master nodeId → the main file is that component; iconRefs holds the icon variants', () => {
     const r = generateCode(fixture, { nodeId: 'MstKrt01', target: 'react-css' });
     expect(r.files.map((f) => f.path)).toEqual(['Kartu.tsx', 'Kartu.module.css', 'components/Tombol.tsx', 'components/Tombol.module.css', 'tokens.css']);
     expect(r.files[0]!.contents).toContain("import { Tombol } from './components/Tombol';");
@@ -237,7 +239,7 @@ describe('codegen: fixture komponen', () => {
       { lib: 'lucide', icon: 'check' },
       { lib: 'lucide', icon: 'star' },
     ]);
-    // components:false: ikon pohon inline saja; cukup untuk ekspor inline tanpa icon-glyph-missing.
+    // components:false: icons of the inline tree only; enough for an inline export without icon-glyph-missing.
     const inlineRefs = iconRefs(v5, { nodeId: 'BrdKm001', components: false });
     expect(inlineRefs).toEqual([
       { lib: 'lucide', icon: 'check' },
@@ -249,7 +251,7 @@ describe('codegen: fixture komponen', () => {
   });
 });
 
-/** Aturan modul CSS: selektor kelas (termasuk `::after`) → daftar deklarasi berurutan. */
+/** CSS module rules: class selector (including `::after`) → ordered list of declarations. */
 function parseCssModule(css: string): Map<string, CssDecl[]> {
   const out = new Map<string, CssDecl[]>();
   for (const m of css.matchAll(/^\.([A-Za-z0-9]+(?:::after)?) \{\n([\s\S]*?)\n\}$/gm)) {
@@ -259,8 +261,8 @@ function parseCssModule(css: string): Map<string, CssDecl[]> {
 }
 
 /**
- * Oracle independen dari pohon codegen: deklarasi node langsung dari fungsi css.ts dengan urutan render (milik node →
- * paint → tata letak terhadap parent termasuk gap negatif → efek dengan scrollY dan drop-shadow bentuk).
+ * Oracle independent of the codegen tree: node declarations straight from the css.ts functions in render order (own →
+ * paint → layout relative to parent including negative gap → effects with scrollY and shape drop-shadow).
  */
 function expected({ n, layout, scrollY, negativeGap }: Walked): { decls: CssDecl[]; after: CssDecl[] | undefined } {
   let own: CssDecl[] = [];
@@ -275,7 +277,9 @@ function expected({ n, layout, scrollY, negativeGap }: Walked): { decls: CssDecl
       own = [...frameDecls(n), ...box(radiusCss(n.radius))];
       break;
     case 'text':
-      own = textDecls(n, fontFamilyCss(n.family ?? 'Inter')!);
+      // v26: layered glyph paint replaces the text shadow with a filter.
+      own = [...textDecls(n, fontFamilyCss(n.family ?? 'Inter')!), ...codeTextFillDecls(n).decls];
+      if (isClipText(n)) filters = dropShadowFilterList(n.shadows);
       break;
     case 'rect':
       own = [['position', 'relative'], ...box(radiusCss(n.radius))];
@@ -294,12 +298,12 @@ function expected({ n, layout, scrollY, negativeGap }: Walked): { decls: CssDecl
       filters = dropShadowFilterList(n.shadows);
       break;
   }
-  // Tag semantik (v7): reset UA mendahului deklarasi node.
+  // Semantic tags (v7): the UA reset comes before the node declarations.
   const reset = n.type === 'frame' || n.type === 'text' ? tagResetDecls(n.tag) : [];
   return { decls: mergeDecls([...reset, ...own, ...childLayoutDecls(n, layout, { negativeGap }), ...effectDecls(n, scrollY, filters, (n.animations ?? []).map((a) => a.perspective).find((v): v is number => typeof v === 'number'))]), after };
 }
 
-describe('codegen: deklarasi per properti sama dengan css.ts', () => {
+describe('codegen: declarations per property same as css.ts', () => {
   it.each(corpus.map((c): [string, LakarDocument] => [c.label, c.doc]))('%s', (_label, doc) => {
     const icons = glyphsOf(doc);
     let checked = 0;
@@ -315,17 +319,17 @@ describe('codegen: deklarasi per properti sama dengan css.ts', () => {
       };
       index(tree.root);
       for (const w of walkBoard(doc, b.id)) {
-        // Akar node bebas (v20) = akar ekspor (position relative, tanpa x/y halaman), bukan anak board: turunannya saja.
+        // A free node root (v20) = the export root (position relative, no page x/y), not a board child: only its descendants.
         if (w.n.id === b.id) continue;
         const e = byId.get(w.n.id)!;
         const want = expected(w);
         expect(e.decls, w.n.id).toEqual(want.decls);
         expect(e.after, `${w.n.id} ::after`).toEqual(want.after);
-        // Modul CSS: aturan kelas node (dan ::after) = deklarasi css.ts.
+        // CSS modules: node class rules (and ::after) = css.ts declarations.
         const cls = classes.get(e)!;
         expect(css.get(cls), `${w.n.id} .${cls}`).toEqual(want.decls);
         if (want.after) expect(css.get(`${cls}::after`)).toEqual([['content', "''"], ...want.after]);
-        // Tailwind: setiap kelas = declToTailwind dari deklarasi yang sama, tertulis utuh di TSX.
+        // Tailwind: every class = declToTailwind of the same declaration, written whole in the TSX.
         const { classes: tw, style } = tailwindClasses(e);
         const inline = needsInlineStyle;
         expect(tw.filter((c) => !c.startsWith('after:'))).toEqual(want.decls.filter(([, v]) => !inline(v)).map(([p, v]) => declToTailwind(p, v)));
@@ -338,8 +342,8 @@ describe('codegen: deklarasi per properti sama dengan css.ts', () => {
   });
 });
 
-describe('codegen: var() token sama dengan Copy as', () => {
-  it.each(corpus.map((c): [string, LakarDocument] => [c.label, c.doc]))('%s: per node, di TSX/modul CSS (bukan file token)', (_label, doc) => {
+describe('codegen: token var() same as Copy as', () => {
+  it.each(corpus.map((c): [string, LakarDocument] => [c.label, c.doc]))('%s: per node, in TSX/CSS module (not the token file)', (_label, doc) => {
     const icons = glyphsOf(doc);
     for (const b of boards(doc)) {
       const tree = buildTree(doc, { nodeId: b.id, icons }, []);
@@ -358,7 +362,7 @@ describe('codegen: var() token sama dengan Copy as', () => {
       for (const { n } of walkBoard(doc, b.id)) {
         const vars = copyAs('css', n as never).match(/var\(--[a-z0-9-]+\)/g) ?? [];
         if (!vars.length) continue;
-        // Elemen node sendiri (deklarasi, ::after, dan elemen SVG/fill internal milik node yang sama).
+        // The node's own element (declarations, ::after, and internal SVG/fill elements of the same node).
         const own = (e: CodeElement): string[] => [
           ...e.decls.map(([, v]) => v),
           ...(e.after ?? []).map(([, v]) => v),
@@ -374,7 +378,7 @@ describe('codegen: var() token sama dengan Copy as', () => {
   });
 });
 
-describe('codegen: tokens.css pulang-pergi', () => {
+describe('codegen: tokens.css round trip', () => {
   it.each(corpus.filter((c) => Object.keys(c.doc.tokens ?? {}).length).map((c): [string, LakarDocument] => [c.label, c.doc]))('%s', (_label, doc) => {
     const tokens = doc.tokens ?? {};
     const r = parseCssVariables(tokensCss(doc), { tokens, ...(doc.tokenModes ? { modes: doc.tokenModes } : {}) });
@@ -382,7 +386,7 @@ describe('codegen: tokens.css pulang-pergi', () => {
     expect(r.tokenModes).toBeNull();
     expect(r.entries.map((e) => e.token)).toEqual(Object.keys(tokens));
     const modes = doc.tokenModes ?? [undefined];
-    // Parser menulis hex huruf besar dan membuang alpha FF (#RRGGBBFF ≡ #RRGGBB).
+    // The parser writes uppercase hex and drops FF alpha (#RRGGBBFF ≡ #RRGGBB).
     const norm = (v: unknown) => (typeof v === 'string' ? v.toUpperCase().replace(/^(#[0-9A-F]{6})FF$/, '$1') : v);
     for (const e of r.entries) {
       const t = tokens[e.token]!;
@@ -396,11 +400,11 @@ describe('codegen: tokens.css pulang-pergi', () => {
   });
 });
 
-describe('codegen: TSX lolos typecheck', () => {
+describe('codegen: TSX passes typecheck', () => {
   const dir = mkdtempSync(join(tmpdir(), 'lakar-codegen-tsc-'));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('semua board korpus + fixture komponen (dan master fixture), kedua target, dengan/tanpa komponen: tsc strict 0 error', () => {
+  it('all corpus boards + component fixtures (and fixture masters), both targets, with/without components: tsc strict 0 errors', () => {
     const types = join(root, 'packages', 'viewer', 'node_modules', '@types', 'react');
     let n = 0;
     const exports = docs.flatMap((c) => [...boards(c.doc).map((b) => ({ c, id: b.id })), ...(c.label === 'komponen' ? [{ c, id: 'MstKrt01' }, { c, id: 'InsKrt02' }] : [])]);

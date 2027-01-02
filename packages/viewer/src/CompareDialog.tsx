@@ -1,9 +1,9 @@
 /// <reference lib="dom" />
-// Dialog "Compare with current" di tab History (spec-design-batch item 3, desain ui-polish-batch.pen kT7CL + L9M0S6):
-// versi `entry` (kiri) vs dokumen kini (kanan) per board yang berubah, jumlah node tambah/ubah/hapus (diff dokumen
-// versi itu terhadap dokumen kini, history.ts `compareDocs`), daftar board, daftar perubahan board terpilih, toggle
-// sorotan, dan Restore satu klik. Gambar kiri dari `GET /viewer/docs/:slug/screenshot?rev=&board=`; snapshot tidak ada
-// (E_NO_SNAPSHOT) → state "No snapshot", jumlah tetap berlaku.
+// "Compare with current" dialog in the History tab (spec-design-batch item 3, design ui-polish-batch.pen kT7CL + L9M0S6):
+// version `entry` (left) vs the current document (right) per changed board, counts of added/changed/removed nodes (diff of that
+// version's document against the current one, history.ts `compareDocs`), board list, change list of the selected board, highlight
+// toggle, and one-click Restore. Left image from `GET /viewer/docs/:slug/screenshot?rev=&board=`; no snapshot
+// (E_NO_SNAPSHOT) → "No snapshot" state, the counts still apply.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { LakarDocument } from '@lakar/schema';
 import { api, ApiError, errorText, type HistoryEntry, type Screenshot } from './api';
@@ -13,12 +13,12 @@ import { Icon, NODE_ICON } from './icons';
 import { liveElement } from './liveGeometry';
 import { Modal } from './NewFileDialog';
 
-/** Skeleton shimmer pane tampil sesudah jeda ini (desain L9M0S6 kartu b). */
+/** The pane skeleton shimmer shows after this delay (design L9M0S6 card b). */
 export const SKELETON_DELAY_MS = 150;
 
 type Loaded = { state: 'loading' } | { state: 'ok'; diff: DocDiff } | { state: 'error'; message: string };
 
-/** Kotak node `id` di board live canvas `boardId` dalam persen ukuran board (sorotan di pane Current). */
+/** Box of node `id` in the live canvas board `boardId` as a percentage of the board size (highlight in the Current pane). */
 export function liveBoxPercent(boardId: string, id: string): { left: number; top: number; width: number; height: number } | undefined {
   const host = document.querySelector<HTMLElement>(`[data-live-board="${CSS.escape(boardId)}"]`);
   if (!host || !host.offsetWidth || !host.offsetHeight) return undefined;
@@ -49,7 +49,7 @@ function Counts({ c, compact = false }: { c: BoardDiff['counts']; compact?: bool
   );
 }
 
-/** Pane gambar satu sisi: loading (skeleton sesudah 150 ms) → gambar (fade 120 ms) / No snapshot / gagal + Retry. */
+/** One side's image pane: loading (skeleton after 150 ms) → image (120 ms fade) / No snapshot / failed + Retry. */
 function ShotPane({
   slug,
   rev,
@@ -61,7 +61,7 @@ function ShotPane({
   slug: string;
   rev: number;
   boardId: string;
-  /** Board tidak ada di sisi ini: teks placeholder (tinggi stage tetap supaya pane sejajar). */
+  /** Board missing on this side: placeholder text (stage height fixed so the panes line up). */
   missing?: { title: string; sub: string } | undefined;
   caption: string;
   highlights?: { id: string; change: NodeChange['change']; box: { left: number; top: number; width: number; height: number } }[] | undefined;
@@ -123,8 +123,8 @@ function ShotPane({
 }
 
 /**
- * Dialog Compare with current. `latest` = rev dokumen kini; `onRestore` meneruskan ke konfirmasi Restore Viewer.
- * Tombol: ↑/↓ memindah board terpilih, Esc menutup (Modal), ⌘/Ctrl+Enter memulihkan.
+ * Compare with current dialog. `latest` = current document rev; `onRestore` forwards to the Viewer Restore confirmation.
+ * Keys: ↑/↓ move the selected board, Esc closes (Modal), ⌘/Ctrl+Enter restores.
  */
 export function CompareDialog({ slug, entry, latest, onRestore, onClose }: { slug: string; entry: HistoryEntry; latest: number; onRestore: (e: HistoryEntry) => void; onClose: () => void }) {
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
@@ -175,7 +175,7 @@ export function CompareDialog({ slug, entry, latest, onRestore, onClose }: { slu
     return () => window.removeEventListener('keydown', onKey);
   }, [restore, diff, current, changedBoards, unchanged]);
 
-  // Sorotan di pane Current: node tambah/ubah yang terukur di board live canvas.
+  // Highlight in the Current pane: added/changed nodes measured on the live canvas board.
   const highlights = useMemo(() => {
     if (!highlight || !current || current.change === 'removed') return undefined;
     return current.nodes.flatMap((n) => {

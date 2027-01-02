@@ -4,15 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <!-- Prototype kode di canvas (srcdoc) tidak bisa menavigasi iframe-nya ke situs lain. lakard menggantinya dengan
-         halaman wadah aplikasi miliknya sendiri saat menyajikan berkas ini (packages/daemon/src/app-preview.ts). -->
+    <!-- Code prototypes on the canvas (srcdoc) can't navigate their iframe to another site. lakard replaces this with
+         its own app container page when it serves this file (packages/daemon/src/app-preview.ts). -->
     <meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />
     <title>Lakar</title>
     <link rel="icon" type="image/svg+xml" href="/app/favicon.svg" />
     <link rel="icon" type="image/x-icon" href="/app/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="apple-touch-icon" href="/app/apple-touch-icon.png" />
     <script>
-      // Tema sebelum CSS/JS modul dimuat (tanpa kedip terang); aturan sama dengan src/theme.ts.
+      // Theme before the CSS/JS modules load (no light flash); same rules as src/theme.ts.
       (function () {
         var pref = 'system';
         try {

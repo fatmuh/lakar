@@ -1,5 +1,5 @@
-// Shift+A / Group pada node bebas di kanvas (v20, paritas Figma): op rencana viewer diterapkan core sungguhan —
-// frame pembungkus jadi node bebas halaman, anggota pindah ke dalamnya (flow untuk auto layout).
+// Shift+A / Group on free canvas nodes (v20, Figma parity): the viewer's plan ops are applied by the real core —
+// the wrapper frame becomes a free page node, the members move into it (flow for auto layout).
 import { describe, expect, it } from 'vitest';
 import { applyOps, createDocument, transact } from '../packages/core/src/index.ts';
 import type { GeoNode } from '../packages/viewer/src/gesture.ts';
@@ -14,7 +14,7 @@ async function docWithFree() {
   return r.doc;
 }
 
-/** Geometri halaman setara viewer (kotak = x/y/ukuran tersimpan; node bebas tanpa parent). */
+/** Page geometry as in the viewer (box = stored x/y/size; free nodes have no parent). */
 const sceneOf = (doc: Awaited<ReturnType<typeof docWithFree>>): GeoNode[] =>
   (doc.pages[0]!.children as unknown as { id: string; type: string; name: string; x: number; y: number; width: number; height: number }[]).map((n) => ({
     id: n.id,
@@ -29,13 +29,13 @@ const sceneOf = (doc: Awaited<ReturnType<typeof docWithFree>>): GeoNode[] =>
     children: [],
   }));
 
-describe('auto layout / group node bebas lewat core', () => {
-  it('Shift+A dua rect bebas → satu frame auto layout bebas di halaman berisi keduanya (flow, gap 20)', async () => {
+describe('auto layout / group of free nodes through core', () => {
+  it('Shift+A on two free rects → one free auto layout frame on the page holding both (flow, gap 20)', async () => {
     const doc = await docWithFree();
     const page = doc.pages[0]!;
     const [, a, b] = page.children as unknown as { id: string }[];
     const plan = planAction('auto-layout', sceneOf(doc), [a!.id, b!.id], page.id);
-    if (!plan || !('ops' in plan)) throw new Error('tanpa plan');
+    if (!plan || !('ops' in plan)) throw new Error('no plan');
     const r = await transact(doc, { sessionId: 'v', description: plan.label }, (tx) => applyOps(tx, plan.ops));
     const kids = r.doc.pages[0]!.children as unknown as Record<string, unknown>[];
     expect(kids.map((k) => k.type)).toEqual(['board', 'frame']);
@@ -48,12 +48,12 @@ describe('auto layout / group node bebas lewat core', () => {
     }
   });
 
-  it('Group dua rect bebas → frame bebas berukuran union, anak absolut relatif frame', async () => {
+  it('Group two free rects → free frame sized to the union, children absolute relative to the frame', async () => {
     const doc = await docWithFree();
     const page = doc.pages[0]!;
     const [, a, b] = page.children as unknown as { id: string }[];
     const plan = planAction('group', sceneOf(doc), [a!.id, b!.id], page.id);
-    if (!plan || !('ops' in plan)) throw new Error('tanpa plan');
+    if (!plan || !('ops' in plan)) throw new Error('no plan');
     const r = await transact(doc, { sessionId: 'v', description: plan.label }, (tx) => applyOps(tx, plan.ops));
     const g = (r.doc.pages[0]!.children as unknown as Record<string, unknown>[])[1]!;
     expect(g).toMatchObject({ type: 'frame', name: 'Group', position: 'absolute', x: 600, y: 100, width: 100, height: 40 });

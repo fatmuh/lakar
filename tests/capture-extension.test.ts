@@ -1,6 +1,6 @@
-// Ekstensi Lakar Capture ujung ke ujung (spec-browser-capture): skrip ekstensi yang sesungguhnya berjalan di halaman
-// contoh, isi clipboard-nya ditempel lewat daemon, lalu letak dan warna hasilnya dibandingkan dengan halaman asli.
-// `chrome.*` dipalsukan karena headless shell tidak memuat ekstensi.
+// Lakar Capture extension end to end (spec-browser-capture): the real extension script runs on a sample
+// page, its clipboard content is pasted through the daemon, then the resulting positions and colors are compared with the original page.
+// `chrome.*` is faked because the headless shell does not load extensions.
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -18,7 +18,9 @@ const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-tes
 const browsersPath = process.env.LAKAR_BROWSERS_PATH || baseConfig.browsersPath;
 
 const DOT = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="10"/></svg>';
-const HTML = `<!doctype html><html><head><title>Halaman contoh</title><style>
+/** Only a viewBox: CSS fits it into the box. Its right half is filled. */
+const FLUID = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect x="20" width="20" height="40"/></svg>';
+const HTML = `<!doctype html><html><head><title>Sample page</title><style>
   body{margin:0;font:16px/24px Georgia,serif;background:#fff;color:#111}
   header{display:flex;gap:16px;align-items:center;padding:12px 24px;background:oklch(0.2 0.05 260);color:#fff}
   .hero{position:relative;height:200px}
@@ -27,23 +29,25 @@ const HTML = `<!doctype html><html><head><title>Halaman contoh</title><style>
   .hero h1{position:relative;z-index:2;margin:0;color:#fff;font-size:32px;line-height:40px}
   .areas{display:grid;grid-template:"side main" 100px / 200px 1fr}
   .side{grid-area:side;background:#00aa55}.main{grid-area:main;background:#ffcc00;margin-left:-20px}
-  .mask{width:20px;height:20px;background:#cc0066;-webkit-mask-image:url("/titik.svg");mask-image:url("/titik.svg")}
+  .mask{width:20px;height:20px;background:#cc0066;-webkit-mask-image:url("/dot.svg");mask-image:url("/dot.svg")}
+  .fluid{position:absolute;left:340px;top:14px;width:20px;height:20px;background:#ffcc00;mask:url("/fluid.svg") 50% 50% no-repeat,none}
   .badge{position:relative;width:100px;height:30px;background:#eee}
   .badge::after{content:"";position:absolute;right:0;top:0;width:10px;height:30px;background:#ff3300}
   .gone{position:absolute;opacity:0}
 </style></head><body>
-<svg style="display:none"><symbol id="kotak" viewBox="0 0 10 10"><rect width="10" height="10"/></symbol></svg>
-<header><svg width="20" height="20" style="fill:#33ddff"><use href="#kotak"/></svg><b>Contoh</b></header>
-<section class="hero"><div class="copy"><h1>Judul <em style="color:#ffcc00">penting</em></h1></div><div class="bg"></div></section>
+<svg style="display:none"><symbol id="box" viewBox="0 0 10 10"><rect width="10" height="10"/></symbol></svg>
+<div style="display:none"><svg id="sprite" viewBox="0 0 40 40"><rect x="10" y="10" width="20" height="20" fill="var(--ink, red) /* ink */"/></svg></div>
+<header><svg width="20" height="20" style="fill:#33ddff"><use href="#box"/></svg><b>Sample</b><svg style="position:absolute;left:300px;top:14px;width:20px;height:20px;--ink:#ffcc00"><use href="#sprite"/></svg><i class="fluid"></i></header>
+<section class="hero"><div class="copy"><h1>Title <em style="color:#ffcc00">matters</em></h1></div><div class="bg"></div></section>
 <div class="areas"><div class="main"></div><div class="side"></div></div>
-<div class="mask"></div><div class="badge"></div><p class="gone">tersembunyi</p>
-<form><input type="password" value="rahasia123"><input placeholder="Cari"></form>
+<div class="mask"></div><div class="badge"></div><p class="gone">unseen words</p>
+<form><input type="password" value="secret1234"><input placeholder="Search"></form>
 </body></html>`;
 
 type Node = { id: string; type: string; name: string; children?: Node[] } & Record<string, unknown>;
 const all = (n: Node): Node[] => [n, ...(n.children ?? []).flatMap(all)];
 
-describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: halaman asli → clipboard → layer', () => {
+describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: real page → clipboard → layers', () => {
   let d: RunningDaemon;
   let tmp: string;
   let browser: Browser;
@@ -58,11 +62,12 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: halaman asli �
     d = await startDaemon({ ...baseConfig, port: 0, dataDir: join(tmp, 'data'), browsersPath });
     await d.warmed;
     server = createServer((req, res) => {
-      if (req.url === '/titik.svg') res.setHeader('content-type', 'image/svg+xml').end(DOT);
+      if (req.url === '/dot.svg') res.setHeader('content-type', 'image/svg+xml').end(DOT);
+      else if (req.url === '/fluid.svg') res.setHeader('content-type', 'image/svg+xml').end(FLUID);
       else res.setHeader('content-type', 'text/html; charset=utf-8').end(HTML);
     });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
-    url = `http://127.0.0.1:${(server.address() as { port: number }).port}/akun?token=abc#bagian`;
+    url = `http://127.0.0.1:${(server.address() as { port: number }).port}/account?token=abc#section`;
     process.env.PLAYWRIGHT_BROWSERS_PATH = browsersPath;
     const { chromium } = await import('playwright-core');
     browser = await chromium.launch({ headless: true });
@@ -104,7 +109,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: halaman asli �
     return { mode: got.mode, data: r.body.data, root: (await read()).pages[0]!.children.find((n) => n.id === r.body.data.nodeId)! };
   }
 
-  it('halaman penuh: board baru, letak dan warna sama, isi pribadi tidak ikut', async () => {
+  it('full page: new board, same positions and colors, private content left out', async () => {
     const page = await open();
     await page.keyboard.press('Control+Enter');
     const c = await clip(page);
@@ -112,54 +117,58 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture: halaman asli �
     await page.locator('lakar-capture').waitFor({ state: 'detached' });
     const source = decodePng(await page.screenshot({ fullPage: true }));
     await page.close();
-    const { mode, data, root } = await paste('capture-halaman', c['text/html']!);
+    const { mode, data, root } = await paste('capture-page', c['text/html']!);
     expect(mode).toBe('page');
-    expect(data.page).toEqual({ url: url.replace(/\?.*$/, ''), title: 'Halaman contoh' });
+    expect(data.page).toEqual({ url: url.replace(/\?.*$/, ''), title: 'Sample page' });
     expect(c['text/plain']).not.toContain('token');
-    expect(root).toMatchObject({ type: 'board', name: 'Halaman contoh', width: 800 });
+    expect(root).toMatchObject({ type: 'board', name: 'Sample page', width: 800 });
     const nodes = all(root);
-    expect(JSON.stringify(root)).not.toMatch(/rahasia123|tersembunyi/);
+    expect(JSON.stringify(root)).not.toMatch(/secret1234|unseen words/);
     expect(nodes.some((n) => n.content === '••••••••••')).toBe(true);
-    expect(nodes.some((n) => n.content === 'Cari')).toBe(true);
-    expect(nodes.find((n) => n.content === 'Judul penting')).toMatchObject({ runs: [{ start: 6, length: 7, style: { color: '#FFCC00' } }] });
+    expect(nodes.some((n) => n.content === 'Search')).toBe(true);
+    expect(nodes.find((n) => n.content === 'Title matters')).toMatchObject({ runs: [{ start: 6, length: 7, style: { color: '#FFCC00' } }] });
 
-    const shot = await fetch(`${d.url}/viewer/docs/capture-halaman/export`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ boardId: root.id, scale: 1 }) });
+    const shot = await fetch(`${d.url}/viewer/docs/capture-page/export`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ boardId: root.id, scale: 1 }) });
     expect(shot.status).toBe(200);
     const png = decodePng(Buffer.from(await shot.arrayBuffer()));
     const at = (x: number, y: number, p = png) => [0, 1, 2].map((k) => p.pixels[(y * p.width + x) * p.channels + k]!);
     const near = (got: number[], want: number[]) => got.every((v, i) => Math.abs(v - want[i]!) <= 6);
     for (const [what, x, y] of [
-      ['warna oklch', 400, 24],
-      ['ikon <use>', 34, 24],
-      ['latar hero', 700, 200],
-      ['grid area samping', 50, 298],
-      ['grid area utama', 500, 298],
-      ['tumpang tindih margin negatif', 190, 298],
-      ['ikon mask', 10, 358],
+      ['oklch color', 400, 24],
+      ['<use> icon', 34, 24],
+      ['<use> of an <svg>, colored by a variable', 310, 24],
+      ['around that icon', 302, 16],
+      ['mask of an SVG without a size', 355, 24],
+      ['its empty half', 344, 24],
+      ['hero background', 700, 200],
+      ['side grid area', 50, 298],
+      ['main grid area', 500, 298],
+      ['negative margin overlap', 190, 298],
+      ['mask icon', 10, 358],
       ['::after', 95, 380],
-      ['badan lencana', 50, 380],
+      ['badge body', 50, 380],
     ] as const) {
-      expect(near(at(x, y, source), [255, 255, 255]), `${what} berwarna di halaman asli`).toBe(false);
+      expect(near(at(x, y, source), [255, 255, 255]), `${what} is colored on the original page`).toBe(false);
       expect(near(at(x, y), at(x, y, source)), `${what}: ${at(x, y)} vs ${at(x, y, source)}`).toBe(true);
     }
-    // Judul di atas latar absolute: ada piksel putih di barisnya.
+    // Title over an absolute background: there are white pixels on its row.
     const title = Array.from({ length: 120 }, (_, i) => at(40 + i, 108));
     expect(title.some((p) => near(p, [255, 255, 255]))).toBe(true);
   }, 60_000);
 
-  it('satu elemen: klik → layer biasa, bukan board', async () => {
+  it('one element: click → an ordinary layer, not a board', async () => {
     const page = await open();
     await page.mouse.move(600, 24);
     await page.mouse.click(600, 24);
     const c = await clip(page);
     await page.close();
-    const { mode, root } = await paste('capture-elemen', c['text/html']!);
+    const { mode, root } = await paste('capture-element', c['text/html']!);
     expect(mode).toBe('element');
     expect(root).toMatchObject({ type: 'frame', tag: 'header', layout: 'row', gap: 16 });
-    expect(all(root).map((n) => n.content).filter(Boolean)).toEqual(['Contoh']);
+    expect(all(root).map((n) => n.content).filter(Boolean)).toEqual(['Sample']);
   }, 60_000);
 
-  it('Escape menutup pemilih tanpa menyalin', async () => {
+  it('Escape closes the picker without copying', async () => {
     const page = await open();
     await page.locator('lakar-capture').waitFor({ state: 'attached' });
     await page.keyboard.press('Escape');

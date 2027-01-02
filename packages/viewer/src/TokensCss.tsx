@@ -1,6 +1,6 @@
-// Token ↔ CSS di panel Theme (epic kode story 5, desain 09): popover "Copy tokens" (w6iQk/SpvBC) menyalin
-// `tokens.css` atau `theme.css` yang identik dengan hasil Export code (@lakar/codegen), dan dialog "Import CSS
-// variables" (wvCMu/ngHGS) yang mempratinjau lalu meng-commit token dari stylesheet codebase (cssImport.ts).
+// Token ↔ CSS in the Theme panel (code epic story 5, design 09): "Copy tokens" popover (w6iQk/SpvBC) copies
+// `tokens.css` or `theme.css` identical to the Export code output (@lakar/codegen), and the "Import CSS
+// variables" dialog (wvCMu/ngHGS) previews then commits tokens from the codebase stylesheet (cssImport.ts).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { tailwindThemeCss, tokensCss } from '@lakar/codegen';
 import type { DocOp, LakarDocument } from '@lakar/schema';
@@ -12,7 +12,7 @@ import { Icon } from './icons';
 import { Modal } from './NewFileDialog';
 import { modeLabel } from './themeModel';
 
-/** Baris kode berwarna (tanpa nomor baris) untuk snippet kecil. */
+/** Highlighted code lines (no line numbers) for small snippets. */
 function Snippet({ path, text, className = '', marked }: { path: string; text: string; className?: string; marked?: ReadonlySet<number> }) {
   const lines = useMemo(() => highlight(path, text), [path, text]);
   return (
@@ -43,7 +43,7 @@ const tokensMeta = (doc: LakarDocument) => {
   return `${n} ${n === 1 ? 'token' : 'tokens'}${m ? ` · ${m} ${m === 1 ? 'mode' : 'modes'}` : ''}`;
 };
 
-/** Popover Copy tokens: format CSS variables (`tokens.css`) atau Tailwind theme (`theme.css`). */
+/** Copy tokens popover: CSS variables (`tokens.css`) or Tailwind theme (`theme.css`) format. */
 export function CopyTokensPopover({ doc, onClose }: { doc: LakarDocument; onClose: () => void }) {
   const [format, setFormat] = useState<'css' | 'tailwind'>('css');
   const [copied, setCopied] = useState(false);
@@ -102,11 +102,11 @@ const isColor = (v: string | number) => typeof v === 'string' && /^#[0-9A-Fa-f]{
 const STATUS_LABEL: Record<ImportRow['status'], string> = { new: 'New', update: 'Update', skipped: 'Skipped' };
 
 /**
- * Dialog Import CSS variables. Pratinjau dihitung dari dokumen terkini; Import → `onImport(build)` dengan pembangun op
- * yang dijalankan pemanggil pada dokumen terbaru, satu permintaan ops = satu rev. `onImport` mengembalikan pesan galat
- * (atau undefined bila sukses): dialog hanya ditutup sesudah commit berhasil, galat ditampilkan di footer.
+ * Import CSS variables dialog. The preview is computed from the current document; Import → `onImport(build)` with an op
+ * builder the caller runs on the latest document, one ops request = one rev. `onImport` returns an error message
+ * (or undefined on success): the dialog closes only after the commit succeeds, errors show in the footer.
  */
-/** Jeda parse sesudah paste/ketik (desain o5ewg spec note 2); berkas dibaca sekali saat dipilih/dijatuhkan. */
+/** Parse delay after paste/typing (design o5ewg spec note 2); a file is read once when picked/dropped. */
 export const CSS_PARSE_DEBOUNCE_MS = 150;
 
 export function ImportCssDialog({
@@ -118,15 +118,15 @@ export function ImportCssDialog({
 }: {
   doc: LakarDocument;
   editable: boolean;
-  /** `counts` (opsional, aditif): ringkasan impor untuk toast hasil di Viewer. */
+  /** `counts` (optional, additive): import summary for the result toast in Viewer. */
   onImport: (build: (d: LakarDocument) => { ops: DocOp[]; label: string; counts?: ImportPlan['counts']; css?: string } | { error: string }) => Promise<string | undefined>;
   onClose: () => void;
-  /** CSS awal tab Paste (aksi Details toast impor membuka ringkasan yang sama lagi). */
+  /** Initial CSS of the Paste tab (the import toast's Details action reopens the same summary). */
   initialCss?: string;
 }) {
   const [source, setSource] = useState<'paste' | 'file'>('paste');
   const [pasted, setPasted] = useState(initialCss);
-  // Teks yang sudah diparse: ketik/paste diparse sesudah jeda singkat supaya stylesheet besar tidak diparse per tombol.
+  // Parsed text: typing/paste is parsed after a short delay so a large stylesheet is not parsed per keystroke.
   const [parsed, setParsed] = useState(initialCss);
   useEffect(() => {
     if (parsed === pasted) return;
@@ -150,7 +150,7 @@ export function ImportCssDialog({
 
   const pick = async (f: File | undefined) => {
     if (!f) return;
-    // Batas karakter diperiksa sebelum membaca: UTF-8 ≤ 4 byte per karakter.
+    // The character limit is checked before reading: UTF-8 ≤ 4 bytes per character.
     if (f.size > CSS_IMPORT_MAX_CHARS * 4) {
       setFile(undefined);
       setFileError(`${f.name} is larger than ${CSS_IMPORT_MAX_CHARS / 1024} KB. Import it in parts.`);
@@ -246,7 +246,7 @@ export function ImportCssDialog({
             hidden
             onChange={(e) => {
               void pick(e.currentTarget.files?.[0]);
-              // Kosongkan agar memilih berkas yang sama lagi (sesudah diedit) tetap memicu onChange.
+              // Clear it so picking the same file again (after editing it) still fires onChange.
               e.currentTarget.value = '';
             }}
           />
@@ -403,13 +403,13 @@ export function ImportCssDialog({
 
 type SkippedRow = Extract<ImportRow, { status: 'skipped' }>;
 
-/** Nomor baris sumber yang dilewati (penanda di panel kode berkas). */
+/** Skipped source line numbers (markers in the file code panel). */
 const skippedLines = (rows: readonly ImportRow[]): ReadonlySet<number> =>
   new Set(rows.flatMap((r) => (r.status === 'skipped' && r.line !== undefined ? [r.line] : [])));
 
 /**
- * Banner "Nothing to import" (desain o5ewg kartu 3): CSS terbaca tetapi semua entri dilewati (`parseCssVariables` →
- * 0 token, n dilewati). Maksimal `SKIPPED_BANNER_MAX` sumber beserta alasannya, sisanya "+n more".
+ * "Nothing to import" banner (design o5ewg card 3): the CSS was read but every entry was skipped (`parseCssVariables` →
+ * 0 tokens, n skipped). At most `SKIPPED_BANNER_MAX` sources with their reasons, the rest "+n more".
  */
 function SkippedBanner({ rows }: { rows: readonly SkippedRow[] }) {
   const shown = rows.slice(0, SKIPPED_BANNER_MAX);
@@ -440,8 +440,8 @@ function SkippedBanner({ rows }: { rows: readonly SkippedRow[] }) {
 const DTCG_STATUS_LABEL: Record<DtcgImportRow['status'], string> = { new: 'New', update: 'Update', unsupported: 'Unsupported' };
 
 /**
- * Dialog Import DTCG tokens (Section 11). Sama dengan `ImportCssDialog`: pratinjau dihitung dari dokumen terkini dan
- * `onImport` men-commit satu set op (setTokenModes + setTokens) pada dokumen terbaru → satu rev, bisa di-undo.
+ * Import DTCG tokens dialog (Section 11). Same as `ImportCssDialog`: the preview is computed from the current document and
+ * `onImport` commits one set of ops (setTokenModes + setTokens) on the latest document → one rev, undoable.
  */
 export function ImportDtcgDialog({
   doc,
@@ -470,7 +470,7 @@ export function ImportDtcgDialog({
 
   const pick = async (f: File | undefined) => {
     if (!f) return;
-    // Batas karakter diperiksa sebelum membaca: UTF-8 ≤ 4 byte per karakter.
+    // The character limit is checked before reading: UTF-8 ≤ 4 bytes per character.
     if (f.size > DTCG_IMPORT_MAX_CHARS * 4) {
       setFile(undefined);
       setFileError(`${f.name} is larger than ${DTCG_IMPORT_MAX_CHARS / 1024} KB. Import it in parts.`);

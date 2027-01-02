@@ -1,57 +1,57 @@
-// Kehadiran agen di kanvas (aplikasi 5, desain bagian 04): turunan murni dari stream aktivitas per sesi Live —
-// lokasi kursor (board + node), state working/idle, dan node yang baru diubah execute (sorotan "Just changed").
-// Target execute yang masih berjalan tidak ditebak dari kode: kursor tetap di lokasi terakhir dengan state working.
+// Agent presence on the canvas (app 5, design section 04): derived purely from the activity stream per Live session —
+// cursor location (board + node), working/idle state, and nodes just changed by execute ("Just changed" highlight).
+// The target of a running execute is not guessed from code: the cursor stays at the last location with state working.
 import { callEndMs, callTitle, harnessLabel, whoOf, type ActivityCall, type SessionView } from './activity.js';
 import { liveSessionColors, type AgentColor, type FadePlan } from './agentEffects.js';
 import { WORKING_INDICATOR_MS } from './agentWorking.js';
 import type { NodeInfo } from './format.js';
 
-/** `[x, y, w, h]` relatif board. */
+/** `[x, y, w, h]` relative to the board. */
 export type Rect = [number, number, number, number];
-/** Jendela sorotan sesudah execute selesai. */
+/** Highlight window after an execute finishes. */
 export const CHANGED_WINDOW_MS = 10_000;
-/** Maksimum outline node berubah per execute. */
+/** Maximum changed node outlines per execute. */
 export const CHANGED_MAX = 12;
 
 export type ChangedNode = { id: string; boardId: string; rect: Rect; created: boolean };
 
 export type AgentPresence = {
-  /** Id sesi publik. */
+  /** Public session id. */
   session: string;
-  /** Nama harness (Claude Code, Codex, …). */
+  /** Harness name (Claude Code, Codex, …). */
   label: string;
-  /** Nama model dari handshake sesi (`x-lakar-model`, opsional); tidak digambar di kanvas (kursor tanpa tag). */
+  /** Model name from the session handshake (`x-lakar-model`, optional); not drawn on the canvas (cursor without tag). */
   model?: string;
-  /** Warna sesi (palet `AGENT_COLORS`, unik per sesi selama palet cukup). */
+  /** Session color (`AGENT_COLORS` palette, unique per session while the palette lasts). */
   color: AgentColor;
-  /** Ada call running pada dokumen ini. */
+  /** There is a running call on this document. */
   working: boolean;
   /**
-   * Di antara call (spec-progressive-live-build): tidak working, tetapi board lokasi masih `[WIP] ` dan dokumen ini
-   * masih dokumen aktif sesi Live. Label Generating tetap tampil selama agen menulis execute seksi berikutnya.
+   * Between calls (spec-progressive-live-build): not working, but the location board is still `[WIP] ` and this document
+   * is still the Live session's active document. The Generating label stays while the agent writes the next section's execute.
    */
   building?: boolean;
-  /** Board lokasi masih `[WIP] ` (sedang dibangun): scan mencakup seluruh board, bukan hanya node lokasi. */
+  /** The location board is still `[WIP] ` (being built): the scan covers the whole board, not only the location node. */
   drafting?: boolean;
-  /** Baris aksi saat working: `"{tool} · {judul call}"`. */
+  /** Action line while working: `"{tool} · {call title}"`. */
   action?: string;
-  /** Board lokasi kursor. */
+  /** Board of the cursor location. */
   boardId: string;
-  /** Node lokasi (bukan board); tanpa nilai → kursor di tengah board. */
+  /** Location node (not a board); no value → cursor in the middle of the board. */
   nodeId?: string;
-  /** Bounds node lokasi relatif board. */
+  /** Location node bounds relative to the board. */
   rect?: Rect;
-  /** Node berubah/baru dari execute yang selesai ≤ `CHANGED_WINDOW_MS` lalu (maks 12, tanpa board). */
+  /** Nodes changed/new from executes that finished ≤ `CHANGED_WINDOW_MS` ago (max 12, without boards). */
   changed: ChangedNode[];
-  /** Board yang dibuat execute yang sama (hanya baris Layers `created`, tanpa outline). */
+  /** Boards created by the same execute (only the Layers `created` row, no outline). */
   createdBoards: string[];
-  /** Kunci sorotan (callId execute): berubah → animasi diputar ulang. */
+  /** Highlight key (execute callId): changes → the animation replays. */
   changedKey?: string;
-  /** Node utama sorotan. */
+  /** Primary highlighted node. */
   primary?: string;
-  /** Board yang disentuh execute sorotan (label board berganti tag "Just changed · {label}", story 3). */
+  /** Board touched by the highlight execute (the board label switches to the "Just changed · {label}" tag, story 3). */
   changedBoards: string[];
-  /** Node baru pertama execute sorotan (tag "Added · {nama}", story 3). */
+  /** First new node of the highlight execute ("Added · {name}" tag, story 3). */
   added?: { id: string; name: string };
 };
 
@@ -59,17 +59,17 @@ type Index = ReadonlyMap<string, NodeInfo>;
 type Location = { boardId: string; nodeId?: string; rect?: Rect };
 
 const isBoard = (index: Index, id: string) => index.get(id)?.boardId === id;
-/** Prefiks board yang masih dibangun (skill core; LC-12 landing melewatinya). */
+/** Prefix of boards still being built (core skill; LC-12 landing lets them pass). */
 const WIP_PREFIX = '[WIP] ';
 const isWip = (index: Index, boardId: string) => index.get(boardId)?.name.startsWith(WIP_PREFIX) === true;
-/** Dokumen ini masih dokumen aktif sesi (sesi belum pindah ke dokumen lain lewat open_doc). */
+/** This document is still the session's active document (the session has not moved to another with open_doc). */
 const stillHere = (v: SessionView) => {
   const slug = v.calls.find((c) => c.slug !== undefined)?.slug;
   return slug !== undefined && v.session.activeSlug === slug;
 };
 const finished = (c: ActivityCall) => c.status === 'done' || c.status === 'warning';
 
-/** Lokasi dari node `id` (harus ada di indeks); board → seluruh board. */
+/** Location from node `id` (must be in the index); board → the whole board. */
 function at(index: Index, id: string, rect: Rect | undefined): Location | undefined {
   const info = index.get(id);
   if (!info) return undefined;
@@ -77,7 +77,7 @@ function at(index: Index, id: string, rect: Rect | undefined): Location | undefi
   return { boardId: info.boardId, nodeId: id, ...(rect ? { rect } : {}) };
 }
 
-/** Lokasi yang ditunjuk satu call selesai, atau undefined bila call ini tidak punya lokasi. */
+/** Location pointed at by a finished call, or undefined when this call has none. */
 export function callLocation(c: ActivityCall, index: Index): Location | undefined {
   if (!finished(c)) return undefined;
   switch (c.tool) {
@@ -103,11 +103,11 @@ export function callLocation(c: ActivityCall, index: Index): Location | undefine
   }
 }
 
-/** Kehadiran tiap sesi Live yang punya lokasi pada dokumen ini. `views` dari `sessionsForSlug` (call terbaru dulu). */
+/** Presence of each Live session with a location on this document. `views` from `sessionsForSlug` (newest call first). */
 export function agentPresence(views: readonly SessionView[], index: Index, now: number): AgentPresence[] {
   const out: AgentPresence[] = [];
   const nameOf = (id: string) => index.get(id)?.name;
-  // Warna dibagi antar-sesi Live saja: sesi lama yang sudah idle tidak mengambil warna harness sesi baru.
+  // Colors are shared among Live sessions only: an old idle session does not take a new session's harness color.
   const colors = liveSessionColors(views);
   for (const v of views) {
     if (!v.live) continue;
@@ -117,8 +117,8 @@ export function agentPresence(views: readonly SessionView[], index: Index, now: 
       if (loc) break;
     }
     if (!loc) continue;
-    // Running tanpa kabar tidak boleh menyala selamanya: sama seperti penanda mutasi, state working
-    // kedaluwarsa setelah WORKING_INDICATOR_MS meskipun event selesai tidak pernah tiba.
+    // Running without news must not stay lit forever: like the mutation marker, the working state
+    // expires after WORKING_INDICATOR_MS even if the finish event never arrives.
     const running = v.calls.find((c) => c.status === 'running' && now - Date.parse(c.startedAt) < WORKING_INDICATOR_MS);
     const p: AgentPresence = {
       session: v.session.id,
@@ -134,20 +134,20 @@ export function agentPresence(views: readonly SessionView[], index: Index, now: 
       createdBoards: [],
       changedBoards: [],
     };
-    // Sorotan: execute selesai terbaru, bila sukses dan masih dalam jendela 10 dtk (gagal → tanpa sorotan).
+    // Highlight: the latest finished execute, if successful and still within the 10 s window (failed → no highlight).
     const exec = v.calls.find((c) => c.tool === 'execute' && c.status !== 'running');
     if (exec && finished(exec) && now - callEndMs(exec) <= CHANGED_WINDOW_MS) {
       const bounds = exec.bounds ?? {};
-      // Node utama dari execute itu sendiri (bukan dari call lokasi terbaru, mis. inspect sesudahnya).
+      // Main node from the execute itself (not from the latest location call, e.g. a later inspect).
       const lead = callLocation(exec, index)?.nodeId;
       const all = Object.keys(bounds).filter((id) => index.has(id) && !isBoard(index, id));
-      // Node utama selalu termasuk (urutan pertama, stagger dimulai darinya).
+      // The main node is always included (first in order, the stagger starts from it).
       const ids = lead && all.includes(lead) ? [lead, ...all.filter((id) => id !== lead)] : all;
       const created = new Set(exec.created ?? []);
       p.changed = ids.slice(0, CHANGED_MAX).map((id) => ({ id, boardId: index.get(id)!.boardId, rect: bounds[id]!, created: created.has(id) }));
-      // Board baru: hanya umpan balik baris Layers (tanpa outline node).
+      // New board: only Layers row feedback (no node outline).
       p.createdBoards = [...created].filter((id) => isBoard(index, id));
-      // Board tersentuh juga menyalakan sorotan (execute yang hanya menghapus node tetap memberi tag "Just changed").
+      // A touched board also lights the highlight (an execute that only removes nodes still gets the "Just changed" tag).
       const touched = (exec.boards ?? []).filter((id) => isBoard(index, id));
       if (p.changed.length || p.createdBoards.length || touched.length) p.changedKey = exec.callId;
       const primary = p.changed.length ? (lead && ids.includes(lead) ? lead : p.changed[0]!.id) : undefined;
@@ -164,10 +164,10 @@ export function agentPresence(views: readonly SessionView[], index: Index, now: 
 export type LayerMark = 'agent' | 'created' | 'changed';
 const RANK: Record<LayerMark, number> = { agent: 3, created: 2, changed: 1 };
 
-/** Tanda baris: warna dan kunci dari sesi yang menang (kunci = `changedKey` untuk created/changed). */
+/** Row marker: color and key from the winning session (key = `changedKey` for created/changed). */
 export type LayerMarkInfo = { mark: LayerMark; color: AgentColor; key?: string };
 
-/** State baris Layers: node lokasi saat working → agent; node/board baru → created; node berubah lain → changed. */
+/** Layers row state: location node while working → agent; new node/board → created; other changed node → changed. */
 export function layerMarks(presence: readonly AgentPresence[]): Map<string, LayerMarkInfo> {
   const out = new Map<string, LayerMarkInfo>();
   const put = (id: string, mark: LayerMark, p: AgentPresence) => {
@@ -184,9 +184,9 @@ export function layerMarks(presence: readonly AgentPresence[]): Map<string, Laye
 }
 
 /**
- * Rencana fade-in node baru (spec-canvas-agent-effects): execute selesai terbaru tiap sesi yang membuat node dan
- * punya rev. Tanpa indeks dokumen: event tiba sebelum dokumen termuat ulang, jadi node baru belum ada di indeks.
- * Lama/baru disaring `FadeQueue` (hanya execute yang selesai sesudah canvas dibuka).
+ * New node fade-in plan (spec-canvas-agent-effects): each session's latest finished execute that creates nodes and
+ * has a rev. No document index: the event arrives before the document reloads, so new nodes are not in the index yet.
+ * `FadeQueue` filters old/new (only executes finished after the canvas was opened).
  */
 export function fadePlans(views: readonly SessionView[]): FadePlan[] {
   const out: FadePlan[] = [];
@@ -198,13 +198,13 @@ export function fadePlans(views: readonly SessionView[]): FadePlan[] {
   return out;
 }
 
-/** Sesi Live yang menjalankan execute di dokumen ini tetapi belum punya lokasi (execute pertama sesi). */
+/** A Live session running execute on this document that has no location yet (the session's first execute). */
 export type PendingAgent = { session: string; label: string; color: AgentColor; action: string };
 
 /**
- * Execute pertama sebuah sesi (spec-progressive-live-build): board tujuannya belum diketahui sampai call selesai, dan
- * aturan spec-app-5 melarang menebak target. Yang pasti hanya dokumennya, jadi canvas menampilkan label Generating
- * tingkat dokumen (bukan pada board) sampai call selesai dan sesi mendapat lokasi.
+ * A session's first execute (spec-progressive-live-build): its target board is unknown until the call finishes, and
+ * the spec-app-5 rule forbids guessing the target. Only the document is certain, so the canvas shows a document level
+ * Generating label (not on a board) until the call finishes and the session gets a location.
  */
 export function pendingAgents(views: readonly SessionView[], index: Index): PendingAgent[] {
   const out: PendingAgent[] = [];
@@ -220,15 +220,15 @@ export function pendingAgents(views: readonly SessionView[], index: Index): Pend
 }
 
 /**
- * Wilayah Follow dari execute selesai (spec-progressive-live-build): gabungan bounds node yang dibuat execute itu
- * (tanpa board), relatif board. Bounds daemon (maks 60 entri) memuat node baru dalam urutan pembuatan, jadi akar seksi
- * baru selalu ada dan gabungannya = seksi baru. Tanpa node baru (execute perbaikan) → undefined: Follow kembali ke
- * perilaku board (geser hanya bila board tidak terlihat), supaya perbaikan kecil tidak menggeser kamera.
+ * Follow region of a finished execute (spec-progressive-live-build): union of the bounds of nodes the execute created
+ * (without boards), board relative. Daemon bounds (max 60 entries) hold new nodes in creation order, so the new section
+ * root is always present and the union = the new section. No new node (a fix-up execute) → undefined: Follow falls back to
+ * board behavior (pan only when the board is not visible), so a small fix does not move the camera.
  */
 export function followRect(c: Pick<ActivityCall, 'boards' | 'created' | 'bounds'>): Rect | undefined {
   const bounds = c.bounds ?? {};
   const boards = new Set(c.boards ?? []);
-  // Bounds relatif board masing-masing: execute yang menyentuh beberapa board tidak bisa digabung.
+  // Bounds are relative to their own board: an execute touching several boards cannot be unioned.
   if (boards.size > 1) return undefined;
   const ids = (c.created ?? []).filter((id) => !boards.has(id) && bounds[id] && bounds[id]![2] > 0 && bounds[id]![3] > 0);
   if (!ids.length) return undefined;

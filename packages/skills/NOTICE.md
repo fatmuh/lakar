@@ -1,18 +1,18 @@
 # NOTICE
 
-Sebagian skill di `skills/` diadaptasi dari skill Emil Kowalski:
+Some skills in `skills/` are adapted from Emil Kowalski's skills:
 https://github.com/emilkowalski/skills, commit `64eb3deb9a5fbfa041faf783e0bc3fd635872e9c`.
 
-| Skill Lakar | Sumber | Bentuk adaptasi |
+| Lakar skill | Source | How it was adapted |
 |---|---|---|
-| `break-ui.md` | `skills/break-ui` (SKILL.md, CATALOG.md) | Ditulis ulang untuk `execute` dan model dokumen Lakar: salinan board alih-alih toggle, temuan `check`, perbaikan berupa properti node, nilai contoh Indonesia |
-| `variants.md` | `skills/prototype` | Ditulis ulang: satu board per varian alih-alih picker, sumbu beda arah, laporan tanpa favorit |
-| `ui.md` (baris kohesi), `review.md` (format tabel Sebelum/Sesudah/Alasan, pertanyaan "Utuh") | `skills/emil-design-eng` (bagian non-animasi) | Diringkas |
+| `break-ui.md` | `skills/break-ui` (SKILL.md, CATALOG.md) | Rewritten for `execute` and Lakar's document model: board copies instead of a toggle, `check` findings, fixes as node properties, its own sample values |
+| `variants.md` | `skills/prototype` | Rewritten: one board per variant instead of a picker, axes for different directions, a report without a favorite |
+| `ui.md` (cohesion lines), `review.md` (Before/After/Reason format, the "Whole" question) | `skills/emil-design-eng` (non-animation parts) | Condensed |
 
-Skill pengembangan `animate`, `choreograph`, `review-animations`, `animation-performance`, dan `learn-taste` disalin
-utuh ke `.claude/skills/<nama>/` beserta `LICENSE` dan `NOTICE` masing-masing.
+The development skills `animate`, `choreograph`, `review-animations`, `animation-performance` and `learn-taste` are copied
+whole to `.claude/skills/<name>/`, each with its `LICENSE` and `NOTICE`.
 
-## Lisensi sumber
+## Source license
 
 ```text
 MIT License

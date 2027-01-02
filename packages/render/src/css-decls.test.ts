@@ -1,5 +1,5 @@
-// Deklarasi node di css.ts (AD-5, spec kode-2): render (angka) dan codegen (ref token). Murni, tanpa Chromium.
-// Kesamaan dengan output render lama dikunci golden piksel di packages/render/test.
+// Node declarations in css.ts (AD-5, kode-2 spec): render (numbers) and codegen (token refs). Pure, no Chromium.
+// Equality with the old render output is locked by the pixel goldens in packages/render/test.
 import { describe, expect, it } from 'vitest';
 import {
   boardDecls,
@@ -19,7 +19,7 @@ import { pathShape, strokeSvgSpec } from './shape.js';
 const tok = (name: string) => ({ $token: name });
 
 describe('childLayoutDecls', () => {
-  it('flow row: angka, fill, hug; min/max menimpa min-width:0', () => {
+  it('flow row: number, fill, hug; min/max overrides min-width:0', () => {
     expect(childLayoutDecls({ width: 120, height: 'hug' }, 'row')).toEqual([
       ['box-sizing', 'border-box'],
       ['margin', '0'],
@@ -38,11 +38,11 @@ describe('childLayoutDecls', () => {
     ]);
   });
 
-  it('token di sizing → var()', () => {
+  it('tokens in sizing → var()', () => {
     expect(childLayoutDecls({ height: tok('size.h') }, 'column')).toContainEqual(['flex', '0 0 var(--size-h)']);
   });
 
-  it('absolute (atau parent none): left/top + max-content / fill → right/bottom 0', () => {
+  it('absolute (or parent none): left/top + max-content / fill → right/bottom 0', () => {
     expect(childLayoutDecls({ position: 'absolute', x: 5, width: 'fill' }, 'row')).toEqual([
       ['box-sizing', 'border-box'],
       ['margin', '0'],
@@ -55,7 +55,7 @@ describe('childLayoutDecls', () => {
     ]);
   });
 
-  it('item grid dan penempatan', () => {
+  it('grid items and placement', () => {
     expect(childLayoutDecls({ width: 'fill', gridColumn: { span: 2 } }, 'grid')).toEqual([
       ['box-sizing', 'border-box'],
       ['margin', '0'],
@@ -66,13 +66,13 @@ describe('childLayoutDecls', () => {
     ]);
   });
 
-  it('gap negatif → margin sisi awal; anak absolute tidak terpengaruh', () => {
+  it('negative gap → leading-side margin; absolute children unaffected', () => {
     expect(childLayoutDecls({}, 'row', { negativeGap: -4 })[1]).toEqual(['margin', '0 0 0 -4px']);
     expect(childLayoutDecls({}, 'column', { negativeGap: -4 })[1]).toEqual(['margin', '-4px 0 0 0']);
     expect(childLayoutDecls({ position: 'absolute' }, 'row', { negativeGap: -4 })[1]).toEqual(['margin', '0']);
   });
 
-  it('icon size×size, path viewBox, teks wrap → tinggi hug', () => {
+  it('icon size×size, path viewBox, wrapped text → hug height', () => {
     expect(childLayoutDecls({ type: 'icon', size: 20 }, 'row')).toContainEqual(['height', '20px']);
     expect(childLayoutDecls({ type: 'path', viewBox: [0, 0, 24, 12] }, 'row')).toContainEqual(['height', '12px']);
     expect(childLayoutDecls({ type: 'text', width: 100 }, 'row')).toContainEqual(['height', 'fit-content']);
@@ -81,8 +81,8 @@ describe('childLayoutDecls', () => {
   });
 });
 
-describe('frame, board, teks, efek', () => {
-  it('frameDecls: gap negatif tidak ditulis; token gap → var()', () => {
+describe('frame, board, text, effects', () => {
+  it('frameDecls: a negative gap is not written; token gap → var()', () => {
     expect(frameDecls({ layout: 'row', gap: -4, padding: [8, 16], clip: true, align: 'center' })).toEqual([
       ['position', 'relative'],
       ['display', 'flex'],
@@ -98,7 +98,7 @@ describe('frame, board, teks, efek', () => {
     ]);
   });
 
-  it('frameDecls: wrap:true (v9) → flex-wrap hanya di row/column; none/grid diabaikan, false/absen tidak ditulis', () => {
+  it('frameDecls: wrap:true (v9) → flex-wrap only for row/column; none/grid ignored, false/absent not written', () => {
     expect(frameDecls({ layout: 'row', wrap: true })).toEqual([
       ['position', 'relative'],
       ['display', 'flex'],
@@ -122,12 +122,12 @@ describe('frame, board, teks, efek', () => {
     noWrap(frameDecls({ layout: 'grid', wrap: true }));
   });
 
-  it('boardDecls: ukuran tetap, clip, kolom flex', () => {
+  it('boardDecls: fixed size, clip, flex column', () => {
     expect(boardDecls({ width: 400, height: 300 })).toContainEqual(['width', '400px']);
     expect(boardDecls({ width: 400, height: 300 })).toContainEqual(['isolation', 'isolate']);
   });
 
-  it('textDecls: default bobot/warna, token → var()', () => {
+  it('textDecls: default weight/color, token → var()', () => {
     const d = textDecls({ size: tok('text.base'), color: tok('colors.text'), weight: tok('fw.bold') }, 'Inter');
     expect(d).toContainEqual(['font-size', 'var(--text-base)']);
     expect(d).toContainEqual(['color', 'var(--colors-text)']);
@@ -136,7 +136,7 @@ describe('frame, board, teks, efek', () => {
     expect(textDecls({ size: 16, wrap: 'fixed' }, 'Inter')).toContainEqual(['overflow', 'visible']);
   });
 
-  it('effectDecls: opacity < 1, filter dengan drop-shadow awal, transform scrollY + rotasi', () => {
+  it('effectDecls: opacity < 1, filter with a leading drop-shadow, transform scrollY + rotation', () => {
     expect(effectDecls({ opacity: 0.5, blur: 4, rotation: 10, blend: 'multiply' }, 12, ['drop-shadow(0px 1px 2px #000000)'])).toEqual([
       ['opacity', '0.5'],
       ['mix-blend-mode', 'multiply'],
@@ -146,7 +146,7 @@ describe('frame, board, teks, efek', () => {
     ]);
     expect(effectDecls({ opacity: 1 })).toEqual([]);
   });
-  it('effectDecls: flip sesudah rotasi, hidden → display none (v20)', () => {
+  it('effectDecls: flip after rotation, hidden → display none (v20)', () => {
     expect(effectDecls({ rotation: 30, flipX: true })).toEqual([
       ['transform', 'rotate(30deg) scale(-1, 1)'],
       ['transform-origin', '50% 50%'],
@@ -161,7 +161,7 @@ describe('frame, board, teks, efek', () => {
 });
 
 describe('stroke box', () => {
-  it('angka: center dibagi dua luar/dalam, sisi tertentu → offset', () => {
+  it('numbers: center split outside/inside, specific sides → offset', () => {
     expect(boxShadowWithStrokeCss({ color: '#111111', width: 2, align: 'center' }, undefined)).toBe('0 0 0 1px #111111');
     expect(boxShadowWithStrokeCss({ color: '#111111', width: 2, align: 'outside', sides: ['top'] }, undefined)).toBe('0 -2px 0 0 #111111');
     expect(strokeOverlayDecls({ color: '#111111', width: 2, align: 'outside' }, undefined)).toBeUndefined();
@@ -177,14 +177,14 @@ describe('stroke box', () => {
     ]);
   });
 
-  it('token: calc() untuk setengah lebar dan negasi', () => {
+  it('tokens: calc() for half width and negation', () => {
     expect(boxShadowWithStrokeCss({ color: tok('c.b'), width: tok('w'), align: 'outside', sides: ['left'] }, undefined)).toBe('calc(-1 * var(--w)) 0 0 0 var(--c-b)');
     expect(strokeOverlayDecls({ color: '#000000', width: tok('w'), align: 'center' }, undefined)).toContainEqual(['border-top', 'calc(var(--w) / 2) solid #000000']);
   });
 });
 
-describe('latar kode dan nilai token', () => {
-  it('codeBackgroundDecls: solid tunggal → background-color; berlapis → background; mesh dihitung skipped', () => {
+describe('code backgrounds and token values', () => {
+  it('codeBackgroundDecls: a single solid → background-color; layered → background; mesh counted as skipped', () => {
     expect(codeBackgroundDecls([{ type: 'solid', color: tok('c.bg') }])).toEqual({ decls: [['background-color', 'var(--c-bg)']], skipped: 0 });
     const two = codeBackgroundDecls([
       { type: 'solid', color: '#000000' },
@@ -196,7 +196,7 @@ describe('latar kode dan nilai token', () => {
     expect(codeBackgroundDecls([{ type: 'solid', color: '#000000' }, { type: 'noise', opacity: 0.2 }]).decls[1]).toEqual(['background-blend-mode', 'overlay, normal']);
   });
 
-  it('tokenValueCss per tipe', () => {
+  it('tokenValueCss per type', () => {
     expect(tokenValueCss('color', '#ABCDEF')).toBe('#ABCDEF');
     expect(tokenValueCss('spacing', 16)).toBe('16px');
     expect(tokenValueCss('lineHeight', 24)).toBe('24px');
@@ -206,8 +206,8 @@ describe('latar kode dan nilai token', () => {
   });
 });
 
-describe('spesifikasi SVG', () => {
-  it('strokeSvgSpec: angka → atribut; token → currentColor + style', () => {
+describe('SVG specification', () => {
+  it('strokeSvgSpec: number → attribute; token → currentColor + style', () => {
     const shape = pathShape({ d: 'M0 0 L1 1', viewBox: [0, 0, 1, 1] });
     const num = strokeSvgSpec(shape, { color: '#000000', width: 2, align: 'center' }, 'x')!;
     const path = num.children.at(-1)!;
@@ -221,7 +221,7 @@ describe('spesifikasi SVG', () => {
     expect(strokeSvgSpec(shape, { color: '#000000', width: 0, align: 'center' }, 'x')).toBeUndefined();
   });
 
-  it('iconSvgSpec: currentColor glyph diganti warna; atribut asing dibuang', () => {
+  it('iconSvgSpec: currentColor glyph replaced by the color; foreign attributes dropped', () => {
     const glyph = { lib: 'lucide', icon: 'x', kind: 'stroke', viewBox: [0, 0, 24, 24], nodes: [['path', { d: 'M1 1', fill: 'currentColor', onclick: 'x' }], ['script', {}]] } as never;
     const spec = iconSvgSpec({ color: '#FF0000' }, glyph);
     expect(spec.attrs).toContainEqual(['stroke', '#FF0000']);

@@ -1,5 +1,5 @@
-// Gambar file bersama (spec-room-assets): dua lakard sungguhan (Ana punya gambarnya, Bob tidak) di satu sync server
-// tiruan yang menyimpan gambar per token dan menyiarkan ops. Kontrak server aslinya diuji di lakar-cloud.
+// Shared file images (spec-room-assets): two real lakards (Ana has the image, Bob does not) on one fake sync server
+// that keeps images per token and broadcasts ops. The real server contract is tested in lakar-cloud.
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
@@ -44,14 +44,14 @@ async function mockSync(doc: LakarDocument) {
     assets: new Map<string, Asset>(),
     log: [] as string[],
     auth: [] as (string | undefined)[],
-    /** Jawab PUT dengan ini. */
+    /** Answer PUT with this. */
     putReply: undefined as { status: number; code: string } | undefined,
-    /** false = server lama tanpa route gambar. */
+    /** false = old server without image routes. */
     routes: true,
     putGate: undefined as Promise<void> | undefined,
     tamper: false,
     getGate: undefined as Promise<void> | undefined,
-    /** Ganti `size` di daftar. */
+    /** Replace `size` in the list. */
     size: undefined as number | undefined,
   };
   let rev = doc.rev;
@@ -148,8 +148,8 @@ async function lakard(images: Buffer[] = []) {
 }
 const soon = <T>(fn: () => T | Promise<T>) => vi.waitFor(fn, { timeout: 8000, interval: 25 });
 
-describe('gambar antar perangkat', () => {
-  it('gambar file yang sudah ada diunggah pemiliknya; rekan mengunduhnya ke disk dan menyajikannya', async () => {
+describe('images across devices', () => {
+  it('an existing file image is uploaded by its owner; the peer downloads it to disk and serves it', async () => {
     const m = await mockSync(docWith(ID));
     const ana = await lakard([PNG]);
     await ana.join(m);
@@ -162,7 +162,7 @@ describe('gambar antar perangkat', () => {
     expect(bob.has(ID)).toBe(true);
   });
 
-  it('tanpa diminta pun gambar terunduh, jadi salinan lokal tetap utuh sesudah file ditutup', async () => {
+  it('images download without being asked, so the local copy stays whole after the file is closed', async () => {
     const m = await mockSync(docWith(ID));
     m.assets.set(ID, { bytes: PNG });
     const bob = await lakard();
@@ -170,7 +170,7 @@ describe('gambar antar perangkat', () => {
     await soon(() => expect(bob.has(ID)).toBe(true));
   });
 
-  it('gambar baru terunggah SEBELUM edit-nya dikirim, sekali saja', async () => {
+  it('a new image is uploaded BEFORE its edit is sent, only once', async () => {
     const m = await mockSync(docWith());
     const [ana, bob] = [await lakard([PNG]), await lakard()];
     const slug = await ana.join(m);
@@ -182,7 +182,7 @@ describe('gambar antar perangkat', () => {
     expect(m.log.filter((l) => l.startsWith('PUT'))).toHaveLength(1);
   });
 
-  it('edit rekan selama menunggu unggahan tidak menggagalkan edit kita', async () => {
+  it('a peer edit while waiting for an upload does not fail our edit', async () => {
     const m = await mockSync(docWith());
     const [ana, bob] = [await lakard([PNG]), await lakard()];
     const [a, b] = [await ana.join(m), await bob.join(m)];
@@ -198,7 +198,7 @@ describe('gambar antar perangkat', () => {
     expect(ana.daemon.rooms.doc(a)?.rev).toBe(3);
   });
 
-  it('belum ada di server saat diminta → dicoba lagi dan viewer dikabari begitu tiba', async () => {
+  it('not on the server yet when requested → retried and the viewer is told when it arrives', async () => {
     const m = await mockSync(docWith(ID));
     const bob = await lakard();
     const slug = await bob.join(m);
@@ -208,7 +208,7 @@ describe('gambar antar perangkat', () => {
     expect((await bob.image(ID)).statusCode).toBe(200);
   });
 
-  it('foto Unsplash: yang berpindah metadatanya, bukan bytenya', async () => {
+  it('Unsplash photo: the metadata moves, not the bytes', async () => {
     const ref = 'unsplash:abcDEF12345';
     const id = sha(ref);
     const m = await mockSync(docWith(id));
@@ -227,8 +227,8 @@ describe('gambar antar perangkat', () => {
   });
 });
 
-describe('batas', () => {
-  it('dokumen dengan skema lain: gabung langsung ditolak dengan alasannya, tanpa menunggu batas waktu', async () => {
+describe('limits', () => {
+  it('document with another schema: join is rejected at once with the reason, without waiting for the time limit', async () => {
     const m = await mockSync({ ...docWith(), schemaVersion: 1 } as never);
     const bob = await lakard();
     const t0 = Date.now();
@@ -237,7 +237,7 @@ describe('batas', () => {
     expect(Date.now() - t0).toBeLessThan(3000);
   });
 
-  it('kuota penuh: edit tetap masuk, pemilik dikabari, tidak diulang walau tersambung lagi, lalu dicoba sesudah jeda', async () => {
+  it('quota full: the edit still goes in, the owner is told, no retry even on reconnect, then retried after a pause', async () => {
     const m = await mockSync(docWith(ID));
     m.putReply = { status: 403, code: 'QUOTA_EXCEEDED' };
     const ana = await lakard([PNG]);
@@ -260,7 +260,7 @@ describe('batas', () => {
     await soon(() => expect(ana.events.at(-1)).toMatchObject({ slug, unshared: { count: 0 } }));
   });
 
-  it('gambar yang gagal lalu tidak dipakai lagi tidak dihitung', async () => {
+  it('an image that failed and is no longer used is not counted', async () => {
     const m = await mockSync(docWith());
     m.putReply = { status: 400, code: 'INVALID_ASSET' };
     const ana = await lakard([PNG]);
@@ -272,7 +272,7 @@ describe('batas', () => {
     expect((await ana.daemon.app.inject(`/viewer/rooms/${slug}/peers`)).json().data.unshared).toBeUndefined();
   });
 
-  it('unduhan yang menggantung: permintaan gambar menyerah cepat, viewer dikabari saat tiba', async () => {
+  it('hanging download: the image request gives up quickly, the viewer is told when it arrives', async () => {
     const m = await mockSync(docWith(ID));
     m.assets.set(ID, { bytes: PNG });
     let open = () => {};
@@ -287,7 +287,7 @@ describe('batas', () => {
     expect((await bob.image(ID)).statusCode).toBe(200);
   });
 
-  it('gambar yang tidak dimiliki siapa pun tidak ditanyakan lagi oleh setiap edit', async () => {
+  it('an image nobody has is not asked for again by every edit', async () => {
     const m = await mockSync(docWith(ID));
     const ana = await lakard();
     const slug = await ana.join(m);
@@ -299,7 +299,7 @@ describe('batas', () => {
     expect(m.log.filter((l) => l === 'GET list')).toHaveLength(1);
   });
 
-  it('ukuran palsu di daftar server: gambarnya tidak pernah diunduh', async () => {
+  it('fake size in the server list: the image is never downloaded', async () => {
     for (const size of [-5_000_000, 1e12, 0.5, PNG.length - 1]) {
       const m = await mockSync(docWith(ID));
       m.assets.set(ID, { bytes: PNG });
@@ -311,7 +311,7 @@ describe('batas', () => {
     }
   });
 
-  it('server lama tanpa route gambar: edit langsung terkirim, tidak ada permintaan berulang', async () => {
+  it('old server without image routes: edits are sent at once, no repeated requests', async () => {
     const m = await mockSync(docWith(ID));
     m.routes = false;
     const ana = await lakard([PNG, PNG2]);
@@ -321,7 +321,7 @@ describe('batas', () => {
     expect(m.log).toEqual(['GET list', 'ops']);
   });
 
-  it('akses lihat saja tidak pernah mengunggah', async () => {
+  it('view-only access never uploads', async () => {
     const m = await mockSync(docWith(ID));
     const ana = await lakard([PNG]);
     await ana.join(m, 'viewroom');
@@ -330,7 +330,7 @@ describe('batas', () => {
     expect(m.log.some((l) => l.startsWith('PUT'))).toBe(false);
   });
 
-  it('byte yang tidak cocok dengan hash-nya ditolak', async () => {
+  it('bytes that do not match their hash are rejected', async () => {
     const m = await mockSync(docWith(ID));
     m.assets.set(ID, { bytes: PNG });
     m.tamper = true;
@@ -340,7 +340,7 @@ describe('batas', () => {
     expect([bob.has(ID), bob.has(ID2)]).toEqual([false, false]);
   });
 
-  it('hash yang tidak dirujuk file bersama mana pun tidak pernah ditanyakan ke server', async () => {
+  it('a hash no shared file references is never asked from the server', async () => {
     const m = await mockSync(docWith());
     const bob = await lakard([PNG]);
     await bob.join(m);
@@ -349,7 +349,7 @@ describe('batas', () => {
     expect(m.log).toEqual([]);
   });
 
-  it('session akun tidak ikut ke room biasa, di server mana pun', async () => {
+  it('the account session does not go to plain rooms, on any server', async () => {
     const m = await mockSync(docWith(ID));
     vi.stubEnv('LAKAR_SYNC_URL', m.base);
     const ana = await lakard([PNG]);
@@ -368,14 +368,14 @@ describe('RoomAssets langsung', () => {
     return a;
   };
 
-  it('jatah tunggu kirim dipakai sekali: edit berikutnya tidak ikut menunggu server yang menggantung', async () => {
+  it('the send wait allowance is used once: the next edit does not wait for a hanging server', async () => {
     const a = await make({ sendWaitMs: 50, fetchFn: (_u, init) => new Promise((_r, no) => init!.signal!.addEventListener('abort', () => no(new Error('abort')))) });
     const e = entry(docWith());
     await a.beforeSend(e, [{ op: 'update', id: 'plain001', patch: { fills: fill(ID) } }] as never);
     expect(a.beforeSend(e, [{ op: 'update', id: 'plain001', patch: { fills: fill(ID2) } }] as never)).toBeUndefined();
   });
 
-  it('metadata foto dari host lain tidak diadopsi', async () => {
+  it('photo metadata from another host is not adopted', async () => {
     const ref = 'unsplash:abcDEF12345';
     const id = sha(ref);
     const photo = { ref, url: 'https://images.unsplash.com/p', downloadLocation: 'https://api.unsplash.com/d', sourcePageUrl: 'https://unsplash.com/p', creator: 'A', license: 'L', attribution: 'A', width: 1, height: 1 };
@@ -392,6 +392,6 @@ describe('RoomAssets langsung', () => {
   });
 });
 
-it('assetRefs: fill dan /assets/ di HTML prototype, tanpa hash yang lebih panjang', () => {
+it('assetRefs: fills and /assets/ in prototype HTML, no longer hashes', () => {
   expect([...assetRefs({ a: fill(ID), codePrototypes: [{ html: `<img src="/assets/${ID2}">` }], text: `/assets/${ID}0`, other: ID2 })].sort()).toEqual([ID, ID2].sort());
 });

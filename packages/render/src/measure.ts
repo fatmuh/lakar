@@ -1,16 +1,21 @@
 /// <reference lib="dom" />
-// Pengukuran DOM hasil render (AD-5): satu-satunya sumber bounds dan baris teks.
+// DOM measurement of the render result (AD-5): the only source of bounds and text lines.
 import { NODE_ATTR } from './layout.js';
+import { withLayoutTransforms } from './paint.js';
 
 import type { BoardMeasure, NodeBounds, TextMeasure } from '@lakar/ports';
 
-// Tipe hasil ukur didefinisikan di ports (dipakai bersama check dan daemon).
+// Measurement result types are defined in ports (shared with check and daemon).
 export type { BoardMeasure, NodeBounds, TextMeasure };
 
 const half = (v: number) => Math.round(v * 2) / 2;
 
-/** Ukur board yang sudah di-mount (panggil setelah `fonts.ready` + 2 rAF). */
+/** Measure a mounted board (call after `fonts.ready` + 2 rAF). */
 export function measureBoard(el: HTMLElement): BoardMeasure {
+  return withLayoutTransforms([el, ...el.querySelectorAll<HTMLElement>(`[${NODE_ATTR}]`)], () => measure(el));
+}
+
+function measure(el: HTMLElement): BoardMeasure {
   const origin = el.getBoundingClientRect();
   const nodes: NodeBounds[] = [];
   const texts: TextMeasure[] = [];
@@ -24,9 +29,9 @@ export function measureBoard(el: HTMLElement): BoardMeasure {
 }
 
 /**
- * Baris = jumlah `top` berbeda (dibulatkan 0,5px) dari `Range.getClientRects()` node teks.
- * Ink = gabungan kotak Range setiap rangkaian karakter non-spasi (spasi di ujung/pembungkus tidak menambah lebar),
- * relatif board; vertikal tiap kotak dinormalkan ke kotak baris (pusat kotak glyph ± line-height/2).
+ * Lines = number of distinct `top` values (rounded to 0.5px) from `Range.getClientRects()` of the text node.
+ * Ink = union of the Range boxes of each run of non space characters (trailing/wrapping spaces add no width),
+ * relative to the board; each box is normalized vertically to the line box (glyph box center ± line-height/2).
  */
 function measureLines(el: HTMLElement, height: number, origin: DOMRect): Omit<TextMeasure, 'id'> {
   const tops = new Set<number>();
@@ -36,16 +41,20 @@ function measureLines(el: HTMLElement, height: number, origin: DOMRect): Omit<Te
   let y0 = Infinity;
   let x1 = -Infinity;
   let y1 = -Infinity;
+  // `maxLines` (v26): lines after the ellipsis still have Range boxes but are not visible.
+  const clamped = el.style.getPropertyValue('-webkit-line-clamp') !== '';
+  const end = el.getBoundingClientRect().bottom;
+  const shown = (r: DOMRect) => !clamped || r.top + r.height / 2 < end;
   for (const child of el.childNodes) {
     if (child.nodeType !== 3 /* TEXT_NODE */) continue;
     range.selectNodeContents(child);
-    for (const r of range.getClientRects()) tops.add(half(r.top));
+    for (const r of range.getClientRects()) if (shown(r)) tops.add(half(r.top));
     const data = (child as Text).data;
     for (const m of data.matchAll(/\S+/gu)) {
       range.setStart(child, m.index);
       range.setEnd(child, m.index + m[0].length);
       for (const r of range.getClientRects()) {
-        if (r.width <= 0 && r.height <= 0) continue;
+        if ((r.width <= 0 && r.height <= 0) || !shown(r)) continue;
         const cy = r.top + r.height / 2;
         const h = Number.isFinite(css) ? css : r.height;
         x0 = Math.min(x0, r.left);

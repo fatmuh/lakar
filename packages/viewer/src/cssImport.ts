@@ -1,12 +1,12 @@
-// Model murni dialog Import CSS variables (epic kode story 5, desain 09 wvCMu/ngHGS). Parser CSS variables yang sama
-// dengan `importCssVariables` execute (`parseCssVariables` @lakar/render, aturan spec-token-2) dipanggil dengan
-// keadaan dokumen (token + tokenModes), lalu hasilnya menjadi baris pratinjau dan op route ops: `setTokenModes`
-// (bila mode berubah) lalu satu `setTokens` berisi definisi bertipe → satu commit, satu rev, bisa di-undo (AD-7/AD-8).
+// Pure model of the Import CSS variables dialog (code epic story 5, design 09 wvCMu/ngHGS). The same CSS variables parser
+// as the `importCssVariables` execute (`parseCssVariables` @lakar/render, spec-token-2 rules) is called with the
+// document state (tokens + tokenModes), then the result becomes preview rows and ops route ops: `setTokenModes`
+// (when modes change) then one `setTokens` with typed definitions → one commit, one rev, undoable (AD-7/AD-8).
 import { cssVarName, parseCssVariables } from '@lakar/render';
 import type { DocOp, LakarDocument } from '@lakar/schema';
 import { modeLabel } from './themeModel.js';
 
-/** Batas ukuran stylesheet (sama dengan `importCssVariables` di execute). */
+/** Stylesheet size limit (same as `importCssVariables` in execute). */
 export const CSS_IMPORT_MAX_CHARS = 256 * 1024;
 
 export type ImportValue = { value: string | number; inherited: boolean };
@@ -15,21 +15,21 @@ export type ImportRow =
   | { status: 'skipped'; variable: string; detail: string; line?: number };
 
 export type ImportPlan = {
-  /** Kolom mode tabel (`tokenModes` sesudah impor); kosong = satu kolom "Value". */
+  /** Table mode columns (`tokenModes` after import); empty = one "Value" column. */
   modes: string[];
   rows: ImportRow[];
   counts: { new: number; update: number; skipped: number };
-  /** Selektor sumber → mode tujuan (baca-saja; `:root` = mode default). */
+  /** Source selector → target mode (read only; `:root` = default mode). */
   selectors: { selector: string; mode: string; isDefault: boolean }[];
-  /** Op satu commit; kosong bila tidak ada yang bisa diimpor. */
+  /** Ops of one commit; empty when nothing can be imported. */
   ops: DocOp[];
   /** Label History. */
   label: string;
-  /** Pesan untuk pengguna bila impor tidak bisa dilakukan (CSS kosong → tanpa pesan). */
+  /** Message for the user when import is not possible (empty CSS → no message). */
   error?: string;
   /**
-   * Teks bukan CSS (desain o5ewg kartu 3 "not CSS"): tanpa blok aturan sama sekali, atau diawali `{`/`[` (JSON).
-   * Dibedakan dari "0 tokens, n skipped" yang tetap CSS tetapi semua entrinya dilewati.
+   * Text that is not CSS (design o5ewg card 3 "not CSS"): no rule block at all, or starting with `{`/`[` (JSON).
+   * Distinct from "0 tokens, n skipped", which is still CSS but every entry is skipped.
    */
   notCss?: boolean;
 };
@@ -37,8 +37,8 @@ export type ImportPlan = {
 const EMPTY: ImportPlan = { modes: [], rows: [], counts: { new: 0, update: 0, skipped: 0 }, selectors: [], ops: [], label: '' };
 
 /**
- * Selektor → mode untuk pratinjau, diturunkan dari hasil parser (bukan penafsiran CSS kedua): blok root = mode default,
- * `[data-theme="m"]` untuk setiap mode yang membawa nilai di entri hasil parse.
+ * Selector → mode for the preview, derived from the parser result (not a second CSS interpretation): root block = default mode,
+ * `[data-theme="m"]` for every mode with values in the parsed entries.
  */
 function selectorsOf(entries: readonly { modes?: Readonly<Record<string, unknown>> }[], modes: readonly string[]): ImportPlan['selectors'] {
   if (!entries.length) return [];
@@ -50,11 +50,11 @@ function selectorsOf(entries: readonly { modes?: Readonly<Record<string, unknown
   ];
 }
 
-/** Teks bukan stylesheet: diawali `{`/`[` (JSON) atau tidak punya satu pun blok `selector { … }`. */
+/** Text is not a stylesheet: starts with `{`/`[` (JSON) or has no `selector { … }` block at all. */
 export function looksLikeCss(css: string): boolean {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, '').trim();
   if (!text || text.startsWith('{') || text.startsWith('[')) return false;
-  // Linear (tanpa regex berlapis): ada `{` yang didahului selektor dan ditutup `}` sesudahnya.
+  // Linear (no nested regex): there is a `{` preceded by a selector and closed by `}` after it.
   const open = text.indexOf('{');
   if (open <= 0 || text.indexOf('}', open) < 0) return false;
   const before = text.slice(0, open);
@@ -63,8 +63,8 @@ export function looksLikeCss(css: string): boolean {
 }
 
 /**
- * Nomor baris (1-based) sumber entri yang dilewati di `css`: `source` dari parser bisa dipendekkan dengan "…", jadi
- * dicari awalannya. Tidak ketemu → undefined.
+ * Line number (1-based) of a skipped entry's source in `css`: the parser's `source` may be shortened with "…", so
+ * its prefix is searched. Not found → undefined.
  */
 export function sourceLine(css: string, source: string): number | undefined {
   const needle = source.replace(/\s*…$/, '').trim();
@@ -73,7 +73,7 @@ export function sourceLine(css: string, source: string): number | undefined {
   return at < 0 ? undefined : css.slice(0, at).split('\n').length;
 }
 
-/** Rencana impor `css` ke `doc` (tanpa efek samping). */
+/** Plan for importing `css` into `doc` (no side effects). */
 export function importPlan(doc: LakarDocument, css: string): ImportPlan {
   if (!css.trim()) return EMPTY;
   if (css.length > CSS_IMPORT_MAX_CHARS) return { ...EMPTY, error: `Stylesheet is larger than ${CSS_IMPORT_MAX_CHARS / 1024} KB. Import it in parts.` };
@@ -108,7 +108,7 @@ export function importPlan(doc: LakarDocument, css: string): ImportPlan {
   return { modes, rows, counts, selectors, ops, label: `Import ${n} ${n === 1 ? 'token' : 'tokens'} from CSS` };
 }
 
-/** Hint popover Copy tokens: `<token pertama> → --<variabel>`. */
+/** Copy tokens popover hint: `<first token> → --<variable>`. */
 export function tokenVarHint(doc: LakarDocument): string {
   const first = Object.keys(doc.tokens ?? {})[0];
   return first ? `${first} → ${cssVarName(first)}` : '';
@@ -116,7 +116,7 @@ export function tokenVarHint(doc: LakarDocument): string {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** Toast Copy tokens as CSS (desain o5ewg kartu 5): `Copied 48 tokens as CSS · 2 modes`. */
+/** Copy tokens as CSS toast (design o5ewg card 5): `Copied 48 tokens as CSS · 2 modes`. */
 export function copiedTokensLabel(doc: LakarDocument): string {
   const n = Object.keys(doc.tokens ?? {}).length;
   const m = (doc.tokenModes ?? []).length;
@@ -124,8 +124,8 @@ export function copiedTokensLabel(doc: LakarDocument): string {
 }
 
 /**
- * Toast sukses impor (desain o5ewg kartu 5): tanpa yang dilewati → `Imported 22 tokens · 18 new, 4 updated`; ada yang
- * dilewati → `Imported 22 tokens · 1 skipped` (aksi Details membuka ringkasan lagi).
+ * Import success toast (design o5ewg card 5): nothing skipped → `Imported 22 tokens · 18 new, 4 updated`; something
+ * skipped → `Imported 22 tokens · 1 skipped` (the Details action opens the summary again).
  */
 export function importedTokensLabel(counts: ImportPlan['counts']): string {
   const n = counts.new + counts.update;
@@ -135,5 +135,5 @@ export function importedTokensLabel(counts: ImportPlan['counts']): string {
   return parts.length ? `${head} · ${parts.join(', ')}` : head;
 }
 
-/** Banner "Nothing to import" menampilkan maksimal sekian sumber, sisanya "+n more" (desain o5ewg spec note 3). */
+/** The "Nothing to import" banner shows at most this many sources, then "+n more" (design o5ewg spec note 3). */
 export const SKIPPED_BANNER_MAX = 6;

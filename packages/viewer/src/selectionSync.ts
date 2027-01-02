@@ -1,9 +1,9 @@
-// Laporan seleksi canvas ke daemon (AD-9, epic agen-di-canvas story 2). Seleksi dikirim sesudah debounce, hanya bila
-// berbeda dari yang terakhir terkirim; dikirim ulang saat stream `/viewer/events` tersambung lagi (daemon mungkin
-// restart dan seleksinya kosong); dikosongkan saat Viewer ditutup. Gagal kirim diabaikan: seleksi bukan data dokumen.
+// Reports the canvas selection to the daemon (AD-9, agent-on-canvas epic story 2). The selection is sent after a debounce, only when
+// it differs from the last sent; resent when the `/viewer/events` stream reconnects (the daemon may have
+// restarted with no selection); cleared when the Viewer closes. Send failures are ignored: selection is not document data.
 import { SELECTION_MAX, isNodeAddress } from '@lakar/schema';
 
-/** Jeda debounce sebelum seleksi dikirim. */
+/** Debounce delay before the selection is sent. */
 export const SELECTION_DEBOUNCE_MS = 150;
 
 export type SelectionSend = (slug: string, addresses: string[]) => Promise<unknown>;
@@ -14,7 +14,7 @@ export type ReporterOptions = {
   clearTimeout?: (h: unknown) => void;
 };
 
-/** Alamat yang boleh dikirim: bentuk sah, unik, maks `SELECTION_MAX`. */
+/** Addresses that may be sent: valid form, unique, max `SELECTION_MAX`. */
 export function reportable(ids: readonly string[]): string[] {
   return [...new Set(ids.filter(isNodeAddress))].slice(0, SELECTION_MAX);
 }
@@ -27,9 +27,9 @@ export class SelectionReporter {
   readonly #ms: number;
   readonly #set: (fn: () => void, ms: number) => unknown;
   readonly #clear: (h: unknown) => void;
-  /** Seleksi terkini dari Viewer. */
+  /** Latest selection from Viewer. */
   #current: string[] = [];
-  /** Seleksi terakhir yang dikirim (bukan berarti diterima). */
+  /** Last selection sent (not necessarily received). */
   #sent: string[] = [];
   #timer: unknown;
   #disposed = false;
@@ -42,7 +42,7 @@ export class SelectionReporter {
     this.#clear = opts.clearTimeout ?? ((h) => globalThis.clearTimeout(h as ReturnType<typeof setTimeout>));
   }
 
-  /** Seleksi Viewer berubah: jadwalkan kirim (debounce). */
+  /** Viewer selection changed: schedule a send (debounce). */
   update(ids: readonly string[]): void {
     if (this.#disposed) return;
     this.#current = reportable(ids);
@@ -53,14 +53,14 @@ export class SelectionReporter {
     }, this.#ms);
   }
 
-  /** Stream tersambung ulang: kirim ulang seleksi terkini bila tidak kosong (daemon baru tidak mengingatnya). */
+  /** Stream reconnected: resend the latest selection if not empty (a new daemon does not remember it). */
   resend(): void {
     if (this.#disposed) return;
     this.#cancel();
     if (this.#current.length) this.#push(this.#current);
   }
 
-  /** Viewer ditutup: batalkan jadwal; seleksi yang pernah dikirim tidak kosong → kosongkan di daemon. */
+  /** Viewer closed: cancel the schedule; a previously sent non-empty selection → clear it in the daemon. */
   dispose(): void {
     if (this.#disposed) return;
     this.#cancel();
@@ -77,15 +77,15 @@ export class SelectionReporter {
     const before = this.#sent;
     this.#sent = addresses;
     this.#send(this.#slug, addresses).catch(() => {
-      // offline / dokumen hilang: seleksi bukan data dokumen, cukup diabaikan. Belum sampai → boleh dikirim lagi.
+      // offline / document gone: selection is not document data, just ignore. Not delivered → may be sent again.
       if (this.#sent === addresses) this.#sent = before;
     });
   }
 }
 
 /**
- * Pasang reporter untuk Viewer dokumen `slug`: seleksi awal dikirim (debounce), stream tersambung ulang → kirim
- * ulang. Kembalikan `update` (seleksi berubah) dan `dispose` (Viewer ditutup). `listen` = `activityHub.listen`.
+ * Install the reporter for the Viewer of document `slug`: the initial selection is sent (debounced), stream reconnected → resend.
+ * Returns `update` (selection changed) and `dispose` (Viewer closed). `listen` = `activityHub.listen`.
  */
 export function attachSelectionReporter(
   slug: string,

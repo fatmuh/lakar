@@ -1,30 +1,32 @@
-// Canvas viewer: board di posisi x/y dokumen. Versi terkini = DOM hidup (editor-canvas story 3, AD-6): dokumen
-// di-resolve sekali per objek dokumen (`resolveDocument`, AD-10), tiap board di-mount `mountBoard` ke shadow root
-// (liveBoard.ts) dan diskalakan transform kamera; tanpa POST /screenshot. Pratinjau versi tetap PNG snapshot.
-// Pan, zoom, Fit, seleksi, Export PNG (ExportPopover), dan tool sisip layer (aplikasi 4, di bawah). Di canvas live,
-// seleksi banyak, marquee, geser, reorder, resize, dan Undo/Redo toolbar ada di canvasEdit.tsx (editor-canvas story 4).
-// Mode pratinjau versi (History, aplikasi 3): board dari snapshot (POST revs/:rev/screenshot), banner
-// "Previewing …" dengan Back to latest / Restore this version; Export dan outline agen disembunyikan.
-// Tool edit (batch 4) wajib nonaktif selama `preview` ada.
-// Pill ringkasan layout_check di kiri bawah sudah dihapus (spec-viewer-collapsible-panels): jumlah temuan tampil
-// sebagai badge di tab Checks. Slot `leadingActions` (toggle sidebar kanan) tetap tampil di kanan atas saat pratinjau.
-// Kehadiran agen (aplikasi 5, spec-agent-scan-build): per sesi Live garis tepi 1px putus-putus board lokasi, garis scan
-// atas → bawah selama agen bekerja, garis build saat node baru masuk, outline "Just changed" sesudah execute, dan
-// pointer agen yang meluncur di koordinat dokumen (pan/zoom tidak membuatnya tertinggal). Lapisan ini tidak menangkap pointer.
-// Layer manual (aplikasi 4): tool sisip Frame (F), Rectangle (R), Ellipse (O), Text (T), Image (Shift+Ctrl/Cmd+K),
-// Icon (I). Klik di board → `onInsert` dengan koordinat board; Frame di area kosong → koordinat halaman (board baru).
-// Sesudah satu sisipan tool kembali ke Select. `editable` false (pratinjau versi, offline) → tool sisip nonaktif.
-// Sentuh (aplikasi 9): dua jari = pinch-zoom di titik tengah + pan (sheet.ts `pinchCamera`); satu jari dengan tool
-// Select/Hand = pan; tap (gerak ≤8px) = pilih/sisip seperti klik. Jari kedua dilepas → pan satu jari tanpa lompat.
-// Paritas desain: state Waiting (kotak putus-putus + petunjuk `open_doc slug: …`), marker temuan layout_check
-// (outline putus-putus + lingkaran di sudut kanan atas node/board), mode offline (board diredupkan + pill
-// "Last synced …"), dan slot `overlay` untuk toast rollback / chip Follow dari Viewer. Jalur PNG (pratinjau versi,
-// atau tanpa `doc`): PNG board lama tetap tampil sampai PNG rev baru selesai dimuat (tanpa kedip skeleton); jalur
-// live: DOM lama tetap tampil sampai mount baru siap.
+// Viewer canvas: boards at the document's x/y positions. The current version = live DOM (editor-canvas story 3, AD-6): the document
+// is resolved once per document object (`resolveDocument`, AD-10), each board is mounted with `mountBoard` into a shadow root
+// (liveBoard.ts) and scaled by the camera transform; no POST /screenshot. Version preview stays on snapshot PNGs.
+// Pan, zoom, Fit, selection, Export PNG (ExportPopover) and the layer insert tools (app 4, below). On the live canvas,
+// multi-selection, marquee, move, reorder, resize and toolbar Undo/Redo live in canvasEdit.tsx (editor-canvas story 4).
+// Version preview mode (History, app 3): boards from the snapshot (POST revs/:rev/screenshot), a banner
+// "Previewing …" with Back to latest / Restore this version; Export and agent outlines are hidden.
+// Edit tools (batch 4) must stay disabled while `preview` is set.
+// The layout_check summary pill at the bottom left was removed (spec-viewer-collapsible-panels): the finding count shows
+// as a badge on the Checks tab. The `leadingActions` slot (right sidebar toggle) stays at the top right during a preview.
+// Agent presence (app 5, spec-agent-scan-build): per Live session a 1px dashed border on the board it is in, a scan line
+// top → bottom while the agent works, a build line when a new node enters, a "Just changed" outline after an execute, and
+// an agent pointer gliding in document coordinates (pan/zoom do not leave it behind). This layer does not capture the pointer.
+// Manual layers (app 4): insert tools Frame (F), Rectangle (R), Ellipse (O), Text (T), Image (Shift+Ctrl/Cmd+K),
+// Icon (I). Click on a board → `onInsert` with board coordinates; Frame on empty space → page coordinates (new board).
+// After one insert the tool returns to Select. `editable` false (version preview, offline) → insert tools disabled.
+// Touch (app 9): two fingers = pinch-zoom at the midpoint + pan (sheet.ts `pinchCamera`); one finger with the
+// Select/Hand tool = pan; tap (movement ≤8px) = select/insert like a click. Lifting the second finger → one-finger pan without a jump.
+// Design parity: Waiting state (dashed box + `open_doc slug: …` hint), layout_check finding markers
+// (dashed outline + circle at the top right corner of the node/board), offline mode (dimmed boards + "Last synced …"
+// pill), and the `overlay` slot for the rollback toast / Follow chip from Viewer. PNG path (version preview,
+// or without `doc`): the old board PNG stays until the new rev's PNG has loaded (no skeleton flicker); live
+// path: the old DOM stays until the new mount is ready.
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { findBoard } from '@lakar/render';
-import { findRoot, resolveDocument, type CodePrototype, type CommentPrototype, type DocOp, type Interaction, type LakarDocument, type ResolvedBoardNode, type ResolvedDocument } from '@lakar/schema';
-import { boardDepKeys, boardIconDeps, boardKeyframeDeps, boardSignature, boardSource, ensureFaces, getPlayMotion, mountLive, RenderDepsCache, setEditMotionSuppressed, setPlayMotion, subscribePlayMotion } from './liveBoard';
+import { findRoot, resolveDocument, type CodePrototype, type CommentPrototype, type DocOp, type Interaction, type InteractionTrigger, type LakarDocument, type ResolvedBoardNode, type ResolvedDocument } from '@lakar/schema';
+import { boardFontDeps, boardIconDeps, boardKeyframeDeps, boardSignature, boardSource, getPlayMotion, liveScroller, loadBoardDeps, mountLive, playable, RenderDepsCache, setEditMotionSuppressed, setPlayMotion, stopLiveMotion, subscribePlayMotion } from './liveBoard';
+import { BoardPlayTools, PLAY_HEIGHT, PLAY_TRIGGERS, PLAY_TOOLS_MIN, scrollsInside, useBoardPlay, type BoardPlay } from './boardPlay';
+import { interactionsAt, type NodeEntry } from './interactions';
 import { api, errorText } from './api';
 import type { CommentThread } from './api';
 import { CommentPin, CommentThreadCard, NewCommentCard, pinPoint, threadLocation, type CanvasComments } from './comments';
@@ -50,73 +52,73 @@ import { drawBox, pinchCamera, pointerIntent, TAP_SLOP, type DrawBox, type Point
 import type { Camera } from './viewState';
 import { CHAT_MAX, followCam, sameCam, viewOf, type ViewRect } from './collab';
 
-/** Board kanvas: `height` selalu angka (board `height:'hug'` = tinggi terukur, `hug: true`; boardHeight.ts). */
+/** Canvas board: `height` is always a number (`height:'hug'` boards = measured height, `hug: true`; boardHeight.ts). */
 /**
- * Item kanvas: board, atau node bebas (v20; `free` = tipe node) yang memakai pipeline mount/geometri board tetapi
- * tanpa label/latar board, berukuran isinya (terukur, `onRootSize`), dan bukan target sisip.
+ * Canvas item: a board, or a free node (v20; `free` = node type) that uses the board mount/geometry pipeline but
+ * without a board label/background, sized to its content (measured, `onRootSize`), and not an insert target.
  */
 export type CanvasBoard = { id: string; name: string; x: number; y: number; width: number; height: number; hug?: true | undefined; section?: string | undefined; breakpoint?: { baseId: string } | undefined; free?: string | undefined };
 export type CanvasView = { cam: Camera; w: number; h: number; cursor: Point | undefined };
 export type Highlight = { boardId: string; bounds?: [number, number, number, number] };
 /**
- * Permintaan Follow agent: geser kamera ke board ini (sekali per `nonce`). `rect` (relatif board) = wilayah node baru
- * execute itu (spec-progressive-live-build): kamera menuju seksi baru, bukan seluruh board.
+ * Follow agent request: pan the camera to this board (once per `nonce`). `rect` (board-relative) = the area of the new nodes of
+ * that execute (spec-progressive-live-build): the camera goes to the new section, not the whole board.
  */
-/** `agent` = Follow agent (geser berirama, spec-skeleton-live-build); tanpa itu = fokus pilihan pengguna (selalu ke board). */
+/** `agent` = Follow agent (paced panning, spec-skeleton-live-build); without it = the user's own focus (always to the board). */
 export type Focus = { boardId: string; nonce: number; rect?: Rect; agent?: boolean };
-/** Pratinjau versi lama: board dirender dari snapshot `rev`, kanvas baca-saja. */
+/** Old version preview: boards are rendered from snapshot `rev`, the canvas is read-only. */
 export type CanvasPreview = {
   rev: number;
   label: string;
-  /** Dokumen versi sedang dimuat (board yang tampil masih versi terkini). */
+  /** The version document is loading (the boards shown are still the current version). */
   loading?: boolean;
-  /** Dokumen versi gagal dimuat. */
+  /** The version document failed to load. */
   error?: string;
   restoring?: boolean;
-  /** Restore tersedia (versi lama bersnapshot). */
+  /** Restore available (an old version with a snapshot). */
   canRestore: boolean;
   onBack: () => void;
   onRestore: () => void;
 };
-/** Titik sisip: dalam board (`boardId`, koordinat board) atau di halaman (tanpa board, koordinat halaman). */
-/** Titik sisip (koordinat board, atau halaman tanpa `boardId`); `size` = ukuran hasil drag tool sisip. */
-/** `ink` (alat Text): warna teks kontras terhadap latar yang tampil di titik sisip (latar gelap → putih). */
+/** Insert point: inside a board (`boardId`, board coordinates) or on the page (no board, page coordinates). */
+/** Insert point (board coordinates, or the page without `boardId`); `size` = size from the insert tool drag. */
+/** `ink` (Text tool): a text colour contrasting with the background shown at the insert point (dark background → white). */
 export type InsertPoint = ({ boardId: string; x: number; y: number; size?: InsertSize } | { boardId?: undefined; x: number; y: number; size?: InsertSize }) & { ink?: string };
 type Tool = 'select' | 'hand' | 'pen' | 'comment' | InsertKind;
 export type CanvasTool = Tool;
 const isInsertTool = (t: Tool): t is InsertKind => t !== 'select' && t !== 'hand' && t !== 'pen' && t !== 'comment';
-/** Tool sisip, Pen, atau komentar (kursor crosshair; kembali ke Select saat pratinjau/offline atau Escape). */
+/** Insert, Pen or comment tool (crosshair cursor; returns to Select during preview/offline or on Escape). */
 const isDrawTool = (t: Tool) => isInsertTool(t) || t === 'pen' || t === 'comment';
 const TOOL_ICON: Record<InsertKind, IconName> = { frame: 'frame', rect: 'square', ellipse: 'circle', text: 'text', image: 'image', icon: 'shapes' };
 const TOOL_KEYS: Record<string, InsertKind> = { f: 'frame', a: 'frame', r: 'rect', o: 'ellipse', t: 'text', i: 'icon' };
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-/** Label shortcut untuk tooltip/menu (Image: Shift+Ctrl/⌘+K). */
+/** Shortcut label for tooltip/menu (Image: Shift+Ctrl/⌘+K). */
 export const shortcutLabel = (kind: InsertKind) => (kind === 'image' ? (isMac ? '⇧⌘K' : 'Ctrl Shift K') : (INSERT_KINDS.find((k) => k.kind === kind)?.key ?? ''));
 
 const ZOOM_MIN = 0.05;
 const ZOOM_MAX = 8;
 const FIT_PAD = 56;
 const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
-/** Kepekaan zoom wheel per piksel deltaY efektif (1% per piksel). */
+/** Wheel zoom sensitivity per pixel of effective deltaY (1% per pixel). */
 const WHEEL_ZOOM_SPEED = 0.01;
-/** |deltaY| sampai nilai ini dipakai apa adanya: pinch trackpad dan scroll pelan tetap halus, mengikuti jari ±1:1. */
+/** |deltaY| up to this value is used as is: trackpad pinch and slow scroll stay smooth, following the fingers ±1:1. */
 const WHEEL_ZOOM_LINEAR = 6;
-/** Lebar kurva logaritmik di atas WHEEL_ZOOM_LINEAR: makin kecil, makin cepat kurva melandai. */
+/** Width of the logarithmic curve above WHEEL_ZOOM_LINEAR: the smaller, the faster the curve flattens. */
 const WHEEL_ZOOM_CURVE = 3;
-/** Batas atas |deltaY| efektif per event (±27%), supaya lonjakan delta tidak melompatkan zoom. */
+/** Upper bound of effective |deltaY| per event (±27%), so a delta spike does not make the zoom jump. */
 const WHEEL_ZOOM_MAX_STEP = 24;
 
 /**
- * deltaY efektif untuk zoom: linear sampai WHEEL_ZOOM_LINEAR, lalu tumbuh logaritmik (turunan tetap kontinu, tanpa
- * patahan). Scroll pelan → zoom pelan; scroll cepat → zoom lebih cepat tetapi makin landai. Contoh: 4 → 4 (4%),
- * 10 → 8,5 (9%), 20 → 11,2 (12%), notch mouse 100 → 16,4 (18%), 300 → 19,8 (22%).
+ * Effective deltaY for zoom: linear up to WHEEL_ZOOM_LINEAR, then logarithmic growth (derivative stays continuous, no
+ * kink). Slow scroll → slow zoom; fast scroll → faster zoom but flattening. E.g.: 4 → 4 (4%),
+ * 10 → 8.5 (9%), 20 → 11.2 (12%), mouse notch 100 → 16.4 (18%), 300 → 19.8 (22%).
  */
 export const wheelZoomStep = (dy: number) => {
   const a = Math.abs(dy);
   const s = a <= WHEEL_ZOOM_LINEAR ? a : WHEEL_ZOOM_LINEAR + WHEEL_ZOOM_CURVE * Math.log1p((a - WHEEL_ZOOM_LINEAR) / WHEEL_ZOOM_CURVE);
   return Math.sign(dy) * Math.min(WHEEL_ZOOM_MAX_STEP, s);
 };
-/** Faktor zoom untuk satu event ctrl/⌘ + wheel (atau pinch); deltaY dalam piksel. */
+/** Zoom factor for one ctrl/⌘ + wheel (or pinch) event; deltaY in pixels. */
 export const wheelZoomFactor = (dy: number) => Math.exp(-wheelZoomStep(dy) * WHEEL_ZOOM_SPEED);
 
 type FitBox = { x: number; y: number; width: number; height: number };
@@ -129,26 +131,26 @@ function fitCamera(boards: readonly FitBox[], w: number, h: number): Camera {
   const maxY = Math.max(...boards.map((b) => b.y + b.height));
   const bw = Math.max(1, maxX - minX);
   const bh = Math.max(1, maxY - minY);
-  // Ruang atas ekstra untuk label nama board.
+  // Extra space on top for the board name label.
   const z = clampZoom(Math.min(1, (w - FIT_PAD * 2) / bw, (h - FIT_PAD * 2 - 24) / bh));
   return { z, x: (w - bw * z) / 2 - minX * z, y: (h - bh * z) / 2 - minY * z + 12 };
 }
 
-/** Board terlihat utuh di viewport dengan kamera `c`? */
+/** Is the board fully visible in the viewport with camera `c`? */
 function boardVisible(b: FitBox, c: Camera, w: number, h: number): boolean {
   const left = c.x + b.x * c.z;
   const top = c.y + b.y * c.z;
   return left >= 0 && top >= 18 && left + b.width * c.z <= w && top + b.height * c.z <= h;
 }
 
-/** Kamera yang memusatkan board `b`; zoom saat ini dipertahankan kecuali board tidak muat. */
+/** Camera that centres board `b`; the current zoom is kept unless the board does not fit. */
 function focusCamera(b: FitBox, c: Camera, w: number, h: number): Camera {
   const z = clampZoom(Math.min(c.z, (w - FIT_PAD * 2) / Math.max(1, b.width), (h - FIT_PAD * 2 - 24) / Math.max(1, b.height)));
   return { z, x: w / 2 - (b.x + b.width / 2) * z, y: h / 2 - (b.y + b.height / 2) * z + 12 };
 }
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** Mode outline: stylesheet sekali-pasang di shadow root host board; `on=false` menghapusnya. */
+/** Outline mode: a one-time stylesheet in the board host's shadow root; `on=false` removes it. */
 const OUTLINE_CSS =
   '[data-lakar-id]{outline:1px solid #0d99ff!important;outline-offset:-1px}[data-lakar-id][data-type="text"]{color:transparent!important;text-stroke:.5px #0d99ff}';
 function applyOutline(host: HTMLDivElement, on: boolean) {
@@ -162,17 +164,17 @@ function applyOutline(host: HTMLDivElement, on: boolean) {
     root.appendChild(el);
   } else if (!on && el) el.remove();
 }
-/** Durasi geser kamera Follow agent (desain bagian 04: 500ms). */
+/** Follow agent camera pan duration (design section 04: 500ms). */
 const FOLLOW_MS = 500;
-/** Durasi luncur Agent Cursor (desain bagian 04, diperbarui spec-canvas-agent-effects: 180ms easeOutCubic). */
+/** Agent Cursor glide duration (design section 04, updated by spec-canvas-agent-effects: 180ms easeOutCubic). */
 const GLIDE_MS = 180;
-/** Durasi reveal/exit kursor (scale 0.5 ↔ 1 + opacity; CSS `agent-cursor-in/out`). */
+/** Cursor reveal/exit duration (scale 0.5 ↔ 1 + opacity; CSS `agent-cursor-in/out`). */
 const CURSOR_EXIT_MS = 180;
 
 /**
- * Posisi (koordinat dokumen) yang meluncur ke (tx, ty) dalam `GLIDE_MS` easeOutCubic (= cubic-bezier(.33,1,.68,1));
- * reduced motion → lompat.
- * Posisi awal = target pertama (kursor yang baru tampil tidak meluncur dari mana pun).
+ * Position (document coordinates) gliding to (tx, ty) in `GLIDE_MS` easeOutCubic (= cubic-bezier(.33,1,.68,1));
+ * reduced motion → jump.
+ * Start position = the first target (a newly shown cursor does not glide in from anywhere).
  */
 function useGlide(tx: number, ty: number): { x: number; y: number } {
   const [pos, setPos] = useState({ x: tx, y: ty });
@@ -199,12 +201,12 @@ function useGlide(tx: number, ty: number): { x: number; y: number } {
   return pos;
 }
 
-/** Agent Cursor: hanya pointer berwarna sesi, tanpa tag (spec-agent-scan-build); nama dan aksi ada di panel Activity. */
+/** Agent Cursor: only a pointer in the session colour, no tag (spec-agent-scan-build); name and action are in the Activity panel. */
 function AgentCursor({ p, x, y, cam, exiting }: { p: AgentPresence; x: number; y: number; cam: Camera; exiting: boolean }) {
   const pos = useGlide(x, y);
   return (
     <div className={`agent-cursor ${p.color}${p.working ? ' working' : ''}${exiting ? ' exiting' : ''}`} style={{ transform: `translate(${cam.x + pos.x * cam.z}px, ${cam.y + pos.y * cam.z}px)` }}>
-      {/* Badan kursor: reveal/exit scale 0.5 ↔ 1 dari ujung pointer (transform terpisah dari luncuran). */}
+      {/* Cursor body: reveal/exit scale 0.5 ↔ 1 from the pointer tip (transform separate from the glide). */}
       <div className="agent-cursor-body">
         <svg className="agent-cursor-pointer" width="16" height="18" viewBox="0 0 16 18" aria-hidden="true">
           <path d="M1 1 L1 15 L5 11.5 L8 17 L10.5 15.8 L7.6 10.4 L13 10.4 Z" />
@@ -215,7 +217,7 @@ function AgentCursor({ p, x, y, cam, exiting }: { p: AgentPresence; x: number; y
 }
 
 /**
- * Kursor yang tampil termasuk yang baru hilang (animasi keluar `CURSOR_EXIT_MS`); timer membuangnya sesudah selesai.
+ * Cursors shown include just-removed ones (exit animation `CURSOR_EXIT_MS`); a timer drops them when done.
  */
 function useExitingCursors(presence: readonly AgentPresence[]): Shown<AgentPresence>[] {
   const prev = useRef<Shown<AgentPresence>[]>([]);
@@ -231,15 +233,15 @@ function useExitingCursors(presence: readonly AgentPresence[]): Shown<AgentPrese
   return shown;
 }
 
-/** Gaya kotak node (bounds relatif board) di layar. */
+/** Style of a node box (board-relative bounds) on screen. */
 function nodeBox(b: CanvasBoard, r: Rect, cam: Camera) {
-  // Radius dari tinggi node di satuan board (tidak berubah saat zoom).
+  // Radius from node height in board units (does not change on zoom).
   return { left: cam.x + (b.x + r[0]) * cam.z, top: cam.y + (b.y + r[1]) * cam.z, width: Math.max(1, r[2] * cam.z), height: Math.max(1, r[3] * cam.z), borderRadius: r[3] < 48 ? 4 : 8 };
 }
 
-/** Lapisan kehadiran agen: outline board, outline node (working / Just changed), dan kursor. */
-/** Bingkai section (spec-section-groups): rounded rect + label di belakang board anggotanya; union bounds + padding
- * `SECTION_PAD` (gesture.ts, dipakai juga wilayah adopsi drop §D). */
+/** Agent presence layer: board outline, node outline (working / Just changed) and cursor. */
+/** Section frame (spec-section-groups): rounded rect + label behind its member boards; union bounds + padding
+ * `SECTION_PAD` (gesture.ts, also used for the drop adoption area §D). */
 
 function SectionLayer({ boards, cam }: { boards: readonly CanvasBoard[]; cam: Camera }) {
   const groups = new Map<string, { x: number; y: number; w: number; h: number }>();
@@ -268,12 +270,12 @@ function SectionLayer({ boards, cam }: { boards: readonly CanvasBoard[]; cam: Ca
   );
 }
 
-/** Garis scan yang berulang selama agen bekerja; `height` (px board) menentukan lama putaran. */
+/** Scan line repeating while the agent works; `height` (board px) sets the cycle duration. */
 const Scan = ({ height }: { height: number }) => <div className="agent-scan" style={{ animationDuration: `${scanMs(height)}ms` }} />;
 
-/** Garis build yang sedang berjalan di sebuah board (satu per board; reveal baru menggantikan yang lama). */
+/** Build line running on a board (one per board; a new reveal replaces the old one). */
 type ActiveSweep = BuildSweep & { key: number };
-/** Sisa pudar garis build sesudah sampai di bawah (CSS `agent-build-out`). */
+/** Remaining fade of the build line after it reaches the bottom (CSS `agent-build-out`). */
 const BUILD_OUT_MS = 160;
 
 function AgentLayer({ presence, working, sweeps, boardById, cam }: { presence: readonly AgentPresence[]; working: readonly WorkingMark[]; sweeps: ReadonlyMap<string, ActiveSweep>; boardById: ReadonlyMap<string, CanvasBoard>; cam: Camera }) {
@@ -282,7 +284,7 @@ function AgentLayer({ presence, working, sweeps, boardById, cam }: { presence: r
     <div className="agent-layer" aria-hidden="true">
       {working.map((m) => {
         const b = boardById.get(m.boardId);
-        // Board yang sudah beroutline kehadiran sesi yang sama tidak diberi garis kedua.
+        // A board already outlined for the same session's presence does not get a second outline.
         if (!b || presence.some((p) => p.session === m.session && p.boardId === m.boardId)) return null;
         if (m.rect) {
           return <div key={`working:${m.key}`} className={`agent-working-node agent-working ${m.color}`} style={nodeBox(b, m.rect, cam)} />;
@@ -298,9 +300,9 @@ function AgentLayer({ presence, working, sweeps, boardById, cam }: { presence: r
       {presence.map((p) => {
         const b = boardById.get(p.boardId);
         if (!b) return null;
-        // Terang selama bekerja, termasuk jeda antar-call: board masih dibangun atau baru saja diubah (≤ 40 dtk).
+        // Lit while working, including gaps between calls: the board is still being built or was just changed (≤ 40 s).
         const active = p.working || p.building || working.some((m) => m.session === p.session && m.boardId === p.boardId);
-        // Scan seluruh board saat board dibangun; edit di board jadi memindai node lokasi saja (di bawah).
+        // Scan the whole board while it is being built; edits in a board scan only the node in question (below).
         const scan = p.drafting ? p.working || p.building : p.working && !p.rect;
         return (
           <div key={`outline:${p.session}`} className={`agent-outline ${p.color}${active ? ' working' : ''}`} style={{ left: cam.x + b.x * cam.z - 4, top: cam.y + b.y * cam.z - 4, width: b.width * cam.z + 8, height: b.height * cam.z + 8 }}>
@@ -323,7 +325,7 @@ function AgentLayer({ presence, working, sweeps, boardById, cam }: { presence: r
           if (!b) return null;
           return (
             <div key={`changed:${p.session}:${p.changedKey}:${c.id}`} className={`agent-node-outline ${p.color} changed${c.created ? ' created' : ''}`} style={{ ...nodeBox(b, c.rect, cam), animationDelay: `${i * 40}ms` }}>
-              {/* Change Highlight Tag (desain u43MYm): node baru pertama → "Added · nama". */}
+              {/* Change Highlight Tag (design u43MYm): the first new node → "Added · name". */}
               {p.added?.id === c.id && (
                 <span className="change-tag in-node">
                   <Icon name="plus" size={10} />
@@ -357,7 +359,7 @@ function AgentLayer({ presence, working, sweeps, boardById, cam }: { presence: r
 
 type InterNode = { id: string; type?: string | undefined; name?: string | undefined; interactions?: Interaction[] | undefined; children?: unknown; slots?: unknown };
 
-/** Indeks id → node untuk dokumen (tersimpan/ter-resolve): board dan turunannya termasuk isi slot instance. */
+/** Id → node index for the document (stored/resolved): boards and descendants including instance slot content. */
 function nodeIndex(root: { pages: readonly { children: readonly unknown[] }[] }): Map<string, InterNode> {
   const m = new Map<string, InterNode>();
   const walk = (n: InterNode) => {
@@ -370,10 +372,10 @@ function nodeIndex(root: { pages: readonly { children: readonly unknown[] }[] })
 }
 
 /**
- * Garis koneksi prototipe (spec-prototype-mode): bezier + panah dari node ber-interaksi `navigate` (geometri live,
- * kotak board untuk interaksi level board) ke board target di halaman ini. Interaksi instance tersimpan dicocokkan
- * lewat segmen pertama alamat komposit; target halaman lain/dihapus tidak digambar. Chip label tampil saat node
- * sumber terpilih. Flag flow (titik masuk Present) ditempel di atas label board.
+ * Prototype connection lines (spec-prototype-mode): bezier + arrow from nodes with a `navigate` interaction (live geometry,
+ * board box for board-level interactions) to the target board on this page. Stored instance interactions are matched
+ * by the first segment of the composite address; targets on another page/deleted are not drawn. A chip label shows when the
+ * source node is selected. Flow flags (Present entry points) are placed above the board label.
  */
 function ConnectionLayer({
   doc,
@@ -398,8 +400,8 @@ function ConnectionLayer({
   const conns: { key: string; d: string; arrow: string; label?: { x: number; y: number; text: string } }[] = [];
   const all = [...indexGeo(geo).values()];
   for (const g of all) {
-    // Interaksi instance tersimpan digambar tepat satu kali, pada GeoNode akar instance (id polos `I`);
-    // keturunan `I/…` tidak mengulang panah yang sama (akar tetap tercapai saat hit-test menaiki parent).
+    // Stored instance interactions are drawn exactly once, on the instance root GeoNode (plain id `I`);
+    // descendants `I/…` do not repeat the same arrow (the root is still reached when hit-testing walks up the parents).
     const seg = g.id.split('/')[0]!;
     const s = seg === g.id ? stored.get(seg) : undefined;
     const ints = [...(resolved.get(g.id)?.interactions ?? []), ...(s?.type === 'instance' ? (s.interactions ?? []) : [])];
@@ -417,7 +419,7 @@ function ConnectionLayer({
       const dy = tcy - scy;
       const horiz = Math.abs(dx) >= Math.abs(dy);
       const dir = horiz ? (dx >= 0 ? 1 : -1) : dy >= 0 ? 1 : -1;
-      // Tepi sumber/tujuan mengikuti sumbu dominan; panah menunjuk masuk board target.
+      // Source/target edges follow the dominant axis; the arrow points into the target board.
       const ax = horiz ? (dir > 0 ? s.x + s.w : s.x) : scx;
       const ay = horiz ? scy : dir > 0 ? s.y + s.h : s.y;
       const bx = horiz ? (dir > 0 ? tb.x : tb.x + tb.w) : tcx;
@@ -471,22 +473,22 @@ function ConnectionLayer({
     </>
   );
 }
-/** Peer room lain yang tampil di canvas (collab story 5): kursor koordinat dokumen + label nama. */
+/** Other room peers shown on the canvas (collab story 5): cursor in document coordinates + name label. */
 export type CanvasPeer = {
   peerId: string;
   name: string;
   kind: 'human' | 'agent';
   color: string;
   cursor?: { x: number; y: number } | null;
-  /** Node yang dipilih peer (outline warna peer + tag nama, ala Figma). */
+  /** Nodes selected by a peer (outline in the peer color + name tag, Figma style). */
   selection?: readonly string[];
-  /** Cursor chat peer (gelembung di bawah kursornya). */
+  /** Peer cursor chat (bubble below their cursor). */
   chat?: string;
-  /** Node yang sedang diedit peer (lock sync server): outline tebal + tag "editing"; tetap tampil dari halaman lain. */
+  /** Node being edited by a peer (sync server lock): thick outline + "editing" tag; still shown from other pages. */
   locks?: readonly string[];
 };
 
-/** Kursor peer room: pointer + tag nama warna peer; posisi meluncur (`useGlide`) seperti kursor agen. */
+/** Room peer cursor: pointer + name tag in the peer color; the position glides (`useGlide`) like the agent cursor. */
 function PeerCursor({ p, x, y, cam }: { p: CanvasPeer; x: number; y: number; cam: Camera }) {
   const pos = useGlide(x, y);
   return (
@@ -508,7 +510,7 @@ function PeerCursor({ p, x, y, cam }: { p: CanvasPeer; x: number; y: number; cam
   );
 }
 
-/** Lapisan kehadiran peer room (collab story 5): kursor berlabel per peer; peer tanpa kursor tidak tampil. */
+/** Room peer presence layer (collab story 5): labelled cursor per peer; peers without a cursor are not shown. */
 function PeerLayer({ peers, cam }: { peers: readonly CanvasPeer[]; cam: Camera }) {
   return (
     <div className="peer-layer" aria-hidden="true">
@@ -529,9 +531,9 @@ function BoardImage({
   rev: number;
   board: CanvasBoard;
   previewRev?: number | undefined;
-  /** Node bebas: ukuran PNG (skala 1 = px CSS) menjadi kotak item kanvas. */
+  /** Free node: the PNG size (scale 1 = CSS px) becomes the canvas item box. */
   onRootSize?: ((id: string, width: number, height: number) => void) | undefined;
-  /** Board `height:'hug'`: tinggi PNG (skala 1 = px CSS) menjadi tinggi board. */
+  /** `height:'hug'` board: the PNG height (scale 1 = CSS px) becomes the board height. */
   onHugHeight?: ((boardId: string, height: number) => void) | undefined;
 }) {
   const [state, setState] = useState<{ url?: string; error?: string }>({});
@@ -544,7 +546,7 @@ function BoardImage({
   const hug = board.hug === true;
   useEffect(() => {
     let live = true;
-    // PNG sebelumnya tetap tampil sampai yang baru tiba; hanya error lama yang dibuang.
+    // The previous PNG stays until the new one arrives; only an old error is cleared.
     setState((s) => (s.url ? { url: s.url } : {}));
     (previewRev !== undefined ? api.revScreenshot(slug, previewRev, board.id) : api.screenshot(slug, rev, board.id)).then(
       (s) => {
@@ -573,17 +575,17 @@ function BoardError({ message }: { message: string }) {
   );
 }
 
-/** Deps render (font + glyph) bersama semua board live, di-cache per kunci (liveBoard.ts). */
+/** Render deps (fonts + glyphs) shared by all live boards, cached per key (liveBoard.ts). */
 const liveDeps = new RenderDepsCache((keys) => api.renderDeps(keys));
 
-/** Hasil `resolveDocument` dokumen terkini (AD-10), atau pesan error. */
+/** Result of `resolveDocument` on the current document (AD-10), or an error message. */
 type LiveDoc = { ok: true; doc: ResolvedDocument } | { ok: false; error: string };
 
 /**
- * Board sebagai DOM hidup (AD-6): `mountBoard` ke shadow root host berukuran natural, diskalakan `transform` kamera.
- * Mount ulang hanya bila isi board ter-resolve berubah (tanda tangan); DOM lama tetap tampil sampai yang baru siap.
- * Deps gagal diambil (offline) → board tetap di-mount, lalu dicoba lagi saat koneksi pulih (otomatis
- * atau tombol Retry, `useRetry`).
+ * Board as live DOM (AD-6): `mountBoard` into the host shadow root at natural size, scaled by the camera `transform`.
+ * Remounted only when the resolved board content changes (signature); the old DOM stays until the new one is ready.
+ * Deps failed to fetch (offline) → the board is still mounted, then retried when the connection recovers (automatically
+ * or by the Retry button, `useRetry`).
  */
 const BoardLive = memo(function BoardLive({
   live,
@@ -593,17 +595,20 @@ const BoardLive = memo(function BoardLive({
   onHugHeight,
   onRootSize,
   generating,
+  play,
 }: {
   live: LiveDoc;
   board: CanvasBoard;
-  /** Node bebas (v20): ukuran isi terukur (lebar, tinggi) — menjadi kotak item kanvas. */
+  /** Free node (v20): measured content size (width, height) — becomes the canvas item box. */
   onRootSize?: ((id: string, width: number, height: number) => void) | undefined;
   zoom: number;
-  /** Warna agen yang sedang mengerjakan board ini (label Generating): kerangka `[Skeleton]` memakai warna itu. */
+  /** Colour of the agent working on this board (Generating label): the `[Skeleton]` frame uses that colour. */
   generating?: AgentColor | undefined;
-  /** Mount selesai (geometri seleksi/gestur diukur ulang). */
+  /** Set while the board plays; a new value starts it over. */
+  play?: number | undefined;
+  /** Mount done (selection/gesture geometry is re-measured). */
   onMounted?: ((boardId: string, host: HTMLDivElement, rev: number) => void) | undefined;
-  /** Board `height:'hug'`: tinggi isi terukur (setiap mount dan setiap ukuran host berubah). */
+  /** `height:'hug'` board: measured content height (on every mount and every host size change). */
   onHugHeight?: ((boardId: string, height: number) => void) | undefined;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -612,21 +617,25 @@ const BoardLive = memo(function BoardLive({
   const [state, setState] = useState<{ mounted?: boolean; error?: string; partial?: boolean }>({});
   const [attempt, setAttempt] = useState(0);
   useRetry(() => state.partial && setAttempt((a) => a + 1));
-  // Koneksi pulih tanpa tombol Retry: deps yang gagal dicoba lagi.
+  // Connection recovered without the Retry button: failed deps are retried.
   const offline = useOffline();
   useEffect(() => {
     if (!offline && state.partial) setAttempt((a) => a + 1);
   }, [offline]);
-  // Board atau node bebas (v20): akar halaman ber-id ini.
+  // Board or free node (v20): the page root with this id.
   const resolved = live.ok ? (findBoard(live.doc, board.id) ?? (findRoot(live.doc, board.id)?.root as ResolvedBoardNode | undefined)) : undefined;
-  // Resolve gagal: pesan error ikut tanda tangan supaya error baru menggantikan yang lama.
-  const signature = useMemo(() => (live.ok ? boardSignature(resolved, boardKeyframeDeps(resolved, live.doc.keyframes), boardIconDeps(resolved, live.doc.icons)) : `error:${live.error}`), [live, resolved]);
+  // Resolve failed: the error message is part of the signature so a new error replaces the old one.
+  const signature = useMemo(() => (live.ok ? boardSignature(resolved, boardKeyframeDeps(resolved, live.doc.keyframes), boardIconDeps(resolved, live.doc.icons), boardFontDeps(resolved, live.doc.fonts)) : `error:${live.error}`), [live, resolved]);
   const liveRef = useRef(live);
   liveRef.current = live;
   const onMountedRef = useRef(onMounted);
   onMountedRef.current = onMounted;
-  /** Placeholder skeleton pada mount sebelumnya (pudar sekali saat diisi di tempat; kosong saat dokumen dibuka). */
+  /** Skeleton placeholders on the previous mount (fade once when filled in place; empty when the document is opened). */
   const prevSkeleton = useRef<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const el = host.current;
+    return () => void (el && stopLiveMotion(el));
+  }, []);
   useEffect(() => {
     const cur = liveRef.current;
     if (!cur.ok) {
@@ -636,14 +645,21 @@ const BoardLive = memo(function BoardLive({
     const root = findBoard(cur.doc, board.id) ?? (findRoot(cur.doc, board.id)?.root as ResolvedBoardNode | undefined);
     const el = host.current;
     if (!root || !el) return;
-    // Node bebas: penelusur deps/skeleton berbasis board memakai pembungkus semu satu anak.
+    // Free node: the board-based deps/skeleton walker uses a pseudo wrapper with one child.
     const target = root.type === 'board' ? root : ({ type: 'board', id: root.id, name: root.name, x: 0, y: 0, width: 0, height: 'hug', children: [root] } as unknown as ResolvedBoardNode);
     let current = true;
     (async () => {
-      const deps = await liveDeps.ensure(boardDepKeys(target));
-      await ensureFaces(el.ownerDocument, deps.fonts);
+      const deps = await loadBoardDeps(el.ownerDocument, liveDeps, target, cur.doc.fonts);
       if (!current) return;
-      mountLive(el, cur.doc, board.id, deps);
+      mountLive(el, cur.doc, board.id, deps, play === undefined ? {} : { animationMode: 'present', scrolls: true });
+      if (play !== undefined) {
+        // Focus makes the arrow keys and the space bar scroll the board.
+        const page = liveScroller(el);
+        if (page) page.tabIndex = -1;
+        page?.focus({ preventScroll: true });
+        setState({ mounted: true, ...(deps.complete ? {} : { partial: true }) });
+        return;
+      }
       const skel = skeletonEntries(target);
       applySkeletonStyle(el, skeletonCss(skel, filledSince(prevSkeleton.current, skel, (id) => hasNode(el, id))));
       prevSkeleton.current = new Set(skel.map((e) => e.id));
@@ -653,9 +669,9 @@ const BoardLive = memo(function BoardLive({
     return () => {
       current = false;
     };
-    // Hanya isi board (tanda tangan) yang memicu mount; objek dokumen baru dengan board sama tidak.
-  }, [signature, board.id, attempt]);
-  // Kerangka memakai warna agen dan tebal garis layar selama Generating (variabel CSS diwarisi shadow root).
+    // Only board content (signature) triggers a mount; a new document object with the same board does not.
+  }, [signature, board.id, attempt, play]);
+  // The skeleton uses the agent's colour and screen line width while Generating (CSS variables inherited by the shadow root).
   const skelScale = skeletonScale(zoom);
   useEffect(() => {
     const el = host.current;
@@ -669,7 +685,7 @@ const BoardLive = memo(function BoardLive({
       el.style.removeProperty('--lakar-skel-k');
     };
   }, [generating, skelScale]);
-  // Node bebas: host berukuran isi; lebar+tinggi dilaporkan setelah mount dan setiap kali berubah.
+  // Free node: the host is sized to content; width+height are reported after mount and on every change.
   const onRootSizeRef = useRef(onRootSize);
   onRootSizeRef.current = onRootSize;
   const mountedFree = state.mounted === true && board.free !== undefined;
@@ -683,30 +699,33 @@ const BoardLive = memo(function BoardLive({
     ro.observe(el);
     return () => ro.disconnect();
   }, [mountedFree, board.id]);
-  // Board hug: host bertinggi auto (isi shadow root); tingginya dilaporkan setelah mount dan setiap kali berubah.
+  // Hug board: auto-height host (shadow root content); its height is reported after mount and on every change.
   const mounted = state.mounted === true;
   useEffect(() => {
     const el = host.current;
-    if (!board.hug || !mounted || !el) return;
+    // A playing board is cut to the play height; that is not its own size.
+    if (!board.hug || !mounted || !el || play !== undefined) return;
     const report = () => onHugHeightRef.current?.(board.id, el.offsetHeight);
     report();
     if (typeof ResizeObserver !== 'function') return;
     const ro = new ResizeObserver(report);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [board.hug, board.id, mounted]);
+  }, [board.hug, board.id, mounted, play]);
   return (
     <>
       <div
         ref={host}
         className={`board-live${board.free ? ' free' : ''}`}
         data-live-board={board.id}
-        style={{ width: board.free ? undefined : board.width, height: board.hug || board.free ? undefined : board.height, transform: `scale(${zoom})`, visibility: state.mounted && !state.error ? 'visible' : 'hidden' }}
+        style={{ width: board.free ? undefined : board.width, height: play !== undefined ? Math.min(PLAY_HEIGHT, board.height) : board.hug || board.free ? undefined : board.height, transform: `scale(${zoom})`, visibility: state.mounted && !state.error ? 'visible' : 'hidden' }}
       />
       {state.error ? <BoardError message={state.error} /> : !state.mounted && <div className="skeleton" />}
     </>
   );
 });
+
+const NO_SELECTION: string[] = [];
 
 export function Canvas({
   onToolChange,
@@ -782,142 +801,142 @@ export function Canvas({
   followAgent = false,
   onToast,
 }: {
-  /** Halaman yang ditampilkan: prototype kode (`doc.codePrototypes`) disaring dengannya. */
+  /** The page shown: code prototypes (`doc.codePrototypes`) are filtered by it. */
   pageId?: string | undefined;
-  /** Commit yang membuat node (Pen tool, epic paste-vektor story 5): id node baru, undefined bila gagal. */
+  /** A commit that creates a node (Pen tool, vector paste epic story 5): the new node id, undefined on failure. */
   onCommitCreate?: ((ops: DocOp[], description: string) => Promise<string | undefined>) | undefined;
-  /** Layer yang disorot dari baris panel Layers (hover, paritas Figma): outline hover di canvas. */
+  /** Layer highlighted from a Layers panel row (hover, Figma parity): hover outline on the canvas. */
   layerHover?: string | undefined;
-  /** File dari OS di-drop ke kanvas (paritas Figma: gambar jadi layer) di titik halaman `at`. */
+  /** OS files dropped on the canvas (Figma parity: images become layers) at page point `at`. */
   onDropFiles?: ((files: File[], at: { x: number; y: number }) => void) | undefined;
-  /** Teks yang baru disisip alat Text: edit inline dimulai begitu node ter-mount (kursor langsung aktif, paritas Figma). */
+  /** Text just inserted with the Text tool: inline edit starts once the node is mounted (cursor active at once, Figma parity). */
   editText?: string | undefined;
-  /** Edit inline `editText` sudah dimulai (Viewer membersihkan permintaannya). */
+  /** Inline edit of `editText` has started (Viewer clears the request). */
   onEditTextStarted?: (() => void) | undefined;
-  /** Warna latar kanvas halaman (v20 `page.background`, panel Page); tanpa = latar bawaan tema. */
+  /** Page canvas background colour (v20 `page.background`, Page panel); without it = the theme default. */
   background?: string | undefined;
-  /** Commit Alt+drag duplikat (op `duplicate` ber-ref `dup0`…): salinan dipilih; rev commit, undefined bila gagal. */
+  /** Commit of an Alt+drag duplicate (`duplicate` op with refs `dup0`…): the copy is selected; commit rev, undefined on failure. */
   onCommitDuplicate?: ((ops: DocOp[], description: string) => Promise<number | undefined>) | undefined;
-  /** Mode edit titik path berubah: data grup Point panel Design (undefined = tidak sedang mengedit). */
+  /** Path point edit mode changed: data for the Point group of the Design panel (undefined = not editing). */
   onPathEdit?: ((p: PathEditPanel | undefined) => void) | undefined;
-  /** Label "Pasted · nama" node hasil paste HTML (desain rkIyP). */
+  /** "Pasted · name" label of a node from an HTML paste (design rkIyP). */
   pastedTag?: { id: string; label: string } | undefined;
-  /** Info komponen dokumen tersimpan (epic komponen story 4): penanda master/instance dan tag di canvas live. */
+  /** Component info of the stored document (components epic story 4): master/instance markers and tags on the live canvas. */
   components?: ComponentInfo | undefined;
-  /** Kartu Assets dilepas di canvas: id master dan titik halaman (koordinat dokumen). */
+  /** An Assets card dropped on the canvas: master id and page point (document coordinates). */
   onDropComponent?: (componentId: string, at: Point) => void;
-  /** Diisi Canvas: pohon geometri halaman untuk aksi edit (story 6). */
+  /** Filled by Canvas: the page geometry tree for edit actions (story 6). */
   sceneRef?: MutableRefObject<(() => GeoNode[]) | null>;
-  /** Diisi Canvas: kamera, ukuran viewport, dan kursor dalam koordinat halaman (paste viewport/kursor). */
+  /** Filled by Canvas: camera, viewport size and cursor in page coordinates (viewport/cursor paste). */
   viewRef?: MutableRefObject<(() => CanvasView) | null>;
-  /** Geometri `sceneRef` berubah (board di-mount ulang): pemanggil menghitung ulang ketersediaan aksi. */
+  /** `sceneRef` geometry changed (a board was remounted): the caller recomputes action availability. */
   onSceneChange?: () => void;
-  /** Klik kanan di canvas live: target dipilih seperti klik (`ids` = seleksi menu); pemanggil membuka menu di (x, y). */
+  /** Right-click on the live canvas: the target is selected like a click (`ids` = menu selection); the caller opens the menu at (x, y). */
   onContextMenu?: (x: number, y: number, ids: string[]) => void;
-  /** Node terpilih (urutan pilih; terakhir = primer). Seleksi canvas live dan Layers memakai state yang sama. */
+  /** Selected nodes (selection order; last = primary). The live canvas and Layers share this state. */
   selection?: readonly string[];
-  /** Seleksi baru dari klik/Shift-klik/marquee di canvas live. */
+  /** New selection from click/Shift-click/marquee on the live canvas. */
   onSelectIds?: (ids: string[]) => void;
-  /** Commit satu gestur (geser/reorder/resize/teks) lewat route ops: rev commit, atau undefined bila gagal (pratinjau dipulihkan). */
+  /** Commit one gesture (move/reorder/resize/text) through the ops route: commit rev, or undefined on failure (preview restored). */
   onCommit?: (ops: DocOp[], description: string) => Promise<number | undefined>;
-  /** Label badge "Selection shared with agents" di kiri atas (story 3); undefined = tidak tampil. */
+  /** Label of the "Selection shared with agents" badge at the top left (story 3); undefined = not shown. */
   shareBadge?: string | undefined;
-  /** Tombol tambahan di kiri Export (kanan atas kanvas), mis. Theme (epic token-tema story 3). */
+  /** Extra button left of Export (canvas top right), e.g. Theme (tokens-theme epic story 3). */
   actions?: ReactNode;
-  /** Tombol paling kiri grup kanan atas yang tetap tampil saat pratinjau versi (toggle sidebar kanan). */
+  /** Leftmost button of the top right group that stays during a version preview (right sidebar toggle). */
   leadingActions?: ReactNode;
-  /** Tombol paling kanan grup kanan atas, sesudah Export (mis. Share ala Figma); disembunyikan saat pratinjau. */
+  /** Rightmost button of the top right group, after Export (e.g. a Figma-style Share); hidden during a preview. */
   trailingActions?: ReactNode;
   canUndo?: boolean;
   canRedo?: boolean;
   onUndo?: () => void;
   onRedo?: () => void;
-  /** Dokumen tersimpan terkini: board versi terkini di-mount sebagai DOM hidup dari `resolveDocument(doc)`. */
+  /** Latest stored document: current-version boards are mounted as live DOM from `resolveDocument(doc)`. */
   doc?: LakarDocument | undefined;
-  /** lakard offline: teks "Last synced …" dan board diredupkan. */
+  /** lakard offline: "Last synced …" text and dimmed boards. */
   stale?: string | undefined;
-  /** Elemen tambahan di atas kanvas (toast rollback, chip Follow). */
+  /** Extra elements over the canvas (rollback toast, Follow chip). */
   overlay?: ReactNode;
-  /** Kamera tersimpan (pindah tab, viewState.ts): dipakai saat mount, tanpa auto-fit. */
+  /** Saved camera (tab switch, viewState.ts): used on mount, without auto-fit. */
   camera?: Camera | undefined;
-  /** Kamera berubah: disimpan pemanggil per halaman. */
+  /** Camera changed: the caller saves it per page. */
   onCamera?: (c: Camera) => void;
   slug: string;
   rev: number;
-  /** Rev terakhir board berubah (default `rev`): board yang tidak tersentuh tidak dirender ulang. */
+  /** Last rev at which a board changed (default `rev`): untouched boards are not re-rendered. */
   boardRevs?: Readonly<Record<string, number>>;
   boards: CanvasBoard[];
-  /** Tinggi terukur board `height:'hug'` (DOM live atau PNG). */
+  /** Measured height of `height:'hug'` boards (live DOM or PNG). */
   onHugHeight?: ((boardId: string, height: number) => void) | undefined;
-  /** Node bebas (v20): ukuran isi terukur per item (`free`). */
+  /** Free nodes (v20): measured content size per item (`free`). */
   onRootSize?: ((id: string, width: number, height: number) => void) | undefined;
-  /** Kehadiran agen per sesi Live (disembunyikan saat pratinjau versi). */
+  /** Agent presence per Live session (hidden during a version preview). */
   presence?: readonly AgentPresence[];
-  /** Penanda working berbasis mutasi agen (spec-agent-working-indicator). */
+  /** Working markers based on agent mutations (spec-agent-working-indicator). */
   working?: readonly WorkingMark[];
-  /** Peer room lain (collab story 5): kursor berlabel di canvas; kosong/undefined = lapisan peer disembunyikan. */
+  /** Other room peers (collab story 5): labelled cursors on the canvas; empty/undefined = peer layer hidden. */
   peers?: readonly CanvasPeer[];
-  /** Kursor lokal bergerak/keluar canvas (koordinat dokumen): pemanggil meneruskannya sebagai presence room ber-throttle. */
+  /** Local cursor moved/left the canvas (document coordinates): the caller forwards it as throttled room presence. */
   onCursor?: ((at: { x: number; y: number } | undefined) => void) | undefined;
-  /** Follow peer: kamera terus membingkai area dokumen yang dilihat peer (berubah → kamera ikut, tanpa animasi). */
+  /** Follow peer: the camera keeps framing the document area the peer sees (changes → camera follows, without animation). */
   followView?: ViewRect | undefined;
-  /** Pengguna sendiri menggerakkan kamera (wheel, pan, zoom, klik canvas): pemanggil menghentikan Follow. */
+  /** The user moves the camera (wheel, pan, zoom, canvas click): the caller stops Follow. */
   onUserCamera?: (() => void) | undefined;
-  /** Area dokumen yang tampil berubah (presence `view` untuk peer yang mengikuti kita). */
+  /** The visible document area changed (presence `view` for peers following us). */
   onView?: ((v: ViewRect) => void) | undefined;
-  /** Cursor chat (`/`): teks yang sedang diketik (null = ditutup). Undefined = fitur mati (bukan room). */
+  /** Cursor chat (`/`): the text being typed (null = closed). Undefined = feature off (not a room). */
   onChat?: ((text: string | null, done?: boolean) => void) | undefined;
-  /** Sesi yang menjalankan execute pertamanya (board belum diketahui): label Generating tingkat dokumen. */
+  /** Sessions running their first execute (board not known yet): document-level Generating label. */
   pending?: readonly PendingAgent[];
-  /** Rencana fade-in node baru dari execute agen (`fadePlans`, spec-canvas-agent-effects). */
+  /** Fade-in plan for new nodes from agent executes (`fadePlans`, spec-canvas-agent-effects). */
   fades?: readonly FadePlan[];
-  /** Naik setiap stream aktivitas tersambung ulang; rencana fade pada render itu hanya dicatat (tanpa efek). */
+  /** Rises on every activity stream reconnect; fade plans at that render are only recorded (no effect). */
   fadeEpoch?: number;
   focus?: Focus | undefined;
   onFocused?: (nonce: number) => void;
   highlight: Highlight | undefined;
   onSelect: (id: string | undefined) => void;
-  /** Dialog Export code untuk board (popover Export, epic kode story 5). */
+  /** Export code dialog for a board (Export popover, code epic story 5). */
   onExportCode?: ((boardId: string) => void) | undefined;
-  /** Pratinjau versi lama (History); `undefined` = versi terkini. */
+  /** Old version preview (History); `undefined` = current version. */
   preview?: CanvasPreview | undefined;
-  /** Tool sisip aktif (bukan pratinjau, daemon online). */
+  /** Insert tools active (not a preview, daemon online). */
   editable?: boolean;
-  /** Klik dengan tool sisip: board di bawah kursor (koordinat board) atau halaman (hanya Frame). */
+  /** Click with an insert tool: the board under the cursor (board coordinates) or the page (Frame only). */
   onInsert?: (kind: InsertKind, at: InsertPoint) => void;
-  /** Tool aktif berubah (Viewer menampilkan panel preset Frame di sidebar kanan selama tool Frame aktif). */
+  /** The active tool changed (Viewer shows the Frame preset panel in the right sidebar while the Frame tool is active). */
   onToolChange?: ((tool: CanvasTool) => void) | undefined;
-  /** Permintaan komentar dari luar (klik kanan → Add comment): tool Comment + komposer di titik layar (x, y); `n` unik per permintaan. */
+  /** Comment request from outside (right-click → Add comment): Comment tool + composer at screen point (x, y); `n` unique per request. */
   commentRequest?: { x: number; y: number; n: number } | undefined;
-  /** Berubah → keluar dari mode komentar (panel Comments ditutup dari luar, mis. tombol × atau Esc). */
+  /** Changes → leave comment mode (Comments panel closed from outside, e.g. the × button or Esc). */
   exitComment?: number | undefined;
-  /** Diisi Canvas: pengganti tool dari luar (Viewer mengembalikan ke Select sesudah preset Frame dipilih). */
+  /** Filled by Canvas: set the tool from outside (Viewer returns to Select after a Frame preset is picked). */
   toolRef?: MutableRefObject<((tool: CanvasTool) => void) | undefined> | undefined;
-  /** Toast dari canvas (hapus ukuran kustom strip Frame: "Removed <nama>" + Undo). */
+  /** Toast from the canvas (deleting a custom size from the Frame strip: "Removed <name>" + Undo). */
   onToast?: ((toast: ToastState) => void) | undefined;
-  /** Pin komentar + popover thread/draft di halaman ini (story 9.4); `undefined` = disembunyikan. */
+  /** Comment pins + thread/draft popover on this page (story 9.4); `undefined` = hidden. */
   comments?: CanvasComments | undefined;
-  /** Klik dengan tool komentar: titik halaman + layer di bawah kursor (`nodeId`, untuk pin di layer). */
+  /** Click with the comment tool: page point + the layer under the cursor (`nodeId`, for a pin on a layer). */
   onCommentAt?: ((at: { x: number; y: number; nodeId?: string; prototype?: CommentPrototype }) => void) | undefined;
-  /** Minta agen memperbaiki error prototype lewat komentar; tidak ada = prototype hanya menawarkan salin prompt. */
+  /** Ask the agent to fix a prototype error through a comment; absent = the prototype only offers to copy a prompt. */
   onPrototypeError?: ((p: CodePrototype, message: string, path?: string) => void) | undefined;
-  /** Ganti alamat aplikasi berjalan (spec-app-preview). */
+  /** Change the address of a running app (spec-app-preview). */
   onEditApp?: ((p: CodePrototype) => void) | undefined;
-  /** Buka petunjuk memasang skrip sambungan di aplikasi berjalan. */
+  /** Open the instructions for adding the connection script to a running app. */
   onConnectApp?: ((p: CodePrototype) => void) | undefined;
-  /** Buka dialog ekspor komponen React untuk prototype kode. */
+  /** Open the React component export dialog for a code prototype. */
   onExportPrototype?: ((p: CodePrototype) => void) | undefined;
-  /** `false` = lakard tidak berjalan di komputer pengguna (workspace cloud): aplikasi berjalan tidak dimuat. */
+  /** `false` = lakard is not running on the user's computer (cloud workspace): running apps are not loaded. */
   appsSupported?: boolean | undefined;
-  /** Prototype yang baru ditambahkan pengguna: dipilih dan didekati kamera begitu muncul. */
+  /** A prototype the user just added: selected and brought closer by the camera once it appears. */
   revealPrototype?: string | undefined;
-  /** Mode outline (Figma Ctrl/⌘+Shift+O): garis tepi tiap layer di dalam shadow root board. */
+  /** Outline mode (Figma Ctrl/⌘+Shift+O): an outline of every layer inside the board shadow root. */
   outline?: boolean;
-  /** Follow agent aktif: kamera ikut ke prototype kode yang baru dibuat. */
+  /** Follow agent on: the camera also goes to newly created code prototypes. */
   followAgent?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  // Sekali per objek dokumen (bukan per frame kamera); error resolve tampil di setiap board.
+  // Once per document object (not per camera frame); resolve errors show on every board.
   const live = useMemo<LiveDoc | undefined>(() => {
     if (!doc) return undefined;
     try {
@@ -929,15 +948,18 @@ export function Canvas({
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [cam, setCam] = useState<Camera>(() => camera ?? { x: 0, y: 0, z: 1 });
   const [fitted, setFitted] = useState(camera !== undefined);
-  // Prototype kode halaman ini (spec-code-prototype); pratinjau versi tidak menjalankannya.
+  // Code prototypes of this page (spec-code-prototype); a version preview does not run them.
   const prototypes = useMemo(() => (doc?.codePrototypes ?? []).filter((p) => p.pageId === pageId), [doc, pageId]);
   const previewing = preview !== undefined;
   useEffect(() => {
     if (previewing) setPlayingProto(undefined);
   }, [previewing]);
+  /** Board playing in place (one at a time), and the boards it was reached from, for `back` interactions. */
+  const [playing, setPlaying] = useState<BoardPlay | undefined>(undefined);
+  const playTrail = useRef<string[]>([]);
   const [playingProto, setPlayingProto] = useState<string | undefined>(undefined);
   const [selectedProto, setSelectedProto] = useState<string | undefined>(undefined);
-  /** Kotak tampil prototype dan elemen yang dikomentari di dalamnya, dilaporkan `PrototypeLayer`. */
+  /** The visible box of a prototype and the commented elements inside it, reported by `PrototypeLayer`. */
   const [anchors, setAnchors] = useState<Readonly<Record<string, PrototypeAnchors>>>({});
   const onAnchors = useCallback((id: string, a: PrototypeAnchors | undefined) => {
     setAnchors((all) => {
@@ -949,53 +971,53 @@ export function Canvas({
   const protoHandles = useRef(new Map<string, PrototypeHandle>());
   const onCameraRef = useRef(onCamera);
   onCameraRef.current = onCamera;
-  // Simpan hanya sesudah auto-fit (kamera awal 0,0,1 bukan pilihan pengguna).
+  // Save only after auto-fit (the initial camera 0,0,1 is not the user's choice).
   useEffect(() => {
     if (fitted) onCameraRef.current?.(cam);
   }, [cam, fitted]);
   const [tool, setTool] = useState<Tool>('select');
-  // Cursor chat (Figma `/`): input kecil mengikuti kursor; teks disiarkan live lewat presence room.
+  // Cursor chat (Figma `/`): a small input follows the cursor; the text is broadcast live through room presence.
   const [chat, setChat] = useState<{ x: number; y: number; text: string } | undefined>(undefined);
-  /** Posisi pointer terakhir di canvas (piksel relatif canvas) — titik buka cursor chat. */
+  /** Last pointer position on the canvas (canvas-relative pixels) — where cursor chat opens. */
   const lastPointer = useRef<{ x: number; y: number } | undefined>(undefined);
   const onChatRef = useRef(onChat);
   onChatRef.current = onChat;
   const closeChat = useCallback((send: boolean) => {
     setChat((c) => {
-      // Enter/blur: pesan tetap tampil sebentar di peer (pemanggil yang menghapus); Esc: langsung hilang.
+      // Enter/blur: the message stays briefly on peers (the caller removes it); Esc: gone at once.
       if (c) onChatRef.current?.(send && c.text.trim() ? c.text : null, true);
       return undefined;
     });
   }, []);
-  // Bukan room lagi (leave/putus): input ditutup.
+  // No longer a room (left/disconnected): the input is closed.
   useEffect(() => {
     if (!onChat) setChat(undefined);
   }, [onChat]);
-  // Tool aktif dilaporkan ke Viewer (panel preset Frame di sidebar kanan, paritas Figma); Viewer bisa mengembalikan
-  // tool lewat `toolRef` (mis. sesudah preset dipilih → Select).
+  // The active tool is reported to Viewer (Frame preset panel in the right sidebar, Figma parity); Viewer can change
+  // the tool back through `toolRef` (e.g. after a preset is picked → Select).
   const onToolChangeRef = useRef(onToolChange);
   onToolChangeRef.current = onToolChange;
   useEffect(() => onToolChangeRef.current?.(tool), [tool]);
   if (toolRef) toolRef.current = setTool;
   const canInsert = editable && !preview && onInsert !== undefined;
-  // Tool komentar (story 9.4): aktif bersama tool sisip; klik di canvas membuka draft komentar baru.
+  // Comment tool (story 9.4): active alongside the insert tools; a canvas click opens a new comment draft.
   const canComment = editable && !preview && onCommentAt !== undefined;
-  // Pratinjau/offline: tool gambar yang aktif kembali ke Select (komentar menilai `canComment` sendiri).
+  // Preview/offline: an active drawing tool returns to Select (comment checks `canComment` itself).
   useEffect(() => {
     setTool((t) => (t === 'comment' ? (!canComment ? 'select' : t) : isDrawTool(t) && !canInsert ? 'select' : t));
   }, [canInsert, canComment]);
   const [spaceHeld, setSpaceHeld] = useState(false);
-  /** Alt ditahan: mode ukur jarak Alt+hover (desain bagian 11 "Measure distance", GSpGv). */
+  /** Alt held: Alt+hover distance measure mode (design section 11 "Measure distance", GSpGv). */
   const [altHeld, setAltHeld] = useState(false);
-  /** Jangkar menu zoom (indikator zoom `.view-controls`, desain "Zoom menu" pSUKZ). */
+  /** Zoom menu anchor (zoom indicator `.view-controls`, design "Zoom menu" pSUKZ). */
   const [zoomMenuAt, setZoomMenuAt] = useState<{ x: number; y: number } | undefined>(undefined);
-  /** Toggle animasi layer sesi ini saja (spec-animation); tidak disimpan ke dokumen/localStorage. */
+  /** Layer animation toggle for this session only (spec-animation); not saved to the document/localStorage. */
   const playMotion = useSyncExternalStore(subscribePlayMotion, getPlayMotion, getPlayMotion);
-  // Seleksi + gestur editor di canvas live (canvasEdit.tsx); jalur PNG (pratinjau versi) memakai klik board lama.
+  // Selection + editor gestures on the live canvas (canvasEdit.tsx); the PNG path (version preview) uses the old board click.
   const liveActive = live?.ok === true && !preview;
   const selectIds = useCallback((ids: string[]) => (onSelectIds ? onSelectIds(ids) : onSelect(ids[ids.length - 1])), [onSelectIds, onSelect]);
-  // Pen tool dan edit titik path (pathTools.tsx, epic paste-vektor story 5). Geometri/elemen live dibaca lewat hook
-  // edit (dipanggil sesudahnya), jadi diakses lewat ref.
+  // Pen tool and path point editing (pathTools.tsx, vector paste epic story 5). Live geometry/elements are read through the edit
+  // hook (called afterwards), so they are accessed through refs.
   const editRef = useRef<{ nodeGeo: (id: string) => GeoNode | undefined; liveEl: (id: string) => HTMLElement | undefined } | null>(null);
   const canPen = canInsert && liveActive && onCommitCreate !== undefined;
   const paths = usePathTools({
@@ -1024,9 +1046,10 @@ export function Canvas({
     boards,
     doc: live?.ok ? live.doc : undefined,
     active: liveActive,
-    hoverable: tool === 'select' && !spaceHeld,
-    canEdit: editable && !preview && tool === 'select' && !spaceHeld && onCommit !== undefined,
-    selection,
+    hoverable: tool === 'select' && !spaceHeld && !playing,
+    canEdit: editable && !preview && tool === 'select' && !spaceHeld && onCommit !== undefined && !playing,
+    // Playing hides the selection; it is back when the board stops.
+    selection: playing ? NO_SELECTION : selection,
     onSelectIds: selectIds,
     onCommit,
     components,
@@ -1044,21 +1067,21 @@ export function Canvas({
     setEditMotionSuppressed(edit.dragging);
     return () => setEditMotionSuppressed(false);
   }, [edit.dragging]);
-  // Indeks interaksi (spec-prototype-mode): node ter-resolve untuk isi instance + node tersimpan (instance sendiri).
+  // Interaction index (spec-prototype-mode): resolved nodes for instance content + stored nodes (the instance itself).
   const connIndex = useMemo(() => {
     if (!doc || live?.ok !== true) return undefined;
     return { resolved: nodeIndex(live.doc), stored: nodeIndex(doc) };
   }, [doc, live]);
-  // Fade-in node baru dari agen (spec-canvas-agent-effects): rencana masuk antrean (hanya execute yang selesai sesudah
-  // canvas dibuka), lalu diputar saat board di-mount dari rev yang memuatnya. Host board terakhir diingat untuk rencana
-  // yang tiba sesudah mount.
+  // Fade-in of new agent nodes (spec-canvas-agent-effects): plans are queued (only executes finishing after the canvas
+  // opened), then played when the board is mounted from the rev that contains them. The last board host is remembered for plans
+  // that arrive after the mount.
   const fadeQueue = useRef<FadeQueue | null>(null);
   fadeQueue.current ??= new FadeQueue(Date.now());
   const mountedHosts = useRef(new Map<string, { host: HTMLDivElement; rev: number }>());
   const editMountedRef = useRef(edit.onMounted);
   editMountedRef.current = edit.onMounted;
-  // Beberapa execute yang termuat sekaligus digabung menjadi satu reveal (urutan dokumen); reveal yang masih berjalan
-  // di board itu diselesaikan dulu (spec-progressive-live-build).
+  // Several executes that load together are merged into one reveal (document order); a reveal still running
+  // on that board is finished first (spec-progressive-live-build).
   const [sweeps, setSweeps] = useState<ReadonlyMap<string, ActiveSweep>>(() => new Map());
   const sweepSeq = useRef(0);
   const playFade = useCallback((boardId: string, host: HTMLDivElement, rev: number) => {
@@ -1078,14 +1101,14 @@ export function Canvas({
     },
     [playFade, preview],
   );
-  // Mode outline (Ctrl/⌘+Shift+O): stylesheet kecil disisipkan ke shadow root tiap board — hanya garis tepi
-  // [data-lakar-id] (warna isi diredupkan supaya bentuk terbaca). Aktif juga untuk board yang baru di-mount.
+  // Outline mode (Ctrl/⌘+Shift+O): a small stylesheet is injected into each board's shadow root — only outlines of
+  // [data-lakar-id] (content colour dimmed so the shapes read). Also applies to newly mounted boards.
   const outlineRef = useRef(outline === true);
   outlineRef.current = outline === true;
   useEffect(() => {
     for (const { host } of mountedHosts.current.values()) applyOutline(host, outline === true);
   }, [outline]);
-  // Stream tersambung ulang (`hello` membangun ulang Activity): rencana di snapshot dianggap lama, tidak diputar.
+  // Stream reconnected (`hello` rebuilds Activity): plans in the snapshot count as old and are not played.
   const lastEpoch = useRef(fadeEpoch);
   useEffect(() => {
     if (!fades || preview) return;
@@ -1100,10 +1123,10 @@ export function Canvas({
       for (const [boardId, m] of mountedHosts.current) if (m.host.isConnected) playFade(boardId, m.host, m.rev);
     }
   }, [fades, fadeEpoch, preview, playFade]);
-  /** Seleksi terkini untuk listener keyboard (Escape keluar dari isi instance). */
+  /** Current selection for the keyboard listener (Escape leaves instance content). */
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
-  /** State komentar terkini untuk listener keyboard (Escape menutup draft/popover). */
+  /** Current comment state for the keyboard listener (Escape closes a draft/popover). */
   const commentsRef = useRef(comments);
   commentsRef.current = comments;
   const cancelEdit = edit.cancel;
@@ -1111,15 +1134,15 @@ export function Canvas({
   const onSceneChangeRef = useRef(onSceneChange);
   onSceneChangeRef.current = onSceneChange;
   useEffect(() => onSceneChangeRef.current?.(), [edit.sceneKey]);
-  /** Enter dengan satu teks terpilih → edit inline (nilai render terakhir untuk listener keyboard). */
+  /** Enter with a single text selected → inline edit (last rendered value for the keyboard listener). */
   const enterText = useRef<() => boolean>(() => false);
-  // Teks baru dari alat Text: dicoba tiap render sampai node live ter-mount, lalu Viewer membersihkan permintaannya.
+  // New text from the Text tool: tried every render until the live node is mounted, then Viewer clears the request.
   useEffect(() => {
     if (editText && edit.startTextEdit(editText)) onEditTextStarted?.();
   });
   enterText.current = () => selection.length === 1 && (edit.startTextEdit(selection[0]!) || paths.enter(selection[0]!));
   const [panning, setPanning] = useState(false);
-  /** Satu pointer: `pan` = gerak menggeser kamera, `tap` = lepas tanpa gerak memilih/menyisip. */
+  /** One pointer: `pan` = movement pans the camera, `tap` = release without movement selects/inserts. */
   const drag = useRef<{
     id: number;
     x: number;
@@ -1130,17 +1153,17 @@ export function Canvas({
     tap: boolean;
     slop: number;
     target: string | undefined;
-    /** Sampul prototype yang ditekan (sentuh): tap memainkannya, gerak tetap menggeser kamera. */
+    /** A pressed prototype cover (touch): a tap plays it, movement still pans the camera. */
     proto?: string;
-    /** Pointer terakhir + modifier (drag tool sisip): Space menggeser shape, Shift/Alt ditekan tanpa gerak ikut berlaku. */
+    /** Last pointer + modifiers (insert tool drag): Space moves the shape, Shift/Alt pressed without movement also apply. */
     last?: { clientX: number; clientY: number; shiftKey: boolean; altKey: boolean };
   } | null>(null);
   const spaceRef = useRef(false);
   spaceRef.current = spaceHeld;
-  /** Kotak pratinjau drag tool sisip (Frame/Rectangle/Ellipse), koordinat halaman. */
+  /** Preview box of an insert tool drag (Frame/Rectangle/Ellipse), page coordinates. */
   const [draft, setDraft] = useState<{ kind: InsertKind; box: DrawBox } | null>(null);
   useEffect(() => setDraft(null), [tool]);
-  // Shift/Alt ditekan/dilepas tanpa menggerakkan pointer saat menggambar: pratinjau langsung mengikuti modifier.
+  // Shift/Alt pressed/released without moving the pointer while drawing: the preview follows the modifiers at once.
   const drawing = draft !== null;
   useEffect(() => {
     if (!drawing) return;
@@ -1158,7 +1181,7 @@ export function Canvas({
       window.removeEventListener('keyup', onKey);
     };
   }, [drawing, tool]);
-  /** Pointer sentuh aktif (koordinat client) dan pinch dua jari yang sedang berjalan. */
+  /** Active touch pointers (client coordinates) and the running two-finger pinch. */
   const touches = useRef(new Map<number, Point>());
   const pinch = useRef<{ ids: [number, number]; a0: Point; b0: Point; cam: Camera; left: number; top: number } | null>(null);
   const camRef = useRef(cam);
@@ -1186,7 +1209,7 @@ export function Canvas({
     anim.current = undefined;
   }, []);
   useEffect(() => stopAnim, [stopAnim]);
-  /** Saat terakhir pengguna menggerakkan kamera (wheel, zoom, pointer): Follow agen yang masih menunggu dibatalkan. */
+  /** Last time the user moved the camera (wheel, zoom, pointer): a pending agent Follow is cancelled. */
   const userCamAt = useRef(-Infinity);
   const onUserCameraRef = useRef(onUserCamera);
   onUserCameraRef.current = onUserCamera;
@@ -1199,8 +1222,8 @@ export function Canvas({
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    // Tepi kiri kanvas bergeser (sidebar kiri dilipat/dibuka, spec-viewer-collapsible-panels): pan kamera digeser
-    // sebesar selisihnya sehingga board tetap diam di layar. Kanvas hanya di-resize sekali per toggle.
+    // The canvas left edge moved (left sidebar collapsed/opened, spec-viewer-collapsible-panels): the camera pan is shifted
+    // by the difference so boards stay still on screen. The canvas is resized only once per toggle.
     let left = el.getBoundingClientRect().left;
     const ro = new ResizeObserver(() => {
       const now = el.getBoundingClientRect().left;
@@ -1219,7 +1242,7 @@ export function Canvas({
     anim.current = undefined;
     setCam(fitCamera([...boards, ...prototypes], size.w, size.h));
   }, [boards, prototypes, size]);
-  // Board pertama muncul (0 → >0, mis. setelah dokumen dimuat ulang): fit ulang.
+  // First board appears (0 → >0, e.g. after the document reloads): refit.
   const itemCount = boards.length + prototypes.length;
   const prevCount = useRef(itemCount);
   useEffect(() => {
@@ -1233,7 +1256,7 @@ export function Canvas({
     }
   }, [fitted, size, fit]);
 
-  /** Luncurkan kamera ke `to` (500ms ease-out; reduced motion → langsung). */
+  /** Glide the camera to `to` (500ms ease-out; reduced motion → immediate). */
   const glideTo = useCallback(
     (to: Camera) => {
       const from = camRef.current;
@@ -1253,7 +1276,7 @@ export function Canvas({
     },
     [stopAnim],
   );
-  // Prototype: satu yang jalan per canvas. Terpilih/jalan yang sudah dihapus dilepas; memilih layer melepas prototype.
+  // Prototype: one runs per canvas. A selected/running one that was deleted is released; selecting a layer releases the prototype.
   useEffect(() => {
     const has = (id: string | undefined) => (id !== undefined && prototypes.some((p) => p.id === id) ? id : undefined);
     setPlayingProto(has);
@@ -1267,15 +1290,28 @@ export function Canvas({
     setSelectedProto(id);
     if (id !== playingProto) setPlayingProto(undefined);
   };
-  const playProto = useCallback((id: string | undefined) => setPlayingProto(id), []);
+  const playProto = useCallback((id: string | undefined) => {
+    if (id) setPlaying(undefined);
+    setPlayingProto(id);
+  }, []);
+  const stopPlaying = useCallback(() => {
+    playTrail.current = [];
+    setPlaying(undefined);
+  }, []);
+  const startPlaying = (id: string) => {
+    playTrail.current = [];
+    setPlayingProto(undefined);
+    setTool('select');
+    setPlaying({ id, run: 1 });
+  };
 
-  // Follow agent: geser ke board yang berubah bila belum terlihat utuh (500ms ease-out; reduced motion → langsung).
-  // Dengan `rect` (node baru execute): geser ke seksi baru itu bila belum terlihat utuh (spec-progressive-live-build).
-  // Banyak execute kecil (spec-skeleton-live-build): blok di seksi yang sudah cukup terlihat tidak menggeser kamera,
-  // execute tanpa node baru tidak melompat ke board yang sudah tampak, dan geseran berjarak ≥ FOLLOW_SETTLE_MS (target
-  // yang tiba di antaranya digabung: yang terbaru menang).
+  // Follow agent: pan to the changed board when it is not fully visible yet (500ms ease-out; reduced motion → immediate).
+  // With `rect` (the execute's new nodes): pan to that new section when it is not fully visible (spec-progressive-live-build).
+  // Many small executes (spec-skeleton-live-build): blocks in a section already visible enough do not move the camera,
+  // an execute without new nodes does not jump to an already visible board, and pans are ≥ FOLLOW_SETTLE_MS apart (targets
+  // arriving in between are merged: the newest wins).
   const lastPanAt = useRef<number | undefined>(undefined);
-  /** Fokus agen yang sedang menunggu jeda Follow: nonce + saat mulai menunggu. */
+  /** Agent focus waiting for the Follow gap: nonce + when the wait started. */
   const waiting = useRef<{ nonce: number; since: number } | undefined>(undefined);
   const [followTick, setFollowTick] = useState(0);
   useEffect(() => {
@@ -1293,14 +1329,14 @@ export function Canvas({
       onFocused?.(focus.nonce);
       return;
     }
-    // Pengguna menggerakkan kamera selama Follow agen menunggu: target itu dibuang (kamera milik pengguna).
+    // The user moves the camera while an agent Follow is waiting: that target is dropped (the camera belongs to the user).
     const w = waiting.current;
     if (paced && w && w.nonce === focus.nonce && userCamAt.current > w.since) {
       waiting.current = undefined;
       onFocused?.(focus.nonce);
       return;
     }
-    // Reduced motion: lompat (tanpa animasi) tetapi berirama sama (desain faoGf token agent.follow "jump cut, same pacing").
+    // Reduced motion: jump (no animation) but with the same pacing (design faoGf token agent.follow "jump cut, same pacing").
     const wait = !paced ? 0 : followWait(lastPanAt.current, performance.now());
     if (wait > 0) {
       if (waiting.current?.nonce !== focus.nonce) waiting.current = { nonce: focus.nonce, since: performance.now() };
@@ -1313,8 +1349,8 @@ export function Canvas({
     glideTo(region ? followCamera(region, from, size.w, size.h, { min: ZOOM_MIN, max: ZOOM_MAX }) : focusCamera(b, from, size.w, size.h));
   }, [focus, fitted, size, boards, onFocused, glideTo, followTick]);
 
-  // Follow peer room: kamera membingkai area yang dilihat peer. Pesan presence datang ~20 Hz, jadi kamera
-  // diset langsung (tanpa animasi); perubahan sub-piksel diabaikan supaya tidak memicu render tiap pesan.
+  // Follow a room peer: the camera frames the area the peer sees. Presence messages arrive at ~20 Hz, so the camera
+  // is set directly (no animation); sub-pixel changes are ignored so they don't trigger a render per message.
   useEffect(() => {
     if (!followView || !fitted || size.w <= 0 || size.h <= 0) return;
     const to = followCam(followView, size.w, size.h, clampZoom);
@@ -1322,7 +1358,7 @@ export function Canvas({
     stopAnim();
     setCam(to);
   }, [followView, fitted, size, stopAnim]);
-  // Area tampil kita → presence `view` (peer yang mengikuti kita). Pemanggil yang men-throttle.
+  // Our visible area → presence `view` (peers following us). The caller throttles.
   const onViewRef = useRef(onView);
   onViewRef.current = onView;
   useEffect(() => {
@@ -1338,7 +1374,7 @@ export function Canvas({
     });
   }, []);
 
-  /** Zoom ke nilai `z` dengan pusat viewport tetap (menu zoom dan Shift+0, desain "Zoom menu" pSUKZ). */
+  /** Zoom to value `z` keeping the viewport centre (zoom menu and Shift+0, "Zoom menu" design pSUKZ). */
   const zoomTo = useCallback(
     (z: number) => {
       takeOver();
@@ -1353,7 +1389,7 @@ export function Canvas({
     [size, takeOver],
   );
 
-  /** Zoom to selection (Shift+2 / item menu): kamera membingkai union box seleksi; zoom > 1 diizinkan (beda dari Fit). */
+  /** Zoom to selection (Shift+2 / menu item): the camera frames the selection union box; zoom > 1 allowed (unlike Fit). */
   const zoomToBox = useCallback(
     (bound: { x: number; y: number; w: number; h: number } | undefined) => {
       if (!bound || size.w <= 0 || size.h <= 0) return;
@@ -1371,8 +1407,8 @@ export function Canvas({
     zoomToBox(unionBox(boxes));
   }, [zoomToBox]);
   /**
-   * N / Shift+N (Figma): frame level atas berikutnya/sebelumnya (board dan frame bebas, urutan dokumen) dipilih lalu
-   * dibingkai kamera. Acuan = akar halaman dari seleksi primer; tanpa seleksi mulai dari frame pertama/terakhir.
+   * N / Shift+N (Figma): the next/previous top-level frame (boards and free frames, document order) is selected and
+   * framed by the camera. Reference = the page root of the primary selection; without a selection start at the first/last frame.
    */
   const framesRef = useRef(boards);
   framesRef.current = boards;
@@ -1391,21 +1427,24 @@ export function Canvas({
     [selectIds, zoomToBox],
   );
 
-  // Wheel: ctrl/⌘ (atau pinch) = zoom di kursor, selain itu pan. Listener non-pasif supaya halaman tidak ikut zoom.
+  // Wheel: ctrl/⌘ (or pinch) = zoom at the cursor, otherwise pan. Non-passive listener so the page does not zoom too.
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      // Panel melayang yang bisa di-scroll (Theme): wheel men-scroll panel, bukan kamera.
-      // Ctrl/⌘ + wheel (pinch) tetap ditahan agar halaman tidak ikut zoom.
+      // Scrollable floating panels (Theme): the wheel scrolls the panel, not the camera.
+      // Ctrl/⌘ + wheel (pinch) is still blocked so the page does not zoom.
       if (e.target instanceof Element && e.target.closest('.canvas-scroll-ui')) {
         if (e.ctrlKey || e.metaKey) e.preventDefault();
         return;
       }
+      // Over a board being played, the wheel scrolls the board.
+      const played = !e.ctrlKey && !e.metaKey && e.target instanceof Element ? e.target.closest('.board.playing')?.querySelector<HTMLElement>('.board-live') : undefined;
+      if (played && scrollsInside(liveScroller(played))) return;
       e.preventDefault();
       takeOver();
       const r = el.getBoundingClientRect();
-      // deltaMode: 0 piksel, 1 baris (Firefox), 2 halaman.
+      // deltaMode: 0 pixels, 1 lines (Firefox), 2 pages.
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1;
       const dx = e.deltaX * unit;
       const dy = e.deltaY * unit;
@@ -1418,13 +1457,13 @@ export function Canvas({
 
   useEffect(() => {
     const typing = (e: KeyboardEvent) => {
-      // Target asli di dalam shadow root (teks yang diedit inline), bukan host hasil retarget.
+      // The real target inside the shadow root (inline edited text), not the retargeted host.
       const t = e.composedPath()[0] ?? e.target;
       if (!(t instanceof HTMLElement)) return false;
       return t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t.isContentEditable || t.closest('[role="treeitem"]') !== null;
     };
     const down = (e: KeyboardEvent) => {
-      // Dialog atau menu terbuka: shortcut kanvas tidak berlaku.
+      // A dialog or menu is open: canvas shortcuts do not apply.
       if (typing(e) || document.querySelector('.modal-scrim, .menu-layer')) return;
       if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && onChatRef.current) {
         e.preventDefault();
@@ -1440,14 +1479,14 @@ export function Canvas({
         }
         return;
       }
-      // Alt ditahan = mode ukur jarak (desain GSpGv); preventDefault supaya fokus tidak ke menu browser.
+      // Alt held = distance measure mode (design GSpGv); preventDefault so focus does not go to the browser menu.
       if (e.key === 'Alt') {
         e.preventDefault();
         setAltHeld(true);
         return;
       }
-      // Ctrl/⌘ + =/− = zoom keyboard (menu zoom desain pSUKZ), tanpa Alt. Shift tetap diterima di '='
-      // karena Ctrl+Shift+= (menghasilkan '+') adalah zoom-in di browser.
+      // Ctrl/⌘ + =/− = keyboard zoom (zoom menu design pSUKZ), without Alt. Shift is still accepted on '='
+      // because Ctrl+Shift+= (producing '+') is zoom-in in browsers.
       if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === '=' || e.key === '+')) {
         e.preventDefault();
         zoomAt(1.25, size.w / 2, size.h / 2);
@@ -1464,7 +1503,7 @@ export function Canvas({
         setSpaceHeld(true);
         if (e.target === document.body) e.preventDefault();
       } else if ((e.key === 'v' || e.key === 'V') && !e.shiftKey) setTool('select');
-      // ⇧H / ⇧V = flip (Viewer, paritas Figma), bukan ganti tool.
+      // ⇧H / ⇧V = flip (Viewer, Figma parity), not a tool switch.
       else if ((e.key === 'h' || e.key === 'H') && !e.shiftKey) setTool('hand');
       else if (insertKey && !e.shiftKey) {
         if (canInsert) setTool(insertKey);
@@ -1474,8 +1513,8 @@ export function Canvas({
         if (canComment) setTool('comment');
       }
       else if (e.key === 'Enter' && !e.shiftKey) {
-        // Satu teks terpilih → edit inline; preventDefault supaya Enter tidak masuk ke teks yang baru difokus.
-        // Tombol/tautan yang fokus tetap memakai Enter-nya sendiri.
+        // A single text selected → inline edit; preventDefault so Enter does not go into the newly focused text.
+        // A focused button/link still uses its own Enter.
         if (e.target instanceof Element && e.target.closest('button, a, [role="menuitem"]')) return;
         if (enterText.current()) e.preventDefault();
       } else if (e.key === '!' || (e.shiftKey && e.code === 'Digit1')) fit();
@@ -1488,9 +1527,9 @@ export function Canvas({
       else if (e.key === '+' || e.key === '=') zoomAt(1.25, size.w / 2, size.h / 2);
       else if (e.key === '-') zoomAt(1 / 1.25, size.w / 2, size.h / 2);
       else if (e.key === 'Escape') {
-        // Gestur berjalan: hanya dibatalkan (seleksi tetap).
+        // Gesture running: only cancel it (the selection stays).
         if (cancelEdit()) return;
-        // Draft/popover komentar terbuka: tutup dulu (tool dan seleksi tidak disentuh).
+        // Comment draft/popover open: close it first (tool and selection are not touched).
         const cs = commentsRef.current;
         if (cs?.draft !== undefined) {
           cs.onDraftCancel();
@@ -1501,7 +1540,7 @@ export function Canvas({
           return;
         }
         setTool((t) => (isDrawTool(t) ? 'select' : t));
-        // Isi instance terpilih (alamat komposit, desain dQRib "Esc to exit instance"): naik ke instance terluar.
+        // Instance content selected (composite address, design dQRib "Esc to exit instance"): go up to the outermost instance.
         const exited = exitInstanceSelection(selectionRef.current);
         if (exited) {
           selectIds(exited);
@@ -1531,10 +1570,57 @@ export function Canvas({
     };
   }, [fit, zoomAt, zoomTo, zoomToSelection, gotoFrame, size, onSelect, selectIds, canInsert, canPen, canComment, cancelEdit]);
 
+  /** Resolved boards by id, and which of them have anything to play. */
+  const liveBoards = useMemo(() => {
+    const m = new Map<string, ResolvedBoardNode>();
+    if (liveActive && live?.ok) for (const b of live.doc.pages.flatMap((p) => p.children)) if (b.type === 'board') m.set(b.id, b as ResolvedBoardNode);
+    return m;
+  }, [live, liveActive]);
+  const interactionsOf = (id: string, trigger?: InteractionTrigger) => (connIndex ? interactionsAt(connIndex.resolved as Map<string, NodeEntry>, connIndex.stored as Map<string, NodeEntry>, id, trigger) : []);
+  const playableIds = useMemo(
+    () => new Set([...liveBoards.values()].filter((b) => playable(b, (id) => interactionsOf(id).some((i) => PLAY_TRIGGERS.has(i.trigger)))).map((b) => b.id)),
+    [liveBoards, connIndex],
+  );
+  // The playing board was deleted, moved to another page, or is hidden behind an old version.
+  useEffect(() => {
+    if (playing && (!liveActive || !boards.some((b) => b.id === playing.id) || !playableIds.has(playing.id))) stopPlaying();
+  }, [playing, liveActive, boards, playableIds, stopPlaying]);
+  const playingIds = useMemo(() => {
+    const ids: string[] = [];
+    const walk = (n: InterNode) => {
+      ids.push(n.id);
+      for (const c of (n.children ?? []) as InterNode[]) walk(c);
+    };
+    const root = playing && liveBoards.get(playing.id);
+    if (root) walk(root as unknown as InterNode);
+    return ids;
+  }, [playing?.id, liveBoards]);
+  useBoardPlay({
+    play: playing,
+    nodeIds: () => playingIds,
+    lookup: interactionsOf,
+    onInteraction: (i) => {
+      if (!playing) return;
+      if (i.action.kind === 'openLink') {
+        window.open(i.action.url, '_blank', 'noopener');
+        return;
+      }
+      const target = i.action.kind === 'navigate' ? i.action.boardId : playTrail.current.pop();
+      const b = boards.find((x) => x.id === target);
+      if (!b) return;
+      if (i.action.kind === 'navigate') playTrail.current.push(playing.id);
+      // The next screen may have nothing to play itself; then the walk ends there.
+      if (playableIds.has(b.id)) setPlaying({ id: b.id, run: 1 });
+      else stopPlaying();
+      if (!boardVisible(b, camRef.current, size.w, size.h)) glideTo(focusCamera(b, camRef.current, size.w, size.h));
+    },
+    onStop: stopPlaying,
+  });
+
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     cursorClient.current = { x: e.clientX, y: e.clientY };
     if ((e.target as HTMLElement).closest('.canvas-overlay-ui')) return;
-    // Di dalam teks yang sedang diedit inline: caret/seleksi bawaan, bukan gestur kanvas.
+    // Inside text being edited inline: native caret/selection, not a canvas gesture.
     if (e.nativeEvent.composedPath().some((n) => n instanceof HTMLElement && n.isContentEditable)) return;
     const touch = e.pointerType === 'touch';
     if (e.button !== 0 && e.button !== 1) return;
@@ -1543,7 +1629,7 @@ export function Canvas({
     if (touch) {
       touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.current.size === 2) {
-        // Jari kedua: mulai pinch dari kamera sekarang; tap jari pertama batal.
+        // Second finger: start a pinch from the current camera; the first finger's tap is cancelled.
         const [[ia, a], [ib, b]] = [...touches.current] as [[number, Point], [number, Point]];
         const r = e.currentTarget.getBoundingClientRect();
         pinch.current = { ids: [ia, ib], a0: a, b0: b, cam: camRef.current, left: r.left, top: r.top };
@@ -1553,12 +1639,12 @@ export function Canvas({
       }
       if (touches.current.size > 2) return;
     }
-    // Sentuh: satu jari menggeser di Select/Hand; tap tetap memilih (Select) atau menyisip (tool sisip).
+    // Touch: one finger pans in Select/Hand; a tap still selects (Select) or inserts (insert tool).
     const { pan, tap, slop } = pointerIntent({ touch, tool, spaceHeld, button: e.button });
-    // Pen tool (mouse/pen pointer): titik path baru; edit titik path mendahului seleksi biasa.
+    // Pen tool (mouse/pen pointer): a new path point; path point editing takes precedence over normal selection.
     if (!touch && tool === 'pen' && canPen && !pan && e.button === 0 && paths.pen.onPointerDown(e)) return;
     if (!touch && tool === 'select' && !pan && e.button === 0 && paths.editingId && paths.edit.onPointerDown(e)) return;
-    // Mouse/pen dengan tool Select di canvas live: seleksi, marquee, dan gestur edit (sentuh tidak pernah ke sini).
+    // Mouse/pen with the Select tool on the live canvas: selection, marquee and edit gestures (touch never gets here).
     if (!touch && tool === 'select' && !pan && e.button === 0 && edit.onPointerDown(e)) return;
     const boardEl = (e.target as HTMLElement).closest<HTMLElement>('[data-board]');
     const proto = (e.target as HTMLElement).closest<HTMLElement>('[data-prototype-cover]')?.dataset.prototypeCover;
@@ -1567,7 +1653,7 @@ export function Canvas({
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     cursorClient.current = { x: e.clientX, y: e.clientY };
-    // Presence room (collab story 5): koordinat dokumen kursor (rumus sama dengan `insertAt`); pemanggil ber-throttle.
+    // Room presence (collab story 5): cursor document coordinates (same formula as `insertAt`); the caller throttles.
     {
       const r = e.currentTarget.getBoundingClientRect();
       const local = { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -1586,7 +1672,7 @@ export function Canvas({
       if (!a1 || !b1) return;
       const rel = (q: Point) => ({ x: q.x - p.left, y: q.y - p.top });
       const next = pinchCamera(p.cam, rel(p.a0), rel(p.b0), rel(a1), rel(b1), clampZoom);
-      // Langsung ke ref: jari kedua bisa lepas sebelum render, handoff pan memakai kamera ini.
+      // Straight into the ref: the second finger can lift before a render, and the pan handoff uses this camera.
       camRef.current = next;
       setCam(next);
       return;
@@ -1606,9 +1692,9 @@ export function Canvas({
       if (d.pan) setPanning(true);
     }
     if (d.pan && d.moved) setCam({ ...d.cam, x: d.cam.x + dx, y: d.cam.y + dy });
-    // Tool sisip: tekan lalu drag langsung membentuk shape (tanpa klik dulu); pratinjau kotak + ukuran.
+    // Insert tool: press and drag draws the shape directly (no click first); box preview + size.
     if (!d.pan && d.tap && d.moved && isInsertTool(tool) && SIZED_INSERT_KINDS.has(tool)) {
-      // Tahan Space sambil menggambar (Figma): seluruh shape ikut pointer — titik tekan bergeser sebesar gerakannya.
+      // Hold Space while drawing (Figma): the whole shape follows the pointer — the press point moves by the same amount.
       if (spaceRef.current && d.last) {
         d.x += e.clientX - d.last.clientX;
         d.y += e.clientY - d.last.clientY;
@@ -1617,16 +1703,16 @@ export function Canvas({
       setDraft({ kind: tool, box: dragBox(d, e) });
     }
   };
-  /** Titik client → koordinat halaman (rumus sama dengan `insertAt`). */
+  /** Client point → page coordinates (same formula as `insertAt`). */
   const pageAt = (clientX: number, clientY: number): Point => {
     const r = ref.current?.getBoundingClientRect();
     const c = camRef.current;
     return { x: (clientX - (r?.left ?? 0) - c.x) / c.z, y: (clientY - (r?.top ?? 0) - c.y) / c.z };
   };
-  /** Kotak drag tool sisip dari titik tekan ke pointer sekarang: Shift = 1:1, Alt = dari tengah. */
+  /** Insert tool drag box from the press point to the current pointer: Shift = 1:1, Alt = from the centre. */
   const dragBox = (d: { x: number; y: number }, e: { clientX: number; clientY: number; shiftKey: boolean; altKey: boolean }) =>
     drawBox(pageAt(d.x, d.y), pageAt(e.clientX, e.clientY), { square: e.shiftKey, center: e.altKey });
-  /** Pointer sentuh lepas: pinch berakhir → jari tersisa lanjut menggeser dari posisinya sekarang (tanpa lompat). */
+  /** Touch pointer lifted: pinch ends → the remaining finger continues panning from its current position (no jump). */
   const releaseTouch = (pointerId: number): boolean => {
     if (!touches.current.delete(pointerId)) return false;
     const p = pinch.current;
@@ -1652,7 +1738,7 @@ export function Canvas({
     drag.current = null;
     setPanning(false);
     setDraft(null);
-    // Drag tool sisip: Frame/Rectangle/Ellipse memakai kotak hasil drag; Text/Image/Icon disisip di titik tekan.
+    // Insert tool drag: Frame/Rectangle/Ellipse use the dragged box; Text/Image/Icon are inserted at the press point.
     if (d && d.moved && d.tap && !d.pan && isInsertTool(tool)) {
       if (SIZED_INSERT_KINDS.has(tool)) {
         if (spaceRef.current && d.last) {
@@ -1679,7 +1765,7 @@ export function Canvas({
     }
     onSelect(d.target);
   };
-  /** Klik tool sisip di (clientX, clientY): koordinat board = (clientX − kiri kanvas − cam.x)/z − board.x. */
+  /** Insert tool click at (clientX, clientY): board coordinates = (clientX − canvas left − cam.x)/z − board.x. */
   const insertAt = (kind: InsertKind, clientX: number, clientY: number, boardId: string | undefined) => {
     const el = ref.current;
     if (!el || !canInsert) return;
@@ -1690,11 +1776,11 @@ export function Canvas({
     const ink = kind === 'text' ? inkAt(el, clientX, clientY) : undefined;
     const inked = ink ? { ink } : {};
     if (b) onInsert?.(kind, { boardId: b.id, x: Math.round(px - b.x), y: Math.round(py - b.y), ...inked });
-    // Kanvas kosong (paritas Figma): Frame → board baru; tipe lain → node bebas di halaman (v20).
+    // Empty canvas (Figma parity): Frame → new board; other types → a free node on the page (v20).
     else onInsert?.(kind, { x: Math.round(px), y: Math.round(py), ...inked });
     setTool('select');
   };
-  /** Drag tool sisip: kotak `box` (koordinat halaman) → node berukuran itu di board titik tekan, atau board baru (Frame). */
+  /** Insert tool drag: box `box` (page coordinates) → a node of that size on the board at the press point, or a new board (Frame). */
   const insertBox = (kind: InsertKind, box: DrawBox, boardId: string | undefined) => {
     if (!canInsert) return;
     const b = boardId ? boards.find((x) => x.id === boardId) : undefined;
@@ -1703,11 +1789,11 @@ export function Canvas({
     const ink = kind === 'text' && ref.current && r ? inkAt(ref.current, r.left + cam.x + (box.x + 2) * cam.z, r.top + cam.y + (box.y + 2) * cam.z) : undefined;
     const inked = ink ? { ink } : {};
     if (b) onInsert?.(kind, { boardId: b.id, x: Math.round(box.x - b.x), y: Math.round(box.y - b.y), size, ...inked });
-    // Kanvas kosong: Frame → board seukuran drag; tipe lain → node bebas seukuran drag (v20).
+    // Empty canvas: Frame → a board the size of the drag; other types → a free node the size of the drag (v20).
     else onInsert?.(kind, { x: Math.round(box.x), y: Math.round(box.y), size, ...inked });
     setTool('select');
   };
-  /** Klik tool komentar di (clientX, clientY): titik halaman + layer tersimpan di bawah kursor untuk pin nodeId. */
+  /** Comment tool click at (clientX, clientY): page point + the stored layer under the cursor for the pin's nodeId. */
   const commentAt = (clientX: number, clientY: number) => {
     const el = ref.current;
     if (!el || !canComment) return;
@@ -1727,12 +1813,12 @@ export function Canvas({
       );
       return;
     }
-    // Layer terdalam dengan id tersimpan (isi instance = alamat komposit `/`, bukan nodeId sah); board
-    // sendiri tidak dihitung — klik di ruang kosong board membuat titik bebas di koordinat klik.
+    // The deepest layer with a stored id (instance content = composite `/` address, not a valid nodeId); the board
+    // itself does not count — a click on empty board space makes a free point at the click coordinates.
     const path = liveActive ? hitPath(edit.scene(), { x: px, y: py }) : [];
     const node = [...path].reverse().find((n) => n.type !== 'board' && !n.id.includes('/'));
     onCommentAt?.({ x: px, y: py, ...(node ? { nodeId: node.id } : {}) });
-    // Mode komentar tetap aktif sesudah menaruh komentar (paritas Figma); keluar lewat V, Escape, atau tool lain.
+    // Comment mode stays on after placing a comment (Figma parity); leave with V, Escape or another tool.
   };
   const commentAtRef = useRef(commentAt);
   commentAtRef.current = commentAt;
@@ -1740,14 +1826,14 @@ export function Canvas({
     if (!commentRequest || !canComment) return;
     setTool('comment');
     commentAtRef.current(commentRequest.x, commentRequest.y);
-    // Hanya permintaan baru (`n`) yang memicu; perubahan canComment tidak mengulang permintaan lama.
+    // Only a new request (`n`) triggers; a canComment change does not repeat an old request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [commentRequest?.n]);
   useEffect(() => {
     if (exitComment === undefined) return;
     setTool((t) => (t === 'comment' ? 'select' : t));
   }, [exitComment]);
-  /** Gestur dibatalkan (mis. sistem mengambil alih pointer): jari pinch → jari tersisa lanjut menggeser; selain itu bersihkan tanpa memilih. */
+  /** Gesture cancelled (e.g. the system took the pointer): pinch finger → the remaining finger continues panning; otherwise clean up without selecting. */
   const onPointerCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (releaseTouch(e.pointerId)) return;
     if (tool === 'pen' && canPen && e.pointerType !== 'touch') paths.pen.onPointerCancel(e);
@@ -1760,7 +1846,7 @@ export function Canvas({
   };
 
   const center = () => [size.w / 2, size.h / 2] as const;
-  // Menu zoom (desain pSUKZ): lima perintah dengan label shortcut; "Zoom to selection" nonaktif tanpa seleksi.
+  // Zoom menu (design pSUKZ): five commands with shortcut labels; "Zoom to selection" disabled without a selection.
   const zrun = (fn: () => void) => () => {
     setZoomMenuAt(undefined);
     fn();
@@ -1787,16 +1873,16 @@ export function Canvas({
         : { x: hb.x, y: hb.y, w: hb.width, h: hb.height }
       : undefined;
   const handMode = tool === 'hand' || spaceHeld;
-  /** Rev snapshot yang dirender board: hanya setelah dokumen versi itu termuat (board-nya milik versi itu). */
+  /** Snapshot rev rendered by a board: only after that version's document has loaded (its boards belong to that version). */
   const previewRev = preview && !preview.loading && !preview.error ? preview.rev : undefined;
 
-  // Popover komentar (280px × maks 320px + offset 14/18) dijaga tetap di dalam viewport canvas.
-  /** Pin thread (koordinat halaman); `hidden` = elemennya ter-scroll keluar layar prototype, atau aplikasinya di halaman lain. */
+  // Comment popover (280px × max 320px + offset 14/18) is kept inside the canvas viewport.
+  /** Thread pin (page coordinates); `hidden` = its element is scrolled off the prototype screen, or the app is on another page. */
   const pinAt = (t: CommentThread): { x: number; y: number; hidden: boolean } => {
     if (!t.prototype) return { ...pinPoint(t, (id) => edit.nodeGeo(id)?.box), hidden: false };
     const p = prototypes.find((c) => c.id === t.prototype!.id);
     const a = p && anchors[p.id];
-    // Halaman aplikasi tidak diketahui: titik saat komentar dibuat (skrip belum dipasang), atau sembunyi (pindah ke halaman lain).
+    // App page unknown: the point where the comment was made (script not installed yet), or hidden (moved to another page).
     if (!p || (t.prototype.path !== undefined && a?.path === undefined)) return { x: t.x, y: t.y, hidden: a?.away === true };
     return prototypePin(t.prototype, a?.box ?? p, a?.rects, a?.path);
   };
@@ -1804,7 +1890,7 @@ export function Canvas({
   const shownThreads = comments && !preview ? comments.threads.filter((t) => t.status === 'open' || comments.showResolved) : [];
   const protoWatch: Record<string, string[]> = {};
   for (const t of shownThreads) if (t.prototype?.selector !== undefined) (protoWatch[t.prototype.id] ??= []).push(t.prototype.selector);
-  // Thread prototype dibuka dari panel: kamera ke prototype, lalu halamannya di-scroll ke elemen begitu posisinya dikenal.
+  // Prototype thread opened from the panel: camera to the prototype, then its page scrolls to the element once its position is known.
   const openThreadId = comments?.openId;
   const openProto = shownThreads.find((t) => t.id === openThreadId && t.prototype);
   const shownFor = useRef<{ id: string; done: boolean } | undefined>(undefined);
@@ -1824,7 +1910,7 @@ export function Canvas({
     if (shownFor.current.done || selector === undefined || anchors[id]?.rects[selector] === undefined) return;
     shownFor.current.done = true;
     if (pin.hidden) protoHandles.current.get(id)?.reveal({ selector, path });
-    // `pinAt` dihitung ulang tiap render dari dependensi yang sama.
+    // `pinAt` is recomputed every render from the same dependencies.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openThreadId, openProto, anchors, prototypes, fitted, glideTo]);
 
@@ -1841,7 +1927,7 @@ export function Canvas({
       className={`canvas${handMode ? ' hand' : isDrawTool(tool) ? ' inserting' : ''}${panning ? ' panning' : ''}${preview ? ' previewing' : ''}${stale !== undefined ? ' stale' : ''}${liveActive ? ' live-edit' : ''}${edit.dragging ? ' dragging' : ''}`}
       aria-label="Canvas"
       style={background ? { background } : undefined}
-      // Klik di luar prototype yang terpilih melepasnya (capture: sebelum layer mana pun menghentikan event).
+      // A click outside the selected prototype releases it (capture: before any layer stops the event).
       onPointerDownCapture={(e) => {
         const id = (e.target as HTMLElement).closest<HTMLElement>('[data-code-prototype]')?.dataset.codePrototype;
         if (selectedProto && id !== selectedProto && !(e.target as HTMLElement).closest('.canvas-overlay-ui')) setSelectedProto(undefined);
@@ -1858,21 +1944,21 @@ export function Canvas({
       }}
       onContextMenu={(e) => {
         if ((e.target as HTMLElement).closest('.canvas-overlay-ui') || e.nativeEvent.composedPath().some((n) => n instanceof HTMLElement && n.isContentEditable)) return;
-        // Ctrl+klik kiri di macOS memicu contextmenu; di kanvas Ctrl+klik = pilih layer terdalam (paritas Figma
-        // "Ctrl/⌘+klik"), jadi menu tidak dibuka dan seleksi diurus gestur pointer.
+        // Ctrl+left-click on macOS fires contextmenu; on the canvas Ctrl+click = select the deepest layer (Figma
+        // "Ctrl/⌘+click" parity), so the menu does not open and the pointer gesture handles selection.
         if (e.ctrlKey && e.button === 0) {
           e.preventDefault();
           return;
         }
         if (!onContextMenu) return;
         e.preventDefault();
-        // Pratinjau versi (jalur PNG): menu dengan seleksi saat ini, item nonaktif (Viewer: tidak editable).
+        // Version preview (PNG path): menu with the current selection, items disabled (Viewer: not editable).
         const ids = liveActive ? edit.contextSelect(e.clientX, e.clientY) : [...selection];
         if (ids.length) onContextMenu(e.clientX, e.clientY, ids);
       }}
-      // Kartu komponen dari Assets (desain C2xbUQ "Drag a component onto the canvas"): hanya canvas live yang bisa diedit.
+      // Component card from Assets (design C2xbUQ "Drag a component onto the canvas"): only an editable live canvas.
       onDragOver={(e) => {
-        // File dari OS (gambar): kanvas menerima drop; tanpa ini browser membuka file di tab.
+        // Files from the OS (images): the canvas accepts the drop; without this the browser opens the file in a tab.
         if (onDropFiles && editable && e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
           e.dataTransfer.dropEffect = 'copy';
@@ -1898,18 +1984,19 @@ export function Canvas({
       }}
     >
       {boards.map((b) => {
-        // Board yang sedang digeser/di-resize (atau menunggu mount rev baru): kotak pratinjau.
+        // Board being moved/resized (or waiting for the new rev mount): preview box.
         const ob = edit.boardBox(b.id);
         const bw = ob?.w ?? b.width;
-        const bh = ob?.h ?? b.height;
+        const play = playing?.id === b.id ? playing : undefined;
+        const bh = play ? Math.min(PLAY_HEIGHT, b.height) : (ob?.h ?? b.height);
         const left = cam.x + (ob?.x ?? b.x) * cam.z;
         const top = cam.y + (ob?.y ?? b.y) * cam.z;
         const selected = highlight?.boardId === b.id && !highlight.bounds;
-        // Board baru ditulis agen (story 3, desain iVbC4): label berganti tag "Just changed · Agen" selama 1.5 dtk.
-        // Board yang sedang dikerjakan agen (spec-canvas-agent-effects): label board berganti "✦ Generating · nama".
+        // Board just written by an agent (story 3, design iVbC4): the label becomes a "Just changed · Agent" tag for 1.5 s.
+        // Board an agent is working on (spec-canvas-agent-effects): the board label becomes "✦ Generating · name".
         const genBy = preview ? undefined : generating.get(b.id);
         const changedBy = preview || genBy ? undefined : presence?.find((p) => p.changedKey && p.changedBoards.includes(b.id));
-        // Node bebas (v20): tanpa label/latar board dan bukan target sisip (tanpa `data-board`).
+        // Free node (v20): no board label/background and not an insert target (no `data-board`).
         if (b.free)
           return (
             <div key={b.id} className="board free-root" data-free-root={b.id} style={{ left, top, width: bw * cam.z, height: bh * cam.z }}>
@@ -1920,13 +2007,14 @@ export function Canvas({
               )}
             </div>
           );
+        const tools = playableIds.has(b.id) && !genBy && bw * cam.z >= PLAY_TOOLS_MIN;
         return (
           <div key={b.id}>
             <div
               key={changedBy ? `label:${changedBy.session}:${changedBy.changedKey}` : 'label'}
               className={`board-label${highlight?.boardId === b.id ? ' active' : ''}${changedBy ? ' swapped' : ''}${genBy ? ' generating' : ''}`}
               data-board-label={b.id}
-              style={{ left, top: top - 18, maxWidth: Math.max(40, bw * cam.z) }}
+              style={{ left, top: top - 18, maxWidth: Math.max(40, bw * cam.z - (tools ? (play ? 54 : 30) : 0)) }}
             >
               {b.name}
               {b.breakpoint && (
@@ -1946,9 +2034,20 @@ export function Canvas({
                 Just changed · {changedBy.label}
               </div>
             )}
-            <div className={`board${selected ? ' selected' : ''}`} data-board={b.id} style={{ left, top, width: bw * cam.z, height: bh * cam.z }}>
+            {tools && (
+              <BoardPlayTools
+                name={b.name}
+                playing={play !== undefined}
+                left={left + bw * cam.z}
+                top={top - (play ? 4 : 1)}
+                onPlay={() => startPlaying(b.id)}
+                onPause={stopPlaying}
+                onRestart={() => setPlaying({ id: b.id, run: (play?.run ?? 0) + 1 })}
+              />
+            )}
+            <div className={`board${selected && !play ? ' selected' : ''}${play ? ' playing canvas-overlay-ui' : ''}`} data-board={b.id} style={{ left, top, width: bw * cam.z, height: bh * cam.z }}>
               {live && boardSource(live !== undefined, preview !== undefined) === 'live' ? (
-                <BoardLive live={live} board={b} zoom={cam.z} onMounted={onBoardMounted} onHugHeight={onHugHeight} generating={genBy?.color} />
+                <BoardLive live={live} board={b} zoom={cam.z} onMounted={onBoardMounted} onHugHeight={onHugHeight} generating={genBy?.color} play={play?.run} />
               ) : (
                 <BoardImage slug={slug} rev={Math.min(rev, boardRevs?.[b.id] ?? rev)} board={b} previewRev={previewRev} onHugHeight={onHugHeight} />
               )}
@@ -2001,7 +2100,7 @@ export function Canvas({
       {!preview && <SectionLayer boards={boards} cam={cam} />}
       {!preview && (presence || working.length > 0 || sweeps.size > 0) && <AgentLayer presence={presence ?? []} working={working} sweeps={sweeps} boardById={boardById} cam={cam} />}
 
-      {/* Kursor peer room (collab story 5): terpisah dari lapisan agen (sumber event berbeda). */}
+      {/* Room peer cursors (collab story 5): separate from the agent layer (different event source). */}
       {!preview && peers && peers.length > 0 && <PeerLayer peers={peers} cam={cam} />}
       {chat && (
         <div className="cursor-chat canvas-overlay-ui" style={{ left: chat.x, top: chat.y }}>
@@ -2027,12 +2126,12 @@ export function Canvas({
         </div>
       )}
 
-      {/* Pin komentar (story 9.4): avatar bulat warna penulis di titik halaman; resolved pudar + centang (toggle panel). */}
+      {/* Comment pins (story 9.4): round avatar in the author's colour at the page point; resolved faded + check mark (panel toggle). */}
       {comments && !preview && (
         <div className="comment-layer">
           {shownThreads.map((t) => {
               const p = pinAt(t);
-              // Selama dimainkan pin disembunyikan: ia menutupi tombol yang mau diklik.
+              // Pins are hidden while playing: they would cover the buttons to be clicked.
               return p.hidden || (t.prototype && t.prototype.id === playingProto) ? null : <CommentPin key={t.id} thread={t} x={cam.x + p.x * cam.z} y={cam.y + p.y * cam.z} selected={comments.openId === t.id} onClick={() => comments.onOpen(comments.openId === t.id ? undefined : t.id)} />;
             })}
         </div>
@@ -2074,8 +2173,8 @@ export function Canvas({
           />
         </>
       )}
-      {/* Execute pertama sesi (spec-progressive-live-build): board tujuan belum diketahui, jadi label Generating
-          tampil di tingkat dokumen (atas tengah canvas), bukan ditebak pada board. */}
+      {/* First execute of a session (spec-progressive-live-build): the target board is not known yet, so the Generating label
+          shows at document level (top centre of the canvas) instead of being guessed onto a board. */}
       {!preview &&
         pending?.map((p, i) => (
           <div key={`pending:${p.session}`} className={`agent-generating doc-pending ${p.color}`} role="status" title={p.action} style={{ top: 12 + i * 26 }}>
@@ -2119,7 +2218,7 @@ export function Canvas({
           {!preview && (
             <>
               {actions}
-              {/* Export PNG/SVG dirender lakard — belum ada di web client (Code export tetap lewat panel Design). */}
+              {/* PNG/SVG export is rendered by lakard — not in the web client yet (Code export stays in the Design panel). */}
               {!isWebHost() && <ExportButton slug={slug} boards={boards} selectedBoardId={highlight?.boardId} onExportCode={onExportCode} />}
               {trailingActions}
             </>
@@ -2212,7 +2311,7 @@ export function Canvas({
         )}
       </div>
       {zoomMenuAt && (
-        // Menu di dalam section: `canvas-overlay-ui` supaya pointer-nya tidak memulai gestur kanvas.
+        // Menu inside a section: `canvas-overlay-ui` so its pointer does not start a canvas gesture.
         <div className="canvas-overlay-ui">
           <Menu x={zoomMenuAt.x} y={zoomMenuAt.y} up items={zoomItems} onClose={() => setZoomMenuAt(undefined)} />
         </div>
@@ -2221,7 +2320,7 @@ export function Canvas({
   );
 }
 
-/** Banner pratinjau versi (desain "Viewer — Desktop — History": Version Banner). */
+/** Version preview banner (design "Viewer — Desktop — History": Version Banner). */
 function PreviewBanner({ preview }: { preview: CanvasPreview }) {
   return (
     <div className="version-banner canvas-overlay-ui" role="status">

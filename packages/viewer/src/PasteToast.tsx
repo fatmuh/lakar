@@ -1,15 +1,25 @@
-// Toast paste SVG dan Paste Report (epic paste-vektor story 3; desain G0vf1/nE6dL memakai Toast r69qO, Details
-// membuka Paste Report w2am0). Paste HTML (story 4, desain rkIyP/GXHxW) langsung membuka Paste Report. Toast naik 8px dalam 200ms dan hilang sendiri sesudah 6 dtk (berhenti saat di-hover);
-// report tetap terbuka sampai ditutup. Teks dari paste.ts (murni).
+// SVG paste toast and Paste Report (epic paste-vektor story 3; design G0vf1/nE6dL uses Toast r69qO, Details
+// opens Paste Report w2am0). HTML paste (story 4, design rkIyP/GXHxW) opens the Paste Report directly. The toast rises 8px over 200ms and goes away after 6 s (paused while hovered);
+// the report stays open until closed. Text comes from paste.ts (pure).
 import { useEffect, useState } from 'react';
 import { copyText } from './Connections';
 import { Icon } from './icons';
-import { pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTitle, type PasteReport } from './paste';
+import { fontsToCheck, pasteDescription, pasteMotion, pasteReportNotes, type PasteReportItem, pasteReportDescription, pasteReportItems, pasteReportText, pasteTitle, type PasteReport } from './paste';
 import { UNDO_SKIPPED_MS } from './UndoSkippedToast';
 
-export type PasteToastState = { key: number; report: PasteReport; layer: string; nodeId?: string | undefined; /** Judul toast pengganti (impor URL: "Imported N layers from host"). */ title?: string; /** Label aksi undo pengganti ("Undo import"). */ undoLabel?: string };
+export type PasteToastState = { key: number; report: PasteReport; layer: string; nodeId?: string | undefined; /** Replacement toast title (URL import: "Imported N layers from host"). */ title?: string; /** Replacement undo action label ("Undo import"). */ undoLabel?: string };
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+const Item = ({ it }: { it: PasteReportItem }) => (
+  <div className="paste-report-item">
+    <Icon name={it.icon} size={13} />
+    <div>
+      <span className="paste-report-what">{it.what}</span>
+      <span className="paste-report-why">{it.why}</span>
+    </div>
+  </div>
+);
 
 export function PasteToast({ toast, onUndo, onClose }: { toast: PasteToastState; onUndo: () => void; onClose: () => void }) {
   const [hover, setHover] = useState(false);
@@ -27,6 +37,9 @@ export function PasteToast({ toast, onUndo, onClose }: { toast: PasteToastState;
   };
   if (details) {
     const items = pasteReportItems(report);
+    const check = fontsToCheck(report);
+    const notes = pasteReportNotes(report);
+    const motion = pasteMotion(report);
     return (
       <div className="paste-report canvas-overlay-ui" role="region" aria-label="Paste report">
         <div className="paste-report-head">
@@ -48,15 +61,39 @@ export function PasteToast({ toast, onUndo, onClose }: { toast: PasteToastState;
               <span>Not imported ({items.length})</span>
             </div>
             {items.map((it) => (
-              <div className="paste-report-item" key={it.what}>
-                <Icon name={it.icon} size={13} />
-                <div>
-                  <span className="paste-report-what">{it.what}</span>
-                  <span className="paste-report-why">{it.why}</span>
-                </div>
-              </div>
+              <Item it={it} key={it.what} />
             ))}
           </div>
+        )}
+        {motion && (
+          <div className="paste-report-dropped">
+            <div className="paste-report-label">
+              <span>Motion</span>
+            </div>
+            <p className="undo-skipped-text">{motion.text}</p>
+            {motion.still.map((it) => (
+              <Item it={it} key={`${it.what} ${it.why}`} />
+            ))}
+          </div>
+        )}
+        {check && (
+          <div className="paste-report-dropped">
+            <div className="paste-report-label">
+              <span>Fonts to check</span>
+            </div>
+            <Item it={check} />
+          </div>
+        )}
+        {notes.length > 0 && (
+          <details className="paste-report-dropped paste-report-notes">
+            <summary>
+              <Icon name="chevronRight" size={12} />
+              <span>Details</span>
+            </summary>
+            {notes.map((it) => (
+              <Item it={it} key={it.what} />
+            ))}
+          </details>
         )}
         <div className="paste-report-actions">
           <button type="button" className="link-btn accent" onClick={undo}>

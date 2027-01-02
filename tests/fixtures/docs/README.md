@@ -1,60 +1,61 @@
-# Korpus dokumen Lakar
+# Lakar document corpus
 
-Korpus ini adalah pengaman migrasi skema (spine `architecture-model-dokumen`, AD-3). Setiap fixture di sini wajib:
+This corpus is the safety net for schema migrations (spine `architecture-model-dokumen`, AD-3). Every fixture here must:
 
-1. bermigrasi ke `SCHEMA_VERSION` terbaru lewat `parseDocument` (`packages/core/src/migrate.ts`);
-2. lolos validasi skema dan `resolveDocument` (ekspansi instance + token, `tests/doc-corpus.test.ts`); fixture v1/v2 juga wajib tampil sama setelah migrasi token 2 → 3 (ref di-resolve = substitusi nilai datar lama);
-3. dirender `ok: true` di Chromium untuk setiap board (`packages/render/test/corpus.test.ts`, dilewati bila Chromium Lakar tidak terpasang).
+1. migrate to the latest `SCHEMA_VERSION` through `parseDocument` (`packages/core/src/migrate.ts`);
+2. pass schema validation and `resolveDocument` (instance expansion + tokens, `tests/doc-corpus.test.ts`); v1/v2 fixtures must also look the same after the token 2 → 3 migration (resolved ref = substitution of the old flat value);
+3. render `ok: true` in Chromium for every board (`packages/render/test/corpus.test.ts`, skipped when Lakar Chromium is not installed).
 
-Loader bersama ada di `tests/support/doc-corpus.ts`.
+The shared loader is in `tests/support/doc-corpus.ts`.
 
-## Konvensi
+## Conventions
 
-- File: `v<n>/<slug>.lakar.json`, berisi JSON dokumen Lakar apa adanya (seperti `<data>/docs/<slug>.lakar.json`).
-- Folder `v<n>` wajib sama dengan `schemaVersion` di dalam file. Bila berbeda, loader gagal dan menyebut path file.
-- Fixture di `v<n>` hanya boleh memakai fitur yang valid di versi `n` (mis. `v1` tanpa fill `conic`, `noise`, `mesh`).
-- Setiap versi `1..SCHEMA_VERSION` wajib punya minimal satu fixture. Saat skema naik ke versi baru, tambahkan folder `v<n+1>` dalam PR yang sama. Fixture versi lama **tidak** diubah; justru fixture itulah yang membuktikan migrasinya.
-- Aset gambar ada di `assets/<sha256>.png`. Nama file = sha256 isinya, dan fill `image` merujuknya lewat `assetId`. Tes render mendaftarkan semua PNG di folder ini.
-- Teks memakai family Inter (atau default) dengan weight 400/500/600/700, normal, atau 400 italic. Hanya karakter yang tercakup subset latin/latin-ext Inter.
-- Ikon hanya dari glyph fixture render (`packages/render/test/fixtures/icon-glyphs.json`): `lucide` house, star, check, search, chart-scatter; `simple-icons` github, whatsapp.
+- File: `v<n>/<slug>.lakar.json`, holding a Lakar document JSON as it is (like `<data>/docs/<slug>.lakar.json`).
+- The `v<n>` folder must equal `schemaVersion` inside the file. When they differ, the loader fails and names the file path.
+- A fixture in `v<n>` may only use features valid in version `n` (e.g. `v1` without `conic`, `noise`, `mesh` fills).
+- Every version `1..SCHEMA_VERSION` must have at least one fixture. When the schema moves to a new version, add a `v<n+1>` folder in the same PR. Old version fixtures are **not** changed; they are what proves the migration.
+- Image assets are in `assets/<sha256>.png`. File name = sha256 of the content, and `image` fills reference it through `assetId`. Render tests register every PNG in this folder.
+- Text uses the Inter family (or the default) with weight 400/500/600/700, normal, or 400 italic. Only characters covered by the Inter latin/latin-ext subsets.
+- Icons only from the render glyph fixture (`packages/render/test/fixtures/icon-glyphs.json`): `lucide` house, star, check, search, chart-scatter; `simple-icons` github, whatsapp.
 
-## Cakupan saat ini
+## Current coverage
 
-| Fixture | Isi utama |
+| Fixture | Main content |
 |---------|-----------|
-| `v1/landing-dua-halaman` | dua halaman, token warna/panjang/ukuran teks, frame `row`/`column`/`none`, `hug`/`fill`, teks 400–700, rect `linear` + `radial`, stroke `sides`, radius 4 sudut, shadow `drop` + `inner`, ellipse busur, path, semua ikon, node `absolute` |
-| `v1/tanpa-token` | dokumen tanpa `tokens`, board `app` sederhana |
-| `v2/fill-efek` | fill `conic`, `noise`, `mesh` (satu warna token), `image` (`cover` + `tile`) |
-| `v2/mobile-gulir` | board `mobile` dengan frame `scrollY`, efek `opacity`/`blend`/`blur`/`backdropBlur`/`rotation`, teks italic, token tipografi (`family`, `weight`, `size`, `lineHeight`, `letterSpacing`) |
-| `v3/tema-mode` | token bertipe semua tipe (`color` … `letterSpacing`), `tokenModes: [light, dark]`, token dengan `modes` (warna, spacing, fontWeight), board `themeMode: dark` dan board tanpa `themeMode`, token di gap/padding/maxWidth/radius/size icon |
-| `v4/grid-galeri` | frame `layout:'grid'` dengan track px/`fr`/`auto`/`minmax`, `gridTemplateRows`, `columnGap`/`rowGap` token dan `gap`, `align`/`justify`, anak `gridColumn`/`gridRow` (`span`, `start`+`span`, `start`/`end` negatif), anak `hug`/`fill`/fixed/tanpa ukuran, anak absolute di grid |
-| `v5/komponen-kartu` | master `component` dengan prop `text`/`boolean` (`visible`)/`enum` dan slot, token di master, instance ber-override (akar, anak, dan path bersarang `InsBadg0/TxtBadg1`), instance dengan props dan isi slot, instance bersarang di dalam master (alamat tiga segmen), instance kedua dari master lain |
-| `v6/ikon-vektor` | empat board ikon 96×96: frame multi-path stroke (`strokeLinecap`/`strokeLinejoin` round) + path fill, `fillRule:'evenodd'` dengan `svg` `stroke-opacity`/`paint-order`/`fill-opacity`, `strokeLinecap` square/butt + `strokeMiterlimit` + `strokeDasharray` + `svg` `stroke-dashoffset`/`shape-rendering`, stroke `inside`/`outside` pada path absolute berskala tak seragam |
-| `v7/html-paste` | hasil paste HTML tiga sampel `tests/fixtures/html/*.html` (kartu, navbar, grid harga): `tag` semantik pada frame (`article`, `nav`, `section`, `button`, `a`, `ul`) dan text (`h3`, `p`, `li`), frame `row`/`column`/`grid` `repeat(3, 1fr)`, `hug`/`fill`, border → stroke `inside`, gradien, gambar, path dari SVG inline |
-| `v8/landing-hug` | board landing `height:'hug'` (tinggi = isi flow: navbar 72, hero hug, seksi fitur; overlay absolute tidak menambah tinggi) di samping board mobile bertinggi angka |
-| `v9/flex-wrap` | frame `row` + `wrap:true` (chip membungkus 3 baris, `columnGap`/`rowGap`) dan frame `column` + `wrap:true` (anak membungkus ke kolom kedua, `rowGap`/`columnGap`) |
-| `v10/comments` | thread komentar canvas: pin layer dengan balasan, pin bebas resolved (`resolvedAt`), penulis user/agent |
-| `v12/comments-fix` | `fixRequest` pada thread komentar: open (dengan `agent` tujuan), done (penutup + `note`), cancelled |
-| `v13/prototype` | dua board mobile dengan `interactions` (`navigate` + `back`, transisi `slide`/`instant`) pada rect, frame, dan board, serta `flows` (dua flow, `startBoardId` berbeda) |
-| `v14/constraints` | anak `position:'absolute'` di frame `layout:'none'` dengan `constraints` per sumbu: `start`, `end`, `center`, `stretch`, `scale` |
-| `v15/rich-text` | teks dengan `runs` (weight+color, italic+color, decoration per rentang) dan `decoration` level node |
-| `v16/variant-set` | dua master `variantOf` satu set `tombol` (axis `tone` enum: solid/ghost, prop `label` ter-bind) dan dua instance: default + `variant:{tone:'ghost'}` |
-| `v17/animation` | keyframes custom, preset, semua trigger, multi-animasi satu layer, animasi board/master/override instance, loop infinite, rotate 3D + perspective |
-| `v25/ikon-sendiri` | `icons` dokumen: ikon garis satu warna (`currentColor`, `color` asal) dan ikon dua warna, `lib:'custom'` di master komponen (`strokeWidth` node), di `overrides` instance, dan sebagai layer lepas |
+| `v1/landing-dua-halaman` | two pages, color/length/text size tokens, `row`/`column`/`none` frames, `hug`/`fill`, text 400–700, `linear` + `radial` rect, `sides` stroke, 4-corner radius, `drop` + `inner` shadow, arc ellipse, path, all icons, `absolute` nodes |
+| `v1/tanpa-token` | document without `tokens`, a plain `app` board |
+| `v2/fill-efek` | `conic`, `noise`, `mesh` fills (one token color), `image` (`cover` + `tile`) |
+| `v2/mobile-gulir` | `mobile` board with a `scrollY` frame, `opacity`/`blend`/`blur`/`backdropBlur`/`rotation` effects, italic text, typography tokens (`family`, `weight`, `size`, `lineHeight`, `letterSpacing`) |
+| `v3/tema-mode` | typed tokens of every type (`color` … `letterSpacing`), `tokenModes: [light, dark]`, tokens with `modes` (color, spacing, fontWeight), a `themeMode: dark` board and a board without `themeMode`, tokens in gap/padding/maxWidth/radius/icon size |
+| `v4/grid-galeri` | `layout:'grid'` frames with px/`fr`/`auto`/`minmax` tracks, `gridTemplateRows`, `columnGap`/`rowGap` tokens and `gap`, `align`/`justify`, `gridColumn`/`gridRow` children (`span`, `start`+`span`, negative `start`/`end`), `hug`/`fill`/fixed/unsized children, absolute children in a grid |
+| `v5/komponen-kartu` | `component` master with `text`/`boolean` (`visible`)/`enum` props and slots, tokens in the master, overridden instances (root, child, and nested path `InsBadg0/TxtBadg1`), an instance with props and slot content, a nested instance inside a master (three-segment address), a second instance of another master |
+| `v6/ikon-vektor` | four 96×96 icon boards: multi-path stroke frame (`strokeLinecap`/`strokeLinejoin` round) + fill path, `fillRule:'evenodd'` with `svg` `stroke-opacity`/`paint-order`/`fill-opacity`, `strokeLinecap` square/butt + `strokeMiterlimit` + `strokeDasharray` + `svg` `stroke-dashoffset`/`shape-rendering`, `inside`/`outside` strokes on non-uniformly scaled absolute paths |
+| `v7/html-paste` | pasted HTML of three samples `tests/fixtures/html/*.html` (card, navbar, pricing grid): semantic `tag` on frames (`article`, `nav`, `section`, `button`, `a`, `ul`) and text (`h3`, `p`, `li`), `row`/`column`/`grid` `repeat(3, 1fr)` frames, `hug`/`fill`, border → `inside` stroke, gradient, image, paths from inline SVG |
+| `v8/landing-hug` | `height:'hug'` landing board (height = flow content: navbar 72, hug hero, feature section; the absolute overlay adds no height) next to a numeric-height mobile board |
+| `v9/flex-wrap` | `row` + `wrap:true` frame (chips wrap over 3 lines, `columnGap`/`rowGap`) and `column` + `wrap:true` frame (children wrap into a second column, `rowGap`/`columnGap`) |
+| `v10/comments` | canvas comment threads: a layer pin with replies, a resolved free pin (`resolvedAt`), user/agent authors |
+| `v12/comments-fix` | `fixRequest` on comment threads: open (with the target `agent`), done (closing message + `note`), cancelled |
+| `v13/prototype` | two mobile boards with `interactions` (`navigate` + `back`, `slide`/`instant` transitions) on a rect, a frame, and a board, plus `flows` (two flows with different `startBoardId`) |
+| `v14/constraints` | `position:'absolute'` children in a `layout:'none'` frame with per-axis `constraints`: `start`, `end`, `center`, `stretch`, `scale` |
+| `v15/rich-text` | text with `runs` (weight+color, italic+color, per-range decoration) and node-level `decoration` |
+| `v16/variant-set` | two `variantOf` masters of one `tombol` set (`tone` enum axis: solid/ghost, bound `label` prop) and two instances: default + `variant:{tone:'ghost'}` |
+| `v17/animation` | custom keyframes, presets, every trigger, multiple animations on one layer, board/master/instance override animations, infinite loop, 3D rotate + perspective |
+| `v25/ikon-sendiri` | document `icons`: a single-color line icon (`currentColor`, original `color`) and a two-color icon, `lib:'custom'` in a component master (node `strokeWidth`), in instance `overrides`, and as a loose layer |
+| `v26/web-page-styles` | every v26 style of a web page on one board: `filters`/`backdropFilters`, `mask`, `clipPath`, `transform` (2D and 3D), fill `placement`/`repeating`/`space`, `stroke.style`, gradient text, `textStroke`, run highlight and `baselineShift`, `maxLines`, `wrapStyle`, `features`/`variations`, odd weights, plus a file font (`fonts`, variable, `license:'check'`) |
 
-SVG sumber tiga board ikon pertama ada di `tests/fixtures/svg/ikon-vektor/*.svg`; `packages/render/test/corpus.test.ts` membandingkan render board dengan render SVG sumber itu, dan render ekspor `vectorToSvg` dengan render Lakar (selisih piksel ≤ 1%).
+The source SVGs of the first three icon boards are in `tests/fixtures/svg/ikon-vektor/*.svg`; `packages/render/test/corpus.test.ts` compares the board render with the render of that source SVG, and the render of the `vectorToSvg` export with the Lakar render (pixel difference ≤ 1%).
 
-Gabungan korpus wajib tetap mencakup semua tipe node, semua jenis fill, dan properti di atas. Bila skema bertambah properti, tambahkan pemakaiannya ke fixture versi baru.
+The combined corpus must keep covering all node types, all fill types, and the properties above. When the schema gains a property, add its use to a fixture of the new version.
 
-## Menambah dokumen nyata
+## Adding real documents
 
-Dokumen pengguna nyata **tidak boleh** disalin apa adanya. Langkahnya:
+Real user documents must **not** be copied as they are. Steps:
 
-1. Salin file dari `<data>/docs/<slug>.lakar.json`.
-2. Samarkan: ganti semua `content` teks, nama layer, nama halaman/board, dan nama token yang bisa mengenali orang, merek, atau proyek. Struktur, ukuran, dan gaya boleh tetap.
-3. Ganti setiap `assetId` fill `image` dengan aset korpus (`e14414c7fc0f20c2a299aed9471ccf3f5056d94248f7a5948d8a067917faa153`), atau tambahkan PNG kecil non-pribadi ke `assets/` dengan nama sha256-nya.
-4. Pastikan family font, weight, dan ikon memenuhi konvensi di atas (ganti family lain dengan Inter, ikon lain dengan salah satu glyph fixture).
-5. Simpan di folder versi sesuai `schemaVersion` file (`v<n>/<slug>.lakar.json`). Jangan menaikkan `schemaVersion` secara manual.
-6. Jalankan `pnpm exec vitest run tests/doc-corpus.test.ts packages/render/test/corpus.test.ts`.
+1. Copy the file from `<data>/docs/<slug>.lakar.json`.
+2. Anonymize: replace all text `content`, layer names, page/board names, and token names that could identify a person, brand, or project. Structure, sizes, and styles may stay.
+3. Replace every `image` fill `assetId` with a corpus asset (`e14414c7fc0f20c2a299aed9471ccf3f5056d94248f7a5948d8a067917faa153`), or add a small non-personal PNG to `assets/` named by its sha256.
+4. Make sure font family, weight, and icons follow the conventions above (replace other families with Inter, other icons with one of the fixture glyphs).
+5. Save it in the version folder matching the file `schemaVersion` (`v<n>/<slug>.lakar.json`). Do not raise `schemaVersion` by hand.
+6. Run `pnpm exec vitest run tests/doc-corpus.test.ts packages/render/test/corpus.test.ts`.
 
-Dokumen bench lama yang tersimpan di VPS menyusul: dokumen itu akan disamarkan dengan langkah yang sama, lalu ditambahkan ke folder versinya.
+Old bench documents stored on the VPS come later: they will be anonymized with the same steps, then added to their version folders.

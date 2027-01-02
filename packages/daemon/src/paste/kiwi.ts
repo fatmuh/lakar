@@ -1,7 +1,7 @@
-// Decoder Kiwi generik (spec-paste-design-tools): ByteBuffer + decodeBinarySchema + decodeMessage dinamis.
-// Di-vendor dari evanw/kiwi (MIT, https://github.com/evanw/kiwi) — hanya sisi baca; schema tertanam di tiap
-// buffer fig-kiwi jadi tidak perlu schema Figma yang di-hardcode. Decode menghasilkan field bernetuk
-// { nama: nilai } sesuai nama di schema biner; enum jadi nama membernya, message bersarang jadi objek.
+// Generic Kiwi decoder (spec-paste-design-tools): ByteBuffer + decodeBinarySchema + dynamic decodeMessage.
+// Vendored from evanw/kiwi (MIT, https://github.com/evanw/kiwi), read side only; the schema is embedded in every
+// fig-kiwi buffer, so no hardcoded Figma schema is needed. Decode produces fields shaped
+// { name: value } after the names in the binary schema; enums become their member names, nested messages become objects.
 
 const TYPES: readonly (string | null)[] = ['bool', 'byte', 'int', 'uint', 'float', 'string', 'int64', 'uint64'];
 const KINDS = ['ENUM', 'STRUCT', 'MESSAGE'] as const;
@@ -9,7 +9,7 @@ export type KiwiKind = (typeof KINDS)[number];
 export type KiwiField = { name: string; type: string | null; isArray: boolean; value: number };
 export type KiwiDef = { name: string; kind: KiwiKind; fields: KiwiField[] };
 export type KiwiValue = string | number | bigint | boolean | KiwiMessage | KiwiValue[];
-/** Message terdecode: nama field → nilai. `$type` = nama definisi di schema. */
+/** Decoded message: field name → value. `$type` = definition name in the schema. */
 export type KiwiMessage = { $type: string } & Record<string, unknown>;
 
 const int32 = new Int32Array(1);
@@ -103,7 +103,7 @@ export class ByteBuffer {
   }
 }
 
-/** Decode schema biner (chunk pertama fig-kiwi) → daftar definisi bernama. */
+/** Decode the binary schema (first fig-kiwi chunk) → list of named definitions. */
 export function decodeBinarySchema(buffer: Uint8Array): KiwiDef[] {
   const bb = new ByteBuffer(buffer);
   const count = bb.readVarUint();
@@ -122,7 +122,7 @@ export function decodeBinarySchema(buffer: Uint8Array): KiwiDef[] {
     }
     defs.push({ name, kind, fields });
   }
-  // Bind type: negatif → primitif (~type), non-negatif → nama definisi.
+  // Bind type: negative → primitive (~type), non-negative → definition name.
   for (const def of defs) {
     for (const f of def.fields) {
       const t = f.type as unknown as number | null;
@@ -195,7 +195,7 @@ function decodeFieldValue(bb: ByteBuffer, ctx: Ctx, field: KiwiField): KiwiValue
   return out;
 }
 
-/** Decode satu message (def kind MESSAGE): pasangan [field-id varuint][nilai] sampai field-id 0. */
+/** Decode one message (def kind MESSAGE): [field-id varuint][value] pairs until field-id 0. */
 export function decodeMessage(bb: ByteBuffer, ctx: Ctx, def: KiwiDef): KiwiMessage {
   const map = defByValue(ctx, def);
   const out: KiwiMessage = { $type: def.name };
@@ -211,8 +211,8 @@ export function decodeMessage(bb: ByteBuffer, ctx: Ctx, def: KiwiDef): KiwiMessa
 export type KiwiDecoded = { defs: KiwiDef[]; message: KiwiMessage };
 
 /**
- * Decode payload fig-kiwi lengkap: `fig-kiwi` + u32 versi + [u32 len][schema deflate] + [u32 len][message terkompresi].
- * Kompresi data: zstd (format baru) dengan fallback deflate. `rootName` = nama message akar (default `Message`).
+ * Decode a complete fig-kiwi payload: `fig-kiwi` + u32 version + [u32 len][deflate schema] + [u32 len][compressed message].
+ * Data compression: zstd (new format) with a deflate fallback. `rootName` = root message name (default `Message`).
  */
 export function decodeKiwi(bytes: Uint8Array, opts: { inflate: (b: Uint8Array) => Uint8Array; zstd: (b: Uint8Array) => Uint8Array; rootName?: string }): KiwiDecoded {
   const MAGIC = 'fig-kiwi';
@@ -222,7 +222,7 @@ export function decodeKiwi(bytes: Uint8Array, opts: { inflate: (b: Uint8Array) =
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let off = 8;
-  off += 4; // versi (u32 LE)
+  off += 4; // version (u32 LE)
   const readChunk = (): Uint8Array => {
     if (off + 4 > bytes.length) throw new Error('Truncated chunk header');
     const len = view.getUint32(off, true);

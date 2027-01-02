@@ -1,6 +1,6 @@
-// Changelog (spec-changelog-screen): kategori badge dari judul PR, parsing catatan rilis GitHub, pemisahan
-// kanal stable/nightly, cache salinan terakhir (memori + disk), dan state error route `GET /viewer/changelog`.
-// GitHub diganti fetch palsu — tes tidak menyentuh jaringan.
+// Changelog (spec-changelog-screen): category badges from PR titles, GitHub release note parsing, split of
+// stable/nightly channels, last-copy cache (memory + disk), and error states of route `GET /viewer/changelog`.
+// GitHub is replaced by a fake fetch — the tests do not touch the network.
 import Fastify from 'fastify';
 import { readdirSync, readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -29,11 +29,11 @@ describe('categorize', () => {
     expect(categorize(title)).toEqual({ badge, text });
   });
 
-  it.each(['chore: bump', 'ci(release): keep nightlies', 'test(codegen): parity harness', 'tests: more'])('%s disembunyikan', (title) => {
+  it.each(['chore: bump', 'ci(release): keep nightlies', 'test(codegen): parity harness', 'tests: more'])('%s is hidden', (title) => {
     expect(categorize(title)).toBeNull();
   });
 
-  it('chore dengan ! tetap tampil sebagai Breaking', () => {
+  it('chore with ! still shows as Breaking', () => {
     expect(categorize('chore!: drop node 24')?.badge).toBe('breaking');
   });
 });
@@ -53,7 +53,7 @@ const GEN_NOTES = [
 ].join('\n');
 
 describe('parseNotes', () => {
-  it('generate-notes: PR ref + url, chore/ci/test dibuang, New Contributors diabaikan, Breaking di atas', () => {
+  it('generate-notes: PR ref + url, chore/ci/test dropped, New Contributors ignored, Breaking on top', () => {
     expect(parseNotes(GEN_NOTES)).toEqual([
       { badge: 'breaking', text: 'Documents need lakard 0.8', pr: 84, url: 'https://github.com/fatmuh/lakar/pull/84' },
       { badge: 'new', text: 'Flutter target for export_code', pr: 110, url: 'https://github.com/fatmuh/lakar/pull/110' },
@@ -62,14 +62,14 @@ describe('parseNotes', () => {
     ]);
   });
 
-  it('fallback git log: `- judul (#N)`', () => {
+  it('fallback git log: `- title (#N)`', () => {
     expect(parseNotes('- fix(viewer): keep emoji (#108)\n- feat: presets\n- ci: x')).toEqual([
       { badge: 'new', text: 'Presets' },
       { badge: 'fixed', text: 'Keep emoji', pr: 108, url: 'https://github.com/fatmuh/lakar/pull/108' },
     ]);
   });
 
-  it('catatan tulisan tangan: badge dari heading, termasuk file rilis yang sungguhan', () => {
+  it('hand-written notes: badge from the heading, including the real release file', () => {
     expect(parseNotes('Intro.\n\n## Fixed\n- Cursor jumps\n## Before you update\n- Sign in once\n## New\n- Teams\n- fix: typo\n## Notes\n- Thanks')).toEqual([
       { badge: 'breaking', text: 'Sign in once' },
       { badge: 'new', text: 'Teams' },
@@ -81,7 +81,7 @@ describe('parseNotes', () => {
     for (const f of readdirSync(dir)) expect(parseNotes(readFileSync(new URL(f, dir), 'utf8')).filter((c) => c.badge === 'other'), f).toEqual([]);
   });
 
-  it('body kosong / hanya Full Changelog (nightly tanpa commit baru) → tanpa entri', () => {
+  it('empty body / only Full Changelog (nightly without new commits) → no entries', () => {
     expect(parseNotes(null)).toEqual([]);
     expect(parseNotes('\n\n**Full Changelog**: https://github.com/fatmuh/lakar/compare/a...b')).toEqual([]);
   });
@@ -100,7 +100,7 @@ const rel = (tag: string, p: Partial<GithubRelease> = {}): GithubRelease => ({
 });
 
 describe('splitReleases', () => {
-  it('v* → stable, nightly-<ts> → nightly (versi dari aset + sha pendek), draft dan tag lain dibuang, terbaru di atas', () => {
+  it('v* → stable, nightly-<ts> → nightly (version from asset + short sha), drafts and other tags dropped, newest first', () => {
     const s = splitReleases([
       rel('v0.1.8', { published_at: '2026-11-21T03:04:00Z' }),
       rel('nightly-202612010139', {
@@ -126,7 +126,7 @@ describe('splitReleases', () => {
   });
 });
 
-/** Fetch GitHub palsu: antrean respons; `calls` mencatat URL. */
+/** Fake GitHub fetch: queue of responses; `calls` records URLs. */
 function fakeGithub(script: (() => Response | Promise<Response>)[]) {
   const calls: string[] = [];
   const fetch = (async (url: string | URL | Request, init?: RequestInit) => {
@@ -149,7 +149,7 @@ afterAll(async () => {
 });
 
 describe('ChangelogService', () => {
-  it('satu fetch mengisi kedua kanal; salinan segar dipakai tanpa fetch ulang sampai TTL / refresh', async () => {
+  it('one fetch fills both channels; a fresh copy is used without refetching until TTL / refresh', async () => {
     let now = Date.parse('2026-12-01T00:00:00Z');
     const gh = fakeGithub([json([rel('v0.2.0'), rel('nightly-202612010139')]), json([rel('v0.2.1'), rel('v0.2.0')])]);
     const s = new ChangelogService({ fetch: gh.fetch, now: () => now, ttlMs: 60_000 });
@@ -166,7 +166,7 @@ describe('ChangelogService', () => {
     expect(gh.calls).toHaveLength(2);
   });
 
-  it('halaman penuh (100) → halaman berikutnya diambil', async () => {
+  it('full page (100) → the next page is fetched', async () => {
     const page1 = Array.from({ length: 100 }, (_, i) => rel(`nightly-2026110${String(i).padStart(5, '0')}`));
     const gh = fakeGithub([json(page1), json([rel('v0.1.0')])]);
     const s = new ChangelogService({ fetch: gh.fetch });
@@ -174,7 +174,7 @@ describe('ChangelogService', () => {
     expect(gh.calls[1]).toContain('page=2');
   });
 
-  it('refresh gagal tidak mengosongkan daftar: salinan terakhir + error; sukses berikutnya menghapus error', async () => {
+  it('a failed refresh does not empty the list: last copy + error; the next success clears the error', async () => {
     const gh = fakeGithub([
       json([rel('v0.2.0')]),
       () => {
@@ -188,13 +188,13 @@ describe('ChangelogService', () => {
     expect(failed.releases.map((r) => r.tag)).toEqual(['v0.2.0']);
     expect(failed.savedAt).toBeDefined();
     expect(failed.error).toMatchObject({ kind: 'network' });
-    // Setelah gagal, permintaan biasa mencoba lagi (tidak dianggap segar).
+    // After a failure, an ordinary request tries again (not treated as fresh).
     const ok = await s.get('stable');
     expect(ok.error).toBeUndefined();
     expect(gh.calls).toHaveLength(3);
   });
 
-  it('belum pernah dimuat + gagal → releases kosong tanpa savedAt; rate limit / timeout / HTTP dibedakan', async () => {
+  it('never loaded + failure → empty releases without savedAt; rate limit / timeout / HTTP told apart', async () => {
     const rate = new ChangelogService({ fetch: fakeGithub([json({ message: 'rate' }, 403, { 'x-ratelimit-remaining': '0' })]).fetch });
     const r = await rate.get('nightly');
     expect(r).toMatchObject({ channel: 'nightly', releases: [], error: { kind: 'rate-limited' } });
@@ -208,12 +208,12 @@ describe('ChangelogService', () => {
     expect((await new ChangelogService({ fetch: hang, timeoutMs: 30 }).get('stable')).error?.kind).toBe('timeout');
   });
 
-  it('salinan disk dipakai setelah restart saat GitHub tidak terjangkau', async () => {
+  it('the disk copy is used after a restart when GitHub is unreachable', async () => {
     const dataDir = join(dir, 'persist');
     const first = new ChangelogService({ dataDir, fetch: fakeGithub([json([rel('v0.2.0'), rel('nightly-202612010139')])]).fetch });
     await first.get('stable');
     expect(JSON.parse(await readFile(join(dataDir, 'changelog.json'), 'utf8')).stable.releases[0].tag).toBe('v0.2.0');
-    // Restart sesudah TTL: salinan disk tidak segar lagi → ambil ulang, gagal → salinan disk + error.
+    // Restart after the TTL: the disk copy is no longer fresh → refetch, fail → disk copy + error.
     const offline = new ChangelogService({
       dataDir,
       now: () => Date.now() + 3_600_000,
@@ -227,7 +227,7 @@ describe('ChangelogService', () => {
     expect(n.error?.kind).toBe('network');
   });
 
-  it('permintaan bersamaan berbagi satu fetch', async () => {
+  it('concurrent requests share one fetch', async () => {
     const gh = fakeGithub([json([rel('v0.2.0')])]);
     const s = new ChangelogService({ fetch: gh.fetch });
     await Promise.all([s.get('stable'), s.get('nightly'), s.get('stable')]);
@@ -240,12 +240,12 @@ describe('GET /viewer/changelog', () => {
     const a = Fastify();
     const gh = fakeGithub([json([rel('v0.2.0'), rel('nightly-202612010139')]), json([rel('v0.2.1')])]);
     registerChangelogRoutes(a, { service: new ChangelogService({ fetch: gh.fetch }) });
-    // Pola handler error daemon: LakarError → 400 SCHEMA_INVALID.
+    // Daemon error handler pattern: LakarError → 400 SCHEMA_INVALID.
     a.setErrorHandler((err, _req, reply) => reply.code(400).send({ ok: false, error: { code: (err as { code?: string }).code, message: (err as Error).message } }));
     return { a, gh };
   };
 
-  it('channel default stable; nightly; refresh=1 memaksa ambil ulang', async () => {
+  it('channel defaults to stable; nightly; refresh=1 forces a refetch', async () => {
     const { a, gh } = app();
     const res = await a.inject({ method: 'GET', url: '/viewer/changelog' });
     expect(res.statusCode).toBe(200);
@@ -256,7 +256,7 @@ describe('GET /viewer/changelog', () => {
     await a.close();
   });
 
-  it('channel tidak dikenal → 400 SCHEMA_INVALID', async () => {
+  it('unknown channel → 400 SCHEMA_INVALID', async () => {
     const { a } = app();
     const res = await a.inject({ method: 'GET', url: '/viewer/changelog?channel=beta' });
     expect(res.statusCode).toBe(400);

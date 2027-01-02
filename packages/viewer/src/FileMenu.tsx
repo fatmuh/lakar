@@ -1,7 +1,7 @@
-// Context menu kartu file (desain 02 "Dashboard — Context Menu") + dialog Rename dan konfirmasi Delete
+// File card context menu (design 02 "Dashboard — Context Menu") + Rename dialog and Delete confirmation
 // ("Dashboard — Delete Confirm"). Recents/Files: Open, Open in new tab, Rename, Duplicate, Copy link, Move to Archive, Delete.
-// "Open in new tab" (aplikasi 7) menambah tab title bar tanpa berpindah halaman.
-// "Move to…" (aplikasi 10) di antara Copy link dan Move to Archive: dialog pilih "Files" (root) atau folder.
+// "Open in new tab" (app 7) adds a title bar tab without switching pages.
+// "Move to…" (app 10) between Copy link and Move to Archive: dialog to pick "Files" (root) or a folder.
 // Archive: Unarchive, Delete.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { api, errorText, type Folder } from './api';
@@ -17,8 +17,8 @@ import { MoveToTeamDialog } from './Teams';
 import { canEditTeam, useTeams } from './teamList';
 
 /**
- * Tautan Copy link: workspace cloud (status terakhir yang diketahui) → origin halaman ini (`https://app.lakar.dev/…`);
- * selain itu / status belum diketahui → tautan lakard lokal lama. Dibaca saat klik, bukan saat render.
+ * Copy link URL: cloud workspace (last known status) → this page's origin (`https://app.lakar.dev/…`);
+ * otherwise / status unknown → the old local lakard link. Read on click, not on render.
  */
 function fileLink(port: number | undefined, slug: string): string {
   return knownCloudStatus()?.cloud ? cloudDocLink(location.origin, slug) : docLink(port ?? (Number(location.port) || 7466), slug);
@@ -30,8 +30,8 @@ export type FileAction = 'rename' | 'delete' | 'duplicate' | 'archive';
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 /**
- * Pintasan kartu/baris file (dipegang tautan judul): label menu, nilai `aria-keyshortcuts`, dan tooltip. Ctrl D di
- * macOS = ⌘D (Dashboard menerima keduanya).
+ * File card/row shortcuts (held by the title link): menu label, `aria-keyshortcuts` value, and tooltip. Ctrl D on
+ * macOS = ⌘D (the Dashboard accepts both).
  */
 export const SHORTCUT = {
   rename: { label: 'F2', aria: 'F2' },
@@ -45,14 +45,14 @@ export const SHORTCUT = {
   archived: { aria: 'Delete Shift+F10', title: 'Actions (Enter) · Delete (Del)' },
 } as const;
 
-/** `icon` kosong → ruang kosong selebar ikon; `checked` → ikon centang + `menuitemradio`. `keys` = `aria-keyshortcuts`. */
-/** `heading` = judul bagian di atas item; `key` = kunci React bila label bisa kembar (mis. nama layer). */
+/** `icon` empty → blank space as wide as an icon; `checked` → check icon + `menuitemradio`. `keys` = `aria-keyshortcuts`. */
+/** `heading` = section title above the item; `key` = React key when labels may repeat (e.g. layer names). */
 export type Item = { label: string; key?: string; heading?: string; icon?: IconName; shortcut?: string; keys?: string; checked?: boolean; danger?: boolean; separator?: boolean; disabled?: boolean; title?: string; run: () => void };
 
-export function Menu({ x, y, items, onClose, up, compact }: { x: number; y: number; items: Item[]; onClose: () => void; /** `up` = jangkar tepi bawah di `y` (menu membuka ke atas, mis. toolbar di bawah kanvas). */ up?: boolean; /** Varian ringkas (menu judul file di editor): huruf dan baris lebih kecil. */ compact?: boolean }) {
+export function Menu({ x, y, items, onClose, up, compact }: { x: number; y: number; items: Item[]; onClose: () => void; /** `up` = anchor the bottom edge at `y` (the menu opens upward, e.g. a toolbar under the canvas). */ up?: boolean; /** Compact variant (file title menu in the editor): smaller text and rows. */ compact?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number }>(() => (up ? { left: x, bottom: window.innerHeight - y } : { left: x, top: y }));
-  // Menu ditutup → fokus kembali ke pemicu (tautan kartu, tombol "…") bila masih ada.
+  // Menu closed → focus returns to the trigger (card link, "…" button) if still there.
   useLayoutEffect(() => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     return () => {
@@ -64,7 +64,7 @@ export function Menu({ x, y, items, onClose, up, compact }: { x: number; y: numb
     if (!el) return;
     const r = el.getBoundingClientRect();
     const left = Math.max(8, Math.min(x, window.innerWidth - r.width - 8));
-    // `up`: menu tumbuh ke atas dari jangkar `y`, diklem supaya tepi atasnya tetap ≥ 8px dari atas jendela.
+    // `up`: the menu grows upward from anchor `y`, clamped so its top stays ≥ 8px from the window top.
     setPos(up ? { left, bottom: Math.max(8, Math.min(window.innerHeight - y, window.innerHeight - r.height - 8)) } : { left, top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
     (el.querySelector<HTMLElement>('[aria-checked=true]') ?? el.querySelector<HTMLElement>('.menu-item:not(:disabled)'))?.focus();
   }, [x, y, up]);
@@ -133,9 +133,9 @@ export function Menu({ x, y, items, onClose, up, compact }: { x: number; y: numb
   );
 }
 
-/** `taken`: slug aktif + arsip yang sudah dimuat; bentrok ditolak sebelum dikirim (daemon tetap memeriksa). */
+/** `taken`: loaded active + archived slugs; clashes are rejected before sending (the daemon still checks). */
 function RenameDialog({ slug, taken, onClose }: { slug: string; taken: ReadonlySet<string>; onClose: () => void }) {
-  // Nama tampilan case-sensitive (mis. "My Landing"); slug hanya untuk alamat file.
+  // Case-sensitive display name (e.g. "My Landing"); the slug is only the file address.
   const current = useDocName(slug);
   const [name, setName] = useState(current);
   const [busy, setBusy] = useState(false);
@@ -241,7 +241,7 @@ function DeleteDialog({ slug, archived, onClose }: { slug: string; archived: boo
         </div>
       )}
       <div className="modal-buttons">
-        {/* Fokus awal di Cancel: Enter tidak langsung menghapus permanen. */}
+        {/* Initial focus on Cancel: Enter does not delete permanently right away. */}
         <button type="button" data-autofocus className="btn" onClick={onClose}>
           Cancel
         </button>
@@ -254,8 +254,8 @@ function DeleteDialog({ slug, archived, onClose }: { slug: string; archived: boo
 }
 
 /**
- * Menu + dialog untuk satu file. `target` dari klik kanan / tombol "…"; `dialog` langsung membuka Rename/Delete
- * (pintasan F2/Del di kartu). Error aksi tanpa dialog (duplicate, archive, …) dilaporkan lewat `onError`.
+ * Menu + dialogs for one file. `target` from right-click / "…" button; `dialog` opens Rename/Delete directly
+ * (F2/Del shortcuts on the card). Errors of actions without a dialog (duplicate, archive, …) are reported through `onError`.
  */
 export function FileMenu({
   target,
@@ -273,20 +273,20 @@ export function FileMenu({
   target: MenuTarget;
   dialog?: 'rename' | 'delete';
   archived: boolean;
-  /** Dokumen remote room `@lakar/sync` (collab story 5): operasi file lokal (rename/dst.) tidak berlaku → menu ringkas + Leave room. */
+  /** A remote `@lakar/sync` room document (collab story 5): local file operations (rename etc.) do not apply → short menu + Leave room. */
   remote?: boolean;
   port: number | undefined;
-  /** Slug terpakai (aktif + arsip yang dimuat) untuk validasi Rename. */
+  /** Used slugs (loaded active + archived) for Rename validation. */
   taken?: ReadonlySet<string>;
-  /** Folder yang sudah dimuat (halaman Files); tanpa ini dialog "Move to…" memuat sendiri. */
+  /** Loaded folders (Files page); without it the "Move to…" dialog loads them itself. */
   folders?: readonly Folder[];
-  /** Folder file ini saat ini (null = root); dipakai bersama `folders`. */
+  /** This file's current folder (null = root); used together with `folders`. */
   folderOf?: string | null;
   onClose: () => void;
   onError: (message: string) => void;
   /**
-   * Menu judul di editor (paritas Figma): panel Activity dan History dibuka dari sini, bukan tab panel kanan.
-   * `active` = panel yang sedang tampil (dicentang).
+   * Title menu in the editor (Figma parity): the Activity and History panels open from here, not from right panel tabs.
+   * `active` = the panel showing (checked).
    */
   panels?: { active?: 'activity' | 'history' | undefined; onOpen: (panel: 'activity' | 'history') => void } | undefined;
 }) {
@@ -308,7 +308,7 @@ export function FileMenu({
 
   const items: Item[] = remote
     ? [
-        // Room remote (collab story 5): rename/duplicate/archive/move/delete menolak daemon (501) — yang berlaku hanya Leave room.
+        // Remote room (collab story 5): rename/duplicate/archive/move/delete are rejected by the daemon (501) — only Leave room applies.
         {
           label: 'Open',
           icon: 'arrowUpRight',
@@ -327,7 +327,7 @@ export function FileMenu({
             openInNewTab(slug);
           },
         },
-        // File tim: link lokal tidak berguna untuk rekan tim; mereka membukanya dari halaman tim.
+        // Team file: a local link is useless to teammates; they open it from the team page.
         ...(team
           ? [
               {
@@ -404,7 +404,7 @@ export function FileMenu({
         },
       }))
     : [];
-  // Item file pertama sesudah panel diberi pemisah.
+  // The first file item after the panels gets a separator.
   const all = panelItems.length ? [...panelItems, ...items.map((it, i) => (i === 0 ? { ...it, separator: true } : it))] : items;
   return <Menu x={target.x} y={target.y} items={all} onClose={onClose} compact={panels !== undefined} />;
 }

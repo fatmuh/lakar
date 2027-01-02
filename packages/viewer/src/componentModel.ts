@@ -1,19 +1,19 @@
-// Model komponen viewer (epic komponen story 4, desain bagian 08 Components): master dan instance dari dokumen
-// tersimpan (termasuk isi slot), kunci override per alamat (AD-12), props yang di-override per grup panel Design,
-// ringkasan override, op reset, label header, dan target sisip instance. Murni: tanpa DOM dan tanpa IO; semua tulis
-// tetap berupa `DocOp` untuk route ops viewer (AD-7) dengan invers dari core (AD-8).
+// Viewer component model (components epic story 4, design section 08 Components): masters and instances from the stored
+// document (including slot content), override keys per address (AD-12), overridden props per Design panel group,
+// override summary, reset ops, header labels, and instance insert targets. Pure: no DOM and no IO; all writes
+// are still `DocOp`s for the viewer ops route (AD-7) with inverses from core (AD-8).
 import { expandedDocumentNodeAt, type DocOp, type LakarDocument } from '@lakar/schema';
 import type { Group } from './designModel.js';
 import { containsPoint, type GeoNode, type Point } from './gesture.js';
 
 export type ComponentKind = 'master' | 'instance';
-/** Tipe data drag kartu Assets → canvas (isi = id master). */
+/** Drag data type of Assets cards → canvas (content = master id). */
 export const COMPONENT_DRAG_TYPE = 'application/x-lakar-component';
 type Raw = Record<string, unknown> & { id: string; name: string; type: string };
 
-/** Master di dokumen (urut dokumen). */
+/** Masters in the document (document order). */
 export type MasterInfo = { id: string; name: string; type: string; boardId: string; boardName: string; pageIndex: number; instances: string[] };
-/** Node tersimpan: tipe, parent tersimpan (isi slot: alamat slot `I/<frameSlot>` bila master punya slot itu), board. */
+/** Stored node: type, stored parent (slot content: slot address `I/<frameSlot>` when the master has that slot), board. */
 export type StoredInfo = { id: string; name: string; type: string; parentId: string | undefined; boardId: string };
 
 export type ComponentInfo = {
@@ -21,29 +21,29 @@ export type ComponentInfo = {
   masters: readonly MasterInfo[];
   /** id master → info. */
   masterById: ReadonlyMap<string, MasterInfo>;
-  /** id instance tersimpan → node instance tersimpan (componentId, overrides, …). */
+  /** stored instance id → stored instance node (componentId, overrides, …). */
   instances: ReadonlyMap<string, Raw>;
-  /** Semua node tersimpan (termasuk isi slot) → info. */
+  /** All stored nodes (including slot content) → info. */
   stored: ReadonlyMap<string, StoredInfo>;
-  /** id board breakpoint tersimpan → node board-nya (metadata `breakpoint`). */
+  /** stored breakpoint board id → its board node (`breakpoint` metadata). */
   breakpoints: ReadonlyMap<string, Raw>;
 };
 
-/** Alamat komposit (`I/…`, AD-12): isi instance hasil ekspansi, bukan node tersimpan. */
+/** Composite address (`I/…`, AD-12): expanded instance content, not a stored node. */
 export const isComposite = (address: string): boolean => address.includes('/');
-/** Instance tersimpan terluar sebuah alamat (segmen pertama). */
+/** Outermost stored instance of an address (first segment). */
 export const instanceRootOf = (address: string): string => address.split('/')[0]!;
 
 /**
- * Escape dengan isi instance terpilih (desain dQRib "Esc to exit instance"): setiap alamat komposit naik ke instance
- * terluarnya, node lain tetap, tanpa duplikat. Tanpa alamat komposit → undefined (Escape biasa: kosongkan seleksi).
+ * Escape with instance content selected (design dQRib "Esc to exit instance"): every composite address goes up to its
+ * outermost instance, other nodes stay, without duplicates. No composite address → undefined (plain Escape: clear the selection).
  */
 export function exitInstanceSelection(selection: readonly string[]): string[] | undefined {
   if (!selection.some(isComposite)) return undefined;
   return [...new Set(selection.map((id) => (isComposite(id) ? instanceRootOf(id) : id)))];
 }
 
-/** Telusuri dokumen tersimpan, termasuk isi slot instance. */
+/** Walk the stored document, including instance slot content. */
 export function componentInfo(doc: LakarDocument): ComponentInfo {
   const kinds = new Map<string, ComponentKind>();
   const masters: MasterInfo[] = [];
@@ -72,7 +72,7 @@ export function componentInfo(doc: LakarDocument): ComponentInfo {
       walk(board, undefined);
     }
   });
-  // Pemetaan slot butuh master; master bisa muncul sesudah instancenya (urut dokumen), jadi dipetakan ulang di sini.
+  // Slot mapping needs the master; a master can appear after its instance (document order), so it is remapped here.
   for (const [id, s] of stored) {
     const p = s.parentId;
     if (p?.startsWith('?slot:')) {
@@ -99,8 +99,8 @@ function masterNode(doc: LakarDocument, id: string | undefined): Raw | undefined
 }
 
 /**
- * Node tersimpan di dalam isi slot instance (langsung atau lebih dalam): POST /inspect (route lama, AD-4) hanya
- * menelusuri children, jadi viewer melewatinya seperti alamat komposit (story 5).
+ * Stored node inside instance slot content (directly or deeper): POST /inspect (old route, AD-4) only
+ * walks children, so the viewer skips it like a composite address (story 5).
  */
 export function inSlotContent(info: ComponentInfo, id: string): boolean {
   for (let p = info.stored.get(id)?.parentId; p; p = info.stored.get(p)?.parentId) {
@@ -109,13 +109,13 @@ export function inSlotContent(info: ComponentInfo, id: string): boolean {
   return false;
 }
 
-/** Kunci override untuk alamat: akar instance = `componentId`, komposit = sisa alamat sesudah instance terluar. */
+/** Override key for an address: instance root = `componentId`, composite = the rest of the address after the outermost instance. */
 export function overrideKey(address: string, componentId: string): string {
   const i = address.indexOf('/');
   return i < 0 ? componentId : address.slice(i + 1);
 }
 
-/** Entri override milik pemilik alamat (instance terluar atau board breakpoint); undefined untuk node biasa. */
+/** Override entry of the address owner (outermost instance or breakpoint board); undefined for ordinary nodes. */
 export function overrideEntry(info: ComponentInfo, address: string): Record<string, unknown> | undefined {
   const root = instanceRootOf(address);
   const bp = info.breakpoints.get(root);
@@ -129,7 +129,7 @@ export function overrideEntry(info: ComponentInfo, address: string): Record<stri
   return overrides[overrideKey(address, inst.componentId as string)] ?? {};
 }
 
-/** Node efektif instance/isi instance/breakpoint (ref token utuh); undefined bila alamat tidak ada/ekspansi gagal. */
+/** Effective node of an instance/instance content/breakpoint (token refs intact); undefined when the address does not exist/expansion fails. */
 export function effectiveNode(doc: LakarDocument, address: string): Raw | undefined {
   try {
     return expandedDocumentNodeAt(doc, address)?.node as unknown as Raw | undefined;
@@ -139,9 +139,9 @@ export function effectiveNode(doc: LakarDocument, address: string): Raw | undefi
 }
 
 /**
- * Sumber target panel Design untuk akar instance atau isi instance (alamat komposit): `stored` = node efektif (edit
- * menjadi override di core), `overrides` = entri override instance terluar. Undefined untuk node tersimpan biasa
- * (pemanggil memakai node tersimpan) atau alamat yang tidak ada.
+ * Design panel target source for an instance root or instance content (composite address): `stored` = effective node (edits
+ * become overrides in core), `overrides` = override entry of the outermost instance. Undefined for ordinary stored nodes
+ * (the caller uses the stored node) or an unknown address.
  */
 export function componentTarget(doc: LakarDocument, info: ComponentInfo, address: string): { stored: Raw; overrides: Record<string, unknown> | undefined } | undefined {
   const breakpointVirtual = isComposite(address) && info.breakpoints.has(instanceRootOf(address));
@@ -150,28 +150,28 @@ export function componentTarget(doc: LakarDocument, info: ComponentInfo, address
   return stored ? { stored, overrides: overrideEntry(info, address) } : undefined;
 }
 
-/** Properti per grup panel Design (override marker). `align` milik Auto layout (frame) dan Typography (teks). */
+/** Properties per Design panel group (override marker). `align` belongs to both Auto layout (frame) and Typography (text). */
 export const GROUP_PROPS: Readonly<Record<Group, readonly string[]>> = {
   position: ['x', 'y', 'position', 'width', 'height', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight', 'rotation', 'gridColumn', 'gridRow'],
   autoLayout: ['layout', 'gap', 'padding', 'align', 'justify', 'gridTemplateColumns', 'gridTemplateRows', 'columnGap', 'rowGap', 'wrap', 'clip', 'scrollY'],
-  typography: ['content', 'family', 'weight', 'style', 'size', 'lineHeight', 'letterSpacing', 'align', 'wrap', 'numeric', 'color'],
+  typography: ['content', 'family', 'weight', 'style', 'size', 'lineHeight', 'letterSpacing', 'align', 'wrap', 'numeric', 'color', 'runs', 'textStroke', 'wrapStyle', 'maxLines', 'indent', 'fallback', 'features', 'variations'],
   icon: ['lib', 'icon', 'version', 'size', 'color', 'strokeWidth', 'filled'],
   appearance: ['radius', 'opacity', 'blend'],
   fill: ['fills', 'fillRule'],
   stroke: ['stroke', 'strokeLinecap', 'strokeLinejoin', 'strokeDasharray', 'strokeMiterlimit', 'svg'],
-  effects: ['blur', 'backdropBlur', 'shadows'],
+  effects: ['blur', 'backdropBlur', 'shadows', 'filters', 'backdropFilters', 'mask', 'clipPath', 'transform'],
 };
 
-/** Target yang membawa entri override (DesignTarget instance/komposit). */
+/** A target carrying an override entry (instance/composite DesignTarget). */
 export type OverrideTarget = { id: string; overrides?: Readonly<Record<string, unknown>> | undefined };
 
-/** Properti grup yang di-override pada salah satu target (urut GROUP_PROPS). */
+/** Group properties overridden on one of the targets (in GROUP_PROPS order). */
 export function groupOverrides(targets: readonly OverrideTarget[], group: Group): string[] {
   const keys = GROUP_PROPS[group];
   return keys.filter((k) => targets.some((t) => t.overrides !== undefined && Object.hasOwn(t.overrides, k)));
 }
 
-/** Reset grup: satu `resetOverride(alamat, props)` per target yang punya override di grup itu. */
+/** Group reset: one `resetOverride(address, props)` per target that has an override in that group. */
 export function resetGroupOps(targets: readonly OverrideTarget[], group: Group): DocOp[] {
   const keys = GROUP_PROPS[group];
   return targets.flatMap((t) => {
@@ -180,16 +180,16 @@ export function resetGroupOps(targets: readonly OverrideTarget[], group: Group):
   });
 }
 
-/** Label marker: "Text overridden" bila satu-satunya properti `content`, selain itu "Overridden". */
+/** Marker label: "Text overridden" when the only property is `content`, otherwise "Overridden". */
 export const markerLabel = (props: readonly string[]): string => (props.length === 1 && props[0] === 'content' ? 'Text overridden' : 'Overridden');
 
-const PROP_LABEL: Record<string, string> = { fills: 'fill', content: 'text', shadows: 'shadow', backdropBlur: 'backdrop blur', lineHeight: 'line height', letterSpacing: 'letter spacing', family: 'font', weight: 'weight' };
+const PROP_LABEL: Record<string, string> = { fills: 'fill', content: 'text', shadows: 'shadow', backdropBlur: 'backdrop blur', lineHeight: 'line height', letterSpacing: 'letter spacing', family: 'font', weight: 'weight', runs: 'text styles', backdropFilters: 'background filters', clipPath: 'clip shape', maxLines: 'max lines', indent: 'first line indent', fallback: 'system letters', wrapStyle: 'line balance', textStroke: 'text outline' };
 const propLabel = (p: string) => PROP_LABEL[p] ?? p.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
- * Ringkasan override instance (desain "2 overrides · Fill, Title text"): jumlah pasangan kunci×properti; akar →
- * "Fill", node lain → "<nama node> <properti>". `nameOf(kunci)` = nama node master pada kunci (undefined = yatim).
+ * Instance override summary (design "2 overrides · Fill, Title text"): number of key×property pairs; root →
+ * "Fill", other nodes → "<node name> <property>". `nameOf(key)` = master node name at the key (undefined = orphan).
  */
 export function overrideSummary(instance: Raw, nameOf: (key: string) => string | undefined): { count: number; text: string } {
   const overrides = (instance.overrides ?? {}) as Record<string, Record<string, unknown>>;
@@ -206,20 +206,20 @@ export function overrideSummary(instance: Raw, nameOf: (key: string) => string |
   return { count, text };
 }
 
-/** Reset all: buang seluruh peta override instance (invers core memulihkannya utuh). */
+/** Reset all: drop the whole instance override map (the core inverse restores it intact). */
 export const resetAllOps = (instanceId: string): DocOp[] => [{ op: 'update', id: instanceId, patch: { overrides: null } }];
 
-/** `N instance(s)` untuk meta Assets dan header master. */
+/** `N instance(s)` for Assets meta and the master header. */
 export const instancesText = (n: number): string => `${n} instance${n === 1 ? '' : 's'}`;
 
-/** Node instance baru untuk op `add`. */
+/** New instance node for an `add` op. */
 export function instanceNode(master: { id: string; name: string }, at?: Point): Record<string, unknown> {
   return { type: 'instance', name: master.name, componentId: master.id, ...(at ? { position: 'absolute', x: Math.round(at.x) + 0, y: Math.round(at.y) + 0 } : {}) };
 }
 
 export type InsertTargetResult = { parentId: string; at?: Point } | { error: string };
 
-/** Kontainer `parentId` sama dengan master atau turunan tersimpannya (siklus komponen). */
+/** Container `parentId` is the same as the master or its stored descendant (component cycle). */
 function insideMaster(info: ComponentInfo, parentId: string, masterId: string): boolean {
   for (let p: string | undefined = parentId; p; ) {
     const id: string = isComposite(p) ? instanceRootOf(p) : p;
@@ -231,8 +231,8 @@ function insideMaster(info: ComponentInfo, parentId: string, masterId: string): 
 const CYCLE = "A component can't contain an instance of itself";
 
 /**
- * Target tombol `+` Assets: board/frame tersimpan primer → node itu; node lain → parent tersimpannya; alamat komposit
- * → parent instance terluar; tanpa seleksi → board pertama halaman (`firstBoard`).
+ * Target of the Assets `+` button: a primary stored board/frame → that node; other nodes → their stored parent; composite
+ * address → the outermost instance's parent; no selection → the page's first board (`firstBoard`).
  */
 export function instanceTarget(info: ComponentInfo, masterId: string, primary: string | undefined, firstBoard: string | undefined): InsertTargetResult {
   let parentId: string | undefined;
@@ -241,7 +241,7 @@ export function instanceTarget(info: ComponentInfo, masterId: string, primary: s
     const s = info.stored.get(id);
     if (s) parentId = !isComposite(primary) && (s.type === 'board' || s.type === 'frame') ? s.id : s.parentId;
   }
-  // Seleksi = master itu sendiri atau isinya (mis. sesudah klik kartu Assets): sisip di samping master, bukan di dalamnya.
+  // Selection = the master itself or its content (e.g. after clicking an Assets card): insert next to the master, not inside.
   if (parentId && insideMaster(info, parentId, masterId)) parentId = info.stored.get(masterId)?.parentId;
   parentId ??= firstBoard;
   if (!parentId) return { error: 'Add a board first, then insert the component' };
@@ -250,8 +250,8 @@ export function instanceTarget(info: ComponentInfo, masterId: string, primary: s
 }
 
 /**
- * Target drop kartu Assets di titik halaman `p`: kontainer tersimpan (board/frame, bukan instance/isi instance)
- * terdalam di bawah kursor. Parent frame `none` → posisi absolut relatif kotak parent.
+ * Drop target of an Assets card at page point `p`: the deepest stored container (board/frame, not instance/instance content)
+ * under the cursor. Parent frame `none` → absolute position relative to the parent box.
  */
 export function dropTarget(info: ComponentInfo, masterId: string, scene: readonly GeoNode[], p: Point): InsertTargetResult {
   let found: GeoNode | undefined;

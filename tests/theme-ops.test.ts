@@ -1,6 +1,6 @@
-// Panel Theme (epic token-tema story 3): op dari themeModel.ts dijalankan lewat `applyOps` core sungguhan (tanpa
-// daemon) supaya batch komposit (hapus token + detach, ganti nama mode) lolos validasi commit, `resolveDocument`
-// memberi nilai yang diharapkan di setiap board (mode efektif), dan inversnya (AD-8) mengembalikan dokumen persis.
+// Theme panel (epic token-tema story 3): the ops from themeModel.ts run through the real core `applyOps` (no
+// daemon), so composite batches (delete token + detach, rename mode) pass commit validation, `resolveDocument`
+// gives the expected values on every board (effective mode), and their inverses (AD-8) restore the document exactly.
 import { describe, expect, it } from 'vitest';
 import { resolveDocument, type DocOp, type LakarDocument } from '../packages/schema/src/index.ts';
 import { applyOps, beginTransaction, createDocument } from '../packages/core/src/index.ts';
@@ -12,7 +12,7 @@ const seeded = (seed: number) => {
   return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 0x1_0000_0000);
 };
 
-/** Board B1 (light): rect R (fill + radius tuple + stop gradien ber-token), teks T; board B2 (dark): teks D. */
+/** Board B1 (light): rect R (fill + radius tuple + gradient stop bound to tokens), text T; board B2 (dark): text D. */
 function fixture() {
   const tx = beginTransaction(createDocument(seeded(1)), { sessionId: 's', random: seeded(2) });
   tx.setTokenModes(['light', 'dark']);
@@ -56,7 +56,7 @@ const opsOf = (b: Built): DocOp[] => {
 };
 const head = (d: LakarDocument) => d as unknown as ThemeDoc;
 
-/** Commit `ops`, cek satu rev, lalu terapkan invers dan cek dokumen kembali persis. */
+/** Commit `ops`, check for a single rev, then apply the inverse and check the document is back exactly. */
 function roundTrip(doc: LakarDocument, ops: DocOp[]) {
   const r = run(doc, ops);
   expect(r.doc.rev).toBe(doc.rev + 1);
@@ -65,8 +65,8 @@ function roundTrip(doc: LakarDocument, ops: DocOp[]) {
   return r.doc;
 }
 
-describe('op panel Theme di core', () => {
-  it('ubah nilai token: semua pemakai berubah di dokumen ter-resolve dalam satu rev; undo mengembalikan', () => {
+describe('Theme panel ops in core', () => {
+  it('change a token value: every user changes in the resolved document in one rev; undo restores', () => {
     const { doc, ids } = fixture();
     const next = roundTrip(doc, opsOf(setCellOps(head(doc).tokens, 'colors.accent', 'light', '#ff0000', doc.tokenModes)));
     const res = resolveDocument(next);
@@ -75,7 +75,7 @@ describe('op panel Theme di core', () => {
     expect(find(res, ids.d)!.color).toBe('#60A5FA');
   });
 
-  it('nilai mode dan kosongkan mode', () => {
+  it('mode values and clearing a mode', () => {
     const { doc, ids } = fixture();
     const a = roundTrip(doc, opsOf(setCellOps(head(doc).tokens, 'colors.accent', 'dark', '#00ff00', doc.tokenModes)));
     expect(find(resolveDocument(a), ids.d)!.color).toBe('#00FF00');
@@ -83,7 +83,7 @@ describe('op panel Theme di core', () => {
     expect(find(resolveDocument(b), ids.d)!.color).toBe('#3B82F6');
   });
 
-  it('hapus token: pemakai di-detach ke nilai mode efektif board (tuple, stop, teks), token hilang; undo mengembalikan ref', () => {
+  it("delete a token: users are detached to the value of the board's effective mode (tuple, stop, text), the token is gone; undo restores the refs", () => {
     const { doc, ids } = fixture();
     const next = roundTrip(doc, opsOf(deleteTokenOps(head(doc), 'colors.accent')));
     expect(next.tokens).not.toHaveProperty('colors.accent');
@@ -94,13 +94,13 @@ describe('op panel Theme di core', () => {
     expect(find(radius, ids.r)!.radius).toEqual([12, 0, 0, 0]);
   });
 
-  it('ganti nama token lewat route ops', () => {
+  it('rename a token through the ops route', () => {
     const { doc, ids } = fixture();
     const next = roundTrip(doc, opsOf(renameTokenOps(head(doc).tokens, 'colors.accent', 'colors.brand')));
     expect(find(next, ids.t)!.color).toEqual({ $token: 'colors.brand' });
   });
 
-  it('tambah mode dan ganti nama mode yang dipakai token dan board; undo mengembalikan', () => {
+  it('add a mode and rename a mode used by tokens and boards; undo restores', () => {
     const { doc, ids } = fixture();
     const added = roundTrip(doc, opsOf(addModeOps(head(doc), 'High contrast')));
     expect(added.tokenModes).toEqual(['light', 'dark', 'high-contrast']);
@@ -111,7 +111,7 @@ describe('op panel Theme di core', () => {
     expect(find(resolveDocument(renamed), ids.d)!.color).toBe('#60A5FA');
   });
 
-  it('themeMode board: Dark lalu kembali ke mode pertama (hapus); nilai resolve mengikuti', () => {
+  it('board themeMode: Dark then back to the first mode (removed); resolved values follow', () => {
     const { doc, ids } = fixture();
     const board = (d: LakarDocument): DesignTarget => ({ id: ids.b1, type: 'board', name: 'Light', stored: find(d, ids.b1)!, resolved: {}, parentLayout: undefined });
     const dark = roundTrip(doc, themeModeOps([board(doc)], 'dark', doc.tokenModes!));

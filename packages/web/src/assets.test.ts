@@ -1,5 +1,5 @@
-// Aset statis web client: render-deps dari manifest font + glyph JSON, dan pencarian ikon yang urutannya
-// sama dengan IconCatalog.search lakard (indeks dari IconCatalog.index, seperti build-assets.mjs).
+// Static assets of the web client: render-deps from the font manifest + glyph JSON, and icon search ordered
+// like lakard's IconCatalog.search (index from IconCatalog.index, like build-assets.mjs).
 import { describe, expect, it } from 'vitest';
 import { IconCatalog } from '@lakar/icons';
 import { WebAssets, parseFontKey, parseIconKey, searchEntries } from './assets.ts';
@@ -18,7 +18,7 @@ function fakeFetch(files: Record<string, unknown>) {
 }
 
 describe('WebAssets', () => {
-  it('parse kunci font/ikon seperti render-deps daemon', () => {
+  it('parses font/icon keys like the daemon\'s render-deps', () => {
     expect(parseFontKey('Plus Jakarta Sans:600:italic')).toEqual({ family: 'Plus Jakarta Sans', weight: 600, style: 'italic' });
     expect(parseFontKey('Inter:abc:normal')).toBeUndefined();
     expect(parseIconKey('lucide/house')).toEqual({ lib: 'lucide', icon: 'house' });
@@ -26,7 +26,7 @@ describe('WebAssets', () => {
     expect(parseIconKey('nope/house')).toBeUndefined();
   });
 
-  it('renderDeps: face per subset, alias lucide → glyph kanonik bernama alias, yang tak dikenal → missing', async () => {
+  it('renderDeps: face per subset, lucide alias → canonical glyph under the alias name, unknown → missing', async () => {
     const glyph = { lib: 'lucide', icon: 'house', viewBox: [0, 0, 24, 24], kind: 'stroke', nodes: [['path', { d: 'M0 0' }]] };
     const { f, calls } = fakeFetch({ '/fonts/manifest.json': manifest, '/icons/aliases.json': { lucide: { home: 'house' } }, '/icons/lucide/house.json': glyph });
     const a = new WebAssets('', f);
@@ -36,18 +36,18 @@ describe('WebAssets', () => {
     expect(deps.missing.fonts).toEqual(['Inter:300:normal', 'Nope:400:normal']);
     expect(deps.icons.map((g) => g.icon)).toEqual(['home', 'house']);
     expect(deps.missing.icons).toEqual(['lucide/zzz']);
-    // Manifest dan alias dimuat sekali; glyph di-cache per kunci.
+    // Manifest and aliases are loaded once; glyphs are cached per key.
     await a.renderDeps(['Inter:400:normal'], ['lucide/home']);
     expect(calls.filter((c) => c === '/fonts/manifest.json')).toHaveLength(1);
     expect(calls.filter((c) => c === '/icons/lucide/house.json')).toHaveLength(2);
   });
 
-  it('families: bentuk GET /viewer/fonts', async () => {
+  it('families: shape of GET /viewer/fonts', async () => {
     const { f } = fakeFetch({ '/fonts/manifest.json': manifest });
     expect(await new WebAssets('', f).families()).toEqual([{ family: 'Inter', weights: [400, 700], styles: ['normal', 'italic'] }]);
   });
 
-  it('searchEntries: urutan sama dengan IconCatalog.search', () => {
+  it('searchEntries: same order as IconCatalog.search', () => {
     const cat = IconCatalog.load();
     const index = cat.index();
     for (const q of ['home', 'arrow right', 'github', 'chev', 'user plus', 'heart']) {

@@ -1,41 +1,41 @@
-// Ambang kontras LC-04 bersama untuk check dan deskripsi MCP. Tanpa IO.
-// Sumber = DESIGN.md "Ambang kontras (WCAG 2.2 AA)" dan baris LC-04 Lampiran A; kesesuaiannya dijaga
-// `tests/contrast-rules.test.ts`. Aturan check mengimpor angka dari sini, tidak menyalinnya.
+// Shared LC-04 contrast thresholds for check and the MCP descriptions. No IO.
+// Source = DESIGN.md contrast thresholds (WCAG 2.2 AA) and the LC-04 row of Appendix A; `tests/contrast-rules.test.ts`
+// keeps them in step. The check rules import the numbers from here, they do not copy them.
 
-/** Rasio kontras minimum WCAG 2 per jenis elemen. */
+/** Minimum WCAG 2 contrast ratio per element kind. */
 export const CONTRAST_MIN = {
-  /** Teks biasa. */
+  /** Normal text. */
   text: 4.5,
-  /** Teks besar (`isLargeText`). */
+  /** Large text (`isLargeText`). */
   large: 3,
-  /** Batas kontrol (`CONTROL_PREFIXES`) dan ikon tanpa label teks. */
+  /** Control borders (`CONTROL_PREFIXES`) and icons without a text label. */
   nonText: 3,
-  /** Layer bernama tepat `Placeholder`, berapa pun ukurannya. */
+  /** Layers named exactly `Placeholder`, whatever their size. */
   placeholder: 4.5,
 } as const;
 
-/** Teks besar: ≥ `size` px, atau ≥ `boldSize` px dengan berat ≥ `boldWeight` (WCAG 18pt / 14pt tebal). */
+/** Large text: ≥ `size` px, or ≥ `boldSize` px with weight ≥ `boldWeight` (WCAG 18pt / 14pt bold). */
 export const LARGE_TEXT = { size: 24, boldSize: 18.66, boldWeight: 700 } as const;
 
-/** Berat default teks bila tidak diisi. */
+/** Default text weight when unset. */
 export const DEFAULT_TEXT_WEIGHT = 400;
 
-/** Scrim: fill solid dengan alpha warna × opacity jalur ≥ nilai ini, di antara foto/gradien/efek dan teks. */
+/** Scrim: a solid fill with color alpha × path opacity ≥ this value, between a photo/gradient/effect and the text. */
 export const SCRIM_MIN_ALPHA = 0.5;
 
-/** Kontrol yang batasnya harus ≥ `CONTRAST_MIN.nonText` terhadap latar. */
+/** Controls whose border must be ≥ `CONTRAST_MIN.nonText` against the background. */
 export const CONTROL_PREFIXES = ['Input /', 'Radio /', 'Checkbox /'] as const;
 
-/** Deretan ikon (mis. bintang rating) berlabel oleh teks nilai bersebelahan: berangka, panjang ≤ nilai ini (karakter). */
+/** A row of icons (e.g. rating stars) labeled by adjacent value text: has a digit, length ≤ this value (characters). */
 export const ICON_GROUP_LABEL_MAX = 40;
 
-/** Nama layer placeholder (selalu `CONTRAST_MIN.placeholder`). */
+/** Placeholder layer name (always `CONTRAST_MIN.placeholder`). */
 export const PLACEHOLDER_LAYER = 'Placeholder';
 
-/** Teks besar menurut `LARGE_TEXT`. */
+/** Large text according to `LARGE_TEXT`. */
 export const isLargeText = (t: { size: number; weight?: number | undefined }): boolean =>
   t.size >= LARGE_TEXT.size || (t.size >= LARGE_TEXT.boldSize && (t.weight ?? DEFAULT_TEXT_WEIGHT) >= LARGE_TEXT.boldWeight);
 
-/** Minimum kontras untuk satu teks (placeholder → 4.5 berapa pun ukurannya). */
+/** Minimum contrast for one text (placeholder → 4.5 whatever the size). */
 export const textContrastMin = (t: { name: string; size: number; weight?: number | undefined }): number =>
   t.name === PLACEHOLDER_LAYER ? CONTRAST_MIN.placeholder : isLargeText(t) ? CONTRAST_MIN.large : CONTRAST_MIN.text;

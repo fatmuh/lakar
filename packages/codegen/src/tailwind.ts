@@ -1,7 +1,7 @@
-// Deklarasi CSS → kelas Tailwind v4. Utilitas hanya dipakai bila menghasilkan properti dan nilai yang persis sama
-// (kata kunci, atau nilai arbitrer `prefix-[v]`); selain itu properti arbitrer `[prop:v]`. Murni.
+// CSS declaration → Tailwind v4 class. A utility is only used when it yields exactly the same property and value
+// (keyword, or arbitrary value `prefix-[v]`); otherwise the arbitrary property `[prop:v]`. Pure.
 
-/** Utilitas kata kunci: properti → nilai → kelas. */
+/** Keyword utilities: property → value → class. */
 const KEYWORD: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   position: { absolute: 'absolute', relative: 'relative' },
   display: { flex: 'flex', grid: 'grid', block: 'block' },
@@ -27,7 +27,7 @@ const KEYWORD: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   ),
 };
 
-/** Utilitas nilai arbitrer: properti → prefiks (+ petunjuk tipe untuk nilai `var()` pada utilitas ambigu). */
+/** Arbitrary value utilities: property → prefix (+ type hint for `var()` values on ambiguous utilities). */
 const ARBITRARY: Readonly<Record<string, readonly [prefix: string, hint?: 'color' | 'length']>> = {
   width: ['w'],
   height: ['h'],
@@ -59,10 +59,10 @@ const ARBITRARY: Readonly<Record<string, readonly [prefix: string, hint?: 'color
   'letter-spacing': ['tracking'],
 };
 
-/** Nilai arbitrer Tailwind: `_` → `\_`, spasi → `_`, kutip ganda → kutip tunggal (aman di atribut JSX). */
+/** Tailwind arbitrary value: `_` → `\_`, space → `_`, double quote → single quote (safe in JSX attributes). */
 export const arbitraryValue = (v: string): string => v.replace(/_/g, '\\_').replace(/\s+/g, '_').replace(/"/g, "'");
 
-/** Satu deklarasi → satu kelas Tailwind v4. */
+/** One declaration → one Tailwind v4 class. */
 export function declToTailwind(prop: string, value: string): string {
   const kw = KEYWORD[prop]?.[value];
   if (kw) return kw;
@@ -72,11 +72,12 @@ export function declToTailwind(prop: string, value: string): string {
     const [prefix, hint] = arb;
     return `${prefix}-[${hint && value.startsWith('var(') ? `${hint}:` : ''}${arbitraryValue(value)}]`;
   }
-  return `[${prop}:${arbitraryValue(value)}]`;
+  // Tailwind sorts `background-clip` before the `background` shorthand, which would reset it (gradient text, v26).
+  return `[${prop}:${arbitraryValue(value)}]${prop.endsWith('background-clip') ? '!' : ''}`;
 }
 
 /**
- * Deklarasi yang ditulis ke prop `style` React di target Tailwind: url() data/aset, dan nilai berkutip tunggal atau
- * berkarakter `&{}<>`, backtick, atau `$` (tidak bisa ditulis sebagai kelas arbitrer di atribut JSX polos tanpa merusak nilai/pemindai, atau di dalam template `String.raw` pada ekspresi kelas).
+ * Declarations written to the React `style` prop on the Tailwind target: data/asset url(), and values with a single quote or
+ * with `&{}<>`, backtick, or `$` characters (they cannot be an arbitrary class in a plain JSX attribute without breaking the value/scanner, or inside the `String.raw` template of a class expression).
  */
 export const needsInlineStyle = (value: string): boolean => /url\(|['&{}<>`$]/.test(value);

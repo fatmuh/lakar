@@ -1,5 +1,5 @@
-// Kelola file dari aplikasi (aplikasi 1): POST /viewer/docs, rename, duplicate, archive/unarchive, DELETE, GET /viewer/archive.
-// Seluruh matriks I/O spec; RenderPort palsu (execute butuh check board tersentuh).
+// File management from the app (app 1): POST /viewer/docs, rename, duplicate, archive/unarchive, DELETE, GET /viewer/archive.
+// The whole spec I/O matrix; fake RenderPort (execute needs to check the boards it touches).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -74,14 +74,14 @@ async function setup() {
 const BOARD = `add(null,{type:'board',name:'Extra',x:2000,y:0,width:390,height:844,screen:'mobile'})`;
 
 describe('slugify / withSuffix', () => {
-  it('nama → kebab-case; diakritik dibuang; kosong bila tidak ada huruf/angka', () => {
+  it('name → kebab-case; diacritics removed; empty when there are no letters/digits', () => {
     expect(slugify('My Landing')).toBe('my-landing');
     expect(slugify('  Café — Menu 2  ')).toBe('cafe-menu-2');
     expect(slugify('--a__b--')).toBe('a-b');
     expect(slugify('!!!')).toBe('');
     expect(slugify('x'.repeat(80))).toHaveLength(64);
   });
-  it('sufiks -n tetap ≤ 64 karakter', () => {
+  it('the -n suffix stays ≤ 64 characters', () => {
     expect(withSuffix('a', 1)).toBe('a');
     expect(withSuffix('a', 2)).toBe('a-2');
     expect(withSuffix('x'.repeat(64), 12)).toBe(`${'x'.repeat(61)}-12`);
@@ -89,7 +89,7 @@ describe('slugify / withSuffix', () => {
 });
 
 describe('POST /viewer/docs (New file)', () => {
-  it('My Landing + desktop → my-landing rev 1; file + riwayat "Created file"; board 1440×900 landing berfill putih', async () => {
+  it('My Landing + desktop → my-landing rev 1; file + "Created file" history; 1440×900 landing board with white fill', async () => {
     const t = await setup();
     const r = await t.post('/viewer/docs', { name: 'My Landing', board: { preset: 'desktop' } });
     expect(r.statusCode).toBe(200);
@@ -103,7 +103,7 @@ describe('POST /viewer/docs (New file)', () => {
     expect(h).toHaveLength(1);
     expect(h[0]).toMatchObject({ rev: 1, description: 'Created file', sessionId: 'lakar-viewer' });
     expect(await t.listed()).toEqual(['my-landing']);
-    // Riwayat viewer: entri aplikasi dikenali sebagai lakar-viewer.
+    // Viewer history: app entries are recognised as lakar-viewer.
     const vh = (await t.get('/viewer/docs/my-landing/history')).json().data.entries;
     expect(vh[0]).toMatchObject({ rev: 1, description: 'Created file', client: 'lakar-viewer' });
   });
@@ -119,7 +119,7 @@ describe('POST /viewer/docs (New file)', () => {
     expect(doc.pages[0].children[0]).toMatchObject(expected);
   });
 
-  it('blank → rev 1 dengan satu halaman tanpa board; riwayat dan ringkasan tetap ada', async () => {
+  it('blank → rev 1 with one page and no board; history and summary still exist', async () => {
     const t = await setup();
     const r = await t.post('/viewer/docs', { name: 'Blank Canvas', board: { preset: 'blank' } });
     expect(r.statusCode, r.body).toBe(200);
@@ -135,7 +135,7 @@ describe('POST /viewer/docs (New file)', () => {
     expect(summary).toMatchObject({ slug: 'blank-canvas', rev: 1, boardCount: 0, firstBoardId: null });
   });
 
-  it('board dihilangkan → tetap desktop (kompatibilitas klien lama)', async () => {
+  it('board omitted → still desktop (old client compatibility)', async () => {
     const t = await setup();
     const r = await t.post('/viewer/docs', { name: 'Legacy Default' });
     expect(r.statusCode, r.body).toBe(200);
@@ -143,14 +143,14 @@ describe('POST /viewer/docs (New file)', () => {
     expect(doc.pages[0].children[0]).toMatchObject({ type: 'board', name: 'Desktop', width: 1440, height: 900 });
   });
 
-  it('nama bentrok → -2, -3 (termasuk slug yang hanya ada di memori agen)', async () => {
+  it('name clash → -2, -3 (including slugs that only exist in agent memory)', async () => {
     const t = await setup();
     expect((await t.create('My Landing')).slug).toBe('my-landing');
     expect((await t.create('my landing')).slug).toBe('my-landing-2');
     expect((await t.create('MY-LANDING')).slug).toBe('my-landing-3');
   });
 
-  it('nama tidak valid / body salah → 400 SCHEMA_INVALID, file tidak dibuat', async () => {
+  it('invalid name / bad body → 400 SCHEMA_INVALID, no file created', async () => {
     const t = await setup();
     for (const body of [
       { name: '!!!' },
@@ -169,17 +169,17 @@ describe('POST /viewer/docs (New file)', () => {
     expect(existsSync(t.docsDir) ? await t.listed() : []).toEqual([]);
   });
 
-  it('riwayat yatim di slug baru dibuang (tidak tercampur)', async () => {
+  it('orphaned history on a new slug is discarded (not mixed in)', async () => {
     const t = await setup();
     await t.create('seed');
-    await writeFile(t.histFile('ghost'), `${JSON.stringify({ rev: 1, sessionId: 'x', description: 'lama', opsSummary: 'add×1', at: 'x' })}\n`);
+    await writeFile(t.histFile('ghost'), `${JSON.stringify({ rev: 1, sessionId: 'x', description: 'old', opsSummary: 'add×1', at: 'x' })}\n`);
     await t.create('ghost');
     expect((await t.history('ghost')).map((e) => e.description)).toEqual(['Created file']);
   });
 });
 
 describe('rename', () => {
-  it('sesi agen aktif di a, rename a→b: sesi pindah ke b, execute berikut menulis ke b; file + riwayat pindah', async () => {
+  it('agent session active on a, rename a→b: session moves to b, the next execute writes to b; file + history move', async () => {
     const t = await setup();
     await t.create('alpha');
     const s = await t.session();
@@ -191,7 +191,7 @@ describe('rename', () => {
     expect(existsSync(t.histFile('alpha'))).toBe(false);
     expect(await t.listed()).toEqual(['beta']);
     expect(t.sessions.byId(s)!.activeSlug).toBe('beta');
-    const ex = await t.post('/execute', { code: BOARD, description: 'tambah board ekstra mobile' }, s);
+    const ex = await t.post('/execute', { code: BOARD, description: 'add an extra mobile board' }, s);
     expect(ex.statusCode, ex.body).toBe(200);
     expect(ex.json().data.rev).toBe(2);
     const doc = JSON.parse(await readFile(t.docFile('beta'), 'utf8'));
@@ -200,7 +200,7 @@ describe('rename', () => {
     expect((await t.history('beta')).map((e) => e.rev)).toEqual([1, 2]);
   });
 
-  it('target sudah ada → 409 CONFLICT; slug tidak ada → 404; nama tidak valid → 400; nama sama → no-op', async () => {
+  it('target exists → 409 CONFLICT; missing slug → 404; invalid name → 400; same name → no-op', async () => {
     const t = await setup();
     await t.create('a');
     await t.create('b');
@@ -215,7 +215,7 @@ describe('rename', () => {
 });
 
 describe('delete', () => {
-  it('sesi agen aktif di a: file + riwayat hilang; execute → NO_ACTIVE_DOC dan tidak menghidupkan file lagi', async () => {
+  it('agent session active on a: file + history gone; execute → NO_ACTIVE_DOC and does not bring the file back', async () => {
     const t = await setup();
     await t.create('a');
     const s = await t.session();
@@ -225,14 +225,14 @@ describe('delete', () => {
     expect(r.json().data).toEqual({ slug: 'a', deleted: true, sharesRevoked: 0 });
     expect(existsSync(t.docFile('a'))).toBe(false);
     expect(existsSync(t.histFile('a'))).toBe(false);
-    const ex = await t.post('/execute', { code: BOARD, description: 'tambah board ekstra mobile' }, s);
+    const ex = await t.post('/execute', { code: BOARD, description: 'add an extra mobile board' }, s);
     expect(ex.statusCode).toBe(409);
     expect(ex.json().error.code).toBe('NO_ACTIVE_DOC');
     expect(existsSync(t.docFile('a'))).toBe(false);
     expect(await t.listed()).toEqual([]);
   });
 
-  it('slug tidak ada → 404; slug tidak valid → 400', async () => {
+  it('missing slug → 404; invalid slug → 400', async () => {
     const t = await setup();
     expect((await t.del('/viewer/docs/nope')).statusCode).toBe(404);
     expect((await t.del('/viewer/docs/Bad%20Slug')).statusCode).toBe(400);
@@ -240,7 +240,7 @@ describe('delete', () => {
 });
 
 describe('archive / unarchive', () => {
-  it('a pindah ke archive (hilang dari daftar, muncul di arsip) lalu kembali; sesi agen dikosongkan', async () => {
+  it('a moves to the archive (gone from the list, shown in the archive) and back; agent session is cleared', async () => {
     const t = await setup();
     await t.create('a');
     await t.create('keep');
@@ -252,7 +252,7 @@ describe('archive / unarchive', () => {
     expect(existsSync(t.docFile('a', t.archiveDir))).toBe(true);
     expect(existsSync(t.histFile('a', t.archiveDir))).toBe(true);
     expect(t.sessions.byId(s)!.activeSlug).toBeUndefined();
-    expect((await t.post('/execute', { code: BOARD, description: 'tambah board ekstra mobile' }, s)).json().error.code).toBe('NO_ACTIVE_DOC');
+    expect((await t.post('/execute', { code: BOARD, description: 'add an extra mobile board' }, s)).json().error.code).toBe('NO_ACTIVE_DOC');
     expect(existsSync(t.docFile('a'))).toBe(false);
 
     expect((await t.post('/viewer/docs/a/unarchive')).statusCode).toBe(200);
@@ -261,11 +261,11 @@ describe('archive / unarchive', () => {
     expect((await t.history('a')).map((e) => e.description)).toEqual(['Created file']);
   });
 
-  it('bentrok nama saat unarchive → 409; arsip berisi slug sama → 409; tidak ada → 404', async () => {
+  it('name clash on unarchive → 409; archive holds the same slug → 409; missing → 404', async () => {
     const t = await setup();
     await t.create('a');
     await t.post('/viewer/docs/a/archive');
-    // New file tidak lagi memakai slug arsip (jadi a-2); bentrok tetap mungkin lewat open_doc agen.
+    // New file no longer reuses an archived slug (so a-2); a clash is still possible via the agent's open_doc.
     expect((await t.create('a')).slug).toBe('a-2');
     const s = await t.session();
     expect((await t.post('/docs/open', { slug: 'a' }, s)).statusCode).toBe(200);
@@ -277,7 +277,7 @@ describe('archive / unarchive', () => {
     expect((await t.post('/viewer/docs/zz/unarchive')).statusCode).toBe(404);
   });
 
-  it('DELETE ?archived=true menghapus dari arsip saja', async () => {
+  it('DELETE ?archived=true deletes from the archive only', async () => {
     const t = await setup();
     await t.create('a');
     await t.post('/viewer/docs/a/archive');
@@ -287,14 +287,14 @@ describe('archive / unarchive', () => {
     expect(existsSync(t.histFile('a', t.archiveDir))).toBe(false);
   });
 
-  it('GET /viewer/archive tanpa direktori arsip → []', async () => {
+  it('GET /viewer/archive without an archive directory → []', async () => {
     const t = await setup();
     expect((await t.get('/viewer/archive')).json()).toEqual({ ok: true, data: { docs: [] } });
   });
 });
 
 describe('duplicate', () => {
-  it('a → a-copy lalu a-copy-2: id dokumen baru, rev 0, riwayat baru "Duplicated from a"', async () => {
+  it('a → a-copy then a-copy-2: new document id, rev 0, new history "Duplicated from a"', async () => {
     const t = await setup();
     await t.create('a');
     const r = await t.post('/viewer/docs/a/duplicate');
@@ -308,16 +308,16 @@ describe('duplicate', () => {
     expect(copy.pages).toEqual(src.pages);
     expect(await t.history('a-copy')).toEqual([expect.objectContaining({ rev: 0, description: 'Duplicated from a', sessionId: 'lakar-viewer' })]);
     expect(await t.listed()).toEqual(['a', 'a-copy', 'a-copy-2']);
-    // Salinan bisa dibuka dan diedit agen.
+    // The copy can be opened and edited by the agent.
     const s = await t.session();
     expect((await t.post('/docs/open', { slug: 'a-copy' }, s)).json().data).toMatchObject({ rev: 0, created: false });
-    expect((await t.post('/execute', { code: BOARD, description: 'tambah board ekstra mobile' }, s)).json().data.rev).toBe(1);
+    expect((await t.post('/execute', { code: BOARD, description: 'add an extra mobile board' }, s)).json().data.rev).toBe(1);
     expect((await t.post('/viewer/docs/nope/duplicate')).statusCode).toBe(404);
   });
 });
 
-describe('route lama tidak berubah', () => {
-  it('/docs/open slug baru tetap membuat dokumen kosong rev 0', async () => {
+describe('old routes unchanged', () => {
+  it('/docs/open with a new slug still creates an empty rev 0 document', async () => {
     const t = await setup();
     const s = await t.session();
     expect((await t.post('/docs/open', { slug: 'fresh' }, s)).json().data).toMatchObject({ slug: 'fresh', rev: 0, created: true });
@@ -325,7 +325,7 @@ describe('route lama tidak berubah', () => {
 });
 
 describe('POST /viewer/docs/:slug/export (aplikasi 2)', () => {
-  /** PNG tiruan: signature + IHDR berukuran board × scale (cukup untuk readPngSize). */
+  /** Fake PNG: signature + IHDR sized board × scale (enough for readPngSize). */
   const pngOf = (width: number, height: number): Uint8Array => {
     const b = Buffer.alloc(33);
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(b, 0);
@@ -350,7 +350,7 @@ describe('POST /viewer/docs/:slug/export (aplikasi 2)', () => {
     const dataDir = await mkdtemp(join(root, 'export-'));
     const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render });
     const post = (url: string, payload?: unknown) => app.inject({ method: 'POST', url, ...(payload !== undefined ? { payload: payload as object } : {}) });
-    // Dokumen ditulis langsung ke disk (tanpa commit/fsync) supaya tes ini juga jalan di Windows.
+    // The document is written straight to disk (no commit/fsync) so this test also runs on Windows.
     const committed = await transact(createDocument(), { sessionId: 'test', description: 'seed' }, (tx) => {
       tx.add(null, { type: 'board', name: 'Desktop', x: 0, y: 0, width: 1440, height: 900, screen: 'landing' });
     });
@@ -359,7 +359,7 @@ describe('POST /viewer/docs/:slug/export (aplikasi 2)', () => {
     return { app, post, dataDir, boardId: committed.doc.pages[0]!.children[0]!.id };
   }
 
-  it('board 1440×900, scale 2 → PNG 2880×1800 sebagai lampiran; tidak menulis ke <dataDir>/exports', async () => {
+  it('board 1440×900, scale 2 → PNG 2880×1800 as an attachment; writes nothing to <dataDir>/exports', async () => {
     const t = await exportSetup();
     const r = await t.post('/viewer/docs/my-landing/export', { boardId: t.boardId, scale: 2 });
     expect(r.statusCode, r.body).toBe(200);
@@ -370,7 +370,7 @@ describe('POST /viewer/docs/:slug/export (aplikasi 2)', () => {
     expect(existsSync(join(t.dataDir, 'exports'))).toBe(false);
   });
 
-  it('scale 1 → ukuran asli, nama @1x', async () => {
+  it('scale 1 → original size, named @1x', async () => {
     const t = await exportSetup();
     const r = await t.post('/viewer/docs/my-landing/export', { boardId: t.boardId, scale: 1 });
     expect(r.statusCode).toBe(200);
@@ -378,7 +378,7 @@ describe('POST /viewer/docs/:slug/export (aplikasi 2)', () => {
     expect(readPngSize(r.rawPayload)).toEqual({ width: 1440, height: 900 });
   });
 
-  it('boardId salah / dokumen tidak ada → 404 NOT_FOUND', async () => {
+  it('wrong boardId / missing document → 404 NOT_FOUND', async () => {
     const t = await exportSetup();
     const bad = await t.post('/viewer/docs/my-landing/export', { boardId: 'nope', scale: 1 });
     expect(bad.statusCode).toBe(404);
@@ -387,7 +387,7 @@ describe('POST /viewer/docs/:slug/export (aplikasi 2)', () => {
     expect(gone.statusCode).toBe(404);
   });
 
-  it('nodeId: render dipanggil dengan nodeId dan nama file dari node; node di board lain / tidak ada → 404', async () => {
+  it('nodeId: render is called with nodeId and the file name comes from the node; node on another board / missing → 404', async () => {
     const dataDir = await mkdtemp(join(root, 'export-node-'));
     const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render: sizedRender });
     const post = (payload: unknown) => app.inject({ method: 'POST', url: '/viewer/docs/my-landing/export', payload: payload as object });
@@ -409,7 +409,7 @@ describe('POST /viewer/docs/:slug/export (aplikasi 2)', () => {
     expect(ok.headers['content-disposition']).toBe('attachment; filename="my-landing-card@2x.png"');
     expect(calls.at(-1)).toEqual({ boardId, opts: { scale: 2, nodeId: cardId } });
 
-    // Board sebagai nodeId: perilaku sama dengan tanpa nodeId (render board utuh).
+    // A board as nodeId: same behaviour as without nodeId (renders the whole board).
     const asBoard = await post({ boardId, scale: 1, nodeId: boardId });
     expect(asBoard.statusCode).toBe(200);
     expect(calls.at(-1)).toEqual({ boardId, opts: { scale: 1 } });
@@ -423,7 +423,7 @@ describe('POST /viewer/docs/:slug/export (aplikasi 2)', () => {
     expect(gone.json().error.code).toBe('NOT_FOUND');
   });
 
-  it('node bebas: rect/frame/path dan turunan frame bebas bisa diekspor', async () => {
+  it('free nodes: rect/frame/path and descendants of a free frame can be exported', async () => {
     const dataDir = await mkdtemp(join(root, 'export-free-'));
     const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render: sizedRender });
     const post = (payload: unknown) => app.inject({ method: 'POST', url: '/viewer/docs/my-landing/export', payload: payload as object });
@@ -449,17 +449,17 @@ describe('POST /viewer/docs/:slug/export (aplikasi 2)', () => {
     expect(calls.at(-1)).toEqual({ boardId: ids[1], opts: { scale: 2, nodeId: inside } });
   });
 
-  it('body tidak valid (scale 3, tanpa boardId) → 400 SCHEMA_INVALID', async () => {
+  it('invalid body (scale 3, no boardId) → 400 SCHEMA_INVALID', async () => {
     const t = await exportSetup();
     expect((await t.post('/viewer/docs/my-landing/export', { boardId: t.boardId, scale: 3 })).statusCode).toBe(400);
     expect((await t.post('/viewer/docs/my-landing/export', { scale: 1 })).json().error.code).toBe('SCHEMA_INVALID');
   });
 
-  it('render gagal (browser tidak ada) → 503 RENDER_FAILED retryable', async () => {
+  it('render failure (no browser) → 503 RENDER_FAILED retryable', async () => {
     const broken = {
       ...(sizedRender as object),
       screenshot: async () => {
-        throw new LakarError('RENDER_FAILED', 'Chrome atau Edge tidak ditemukan', { hint: 'pasang Chrome atau Edge', retryable: true });
+        throw new LakarError('RENDER_FAILED', 'Chrome or Edge not found', { hint: 'install Chrome or Edge', retryable: true });
       },
     } as never;
     const t = await exportSetup(broken);
@@ -468,18 +468,18 @@ describe('POST /viewer/docs/:slug/export (aplikasi 2)', () => {
     expect(r.json().error).toMatchObject({ code: 'RENDER_FAILED', retryable: true });
   });
 
-  it('exportFileName: nama board di-slugify; kosong → id board', () => {
+  it('exportFileName: board name is slugified; empty → board id', () => {
     expect(exportFileName('shop', { id: 'b1', name: 'Hero / Mobile' }, 2)).toBe('shop-hero-mobile@2x.png');
     expect(exportFileName('shop', { id: 'B1', name: '!!!' }, 1)).toBe('shop-b1@1x.png');
   });
 });
 
-// Layer manual (aplikasi 4): unggah gambar mentah untuk node Image.
+// Manual layers (app 4): upload a raw image for an Image node.
 describe('POST /viewer/assets', () => {
   const upload = (app: Awaited<ReturnType<typeof setup>>['app'], payload: Buffer, type = 'application/octet-stream') =>
     app.inject({ method: 'POST', url: '/viewer/assets', payload, headers: { 'content-type': type } });
 
-  it('PNG 1200×800 → aset tersimpan {assetId, width, height}; bisa dipakai fill image lewat execute', async () => {
+  it('PNG 1200×800 → asset saved {assetId, width, height}; usable as an image fill via execute', async () => {
     const t = await setup();
     const png = solidPng(1200, 800, [200, 100, 50]);
     const r = await upload(t.app, png, 'image/png');
@@ -491,7 +491,7 @@ describe('POST /viewer/assets', () => {
     const served = await t.get(`/assets/${data.assetId}`);
     expect(served.statusCode).toBe(200);
     expect(served.headers['content-type']).toBe('image/png');
-    // Unggah ulang byte sama → assetId sama (idempoten); octet-stream juga diterima.
+    // Re-uploading the same bytes → same assetId (idempotent); octet-stream is accepted too.
     expect((await upload(t.app, png)).json().data.assetId).toBe(data.assetId);
 
     const { slug } = await t.create('Assets');
@@ -504,7 +504,7 @@ describe('POST /viewer/assets', () => {
     expect(ex.json().data.rev).toBe(2);
   });
 
-  it('bukan gambar → 400 SCHEMA_INVALID; body kosong → 400', async () => {
+  it('not an image → 400 SCHEMA_INVALID; empty body → 400', async () => {
     const t = await setup();
     const r = await upload(t.app, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'), 'image/svg+xml');
     expect(r.statusCode).toBe(400);
@@ -513,13 +513,13 @@ describe('POST /viewer/assets', () => {
     expect((await upload(t.app, Buffer.alloc(0))).statusCode).toBe(400);
   });
 
-  it('> 20 MB → 413; route JSON lain tetap dibatasi 1 MB (400)', async () => {
+  it('> 20 MB → 413; other JSON routes are still limited to 1 MB (400)', async () => {
     const t = await setup();
     const big = Buffer.concat([PNG_1x1, Buffer.alloc(ASSET_UPLOAD_MAX)]);
     const r = await upload(t.app, big, 'image/png');
     expect(r.statusCode).toBe(413);
     expect(r.json()).toMatchObject({ ok: false, error: { code: 'SCHEMA_INVALID' } });
-    // Gambar < 20 MB tapi > 1 MB diterima (batas khusus route ini).
+    // An image < 20 MB but > 1 MB is accepted (limit specific to this route).
     const mid = Buffer.concat([PNG_1x1, Buffer.alloc(2 * 1024 * 1024)]);
     expect((await upload(t.app, mid, 'image/png')).statusCode).toBe(200);
     const json = await t.post('/viewer/docs', { name: 'x'.repeat(2 * 1024 * 1024) });
@@ -528,7 +528,7 @@ describe('POST /viewer/assets', () => {
 });
 
 describe('GET /viewer/icons/:lib/:icon', () => {
-  it('glyph katalog → SVG; tidak dikenal → 404', async () => {
+  it('catalog glyph → SVG; unknown → 404', async () => {
     const t = await setup();
     const r = await t.get('/viewer/icons/lucide/star');
     expect(r.statusCode).toBe(200);
@@ -540,8 +540,8 @@ describe('GET /viewer/icons/:lib/:icon', () => {
   });
 });
 
-describe('execute antre di belakang kelola file', () => {
-  /** Server dengan measure lambat: execute pertama memegang kunci dokumen selama check. */
+describe('execute queues behind file management', () => {
+  /** Server with a slow measure: the first execute holds the document lock during check. */
   async function slowSetup() {
     const t = await setup();
     await t.app.close();
@@ -559,12 +559,12 @@ describe('execute antre di belakang kelola file', () => {
     const slug = (await post('/viewer/docs', { name: 'Queued' })).json().data.slug as string;
     const s = (await post('/sessions', { client: 'claude-code' })).json().data.sessionId as string;
     expect((await post('/docs/open', { slug }, s)).statusCode).toBe(200);
-    const exec = (n: number) => post('/execute', { code: `add(null,{type:'board',name:'B${n}',x:${n * 500},y:0,width:10,height:10,screen:'mobile'})`, description: `tambah board antre nomor ${n}` }, s);
+    const exec = (n: number) => post('/execute', { code: `add(null,{type:'board',name:'B${n}',x:${n * 500},y:0,width:10,height:10,screen:'mobile'})`, description: `add queued board number ${n}` }, s);
     return { app, post, slug, s, exec, docsDir: t.docsDir, docFile: t.docFile };
   }
   const tick = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  it.each(['rename', 'delete'] as const)('%s antre di antara dua execute → execute kedua NO_ACTIVE_DOC, slug lama tidak dibuat ulang', async (op) => {
+  it.each(['rename', 'delete'] as const)('%s queued between two executes → the second execute gets NO_ACTIVE_DOC, the old slug is not recreated', async (op) => {
     const t = await slowSetup();
     try {
       const first = t.exec(1);
@@ -585,8 +585,8 @@ describe('execute antre di belakang kelola file', () => {
   });
 });
 
-describe('hardening halaman render daemon (spec-daemon-render-hardening)', () => {
-  it('GET /render/page memakai bootstrap eksternal dan CSP tanpa inline script; page.js same-origin tersaji', async () => {
+describe('daemon render page hardening (spec-daemon-render-hardening)', () => {
+  it('GET /render/page uses an external bootstrap and a CSP without inline scripts; same-origin page.js is served', async () => {
     const t = await setup();
     const r = await t.get('/render/page');
     expect(r.statusCode).toBe(200);
@@ -603,7 +603,7 @@ describe('hardening halaman render daemon (spec-daemon-render-hardening)', () =>
     await t.app.close();
   });
 
-  it('penjaga request render: hanya GET same-origin ke /render//assets//fonts; loopback path lain dan eksternal dibatalkan', () => {
+  it('render request guard: only same-origin GET to /render//assets//fonts; other loopback paths and external requests are aborted', () => {
     const base = 'http://127.0.0.1:7466/render/page';
     for (const url of [
       'http://127.0.0.1:7466/render/index.js',
@@ -612,7 +612,7 @@ describe('hardening halaman render daemon (spec-daemon-render-hardening)', () =>
     ]) {
       expect(renderRequestAllowed(url, base), url).toBe(true);
     }
-    // Query/fragment tidak mengubah path resource yang diizinkan.
+    // Query/fragment do not change which resource path is allowed.
     expect(renderRequestAllowed('http://127.0.0.1:7466/render/page.js?x=1#y', base)).toBe(true);
     for (const url of [
       'http://127.0.0.1:7466/viewer/docs',
@@ -628,8 +628,8 @@ describe('hardening halaman render daemon (spec-daemon-render-hardening)', () =>
   });
 });
 
-describe('Origin route tulis /viewer/*', () => {
-  it('Origin asing → 403; origin daemon sendiri dan tanpa Origin → boleh; GET tidak diperiksa', async () => {
+describe('Origin on /viewer/* write routes', () => {
+  it('foreign Origin → 403; the daemon\'s own origin and no Origin → allowed; GET is not checked', async () => {
     const dataDir = await mkdtemp(join(root, 'origin-'));
     const { app } = buildServer({ config: { ...baseConfig, port: 7466, dataDir }, render: fakeRender });
     try {
@@ -651,8 +651,8 @@ describe('Origin route tulis /viewer/*', () => {
   });
 });
 
-describe('slug arsip dianggap terpakai', () => {
-  it('New file/duplicate/rename tidak memakai slug milik file arsip; Unarchive sesudahnya tidak bentrok', async () => {
+describe('archived slugs count as taken', () => {
+  it('New file/duplicate/rename do not use an archived file\'s slug; a later Unarchive does not clash', async () => {
     const t = await setup();
     await t.create('Shelf');
     expect((await t.post('/viewer/docs/shelf/archive')).statusCode).toBe(200);
@@ -672,8 +672,8 @@ describe('slug arsip dianggap terpakai', () => {
   });
 });
 
-describe('dokumen hanya di memori (file dihapus dari luar aplikasi)', () => {
-  it('rename menulis balik salinan memori lalu memindahkannya; isi dan riwayat ikut', async () => {
+describe('documents only in memory (file deleted outside the app)', () => {
+  it('rename writes the in-memory copy back and moves it; contents and history follow', async () => {
     const t = await setup();
     await t.create('Ghost');
     const s = await t.session();
@@ -689,7 +689,7 @@ describe('dokumen hanya di memori (file dihapus dari luar aplikasi)', () => {
     expect(t.sessions.byId(s)!.activeSlug).toBe('spirit');
   });
 
-  it('archive menulis balik salinan memori lalu memindahkannya ke arsip', async () => {
+  it('archive writes the in-memory copy back and moves it to the archive', async () => {
     const t = await setup();
     await t.create('Ghost');
     await rm(t.docFile('ghost'));
@@ -702,7 +702,7 @@ describe('dokumen hanya di memori (file dihapus dari luar aplikasi)', () => {
     expect(await t.listed()).toEqual(['ghost']);
   });
 
-  it('delete cukup melupakan salinan memori: 200, hilang dari daftar, sesi agen dikosongkan; delete kedua → 404', async () => {
+  it('delete just forgets the in-memory copy: 200, gone from the list, agent session cleared; second delete → 404', async () => {
     const t = await setup();
     await t.create('Ghost');
     const s = await t.session();
@@ -718,8 +718,8 @@ describe('dokumen hanya di memori (file dihapus dari luar aplikasi)', () => {
   });
 });
 
-describe('event change untuk sinkron antar jendela', () => {
-  it('setiap tulis kelola file/folder sukses → satu event change dengan origin pengirim; gagal → tidak ada event', async () => {
+describe('change events for syncing between windows', () => {
+  it('every successful file/folder write → one change event with the sender\'s origin; failure → no event', async () => {
     const t = await setup();
     const changes: unknown[] = [];
     const plain: unknown[] = [];
@@ -729,7 +729,7 @@ describe('event change untuk sinkron antar jendela', () => {
       t.app.inject({ method, url, ...(payload !== undefined ? { payload: payload as object } : {}), headers: { 'x-lakar-origin': origin } });
     expect((await send('POST', '/viewer/docs', { name: 'Alpha' })).statusCode).toBe(200);
     expect((await send('POST', '/viewer/docs/alpha/rename', { name: 'Beta' })).statusCode).toBe(200);
-    expect((await send('POST', '/viewer/docs/beta/rename', { name: 'Beta' })).statusCode).toBe(200); // no-op: tanpa event
+    expect((await send('POST', '/viewer/docs/beta/rename', { name: 'Beta' })).statusCode).toBe(200); // no-op: no event
     expect((await send('POST', '/viewer/docs/beta/duplicate')).statusCode).toBe(200);
     expect((await send('POST', '/viewer/docs/beta/archive')).statusCode).toBe(200);
     expect((await send('POST', '/viewer/docs/beta/unarchive', undefined, 'bad origin!')).statusCode).toBe(200);
@@ -752,18 +752,18 @@ describe('event change untuk sinkron antar jendela', () => {
       { kind: 'folders', origin: 'win-1' },
       { kind: 'folders', origin: 'win-1' },
     ]);
-    // Pelanggan lama (`subscribe`) tidak menerima event change.
+    // Old subscribers (`subscribe`) do not receive change events.
     expect(plain).toEqual([]);
   });
 
-  it('restore membawa origin di event call; tanpa header → tanpa origin', async () => {
+  it('restore carries the origin in the call event; no header → no origin', async () => {
     const t = await setup();
     const calls: { status: string; origin?: string }[] = [];
     t.activity.subscribe((e) => e.type === 'call' && calls.push(e.call));
     await t.create('a');
     const s = await t.session();
     await t.post('/docs/open', { slug: 'a' }, s);
-    expect((await t.post('/execute', { code: BOARD, description: 'tambah board ekstra mobile' }, s)).statusCode).toBe(200);
+    expect((await t.post('/execute', { code: BOARD, description: 'add an extra mobile board' }, s)).statusCode).toBe(200);
     calls.length = 0;
     const r = await t.app.inject({ method: 'POST', url: '/viewer/docs/a/restore', payload: { rev: 1 }, headers: { 'x-lakar-origin': 'win-2' } });
     expect(r.statusCode, r.body).toBe(200);
@@ -777,7 +777,7 @@ describe('event change untuk sinkron antar jendela', () => {
   });
 });
 
-describe('POST /viewer/docs/:slug/export-file (seksi Export tab Design)', () => {
+describe('POST /viewer/docs/:slug/export-file (Export section of the Design tab)', () => {
   const pngOf = (width: number, height: number): Uint8Array => {
     const b = Buffer.alloc(33);
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(b, 0);
@@ -816,7 +816,7 @@ describe('POST /viewer/docs/:slug/export-file (seksi Export tab Design)', () => 
     return { app, post, outDir, boardId: committed.doc.pages[0]!.children[0]!.id, cardId: kids[0]!.id, iconId: kids[1]!.id, freeRect, freeFrame, freePath, freeInside };
   }
 
-  it('png: byte render ditulis ke dir/name.png; respons path; konflik nama → suffix -1', async () => {
+  it('png: render bytes written to dir/name.png; response has the path; name clash → suffix -1', async () => {
     const t = await fileSetup();
     const r = await t.post({ boardId: t.boardId, nodeId: t.cardId, scale: 2, format: 'png', dir: t.outDir, name: 'card@2x' });
     expect(r.statusCode, r.body).toBe(200);
@@ -827,7 +827,7 @@ describe('POST /viewer/docs/:slug/export-file (seksi Export tab Design)', () => 
     expect(again.json().data.path).toBe(join(t.outDir, 'card@2x-1.png'));
   });
 
-  it('svg: node path → dokumen SVG mandiri; node frame juga bisa (children path dilaporkan di dropped)', async () => {
+  it('svg: path node → standalone SVG document; frame nodes work too (children paths reported in dropped)', async () => {
     const t = await fileSetup();
     const r = await t.post({ boardId: t.boardId, nodeId: t.iconId, scale: 1, format: 'svg', dir: t.outDir, name: 'icon' });
     expect(r.statusCode, r.body).toBe(200);
@@ -836,7 +836,7 @@ describe('POST /viewer/docs/:slug/export-file (seksi Export tab Design)', () => 
     expect(svg).toContain('viewBox="0 0 24 24"');
   });
 
-  it('name dengan separator / dir relatif → 400; folder tidak ada → 404', async () => {
+  it('name with separator / relative dir → 400; missing folder → 404', async () => {
     const t = await fileSetup();
     const bad1 = await t.post({ boardId: t.boardId, nodeId: t.cardId, scale: 1, format: 'png', dir: t.outDir, name: 'a/b' });
     expect(bad1.statusCode).toBe(400);
@@ -846,13 +846,13 @@ describe('POST /viewer/docs/:slug/export-file (seksi Export tab Design)', () => 
     expect(gone.statusCode).toBe(404);
   });
 
-  it('nodeId di board lain / tidak ada → 404; node non-vektor untuk svg → EXPORT_FAILED', async () => {
+  it('nodeId on another board / missing → 404; non-vector node for svg → EXPORT_FAILED', async () => {
     const t = await fileSetup();
     const r404 = await t.post({ boardId: t.boardId, nodeId: 'nope', scale: 1, format: 'png', dir: t.outDir, name: 'x' });
     expect(r404.statusCode).toBe(404);
   });
 
-  it('node bebas dan turunannya → png tertulis', async () => {
+  it('free nodes and their descendants → png written', async () => {
     const t = await fileSetup();
     for (const [n, id] of [t.freeRect, t.freeFrame, t.freePath].entries()) {
       const r = await t.post({ boardId: id, scale: 1, format: 'png', dir: t.outDir, name: `free-${n}` });
@@ -862,7 +862,7 @@ describe('POST /viewer/docs/:slug/export-file (seksi Export tab Design)', () => 
     expect((await t.post({ boardId: t.freeFrame, nodeId: t.freeInside, scale: 1, format: 'png', dir: t.outDir, name: 'free-child' })).statusCode).toBe(200);
   });
 
-  it('mp4: parameter video diteruskan ke RenderPort dan byte ditulis; timing pada png → 400', async () => {
+  it('mp4: video parameters are passed to RenderPort and bytes written; timing on png → 400', async () => {
     const videoBytes = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]);
     let seen: Record<string, unknown> | undefined;
     const videoRender = {
@@ -885,7 +885,7 @@ describe('POST /viewer/docs/:slug/export-file (seksi Export tab Design)', () => 
   });
 });
 
-describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-export-download)', () => {
+describe('POST /viewer/docs/:slug/export-download (browser download, spec-viewer-export-download)', () => {
   const pngOf = (width: number, height: number): Uint8Array => {
     const b = Buffer.alloc(33);
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(b, 0);
@@ -903,7 +903,7 @@ describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-
     measure: async () => ({}),
   } as never;
 
-  /** Baca ZIP store lewat central directory (route mengembalikan store zip). */
+  /** Reads a store ZIP via its central directory (the route returns a store zip). */
   const unzip = (buf: Uint8Array): { path: string; data: Uint8Array }[] => {
     const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
     const endAt = buf.length - 22;
@@ -940,7 +940,7 @@ describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-
       freeFrame = tx.add(null, { type: 'frame', name: 'Free Frame', position: 'absolute', x: 1700, y: 0, width: 200, height: 150 });
       freeInside = tx.add(freeFrame, { type: 'rect', name: 'Inside', position: 'absolute', x: 10, y: 10, width: 50, height: 40 });
       freePath = tx.add(null, { type: 'path', name: 'Free Path', position: 'absolute', x: 2000, y: 0, width: 24, height: 24, d: 'M0 0h24v24z', viewBox: [0, 0, 24, 24], fills: [{ type: 'solid', color: '#000000' }] });
-      tx.add(b, { type: 'text', name: 'Label', position: 'absolute', x: 0, y: 0, width: 50, height: 12, content: 'halo', size: 12 });
+      tx.add(b, { type: 'text', name: 'Label', position: 'absolute', x: 0, y: 0, width: 50, height: 12, content: 'hello', size: 12 });
     });
     await mkdir(join(dataDir, 'docs'), { recursive: true });
     await writeFile(join(dataDir, 'docs', 'my-landing.lakar.json'), JSON.stringify(committed.doc));
@@ -948,7 +948,7 @@ describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-
     return { app, post, boardId: committed.doc.pages[0]!.children[0]!.id, cardId: kids[0]!.id, iconId: kids[1]!.id, textId: kids[2]!.id, freeRect, freeFrame, freePath, freeInside };
   }
 
-  it('satu baris png → byte render mentah + content-type/disposition/nama dari name+suffix', async () => {
+  it('one png row → raw render bytes + content-type/disposition/name from name+suffix', async () => {
     const t = await dlSetup();
     const r = await t.post({ boardId: t.boardId, nodeId: t.cardId, name: 'card', exports: [{ scale: 2, format: 'png', suffix: '@2x' }] });
     expect(r.statusCode, r.body).toBe(200);
@@ -958,7 +958,7 @@ describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-
     expect(new Uint8Array(r.rawPayload)).toEqual(pngOf(200, 160));
   });
 
-  it('multi baris → satu zip store berisi <nama><suffix>.<format> per baris; nama kembar → -2', async () => {
+  it('multiple rows → one store zip with <name><suffix>.<format> per row; duplicate names → -2', async () => {
     const t = await dlSetup();
     const r = await t.post({
       boardId: t.boardId,
@@ -980,17 +980,17 @@ describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-
     expect(new TextDecoder().decode(files[1]!.data)).toContain('<svg');
   });
 
-  it('svg satu baris → image/svg+xml; tanpa name → slugify nama node; nama unicode → filename* RFC 5987', async () => {
+  it('single svg row → image/svg+xml; no name → slugified node name; unicode name → filename* RFC 5987', async () => {
     const t = await dlSetup();
     const svg = await t.post({ boardId: t.boardId, nodeId: t.iconId, exports: [{ scale: 1, format: 'svg', suffix: '' }] });
     expect(svg.statusCode).toBe(200);
     expect(svg.headers['content-type']).toBe('image/svg+xml');
     expect(svg.headers['content-disposition']).toBe('attachment; filename="icon.svg"');
-    const uni = await t.post({ boardId: t.boardId, nodeId: t.iconId, name: 'Ikon é/', exports: [{ scale: 1, format: 'svg', suffix: '' }] });
-    expect(uni.headers['content-disposition']).toBe(`attachment; filename="Ikon ?-.svg"; filename*=UTF-8''${encodeURIComponent('Ikon é-.svg')}`);
+    const uni = await t.post({ boardId: t.boardId, nodeId: t.iconId, name: 'Icon é/', exports: [{ scale: 1, format: 'svg', suffix: '' }] });
+    expect(uni.headers['content-disposition']).toBe(`attachment; filename="Icon ?-.svg"; filename*=UTF-8''${encodeURIComponent('Icon é-.svg')}`);
   });
 
-  it('node bebas dan turunannya → baris png terunduh', async () => {
+  it('free nodes and their descendants → png row downloads', async () => {
     const t = await dlSetup();
     for (const id of [t.freeRect, t.freeFrame, t.freePath]) {
       const r = await t.post({ boardId: id, exports: [{ scale: 1, format: 'png', suffix: '' }] });
@@ -1002,7 +1002,7 @@ describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-
     expect(new Uint8Array(child.rawPayload)).toEqual(pngOf(200, 160));
   });
 
-  it('body salah (exports kosong / scale 3 / field asing) → 400 SCHEMA_INVALID; dokumen dan node hilang → 404; svg node non-vektor → 500 EXPORT_FAILED', async () => {
+  it('bad body (empty exports / scale 3 / unknown field) → 400 SCHEMA_INVALID; missing document and node → 404; svg of a non-vector node → 500 EXPORT_FAILED', async () => {
     const t = await dlSetup();
     for (const bad of [
       { boardId: t.boardId, exports: [] },
@@ -1020,7 +1020,7 @@ describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-
     expect(r.json().error.code).toBe('EXPORT_FAILED');
   });
 
-  it('baris mp4 tunggal → video/mp4 mentah dengan nama .mp4; timing pada png → 400', async () => {
+  it('single mp4 row → raw video/mp4 named .mp4; timing on png → 400', async () => {
     const videoBytes = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]);
     const videoRender = {
       screenshot: async () => pngOf(1, 1),
@@ -1038,7 +1038,7 @@ describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-
     await t.app.close();
   });
 
-  it('deadline video: row atomik masuk unfinished, zip parsial valid, dan render menerima abort kooperatif', async () => {
+  it('video deadline: atomic rows go into unfinished, the partial zip is valid, and render receives a cooperative abort', async () => {
     let signal: { aborted: boolean } | undefined;
     const hangingVideo = {
       screenshot: async () => pngOf(1, 1),
@@ -1067,7 +1067,7 @@ describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-
     await t.app.close();
   });
 
-  it('deadline batch: baris selesai tetap di zip parsial; header unfinished memuat index baris sisa', async () => {
+  it('batch deadline: finished rows stay in the partial zip; the unfinished header lists the remaining row indexes', async () => {
     const slowScale2 = {
       screenshot: async (doc: any, boardId: string, opts: { scale?: number; nodeId?: string } = {}) => {
         if ((opts.scale ?? 1) === 2) await new Promise((r) => setTimeout(r, 120));
@@ -1101,7 +1101,7 @@ describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-
     await t.app.close();
   });
 
-  it('deadline sebelum baris pertama selesai → zip valid kosong + indikator; batch cepat tidak membawa header baru', async () => {
+  it('deadline before the first row finishes → valid empty zip + indicator; a fast batch carries no new header', async () => {
     const hanging = {
       screenshot: async () => new Promise<Uint8Array>(() => {}),
       measure: async () => ({}),
@@ -1121,22 +1121,22 @@ describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-
     await fast.app.close();
   });
 
-  it('safeFileName + contentDisposition (unit): pemisah/ilegal → -, tepi dibersihkan, unicode dipertahankan', () => {
+  it('safeFileName + contentDisposition (unit): separators/illegal → -, edges trimmed, unicode kept', () => {
     expect(safeFileName('a/b\\c:d*e?f"g<h>i|j')).toBe('a-b-c-d-e-f-g-h-i-j');
     expect(safeFileName('..hidden.')).toBe('hidden');
-    expect(safeFileName(' kartu  saya ')).toBe('kartu  saya');
+    expect(safeFileName(' my  card ')).toBe('my  card');
     expect(safeFileName('///')).toBe('-');
     expect(contentDisposition('card@2x.png')).toBe('attachment; filename="card@2x.png"');
-    expect(contentDisposition('Ikon é.svg')).toBe(`attachment; filename="Ikon ?.svg"; filename*=UTF-8''${encodeURIComponent('Ikon é.svg')}`);
+    expect(contentDisposition('Icon é.svg')).toBe(`attachment; filename="Icon ?.svg"; filename*=UTF-8''${encodeURIComponent('Icon é.svg')}`);
   });
 });
 
-describe('Nama tampilan file case-sensitive', () => {
+describe('Case-sensitive file display name', () => {
   type Listed = { slug: string; name?: string };
   const nameOf = async (t: Awaited<ReturnType<typeof setup>>, slug: string, url = '/viewer/docs') =>
     ((await t.get(url)).json().data.docs as Listed[]).find((d) => d.slug === slug)?.name;
 
-  it('create menyimpan nama apa adanya; slug tetap kebab-case; nama = slug → tanpa field name', async () => {
+  it('create keeps the name as typed; slug stays kebab-case; name = slug → no name field', async () => {
     const t = await setup();
     const { slug } = await t.create('My Landing Page');
     expect(slug).toBe('my-landing-page');
@@ -1145,7 +1145,7 @@ describe('Nama tampilan file case-sensitive', () => {
     expect(await nameOf(t, plain.slug)).toBeUndefined();
   });
 
-  it('rename beda huruf saja (slug sama) mengubah nama; rename ke slug baru membawa nama; ikut archive/unarchive/duplicate', async () => {
+  it('case-only rename (same slug) changes the name; rename to a new slug carries the name; follows archive/unarchive/duplicate', async () => {
     const t = await setup();
     const { slug } = await t.create('my landing');
     const same = await t.post(`/viewer/docs/${slug}/rename`, { name: 'My Landing' });
@@ -1166,7 +1166,7 @@ describe('Nama tampilan file case-sensitive', () => {
     await t.post(`/viewer/docs/${slug2}/unarchive`);
     expect(await nameOf(t, slug2)).toBe('Checkout Flow');
 
-    // Delete → sidecar nama ikut hilang; slug dipakai ulang tanpa nama lama.
+    // Delete → the name sidecar is removed too; the slug is reused without the old name.
     await t.del(`/viewer/docs/${slug2}`);
     const again = await t.create('checkout flow');
     expect(again.slug).toBe(slug2);
@@ -1174,8 +1174,8 @@ describe('Nama tampilan file case-sensitive', () => {
   });
 });
 
-describe('Versi bernama — POST/DELETE /viewer/docs/:slug/versions (spec-viewer-named-versions)', () => {
-  it('tag rev terkini (tanpa rev); riwayat membawa label; rename menimpa nama', async () => {
+describe('Named versions — POST/DELETE /viewer/docs/:slug/versions (spec-viewer-named-versions)', () => {
+  it('tag the current rev (no rev); history carries the label; rename overwrites the name', async () => {
     const t = await setup();
     const { slug } = await t.create('Versioned');
 
@@ -1186,14 +1186,14 @@ describe('Versi bernama — POST/DELETE /viewer/docs/:slug/versions (spec-viewer
     const entries = (await t.get(`/viewer/docs/${slug}/history`)).json().data.entries as { rev: number; label?: string }[];
     expect(entries.find((e) => e.rev === 1)?.label).toBe('v1 — ready for review');
 
-    // Rename: POST ulang rev yang sama menimpa nama.
+    // Rename: POSTing the same rev again overwrites the name.
     const rename = await t.post(`/viewer/docs/${slug}/versions`, { name: 'v1 final', rev: 1 });
     expect(rename.statusCode).toBe(200);
     const after = (await t.get(`/viewer/docs/${slug}/history`)).json().data.entries as { rev: number; label?: string }[];
     expect(after.find((e) => e.rev === 1)?.label).toBe('v1 final');
   });
 
-  it('deskripsi versi (paritas Figma): tersimpan dan ikut riwayat sebagai versionDescription; terlalu panjang → 400', async () => {
+  it('version description (Figma parity): saved and included in history as versionDescription; too long → 400', async () => {
     const t = await setup();
     const { slug } = await t.create('Described');
     const ok = await t.post(`/viewer/docs/${slug}/versions`, { name: 'Ready', description: '  Hero and pricing done  ' });
@@ -1201,7 +1201,7 @@ describe('Versi bernama — POST/DELETE /viewer/docs/:slug/versions (spec-viewer
     expect(ok.json().data).toMatchObject({ rev: 1, name: 'Ready', description: 'Hero and pricing done' });
     const entries = (await t.get(`/viewer/docs/${slug}/history`)).json().data.entries as { rev: number; label?: string; versionDescription?: string }[];
     expect(entries.find((e) => e.rev === 1)).toMatchObject({ label: 'Ready', versionDescription: 'Hero and pricing done' });
-    // Tanpa deskripsi → field tidak ada (aditif).
+    // No description → the field is absent (additive).
     await t.post(`/viewer/docs/${slug}/versions`, { name: 'Plain', rev: 1 });
     const plain = (await t.get(`/viewer/docs/${slug}/history`)).json().data.entries as { rev: number; versionDescription?: string }[];
     expect(plain.find((e) => e.rev === 1)?.versionDescription).toBeUndefined();
@@ -1209,7 +1209,7 @@ describe('Versi bernama — POST/DELETE /viewer/docs/:slug/versions (spec-viewer
     expect(long.statusCode).toBe(400);
   });
 
-  it('validasi: rev di atas terkini/nama kosong → 400; slug tak dikenal → 404', async () => {
+  it('validation: rev above current/empty name → 400; unknown slug → 404', async () => {
     const t = await setup();
     const { slug } = await t.create('Versioned');
     const future = await t.post(`/viewer/docs/${slug}/versions`, { name: 'x', rev: 99 });
@@ -1220,7 +1220,7 @@ describe('Versi bernama — POST/DELETE /viewer/docs/:slug/versions (spec-viewer
     expect(ghost.statusCode).toBe(404);
   });
 
-  it('DELETE menghapus label; tag tidak ada → 404; versi ikut rename/hapus dokumen', async () => {
+  it('DELETE removes the label; missing tag → 404; versions follow document rename/delete', async () => {
     const t = await setup();
     const { slug } = await t.create('Versioned');
     await t.post(`/viewer/docs/${slug}/versions`, { name: 'keep me' });
@@ -1229,14 +1229,14 @@ describe('Versi bernama — POST/DELETE /viewer/docs/:slug/versions (spec-viewer
     const miss = await t.del(`/viewer/docs/${slug}/versions/1`);
     expect(miss.statusCode).toBe(404);
 
-    // Tag lagi lalu rename dokumen → label bertahan di slug baru (file .versions.json ikut #move).
+    // Tag again, then rename the document → the label stays on the new slug (.versions.json moves in #move).
     await t.post(`/viewer/docs/${slug}/versions`, { name: 'survivor' });
     const renamed = await t.post(`/viewer/docs/${slug}/rename`, { name: 'Versioned 2' });
     expect(renamed.statusCode, renamed.body).toBe(200);
     const slug2 = renamed.json().data.slug as string;
     const entries = (await t.get(`/viewer/docs/${slug2}/history`)).json().data.entries as { rev: number; label?: string }[];
     expect(entries.find((e) => e.rev === 1)?.label).toBe('survivor');
-    // Delete dokumen → file sidecar ikut hilang (tak ada yatim saat slug dipakai ulang).
+    // Deleting the document → the sidecar file goes too (no orphan when the slug is reused).
     await t.del(`/viewer/docs/${slug2}`);
     const { create } = { create: t.create };
     const again = await create('Versioned 2');

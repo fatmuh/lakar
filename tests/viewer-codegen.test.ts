@@ -1,5 +1,5 @@
-// Kode execute layer manual (aplikasi 4): dijalankan di sandbox exec sungguhan (tanpa daemon) supaya node yang
-// dibangkitkan lolos skema dan mendarat di posisi/ukuran spec. Deskripsi selalu 3–8 kata.
+// Execute code for manual layers (application 4): runs in the real exec sandbox (no daemon) so the generated
+// nodes pass the schema and land at the spec position/size. Descriptions are always 3–8 words.
 import { describe, expect, it } from 'vitest';
 import { createDocument, transact } from '../packages/core/src/index.ts';
 import { runSnippet } from '../packages/exec/src/index.ts';
@@ -24,7 +24,7 @@ import type { BoardNode } from '../packages/schema/src/index.ts';
 const icons = IconCatalog.load();
 const ASSET = 'a'.repeat(64);
 
-/** Dokumen dengan satu board "Desktop" 1440×900. */
+/** A document with one 1440×900 "Desktop" board. */
 async function baseDoc() {
   const r = await transact(createDocument(), { sessionId: 't', description: 'base' }, (tx) => {
     tx.add(null, { type: 'board', name: 'Desktop', x: 0, y: 0, width: 1440, height: 900, screen: 'landing' });
@@ -45,7 +45,7 @@ async function run(doc: Awaited<ReturnType<typeof baseDoc>>['doc'], code: string
 const childOf = (doc: any, id: string) => doc.pages[0].children.flatMap((b: any) => [b, ...b.children]).find((n: any) => n.id === id);
 
 describe('insertIntoBoard', () => {
-  it('Rectangle klik (120,80) di Desktop → rect absolut 200×120 fill #D9D9D9; deskripsi "Insert rectangle into Desktop board"', async () => {
+  it('Rectangle click (120,80) on Desktop → absolute 200×120 rect, fill #D9D9D9; description "Insert rectangle into Desktop board"', async () => {
     const { doc, board } = await baseDoc();
     const { code, description } = insertIntoBoard('rect', board, 120.4, 79.6);
     expect(description).toBe('Insert rectangle into Desktop board');
@@ -61,14 +61,14 @@ describe('insertIntoBoard', () => {
     ['ellipse', { type: 'ellipse', width: 120, height: 120, fills: [{ type: 'solid', color: '#D9D9D9' }] }],
     ['text', { type: 'text', content: 'Text', family: 'Inter', size: 16, color: '#111111' }],
     ['icon', { type: 'icon', lib: 'lucide', icon: 'star', size: 24 }],
-  ])('%s: default spec, lolos skema exec', async (kind, expected) => {
+  ])('%s: default spec, passes the exec schema', async (kind, expected) => {
     const { doc, board } = await baseDoc();
     const { code } = insertIntoBoard(kind, board, 10, 20);
     const r = await run(doc, code);
     expect(childOf(r.doc, r.created[0]!.id)).toMatchObject({ ...expected, position: 'absolute', x: 10, y: 20 });
   });
 
-  it('icon terpilih dari pemilih dipakai; image = rect fill image cover, lebar maks 400, rasio dijaga', async () => {
+  it('the icon chosen in the picker is used; image = rect with an image cover fill, max width 400, ratio kept', async () => {
     const { doc, board } = await baseDoc();
     const ic = await run(doc, insertIntoBoard('icon', board, 0, 0, { icon: { lib: 'lucide', icon: 'arrow-right' } }).code);
     expect(childOf(ic.doc, ic.created[0]!.id)).toMatchObject({ lib: 'lucide', icon: 'arrow-right', name: 'Icon / lucide / arrow-right' });
@@ -77,7 +77,7 @@ describe('insertIntoBoard', () => {
     expect(() => nodeProps('image')).toThrow();
   });
 
-  it('nama board aneh tidak bocor ke kode (JSON), deskripsi tetap 3–8 kata', () => {
+  it('an odd board name does not leak into the code (JSON), the description stays 3–8 words', () => {
     const board = { id: 'B1234567', name: "x'); remove('B1234567'); ('\n a b c d e f g h" };
     const { code, description } = insertIntoBoard('text', board, 0, 0);
     expect(code.startsWith('add("B1234567", ')).toBe(true);
@@ -87,22 +87,22 @@ describe('insertIntoBoard', () => {
   });
 });
 
-describe('board baru dan hapus', () => {
-  it('Frame di kanvas kosong → board 400×300 screen app fill putih di posisi klik', async () => {
+describe('new and deleted boards', () => {
+  it('Frame on empty canvas → 400×300 board, screen app, white fill, at the click position', async () => {
     const { doc } = await baseDoc();
     const r = await run(doc, insertBoardAt(1600.2, -40).code);
     const b = r.doc.pages[0]!.children.find((x) => x.id === r.created[0]!.id)!;
     expect(b).toMatchObject({ type: 'board', x: 1600, y: -40, width: 400, height: 300, screen: 'app', fills: [{ type: 'solid', color: '#FFFFFF' }] });
   });
 
-  it('halaman 2 aktif: Frame di kanvas kosong dan menu "+" → board di halaman 2 (add(pageId)), bukan halaman 1', async () => {
+  it('page 2 active: Frame on empty canvas and the "+" menu → board on page 2 (add(pageId)), not page 1', async () => {
     const base = await baseDoc();
     const doc = structuredClone(base.doc);
     doc.pages.push({ id: 'PageTwo2', name: 'Page 2', children: [] });
     const at = await run(doc, insertBoardAt(100, 50, 'PageTwo2').code);
     expect(at.doc.pages[0]!.children).toHaveLength(1);
     expect(at.doc.pages[1]!.children[0]).toMatchObject({ id: at.created[0]!.id, x: 100, y: 50, width: 400, height: 300 });
-    // Tanpa klik: kanan board terakhir halaman + 80, atau (0,0) bila halaman kosong.
+    // Without a click: right of the page's last board + 80, or (0,0) when the page is empty.
     const first = await run(doc, insertBoardPlaced('PageTwo2', []).code);
     expect(first.doc.pages[1]!.children[0]).toMatchObject({ x: 0, y: 0 });
     const next = await run(at.doc, insertBoardPlaced('PageTwo2', at.doc.pages[1]!.children as BoardNode[]).code);
@@ -111,7 +111,7 @@ describe('board baru dan hapus', () => {
     expect(insertBoardAt(0, 0).code.startsWith('add(null, ')).toBe(true);
   });
 
-  it('preset perangkat (spec-viewer-device-presets): board preset di kanan board terakhir halaman, deskripsi menyebut nama', async () => {
+  it("device preset (spec-viewer-device-presets): preset board right of the page's last board, description names it", async () => {
     const base = await baseDoc();
     const doc = structuredClone(base.doc);
     doc.pages.push({ id: 'PageTwo2', name: 'Page 2', children: [] });
@@ -121,12 +121,12 @@ describe('board baru dan hapus', () => {
     expect(wordCount(description)).toBeLessThanOrEqual(8);
     const r = await run(doc, code);
     expect(r.doc.pages[1]!.children[0]).toMatchObject({ id: r.created[0]!.id, name: 'iPhone 18 Pro', x: 0, y: 0, width: 402, height: 874, screen: 'mobile', fills: [{ type: 'solid', color: '#FFFFFF' }] });
-    // insertBoardAt dengan preset: posisi klik + nama preset lolos JSON (aman untuk nama aneh).
+    // insertBoardAt with a preset: click position + preset name survive JSON (safe for odd names).
     const weird = await run(doc, insertBoardAt(50, 60, 'PageTwo2', { name: "a'); remove('x'); ('b", width: 10, height: 10, screen: 'app' }).code);
     expect(weird.doc.pages[1]!.children.at(-1)!.name).toBe("a'); remove('x'); ('b");
   });
 
-  it('semua deskripsi 3–8 kata', () => {
+  it('every description is 3–8 words', () => {
     const b = { id: 'B1', name: 'Hero Section For The Landing Page' };
     for (const { kind } of INSERT_KINDS) {
       const extra = { image: { assetId: ASSET, width: 10, height: 10 } };
@@ -138,18 +138,18 @@ describe('board baru dan hapus', () => {
 });
 
 describe('util', () => {
-  it('imageBox: kecil tetap, besar diskalakan ke 400', () => {
+  it('imageBox: small stays, large is scaled to 400', () => {
     expect(imageBox(1200, 800)).toEqual({ width: 400, height: 267 });
     expect(imageBox(100, 50)).toEqual({ width: 100, height: 50 });
     expect(imageBox(800, 4000)).toEqual({ width: 400, height: 2000 });
   });
 
-  it('failureText: pesan + hint tanpa saran editId', () => {
-    expect(failureText('render gagal', "periksa font; perbaiki tanpa mengirim ulang kode: execute({editId:'abc', edits:[]})")).toBe('render gagal (periksa font)');
+  it('failureText: message + hint without the editId suggestion', () => {
+    expect(failureText('render failed', "check the font; fix without resending the code: execute({editId:'abc', edits:[]})")).toBe('render failed (check the font)');
     expect(failureText('x', '')).toBe('x');
   });
 
-  it('imageFileProblem: tipe dan 20 MB', () => {
+  it('imageFileProblem: type and 20 MB', () => {
     expect(imageFileProblem({ name: 'a.png', type: 'image/png', size: 10 })).toBeUndefined();
     expect(imageFileProblem({ name: 'a.webp', type: '', size: 10 })).toBeUndefined();
     expect(imageFileProblem({ name: 'a.svg', type: 'image/svg+xml', size: 10 })).toMatch(/PNG/);
@@ -157,22 +157,22 @@ describe('util', () => {
   });
 });
 
-describe('board baru dari viewer membawa ID halaman aktif', () => {
+describe('a new board from the viewer carries the active page ID', () => {
   const page2 = { id: 'PageTwo2' };
   const boards = [{ id: 'B1', name: 'Mobile', x: 0, y: 0, width: 375 }];
-  it('Frame di kanvas kosong → pageId halaman aktif; di atas board → sisip ke board', () => {
+  it('Frame on empty canvas → pageId of the active page; over a board → insert into the board', () => {
     expect(canvasInsertTarget('frame', { x: 10, y: 20 }, boards, page2)).toEqual({ kind: 'frame', x: 10, y: 20, pageId: 'PageTwo2' });
     expect(canvasInsertTarget('rect', { boardId: 'B1', x: 5, y: 6 }, boards, page2)).toEqual({ kind: 'rect', board: { id: 'B1', name: 'Mobile' }, x: 5, y: 6 });
   });
-  it('menu "+" tanpa board → placed.pageId halaman aktif; tipe lain → undefined; dengan board → board itu', () => {
+  it('"+" menu without a board → placed.pageId is the active page; other types → undefined; with a board → that board', () => {
     expect(menuInsertTarget('frame', undefined, [], page2)).toEqual({ kind: 'frame', x: 0, y: 0, placed: { pageId: 'PageTwo2', pageBoards: [] } });
     expect(menuInsertTarget('rect', undefined, [], page2)).toBeUndefined();
     expect(menuInsertTarget('rect', boards[0], boards, page2)).toEqual({ kind: 'rect', board: { id: 'B1', name: 'Mobile' }, x: 40, y: 40 });
   });
 });
 
-describe('ukuran hasil drag tool sisip', () => {
-  it('Rectangle/Ellipse/Frame di board memakai ukuran drag (dibulatkan, minimal 1)', async () => {
+describe('size from dragging the insert tool', () => {
+  it('Rectangle/Ellipse/Frame on a board use the drag size (rounded, at least 1)', async () => {
     const { doc, board } = await baseDoc();
     const rect = await run(doc, insertIntoBoard('rect', board, 10, 20, {}, { width: 99.6, height: 0.2 }).code);
     expect(childOf(rect.doc, rect.created[0]!.id)).toMatchObject({ type: 'rect', x: 10, y: 20, width: 100, height: 1 });
@@ -182,7 +182,7 @@ describe('ukuran hasil drag tool sisip', () => {
     expect(childOf(fr.doc, fr.created[0]!.id)).toMatchObject({ type: 'frame', width: 320, height: 180 });
   });
 
-  it('Icon mengabaikan ukuran drag; Text drag = lebar tetap tanpa tinggi (tinggi hug, teks membungkus)', async () => {
+  it('Icon ignores the drag size; Text drag = fixed width with no height (height hugs, text wraps)', async () => {
     const board = { id: 'B1', name: 'Mobile' };
     expect(insertIntoBoard('icon', board, 0, 0, {}, { width: 300, height: 90 }).code).not.toContain('"width":300');
     expect(canvasInsertTarget('icon', { boardId: 'B1', x: 1, y: 2, size: { width: 3, height: 4 } }, [{ id: 'B1', name: 'Mobile', x: 0, y: 0, width: 400 }], undefined)).not.toHaveProperty('size');
@@ -197,7 +197,7 @@ describe('ukuran hasil drag tool sisip', () => {
     expect(created.height).toBeUndefined();
   });
 
-  it('Frame di kanvas kosong → board baru seukuran drag', async () => {
+  it('Frame on empty canvas → new board sized by the drag', async () => {
     const { doc } = await baseDoc();
     const r = await run(doc, insertBoardAt(1600, 0, undefined, undefined, { width: 375.4, height: 812 }).code);
     const b = r.doc.pages[0]!.children.find((x) => x.id === r.created[0]!.id)!;

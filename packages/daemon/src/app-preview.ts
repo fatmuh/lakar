@@ -1,14 +1,14 @@
-// Aplikasi berjalan di canvas (spec-app-preview): halaman wadah iframe dan pemeriksaan alamat.
-// - `GET /viewer/app-frame` memuat alamat di iframe bersarang. Viewer hanya boleh membingkai halaman ini
-//   (`frame-src` di packages/viewer/index.html), jadi prototype HTML tetap tidak bisa menavigasi iframe-nya ke situs lain.
-//   Alamat diterima lewat postMessage dari viewer se-origin, bukan lewat URL. `allowAppFrame` memasang izinnya di
-//   `index.html` untuk port yang sedang dipakai saja. Halaman yang sama meneruskan pesan skrip sambungan
-//   (spec-app-bridge), hanya dari dan ke origin alamat itu, dan melapor `unlinked` bila halaman yang termuat tidak
-//   menjawab `ping`.
-// - `GET /viewer/app-bridge.js` = skrip sambungan yang dipasang pengguna di aplikasinya (`buildAppBridge`).
-// - `POST /viewer/app-check` menjawab apakah alamat hidup dan boleh dibingkai: browser tidak memberi tahu halaman
-//   induk saat koneksi ditolak atau `X-Frame-Options` memblokir. Khusus desktop (`cloud.ts`): di workspace cloud
-//   server tidak mengambil alamat dari pengguna.
+// Running app on the canvas (spec-app-preview): iframe wrapper page and address check.
+// - `GET /viewer/app-frame` loads the address in a nested iframe. The viewer may only frame this page
+//   (`frame-src` in packages/viewer/index.html), so an HTML prototype still cannot navigate its iframe to another site.
+//   The address arrives by postMessage from the same-origin viewer, not in the URL. `allowAppFrame` adds the permission to
+//   `index.html` for the port in use only. The same page forwards bridge script messages
+//   (spec-app-bridge), only from and to the origin of that address, and reports `unlinked` when the loaded page does not
+//   answer `ping`.
+// - `GET /viewer/app-bridge.js` = the bridge script the user installs in their app (`buildAppBridge`).
+// - `POST /viewer/app-check` answers whether the address is alive and may be framed: the browser does not tell the parent
+//   page when a connection is refused or `X-Frame-Options` blocks it. Desktop only (`cloud.ts`): in a cloud workspace
+//   the server does not fetch addresses from users.
 import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { AppUrl, LakarError, buildAppBridge } from '@lakar/schema';
@@ -17,10 +17,10 @@ import { z } from 'zod';
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 const CHECK_MS = 5000;
 const REDIRECTS_MAX = 5;
-/** Kode error koneksi yang berarti tidak ada server di alamat itu. */
+/** Connection error codes that mean no server is at that address. */
 const DOWN = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'EHOSTDOWN', 'UND_ERR_CONNECT_TIMEOUT']);
 
-/** `allow-same-origin` memberi aplikasi origin-nya sendiri (login, storage); origin lakard ditolak oleh skrip wadah. */
+/** `allow-same-origin` gives the app its own origin (login, storage); the lakard origin is rejected by the wrapper script. */
 const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads';
 const SCRIPT = `const f=document.querySelector('iframe'),up=(d)=>parent.postMessage(d,location.origin);let app,wait;
 addEventListener('message',(e)=>{const d=e.data;
@@ -37,7 +37,7 @@ addEventListener('focus',()=>f.focus());`;
 const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>App</title><style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0;background:#fff}</style><iframe title="App" sandbox="${SANDBOX}" allow="clipboard-write; fullscreen"></iframe><script>${SCRIPT}</script></html>`;
 const CSP = `default-src 'none'; script-src 'sha256-${createHash('sha256').update(SCRIPT).digest('base64')}'; style-src 'unsafe-inline'; frame-src http: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
 
-/** Satu sumber `frame-ancestors` mengizinkan `viewer`? Tanpa skema = skema apa pun. */
+/** Does one `frame-ancestors` source allow `viewer`? No scheme = any scheme. */
 function sourceAllows(source: string, viewer: URL): boolean {
   if (source === '*' || source === viewer.protocol) return true;
   const m = /^(?:([a-z][a-z0-9+.-]*):\/\/)?([^/:]+|\[[^\]]+\])(?::(\d+|\*))?(?:\/.*)?$/i.exec(source);
@@ -48,7 +48,7 @@ function sourceAllows(source: string, viewer: URL): boolean {
   return port === '*' || (port ?? '') === viewer.port;
 }
 
-/** Header respons yang melarang pembingkaian oleh `viewer`; undefined = boleh. `frame-ancestors` mengalahkan `X-Frame-Options`. */
+/** Response header that forbids framing by `viewer`; undefined = allowed. `frame-ancestors` overrides `X-Frame-Options`. */
 export function frameBlocker(headers: Headers, viewer: string): 'X-Frame-Options' | 'Content-Security-Policy' | undefined {
   const ancestors = (headers.get('content-security-policy') ?? '')
     .split(/[,;]/)
@@ -70,7 +70,7 @@ export async function checkApp(url: string, viewer: string, timeoutMs = CHECK_MS
       void r.body?.cancel().catch(() => {});
       const to = r.status >= 300 && r.status < 400 ? r.headers.get('location') : null;
       if (!to) break;
-      // Hanya origin yang diizinkan pengguna yang diambil lakard; pindah origin diserahkan ke browser.
+      // lakard only fetches origins the user allowed; moving to another origin is left to the browser.
       const next = new URL(to, at);
       if (next.origin !== new URL(url).origin || hop >= REDIRECTS_MAX) return { state: 'ok' };
       at = next.href;
@@ -78,9 +78,9 @@ export async function checkApp(url: string, viewer: string, timeoutMs = CHECK_MS
     const header = frameBlocker(r.headers, viewer);
     return header ? { state: 'blocked', header } : { state: 'ok' };
   } catch (e) {
-    // Selain gagal menyambung (kompilasi pertama yang lama, sertifikat lokal), browser yang menentukan.
+    // Apart from failing to connect (slow first compile, local certificate), the browser decides.
     const cause = (e as { cause?: { code?: string; errors?: { code?: string }[] } }).cause;
-    // `*.localhost` dikenal browser, tetapi belum tentu oleh resolver OS.
+    // `*.localhost` is known to browsers, but not necessarily to the OS resolver.
     if (cause?.code === 'ENOTFOUND' && new URL(url).hostname.endsWith('.localhost')) return { state: 'ok' };
     const codes = [cause?.code, ...(cause?.errors ?? []).map((x) => x.code)];
     return { state: codes.some((c) => c !== undefined && DOWN.has(c)) ? 'down' : 'ok' };
@@ -88,7 +88,7 @@ export async function checkApp(url: string, viewer: string, timeoutMs = CHECK_MS
 }
 
 const NO_FRAMES = `content="frame-src 'none'"`;
-/** `index.html` viewer dengan izin membingkai halaman wadah milik daemon ini, dan hanya itu. */
+/** Viewer `index.html` with permission to frame this daemon's wrapper page, and only that. */
 export const allowAppFrame = (html: string, port: number): string =>
   html.replace(NO_FRAMES, `content="frame-src http://127.0.0.1:${port}/viewer/app-frame http://localhost:${port}/viewer/app-frame"`);
 
@@ -98,15 +98,15 @@ export function registerAppPreviewRoutes(app: FastifyInstance, { port }: { port:
   app.get('/viewer/app-frame', async (_req, reply) =>
     reply.header('content-security-policy', CSP).header('cache-control', 'no-cache').header('referrer-policy', 'no-referrer').type('text/html; charset=utf-8').send(PAGE),
   );
-  // Dimuat oleh aplikasi pengguna dari origin lain, termasuk yang memakai COEP atau atribut `crossorigin`.
+  // Loaded by the user's app from another origin, including ones using COEP or the `crossorigin` attribute.
   app.get('/viewer/app-bridge.js', async (_req, reply) =>
     reply.header('access-control-allow-origin', '*').header('cross-origin-resource-policy', 'cross-origin').header('cache-control', 'no-cache').type('text/javascript; charset=utf-8').send(buildAppBridge(port())),
   );
   app.post('/viewer/app-check', async (req) => {
     const body = CheckBody.safeParse(req.body);
-    if (!body.success) throw new LakarError('SCHEMA_INVALID', body.error.issues.map((i) => i.message).join('; '), { hint: 'kirim {url} http(s)' });
+    if (!body.success) throw new LakarError('SCHEMA_INVALID', body.error.issues.map((i) => i.message).join('; '), { hint: 'send {url} http(s)' });
     const u = new URL(body.data.url);
-    if (LOOPBACK.includes(u.hostname) && u.port === String(port())) throw new LakarError('SCHEMA_INVALID', 'alamat ini adalah Lakar sendiri', { hint: 'pakai alamat aplikasimu' });
+    if (LOOPBACK.includes(u.hostname) && u.port === String(port())) throw new LakarError('SCHEMA_INVALID', 'this address is Lakar itself', { hint: "use your app's address" });
     return { ok: true, data: await checkApp(u.href, req.headers.origin ?? `http://127.0.0.1:${port()}`) };
   });
 }

@@ -1,13 +1,13 @@
 /**
- * Warna teks otomatis (alat Text): latar yang benar-benar tampil di titik sisip menentukan teks gelap atau terang —
- * latar gelap → putih, latar terang → hampir hitam. Latar dibaca dari DOM render (token, mode tema, dan latar
- * halaman sudah ter-resolve), dari elemen teratas di bawah titik yang punya latar tidak transparan.
+ * Automatic text color (Text tool): the background actually shown at the insert point decides dark or light text —
+ * dark background → white, light background → near black. The background is read from the rendered DOM (tokens, theme
+ * mode, and page background already resolved), from the topmost element under the point with a non-transparent background.
  */
 
 export const DARK_INK = '#111111';
 export const LIGHT_INK = '#FFFFFF';
 
-/** `rgb()/rgba()` hasil getComputedStyle → [r, g, b, a] (0–255, a 0–1); format lain → undefined. */
+/** `rgb()/rgba()` from getComputedStyle → [r, g, b, a] (0–255, a 0–1); other formats → undefined. */
 export function parseRgb(css: string): [number, number, number, number] | undefined {
   const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+%?))?\s*\)$/.exec(css.trim());
   if (!m) return undefined;
@@ -15,7 +15,7 @@ export function parseRgb(css: string): [number, number, number, number] | undefi
   return [Number(m[1]), Number(m[2]), Number(m[3]), a];
 }
 
-/** Luminans relatif WCAG (0 = hitam, 1 = putih). */
+/** WCAG relative luminance (0 = black, 1 = white). */
 export function luminance([r, g, b]: readonly number[]): number {
   const ch = (v: number) => {
     const c = v / 255;
@@ -25,17 +25,17 @@ export function luminance([r, g, b]: readonly number[]): number {
 }
 
 /**
- * Tinta untuk latar `rgb`: luminans < 0.35 (gelap dan warna menengah seperti biru #3B82F6) → putih; selain itu
- * hampir hitam. Ambang di atas titik silang WCAG murni (~0.18) mengikuti kebiasaan desain: teks putih di atas warna
- * aksen jenuh.
+ * Ink for background `rgb`: luminance < 0.35 (dark and mid colors like blue #3B82F6) → white; otherwise
+ * near black. The threshold above the pure WCAG crossover (~0.18) follows design custom: white text on saturated
+ * accent colors.
  */
 export function inkFor(rgb: readonly number[]): string {
   return luminance(rgb) < 0.35 ? LIGHT_INK : DARK_INK;
 }
 
 /**
- * Warna lapisan gradien teratas `background-image` (fill Lakar dirender sebagai `linear-gradient(c, c)` atau gradien
- * sungguhan): rata-rata warna di lapisan pertama; tanpa gradien → undefined.
+ * Color of the top `background-image` gradient layer (Lakar fills render as `linear-gradient(c, c)` or a real
+ * gradient): average of the colors in the first layer; no gradient → undefined.
  */
 export function gradientColor(image: string): [number, number, number, number] | undefined {
   const start = image.indexOf('gradient(');
@@ -56,7 +56,7 @@ export function gradientColor(image: string): [number, number, number, number] |
   return [avg(0), avg(1), avg(2), avg(3)];
 }
 
-/** Latar pertama yang terlihat dari daftar elemen (teratas dulu): lapisan gradien/fill lalu warna latar; alfa < 0.5 dilewati. */
+/** First visible background in a list of elements (topmost first): gradient/fill layer then background color; alpha < 0.5 skipped. */
 function firstBackground(els: readonly Element[], win: Window): [number, number, number, number] | undefined {
   for (const el of els) {
     const style = win.getComputedStyle(el);
@@ -66,8 +66,8 @@ function firstBackground(els: readonly Element[], win: Window): [number, number,
 }
 
 /**
- * Tinta teks untuk titik layar (clientX, clientY) di kanvas `section`: elemen live (board/node bebas) di bawah titik
- * lebih dulu, lalu latar kanvas (termasuk latar halaman). Tanpa latar terbaca → undefined (pakai bawaan).
+ * Text ink for the screen point (clientX, clientY) on canvas `section`: the live element (board/free node) under the point
+ * first, then the canvas background (including the page background). No readable background → undefined (use default).
  */
 export function inkAt(section: HTMLElement, clientX: number, clientY: number): string | undefined {
   const doc = section.ownerDocument;
@@ -77,8 +77,8 @@ export function inkAt(section: HTMLElement, clientX: number, clientY: number): s
   for (const host of hosts) {
     const r = host.getBoundingClientRect();
     if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) continue;
-    // Konten live ber-`pointer-events: none` (elementsFromPoint melewatinya): elemen dicari manual, urutan dokumen
-    // terbalik ≈ urutan cat (saudara belakangan dan turunan di atas induknya).
+    // Live content has `pointer-events: none` (elementsFromPoint skips it): elements are searched by hand, reverse
+    // document order ≈ paint order (later siblings and descendants are above their parent).
     const els = [...(host.shadowRoot?.querySelectorAll('*') ?? [])].reverse().filter((el) => {
       const b = el.getBoundingClientRect();
       return b.width > 0 && b.height > 0 && clientX >= b.left && clientX <= b.right && clientY >= b.top && clientY <= b.bottom;

@@ -1,9 +1,9 @@
 /// <reference lib="dom" />
-// Editor track grid di panel Design (spec-design-batch item 2, desain ui-polish-batch.pen T1eNQ8 + e1lVR): satu daftar
-// per sumbu (Columns, Rows). Baris = nomor track (fase 1; handle drag menyusul di fase 2) · pemilih jenis
-// px/fr/auto/minmax · nilai angka (menerima CSS: jenis mengikuti unit yang diketik) · hapus. Setiap commit menulis
-// seluruh array sumbu lewat `ctx.run` (satu op update = satu langkah undo). Baris yang di-hover/fokus disorot di canvas
-// (`GridTrackOverlay`): pita setiap track dari ukuran terhitung browser di board live.
+// Grid track editor in the Design panel (spec-design-batch item 2, design ui-polish-batch.pen T1eNQ8 + e1lVR): one list
+// per axis (Columns, Rows). Row = track number (phase 1; drag handle comes in phase 2) · kind picker
+// px/fr/auto/minmax · numeric value (accepts CSS: the kind follows the typed unit) · delete. Every commit writes
+// the whole axis array through `ctx.run` (one update op = one undo step). The hovered/focused row is highlighted on the canvas
+// (`GridTrackOverlay`): a band per track from the browser's computed sizes on the live board.
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Select } from './Select';
@@ -33,14 +33,14 @@ import {
 import { Icon } from './icons';
 
 // ---------------------------------------------------------------------------
-// Sorotan track: store kecil panel → overlay canvas (tanpa meneruskan prop lewat Viewer)
+// Track highlight: a small panel → canvas overlay store (without passing props through Viewer)
 // ---------------------------------------------------------------------------
 
 export type GridFocus = { nodeId: string; axis: TrackAxis; tracks: readonly GridTrack[]; hover: number | undefined };
 let focus: GridFocus | undefined;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
-/** Grid yang daftar track-nya sedang tampil di panel (+ indeks baris yang di-hover/fokus). */
+/** The grid whose track list shows in the panel (+ index of the hovered/focused row). */
 export function setGridFocus(next: GridFocus | undefined): void {
   focus = next;
   emit();
@@ -52,7 +52,7 @@ const subscribe = (l: () => void) => {
 };
 export const useGridFocus = () => useSyncExternalStore(subscribe, getGridFocus, getGridFocus);
 
-/** Elemen node `id` di board live mana pun (id node unik per dokumen). */
+/** Node element `id` on any live board (node ids are unique per document). */
 function liveNode(id: string): HTMLElement | undefined {
   for (const host of document.querySelectorAll<HTMLElement>('[data-live-board]')) {
     const el = host.shadowRoot?.querySelector<HTMLElement>(`[data-lakar-id="${CSS.escape(id)}"]`);
@@ -61,7 +61,7 @@ function liveNode(id: string): HTMLElement | undefined {
   return undefined;
 }
 
-/** Ukuran terhitung track sumbu `axis` dari elemen grid live (px CSS); tidak ada → kosong. */
+/** Computed track sizes of axis `axis` from the live grid element (CSS px); none → empty. */
 function measuredSizes(nodeId: string, axis: TrackAxis): number[] {
   const el = liveNode(nodeId);
   if (!el) return [];
@@ -71,7 +71,7 @@ function measuredSizes(nodeId: string, axis: TrackAxis): number[] {
 
 type Band = { left: number; top: number; width: number; height: number; label: string; hot: boolean };
 
-/** Pita track di koordinat layar: kotak elemen × skala (lebar layar ÷ offsetWidth), offset border + padding. */
+/** Track bands in screen coordinates: element box × scale (screen width ÷ offsetWidth), offset by border + padding. */
 function screenBands(f: GridFocus): Band[] {
   const el = liveNode(f.nodeId);
   if (!el || !el.offsetWidth) return [];
@@ -98,9 +98,9 @@ function screenBands(f: GridFocus): Band[] {
 }
 
 /**
- * Overlay pita track grid (desain e1lVR "Canvas link"): pita tiap track (fill #3B82F610, garis putus 1 px $accent)
- * dengan chip mono 16 px; baris yang di-hover/fokus → pita #3B82F62E, garis solid, chip $accent. Diukur ulang per
- * frame selama aktif (kamera bisa bergeser); portal ke body, tanpa pointer.
+ * Grid track band overlay (design e1lVR "Canvas link"): a band per track (fill #3B82F610, 1 px dashed $accent)
+ * with a 16 px mono chip; hovered/focused row → band #3B82F62E, solid line, $accent chip. Re-measured per
+ * frame while active (the camera may move); portalled to body, no pointer.
  */
 export function GridTrackOverlay() {
   const f = useGridFocus();
@@ -139,7 +139,7 @@ export function GridTrackOverlay() {
 }
 
 // ---------------------------------------------------------------------------
-// Daftar track per sumbu
+// Per-axis track list
 // ---------------------------------------------------------------------------
 
 type Run = (build: (ts: DesignTarget[]) => DocOp[], label: string) => void;
@@ -149,7 +149,7 @@ const AXIS_LABEL: Record<TrackAxis, { title: string; one: string }> = {
   gridTemplateRows: { title: 'Rows', one: 'row' },
 };
 
-/** Kolom teks satu nilai: Enter commit (error → tetap, merah + hint), blur/Escape memulihkan nilai sah terakhir. */
+/** One value text field: Enter commits (error → stays, red + hint), blur/Escape restores the last valid value. */
 function TrackInput({
   value,
   suffix,
@@ -224,7 +224,7 @@ function TrackInput({
         }}
         onBlur={(e) => {
           onFocusChange?.(false);
-          // Blur dengan teks salah memulihkan nilai sah terakhir (input buruk tidak pernah masuk dokumen).
+          // Blur with wrong text restores the last valid value (bad input never enters the document).
           if (draft !== undefined) commit(e.currentTarget.value, false);
         }}
       />
@@ -242,15 +242,15 @@ const valueText = (t: GridTrack): string => (typeof t === 'number' ? String(t) :
 const boundText = (b: unknown): string => (typeof b === 'number' ? String(b) : b === 'auto' ? 'auto' : typeof b === 'object' && b && 'fr' in b ? `${(b as { fr: number }).fr}fr` : '');
 
 /**
- * Daftar track satu sumbu (desain T1eNQ8 Columns/Rows). `targets` semua grid; beda daftar → state Mixed dengan tombol
- * "Use <nama>'s N tracks for both". Baris terakhir kolom tidak bisa dihapus; baris terakhir Rows → template kosong
- * ("Auto"). Maks GRID_TRACKS_MAX (Add nonaktif, title "24 tracks max").
+ * Track list of one axis (design T1eNQ8 Columns/Rows). `targets` are all grids; different lists → Mixed state with a
+ * "Use <name>'s N tracks for both" button. The last column row cannot be deleted; deleting the last Rows row → empty
+ * template ("Auto"). Max GRID_TRACKS_MAX (Add disabled, title "24 tracks max").
  */
 export function GridTrackList({ axis, targets, disabled, run }: { axis: TrackAxis; targets: DesignTarget[]; disabled: boolean; run: Run }) {
   const { title, one } = AXIS_LABEL[axis];
   const state = readTracks(targets, axis);
   const tracks = state.mixed ? state.first : state.tracks;
-  // Kolom tanpa template dirender satu kolom (`1fr`): tampilkan apa adanya supaya jumlahnya cocok dengan canvas.
+  // A grid without a column template renders one column (`1fr`): show it as is so the count matches the canvas.
   const shown: GridTrack[] = !state.mixed && axis === 'gridTemplateColumns' && tracks.length === 0 ? [{ fr: 1 }] : tracks;
   const single = targets.length === 1 ? targets[0] : undefined;
   const [hover, setHover] = useState<number | undefined>(undefined);
@@ -259,7 +259,7 @@ export function GridTrackList({ axis, targets, disabled, run }: { axis: TrackAxi
   useEffect(() => {
     if (!single || state.mixed) return;
     setGridFocus({ nodeId: single.id, axis, tracks: shown, hover });
-    // `shown` diwakili tracksKey (array baru tiap render).
+    // `shown` is represented by tracksKey (a new array every render).
   }, [single?.id, axis, tracksKey, hover, state.mixed]);
   useEffect(
     () => () => {
@@ -316,7 +316,7 @@ export function GridTrackList({ axis, targets, disabled, run }: { axis: TrackAxi
             return (
               <li key={i} className={`grid-track${hover === i ? ' hot' : ''}`} onMouseEnter={() => setHover(i)}>
                 <div className="grid-track-main">
-                  {/* Fase 1: nomor track di posisi handle drag (fase 2: grip + drag urut ulang). */}
+                  {/* Phase 1: track number where the drag handle goes (phase 2: grip + drag to reorder). */}
                   <span className="grid-track-index">{i + 1}</span>
                   <Select<TrackKind>
                     size="sm"

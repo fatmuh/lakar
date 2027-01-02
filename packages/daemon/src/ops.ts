@@ -1,9 +1,9 @@
-// Route ops viewer (AD-7, AD-8): `POST /viewer/docs/:slug/ops` menjalankan daftar op JSON (`DocOp`) sebagai satu
-// transaksi core di bawah kunci dokumen. Semua-atau-tidak: op gagal → rollback, error op pertama dikembalikan.
-// Sukses → satu rev + satu entri riwayat (sesi dan klien `lakar-viewer`) + snapshot lewat `store.commit`, lalu event
-// `change` jenis `edit` (seperti execute sesi viewer). Respons membawa `inverse`: op yang, dikirim ke route ini,
-// membatalkan commit tersebut (undo/redo viewer tanpa restore rev). Tanpa render/check; ikon board tersentuh dicek
-// katalog seperti `/execute`. Route lama dan sandbox execute tidak berubah.
+// Viewer ops route (AD-7, AD-8): `POST /viewer/docs/:slug/ops` runs a list of JSON ops (`DocOp`) as one
+// core transaction under the document lock. All or nothing: a failed op → rollback, the first op error is returned.
+// Success → one rev + one history entry (session and client `lakar-viewer`) + snapshot via `store.commit`, then a
+// `change` event of kind `edit` (like a viewer session execute). The response carries `inverse`: ops that, sent to this route,
+// undo that commit (viewer undo/redo without restoring a rev). No render/check; icons of touched boards are checked against
+// the catalog like `/execute`. Old route and execute sandbox unchanged.
 import type { FastifyInstance } from 'fastify';
 import { touchedRoots } from '@lakar/check';
 import { applyOps, transact, type DocumentLocks } from '@lakar/core';
@@ -16,32 +16,32 @@ import type { DocStore } from './store.js';
 import { ignoredStylesAfter } from './ignored-styles.js';
 import { rootIconRefs } from './free-nodes.js';
 
-/** Deskripsi riwayat bila klien tidak mengirim `description`. */
+/** History description when the client sends no `description`. */
 export const OPS_DEFAULT_DESCRIPTION = 'Edited in app';
 export const OPS_DESCRIPTION_MAX = 200;
 
 const OpsBody = z
   .object({
-    ops: z.array(z.unknown()).min(1, 'ops tidak boleh kosong').max(OPS_MAX, `ops maks ${OPS_MAX} per permintaan`),
+    ops: z.array(z.unknown()).min(1, 'ops must not be empty').max(OPS_MAX, `at most ${OPS_MAX} ops per request`),
     description: z
       .string()
       .transform((s) => s.trim())
-      .pipe(z.string().min(1, 'description tidak boleh kosong').max(OPS_DESCRIPTION_MAX, `description maks ${OPS_DESCRIPTION_MAX} karakter`))
+      .pipe(z.string().min(1, 'description must not be empty').max(OPS_DESCRIPTION_MAX, `description must be at most ${OPS_DESCRIPTION_MAX} characters`))
       .optional(),
   })
   .strict();
-const OPS_BODY_HINT = `kirim {ops:[{op:"update", id, patch}, …] (1–${OPS_MAX}), description?} (description 1–${OPS_DESCRIPTION_MAX} karakter)`;
+const OPS_BODY_HINT = `send {ops:[{op:"update", id, patch}, …] (1–${OPS_MAX}), description?} (description 1–${OPS_DESCRIPTION_MAX} characters)`;
 
 export type OpsRoutesOptions = {
-  /** Salinan memori daemon (AD-1); diperbarui setiap commit. */
+  /** Daemon memory copies (AD-1); updated on every commit. */
   docs: Map<string, LakarDocument>;
   store: DocStore;
   docLocks: DocumentLocks;
-  /** Bus aktivitas: commit dipancarkan sebagai `change` `edit` supaya jendela viewer lain memuat ulang. */
+  /** Activity bus: a commit is emitted as `change` `edit` so other viewer windows reload. */
   activity?: ActivityBus;
-  /** Katalog ikon: nama ikon di board tersentuh harus dikenal (ICON_UNKNOWN), seperti `/execute`. */
+  /** Icon catalog: icon names on touched boards must be known (ICON_UNKNOWN), like `/execute`. */
   icons: { canonical(lib: string, icon: string): unknown };
-  /** Room `@lakar/sync` yang digabung: ops di slug room divalidasi lalu di-commit lewat klien room. */
+  /** Joined `@lakar/sync` rooms: ops on a room slug are validated then committed through the room client. */
   rooms?: RoomRegistry;
 };
 
@@ -49,8 +49,8 @@ export function registerOpsRoutes(app: FastifyInstance, { docs, store, docLocks,
   app.post<{ Params: { slug: string } }>('/viewer/docs/:slug/ops', async (req, reply) => {
     const { slug } = req.params;
     if (!SLUG_PATTERN.test(slug)) {
-      throw new LakarError('SCHEMA_INVALID', `slug tidak valid: ${JSON.stringify(slug)}`, {
-        hint: `slug harus cocok pola ${SLUG_PATTERN.source} (huruf kecil, angka, tanda hubung; maks 64)`,
+      throw new LakarError('SCHEMA_INVALID', `invalid slug: ${JSON.stringify(slug)}`, {
+        hint: `slug must match the pattern ${SLUG_PATTERN.source} (lowercase letters, digits, hyphens; at most 64)`,
       });
     }
     const parsed = OpsBody.safeParse(req.body);
@@ -58,9 +58,9 @@ export function registerOpsRoutes(app: FastifyInstance, { docs, store, docLocks,
       throw new LakarError('SCHEMA_INVALID', parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), { hint: OPS_BODY_HINT });
     }
     const { ops, description = OPS_DEFAULT_DESCRIPTION } = parsed.data;
-    // Slug room: validasi ops pada replika (rollback tidak mengirim apa pun), gerbang ikon, lalu commit ke
-    // sequencer room. Event `change` edit dipancarkan RoomRegistry lewat hook `onDoc` saat ack diterapkan
-    // ke replika — jangan emit ganda di sini (rev dan board tersentuh sama-sama sudah dicakup di sana).
+    // Room slug: validate ops on the replica (a rollback sends nothing), icon gate, then commit to the
+    // room sequencer. The `change` edit event is emitted by RoomRegistry through the `onDoc` hook when the ack is applied
+    // to the replica — do not emit twice here (rev and touched boards are already covered there).
     const room = rooms?.get(slug);
     if (room) {
       const base = room.client.doc();
@@ -73,11 +73,11 @@ export function registerOpsRoutes(app: FastifyInstance, { docs, store, docLocks,
       return reply.code(200).send({ ok: true, data: { slug, rev: r.doc.rev, created: r.created, inverse: r.inverse, refs: r.refs, ...(ignoredStyles.length ? { ignoredStyles } : {}) } });
     }
     const data = await docLocks.run(slug, async () => {
-      // Dokumen belum dimuat (belum dibuka siapa pun): muat dari disk seperti open_doc.
+      // Document not loaded yet (nobody has opened it): load from disk like open_doc.
       const current = docs.get(slug) ?? (await store.read(slug));
-      if (!current) throw new LakarError('NOT_FOUND', `dokumen ${slug} tidak ada`, { hint: 'pakai slug dari GET /viewer/docs' });
+      if (!current) throw new LakarError('NOT_FOUND', `document ${slug} does not exist`, { hint: 'use a slug from GET /viewer/docs' });
       const committed = await transact(current, { sessionId: VIEWER_CLIENT, description }, (tx) => applyOps(tx, ops));
-      // Setiap op sukses dihitung, jadi daftar ops yang tidak kosong selalu menghasilkan entri.
+      // Every successful op is counted, so a non-empty ops list always produces an entry.
       const entry = committed.entry!;
       const after = resolveDocument(committed.doc);
       const boards = touchedRoots(resolveDocument(current), after);

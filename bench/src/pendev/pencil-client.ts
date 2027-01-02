@@ -1,5 +1,5 @@
-// Klien MCP stdio milik harness untuk server `pencil` (pen.dev desktop). Dipakai di luar waktu terukur:
-// verifikasi dokumen baru sebelum run, lalu save + daftar frame + Export PNG setelah `result`.
+// The harness's own MCP stdio client for the `pencil` server (pen.dev desktop). Used outside the measured time:
+// verifying the new document before a run, then save + frame list + Export PNG after `result`.
 import { readFileSync } from 'node:fs';
 import { Client, type Transport } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
@@ -9,22 +9,22 @@ export type StdioServerConfig = { type: 'stdio'; command: string; args: string[]
 export function loadServerConfig(mcpConfigPath: string, server: string): StdioServerConfig {
   const cfg = JSON.parse(readFileSync(mcpConfigPath, 'utf8'));
   const s = cfg?.mcpServers?.[server];
-  if (!s || s.type !== 'stdio') throw new Error(`${mcpConfigPath}: server stdio ${server} tidak ada`);
+  if (!s || s.type !== 'stdio') throw new Error(`${mcpConfigPath}: there is no stdio server ${server}`);
   return s as StdioServerConfig;
 }
 
 export type TopNode = { id: string; name: string; type: string; width: number; height: number; declaredWidth: unknown; declaredHeight: unknown };
 
-/** URI dokumen aktif dari teks `get_app_state`. */
+/** URI of the active document from the `get_app_state` text. */
 export function parseAppStateUri(text: string): string | undefined {
   return text.match(/Currently active canvas editor URI:\s*`([^`]+)`/)?.[1];
 }
 
-/** Snippet `execute` untuk node top-level (bounds = ukuran terselesaikan, n.width bisa null/fit). */
+/** `execute` snippet for top-level nodes (bounds = resolved size; n.width may be null/fit). */
 export const LIST_TOP_SNIPPET =
   'Get((n,c)=>{c.skipChildren();Print(JSON.stringify([n.id,n.name,n.type,n.width??null,n.height??null,c.bounds.width,c.bounds.height]))})';
 
-/** Baris Print berbentuk JSON array dari LIST_TOP_SNIPPET. */
+/** Print lines in JSON array form from LIST_TOP_SNIPPET. */
 export function parseTopNodes(text: string): TopNode[] {
   const out: TopNode[] = [];
   for (const raw of text.split('\n')) {
@@ -67,8 +67,8 @@ export class PencilClient {
   }
 
   /**
-   * Hubungkan klien harness. `connect` gagal → transport (dan proses anaknya) ditutup lalu error dilempar
-   * ulang, agar tidak ada proses `pencil` yatim. `makeTransport` hanya untuk tes.
+   * Connect the harness client. When `connect` fails → the transport (and its child process) is closed and the error is thrown
+   * again, so no orphaned `pencil` process is left behind. `makeTransport` is only for tests.
    */
   static async connect(cfg: StdioServerConfig, makeTransport: (cfg: StdioServerConfig) => Transport = stdioTransport): Promise<PencilClient> {
     const transport = makeTransport(cfg);
@@ -106,7 +106,7 @@ export class PencilClient {
     return this.#call('save', { uri });
   }
 
-  /** Export PNG skala 1 (default pen.dev = 2, lihat execute.md `ExportOptions.scale`). Menulis `<dir>/<id>.png`. */
+  /** Export PNG at scale 1 (pen.dev default = 2, see `ExportOptions.scale` in execute.md). Writes `<dir>/<id>.png`. */
   async exportPng(uri: string, ids: string[], dir: string): Promise<string> {
     const input = `Export(${JSON.stringify(ids)},"png",${JSON.stringify(dir)},{scale:1})`;
     return this.execute(uri, 'Export frames as PNG', input);

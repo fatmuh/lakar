@@ -1,5 +1,5 @@
-// Dialog New file (desain 02 "Dashboard — New File"): nama + awal kanvas (Blank, Desktop, Tablet, Mobile, Custom),
-// pratinjau slug. Sukses → viewer membuka `#/d/<slug>`. Dibuka dari halaman folder (`folder`) → file baru masuk folder itu. `Modal` dipakai juga oleh dialog di FileMenu.tsx.
+// New file dialog (design 02 "Dashboard — New File"): name + starting canvas (Blank, Desktop, Tablet, Mobile, Custom),
+// slug preview. Success → the viewer opens `#/d/<slug>`. Opened from a folder page (`folder`) → the new file goes into that folder. `Modal` is also used by dialogs in FileMenu.tsx.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { api, errorText } from './api';
 import { docHash, fileErrorText, previewSlug, PRESETS, SIZE_MAX, validSize, type BoardChoice, type PresetId } from './files';
@@ -8,12 +8,12 @@ import { Icon, type IconName } from './icons';
 const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 /**
- * Dialog modal: scrim, Escape/klik scrim menutup, fokus awal di elemen `[data-autofocus]`, Tab berputar di dalam
- * dialog, dan fokus kembali ke elemen pemicu saat ditutup.
+ * Modal dialog: scrim, Escape/scrim click closes, initial focus on the `[data-autofocus]` element, Tab cycles inside
+ * the dialog, and focus returns to the trigger when closed.
  */
 export function Modal({ label, onClose, children, className = '', role = 'dialog' }: { label: string; onClose: () => void; children: ReactNode; className?: string; role?: 'dialog' | 'alertdialog' }) {
   const ref = useRef<HTMLDivElement>(null);
-  // `onClose` sering inline (berubah tiap render induk): simpan di ref supaya fokus/select hanya sekali saat dibuka.
+  // `onClose` is often inline (changes every parent render): kept in a ref so focus/select happens only once on open.
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
@@ -25,7 +25,7 @@ export function Modal({ label, onClose, children, className = '', role = 'dialog
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
-      // Pemicu (mis. tombol "…" atau tautan kartu) masih ada → fokus kembali ke sana.
+      // The trigger (e.g. "…" button or card link) still exists → focus returns there.
       if (before?.isConnected) before.focus({ preventScroll: true });
     };
   }, []);
@@ -54,7 +54,7 @@ export function Modal({ label, onClose, children, className = '', role = 'dialog
 
 const PRESET_ICON: Record<PresetId, IconName> = { blank: 'squareDashed', desktop: 'board', tablet: 'tablet', mobile: 'smartphone', custom: 'fit' };
 
-/** `initialName`: nama awal (default `Untitled`; dari Search tanpa hasil = query). `folder`: id folder tujuan file baru. */
+/** `initialName`: starting name (default `Untitled`; from Search without results = the query). `folder`: target folder id of the new file. */
 export function NewFileDialog({ taken, onClose, initialName = 'Untitled', folder }: { taken: ReadonlySet<string>; onClose: () => void; initialName?: string; folder?: string }) {
   const [name, setName] = useState(initialName);
   const [preset, setPreset] = useState<PresetId>('desktop');
@@ -77,7 +77,7 @@ export function NewFileDialog({ taken, onClose, initialName = 'Untitled', folder
     try {
       const r = await api.createFile(name, board);
       if (folder) {
-        // File sudah dibuat: gagal masuk folder tidak membatalkannya (file tetap di root).
+        // The file is created: failing to enter the folder does not undo it (the file stays at the root).
         await api.moveToFolder(r.slug, folder).catch(() => undefined);
       }
       onClose();
@@ -87,7 +87,7 @@ export function NewFileDialog({ taken, onClose, initialName = 'Untitled', folder
       setBusy(false);
     }
   };
-  // Pola radiogroup: ←/→/↑/↓ memindah pilihan (fokus ikut); Enter mengirim form seperti di kolom Name.
+  // Radiogroup pattern: ←/→/↑/↓ moves the choice (focus follows); Enter submits the form like in the Name field.
   const presetKey = (e: ReactKeyboardEvent<HTMLButtonElement>, i: number) => {
     if (e.key === 'Enter') {
       e.preventDefault();

@@ -1,6 +1,6 @@
-// Entry bundle login web (AD-C10, `login.html`, base `/oauth/ui/`). Tanpa script inline (CSP `script-src
-// 'self'`): tema dari `prefers-color-scheme` diset di modul ini sebelum render. CSS = `tokens.css` + `app.css`
-// utuh agar tampilan identik dengan gate desktop.
+// Web login bundle entry (AD-C10, `login.html`, base `/oauth/ui/`). No inline script (CSP `script-src
+// 'self'`): the theme from `prefers-color-scheme` is set in this module before render. CSS = the whole `tokens.css` + `app.css`
+// so it looks identical to the desktop gate.
 import '../tokens.css';
 import '../app.css';
 import { StrictMode } from 'react';
@@ -15,13 +15,13 @@ const applyTheme = () => {
 applyTheme();
 media?.addEventListener('change', applyTheme);
 
-// Kembali lewat tombol Back dari provider (bfcache) → muat ulang: rid/csrf & state tombol harus segar.
+// Coming back with the provider's Back button (bfcache) → reload: rid/csrf and button state must be fresh.
 window.addEventListener('pageshow', (e) => {
   if (e.persisted) window.location.reload();
 });
 
 const boot = readBootstrap(document);
-if (!boot.ok) console.warn('bootstrap login tidak valid:', boot.reason);
+if (!boot.ok) console.warn('invalid login bootstrap:', boot.reason);
 const bootstrap = boot.ok ? boot.value : { v: 1 as const, view: 'error' as const, errorPage: BOOTSTRAP_ERROR_PAGE };
 const callbackToken = bootstrap.view === 'callback' ? takeHashToken(window) : undefined;
 

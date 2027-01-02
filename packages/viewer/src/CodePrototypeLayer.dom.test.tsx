@@ -1,5 +1,5 @@
-// Prototype kode di canvas (spec-code-prototype): main/beku, Esc dari iframe, klik di luar, lebar Phone, seleksi,
-// geser, ganti nama, hapus, izin lihat-saja, dan muatan ulang hanya saat kodenya berubah.
+// Code prototype on the canvas (spec-code-prototype): play/frozen, Esc from the iframe, click outside, Phone width, selection,
+// move, rename, delete, view-only permission, and reload only when the code changes.
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +21,7 @@ function props(over: Partial<Props> = {}): Props {
 }
 const frame = () => {
   const f = document.querySelector<HTMLIFrameElement>('[data-code-prototype="Proto001"] iframe');
-  if (!f) throw new Error('iframe belum terpasang');
+  if (!f) throw new Error('iframe not mounted');
   return f;
 };
 const root = () => document.querySelector<HTMLElement>('[data-code-prototype]')!;
@@ -33,13 +33,13 @@ const drag = (el: Element, dx: number, dy: number) => {
   fireEvent.pointerUp(el, { pointerId: 1, clientX: 500 + dx, clientY: 100 + dy, pointerType: 'mouse' });
 };
 
-/** Pesan dari halaman prototype (jendela iframe-nya). */
+/** Message from the prototype page (its iframe window). */
 const say = (data: unknown) => act(() => void window.dispatchEvent(new MessageEvent('message', { data, source: frame().contentWindow })));
 const comments = (over: Partial<CanvasComments> = {}): CanvasComments => ({
   threads: [], showResolved: false, onOpen: vi.fn(), onReply: vi.fn(), onResolve: vi.fn(), onDelete: vi.fn(), onRequestFix: vi.fn(), onCancelFix: vi.fn(), onCopyPrompt: vi.fn(), onDraftSubmit: vi.fn(), onDraftCancel: vi.fn(), ...over,
 });
 
-// jsdom tanpa layout: canvas diberi ukuran supaya prototype dianggap dekat layar.
+// jsdom has no layout: the canvas gets a size so the prototype counts as near the screen.
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1400);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(900);
@@ -49,8 +49,8 @@ afterEach(() => {
   installViewerHost(undefined);
 });
 
-describe('prototype kode di canvas', () => {
-  it('iframe terisolasi, beku sampai diklik; Esc dari iframe dan klik di luar membekukannya lagi', async () => {
+describe('code prototype on the canvas', () => {
+  it('isolated iframe, frozen until clicked; Esc from the iframe and a click outside freeze it again', async () => {
     renderUi(<Canvas {...props()} />);
     const f = await waitFor(frame);
     expect(f.getAttribute('sandbox')).toBe('allow-scripts allow-forms');
@@ -62,7 +62,7 @@ describe('prototype kode di canvas', () => {
     expect(playing()).toBe(true);
     expect(f.hasAttribute('inert')).toBe(false);
     expect(post).toHaveBeenLastCalledWith({ lakar: 'play' }, '*');
-    // Pesan dari jendela lain diabaikan.
+    // Messages from other windows are ignored.
     act(() => void window.dispatchEvent(new MessageEvent('message', { data: { lakar: 'stop' }, source: window })));
     expect(playing()).toBe(true);
     act(() => void window.dispatchEvent(new MessageEvent('message', { data: { lakar: 'stop' }, source: f.contentWindow })));
@@ -73,7 +73,7 @@ describe('prototype kode di canvas', () => {
     expect(playing()).toBe(true);
     fireEvent.pointerDown(screen.getByRole('region', { name: 'Canvas' }), { pointerId: 2, button: 0, clientX: 5, clientY: 5 });
     expect(playing()).toBe(false);
-    // Esc dengan fokus di bar, dan klik di luar canvas (panel samping).
+    // Esc with focus in the bar, and a click outside the canvas (side panel).
     fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     fireEvent.click(screen.getByRole('button', { name: 'Phone width' }));
     fireEvent.keyDown(screen.getByRole('button', { name: 'Phone width' }), { key: 'Escape' });
@@ -81,11 +81,11 @@ describe('prototype kode di canvas', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     fireEvent.pointerDown(document.body, { button: 0 });
     expect(playing()).toBe(false);
-    // Tidak dimuat ulang: iframe yang sama.
+    // Not reloaded: the same iframe.
     expect(frame()).toBe(f);
   });
 
-  it('Phone mengubah lebar tampilan saja; Restart memuat ulang', async () => {
+  it('Phone changes the display width only; Restart reloads', async () => {
     const onCommit = commit();
     renderUi(<Canvas {...props({ onCommit })} />);
     const f = await waitFor(frame);
@@ -99,7 +99,7 @@ describe('prototype kode di canvas', () => {
     expect(onCommit).not.toHaveBeenCalled();
   });
 
-  it('judul memilih dan menggeser; sudut mengubah ukuran; panah dan Delete lewat op', async () => {
+  it('the title selects and moves; corners resize; arrows and Delete go through ops', async () => {
     const onCommit = commit();
     renderUi(<Canvas {...props({ onCommit })} />);
     await waitFor(frame);
@@ -112,7 +112,7 @@ describe('prototype kode di canvas', () => {
     expect(onCommit).toHaveBeenLastCalledWith([{ op: 'removeCodePrototype', id: PROTO.id }], 'Delete prototype Hero prototype');
   });
 
-  it('klik judul tanpa gerak hanya memilih; Esc dan memilih layer melepasnya', async () => {
+  it('a title click without movement only selects; Esc and selecting a layer release it', async () => {
     const onCommit = commit();
     const p = props({ onCommit });
     const { rerender } = renderUi(<Canvas {...p} />);
@@ -127,7 +127,7 @@ describe('prototype kode di canvas', () => {
     expect(onCommit).not.toHaveBeenCalled();
   });
 
-  it('ganti nama lewat klik ganda', async () => {
+  it('rename by double click', async () => {
     const onCommit = commit();
     renderUi(<Canvas {...props({ onCommit })} />);
     await waitFor(frame);
@@ -139,7 +139,7 @@ describe('prototype kode di canvas', () => {
     expect(onCommit).toHaveBeenLastCalledWith([{ op: 'updateCodePrototype', id: PROTO.id, patch: { name: 'Landing' } }], 'Rename prototype Landing');
   });
 
-  it('lihat-saja: bisa dimainkan, tidak bisa digeser, diganti nama, atau dihapus', async () => {
+  it('view-only: playable, cannot be moved, renamed, or deleted', async () => {
     const onCommit = commit();
     renderUi(<Canvas {...props({ editable: false, onCommit })} />);
     await waitFor(frame);
@@ -154,7 +154,7 @@ describe('prototype kode di canvas', () => {
     expect(onCommit).not.toHaveBeenCalled();
   });
 
-  it('rev baru tanpa perubahan kode tidak memuat ulang; kode baru memuat ulang dengan reveal; muncul baru = reveal', async () => {
+  it('a new rev without code changes does not reload; new code reloads with a reveal; newly appeared = reveal', async () => {
     const p = props();
     const { rerender } = renderUi(<Canvas {...p} />);
     const f = await waitFor(frame);
@@ -168,16 +168,16 @@ describe('prototype kode di canvas', () => {
     expect(playing()).toBe(true);
     rerender(<Canvas {...p} rev={4} doc={withProto(4, { ...PROTO, html: '<h1>New</h1>' }, { ...PROTO, id: 'Proto002', name: 'Second', y: 700 })} />);
     await waitFor(() => expect(document.querySelectorAll('.reveal')).toHaveLength(2));
-    // Dihapus selagi jalan: state main ikut dilepas.
+    // Deleted while running: the main state is released too.
     rerender(<Canvas {...p} rev={5} doc={withProto(5)} />);
-    // Yang pertama di halaman kosong juga dianggap baru.
+    // The first one on an empty page also counts as new.
     rerender(<Canvas {...p} rev={6} doc={withProto(6, { ...PROTO, id: 'Proto003' })} />);
     await waitFor(() => expect(document.querySelectorAll('.reveal')).toHaveLength(1));
     rerender(<Canvas {...p} rev={7} doc={withProto(7)} />);
     expect(document.querySelector('[data-code-prototype]')).toBeNull();
   });
 
-  it('hanya prototype halaman ini; pratinjau versi tidak menjalankannya', async () => {
+  it('only this page\'s prototypes; a version preview does not run them', async () => {
     const p = props({ doc: withProto(1, PROTO, { ...PROTO, id: 'Proto002', pageId: 'Page0002' }) });
     const { rerender } = renderUi(<Canvas {...p} />);
     await waitFor(frame);
@@ -186,7 +186,7 @@ describe('prototype kode di canvas', () => {
     expect(document.querySelector('[data-code-prototype]')).toBeNull();
   });
 
-  it('aset dokumen menjadi data URI (origin opaque tanpa cookie)', async () => {
+  it('document assets become data URIs (opaque origin without cookies)', async () => {
     const sha = 'b'.repeat(64);
     const fetch = vi.fn(async () => new Response(new Blob(['x'], { type: 'image/png' })));
     installViewerHost({ kind: 'daemon', fetch: fetch as never });
@@ -195,7 +195,7 @@ describe('prototype kode di canvas', () => {
     expect(fetch).toHaveBeenCalledWith(`/assets/${sha}`);
   });
 
-  it('host dengan CSP ketat: isi dikirim ke halaman wadah sesudah dimuat, sekali per iframe', async () => {
+  it('host with a strict CSP: content is sent to the container page after it loads, once per iframe', async () => {
     installViewerHost({ kind: 'web', fetch: vi.fn() as never, prototypeFrameUrl: '/r/_prototype' });
     renderUi(<Canvas {...props()} />);
     const f = await waitFor(frame);
@@ -210,7 +210,7 @@ describe('prototype kode di canvas', () => {
     expect((sent[0]![0] as { lakarHtml: string }).lakarHtml).toContain('<h1>Hi</h1>');
   });
 
-  it('error: baris dengan aksi, unik, dan kosong lagi sesudah Restart; Ask agent to fix menghentikan dan menutupnya', async () => {
+  it('error: a row with actions, unique, and empty again after Restart; Ask agent to fix stops and closes it', async () => {
     const onPrototypeError = vi.fn();
     renderUi(<Canvas {...props({ onCommentAt: vi.fn(), onPrototypeError })} />);
     await waitFor(frame);
@@ -226,17 +226,17 @@ describe('prototype kode di canvas', () => {
     expect(onPrototypeError).toHaveBeenCalledWith(PROTO, 'c failed', undefined);
     expect(playing()).toBe(false);
     expect(screen.queryByRole('status')).toBeNull();
-    // Error baru sesudahnya tampil lagi, tanpa yang lama.
+    // A new error afterwards shows again, without the old one.
     say({ lakar: 'error', message: 'd failed' });
     expect(screen.getByRole('status').textContent).toContain('d failed');
     expect(screen.getByRole('status').textContent).not.toContain('+');
   });
 
-  it('error tanpa komentar: salin prompt; lihat-saja: hanya Copy error; pesan jendela lain diabaikan', async () => {
+  it('error without comments: copy the prompt; view-only: only Copy error; messages from other windows ignored', async () => {
     const p = props();
     const { rerender } = renderUi(<Canvas {...p} />);
     await waitFor(frame);
-    act(() => void window.dispatchEvent(new MessageEvent('message', { data: { lakar: 'error', message: 'palsu' }, source: window })));
+    act(() => void window.dispatchEvent(new MessageEvent('message', { data: { lakar: 'error', message: 'fake' }, source: window })));
     expect(screen.queryByRole('status')).toBeNull();
     say({ lakar: 'error', message: 'x failed' });
     expect(screen.getByRole('button', { name: 'Copy fix prompt' })).toBeTruthy();
@@ -245,7 +245,7 @@ describe('prototype kode di canvas', () => {
     expect(screen.getByRole('button', { name: 'Copy error' })).toBeTruthy();
   });
 
-  it('duplikat lewat Ctrl+D dan menu: id baru, di kanan tanpa menimpa, tanpa animasi build', async () => {
+  it('duplicate with Ctrl+D and the menu: new id, to the right without overlapping, without build animation', async () => {
     const onCommit = commit();
     const p = props({ onCommit, doc: withProto(1, PROTO, { ...PROTO, id: 'Proto002', x: 1360 }) });
     const { rerender } = renderUi(<Canvas {...p} />);
@@ -266,7 +266,7 @@ describe('prototype kode di canvas', () => {
     expect(onCommit).toHaveBeenCalledTimes(2);
   });
 
-  it('tool Comment menanyakan elemen ke iframe; tanpa jawaban memakai titik di prototype', async () => {
+  it('Comment tool asks the iframe for the element; without an answer it uses the point on the prototype', async () => {
     const onCommentAt = vi.fn();
     renderUi(<Canvas {...props({ onCommentAt, comments: comments() })} />);
     const f = await waitFor(frame);
@@ -286,7 +286,7 @@ describe('prototype kode di canvas', () => {
     await waitFor(() => expect(onCommentAt).toHaveBeenLastCalledWith({ x: 880, y: 140, prototype: { id: PROTO.id, at: [0.5, 0.2] } }));
   });
 
-  it('pin mengikuti elemen, hilang saat di luar layar atau dimainkan; membuka thread men-scroll ke elemennya', async () => {
+  it('pin follows the element, hides when off screen or playing; opening a thread scrolls to its element', async () => {
     const thread = { id: 'Thread01', pageId: 'Page0001', prototype: { id: PROTO.id, selector: '#cta', at: [0.5, 0.5] as [number, number] }, x: 1, y: 1, status: 'open' as const, messages: [{ author: { kind: 'user' as const, name: 'You' }, text: 'Hi', at: '2026-12-31T00:00:00Z' }] };
     const p = props({ comments: comments({ threads: [thread] }) });
     const { rerender } = renderUi(<Canvas {...p} />);
@@ -307,7 +307,7 @@ describe('prototype kode di canvas', () => {
     expect(post).toHaveBeenLastCalledWith({ lakar: 'reveal', selector: '#cta' }, '*');
   });
 
-  it('prototypePin dan duplicateSpot', () => {
+  it('prototypePin and duplicateSpot', () => {
     const box = { x: 10, y: 20, width: 100, height: 50 };
     expect(prototypePin({ id: PROTO.id, at: [0.5, 1] }, box)).toEqual({ x: 60, y: 70, hidden: false });
     expect(prototypePin({ id: PROTO.id, selector: '#a', at: [0.5, 1] }, box, { '#a': null })).toEqual({ x: 10, y: 20, hidden: false });
@@ -315,9 +315,9 @@ describe('prototype kode di canvas', () => {
     expect(duplicateSpot(box, [box, { x: 180, y: 0, width: 100, height: 30 }, { x: 400, y: 500, width: 9, height: 9 }])).toEqual({ x: 360, y: 20 });
   });
 
-  it('prompt agen memuat slug, id, dan tool yang dipakai', () => {
-    expect(createPrototypePrompt('kopi', { id: BOARD, name: 'Hero' })).toMatch(/slug "kopi"[\s\S]*Board001[\s\S]*write_prototype[\s\S]*screenshot_prototype/);
-    expect(fixPrototypePrompt('kopi', PROTO, ['a', 'b'])).toMatch(/Proto001[\s\S]*write_prototype[\s\S]*- a\n- b$/);
-    expect(updatePrototypePrompt('kopi', PROTO)).toMatch(/Proto001[\s\S]*read_prototype[\s\S]*Change: $/);
+  it('the agent prompt holds the slug, id, and tool used', () => {
+    expect(createPrototypePrompt('coffee', { id: BOARD, name: 'Hero' })).toMatch(/slug "coffee"[\s\S]*Board001[\s\S]*write_prototype[\s\S]*screenshot_prototype/);
+    expect(fixPrototypePrompt('coffee', PROTO, ['a', 'b'])).toMatch(/Proto001[\s\S]*write_prototype[\s\S]*- a\n- b$/);
+    expect(updatePrototypePrompt('coffee', PROTO)).toMatch(/Proto001[\s\S]*read_prototype[\s\S]*Change: $/);
   });
 });

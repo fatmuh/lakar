@@ -1,6 +1,6 @@
-// File token (AD-11): CSS variables `:root` + `[data-theme="<mode>"]` per mode, dan tema Tailwind v4 (`@theme inline`).
-// Nama variabel dari `cssVarName`, nilai dari `tokenValueCss` (`@lakar/render` css.ts), sehingga sama dengan
-// Copy as, codegen, dan dapat diimpor ulang oleh `parseCssVariables`. Murni.
+// Token files (AD-11): CSS variables `:root` + `[data-theme="<mode>"]` per mode, and a Tailwind v4 theme (`@theme inline`).
+// Variable names from `cssVarName`, values from `tokenValueCss` (`@lakar/render` css.ts), so they match
+// Copy as, codegen, and can be imported again by `parseCssVariables`. Pure.
 import { cssVarName, tokenValueCss, tokenVar } from '@lakar/render';
 import type { LakarDocument, TokenDef, TokenType } from '@lakar/schema';
 
@@ -8,10 +8,10 @@ type TokenDoc = Pick<LakarDocument, 'tokens' | 'tokenModes'>;
 
 const entries = (doc: TokenDoc): [string, TokenDef][] => Object.entries(doc.tokens ?? {}) as [string, TokenDef][];
 
-/** Nilai efektif token di mode `mode` (`modes[mode] ?? value`). */
+/** Effective token value in mode `mode` (`modes[mode] ?? value`). */
 const valueIn = (t: TokenDef, mode: string | undefined): unknown => (mode !== undefined ? ((t.modes as Record<string, unknown> | undefined)?.[mode] ?? t.value) : t.value);
 
-/** Pasangan token yang variabel CSS-nya sama (`a.b` dan `a-b`): `[variabel, nama[]]`. */
+/** Token pairs with the same CSS variable (`a.b` and `a-b`): `[variable, name[]]`. */
 export function tokenVarCollisions(doc: TokenDoc): [string, string[]][] {
   const byVar = new Map<string, string[]>();
   for (const [name] of entries(doc)) {
@@ -26,8 +26,8 @@ function block(selector: string, decls: [string, string][]): string {
 }
 
 /**
- * `tokens.css`: `:root` = nilai mode default (mode pertama `tokenModes`, atau `value` bila tanpa mode); setiap mode
- * lain → `[data-theme="m"]` berisi token yang nilainya berbeda dari `:root`. Urutan token = urutan tersimpan.
+ * `tokens.css`: `:root` = default mode values (first `tokenModes` mode, or `value` without modes); every other
+ * mode → `[data-theme="m"]` with the tokens whose value differs from `:root`. Token order = stored order.
  */
 export function tokensCss(doc: TokenDoc): string {
   const modes = doc.tokenModes ?? [];
@@ -53,7 +53,7 @@ export function tokensCss(doc: TokenDoc): string {
   return out.join('\n');
 }
 
-/** Namespace tema Tailwind v4 per tipe token. */
+/** Tailwind v4 theme namespace per token type. */
 export const THEME_NAMESPACE: Readonly<Record<TokenType, string>> = {
   color: 'color',
   radius: 'radius',
@@ -68,9 +68,9 @@ export const THEME_NAMESPACE: Readonly<Record<TokenType, string>> = {
 };
 
 /**
- * `theme.css` Tailwind v4: impor `tokens.css` lalu `@theme inline` yang memetakan token ke namespace tema
- * (`--color-primary: var(--colors-primary)`). Kunci = nama token tanpa segmen pertama (titik → `-`); bentrok dalam
- * satu namespace → nama penuh.
+ * Tailwind v4 `theme.css`: imports `tokens.css`, then `@theme inline` mapping tokens into theme namespaces
+ * (`--color-primary: var(--colors-primary)`). Key = token name without the first segment (dot → `-`); a clash within
+ * one namespace → full name.
  */
 export function tailwindThemeCss(doc: TokenDoc): string {
   const list = entries(doc);
@@ -86,7 +86,7 @@ export function tailwindThemeCss(doc: TokenDoc): string {
   const lines = list.map(([name, t]) => {
     const ns = THEME_NAMESPACE[t.type];
     let key = count.get(`${ns}|${short(name)}`)! > 1 ? name.replace(/\./g, '-') : short(name);
-    // Variabel tema tidak boleh sama dengan variabel token (`spacing.gap` → `--spacing-gap: var(--spacing-gap)` siklik).
+    // A theme variable must not equal the token variable (`spacing.gap` → `--spacing-gap: var(--spacing-gap)` is circular).
     if (`--${ns}-${key}` === cssVarName(name)) key = name.replace(/\./g, '-');
     return `  --${ns}-${key}: ${tokenVar(name)};`;
   });

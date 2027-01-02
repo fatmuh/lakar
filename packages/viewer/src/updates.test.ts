@@ -1,10 +1,10 @@
-// State machine updater viewer (pola theme.test.ts: window/localStorage dipalsukan, modul dimuat ulang per tes).
+// Viewer updater state machine (theme.test.ts pattern: window/localStorage faked, module reloaded per test).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { displayVersion, isDesktop, isNightlyVersion, parseUpdatePolicy, updateErrorText, UPDATED_KEY, UPDATE_POLICY_KEY } from './updates.ts';
 
 type Cmd = [cmd: string, args: Record<string, unknown> | undefined];
 
-const META = { version: '0.10.0', currentVersion: '0.9.0', notes: 'Catatan rilis', pubDate: '2026-11-23T00:00:00Z' };
+const META = { version: '0.10.0', currentVersion: '0.9.0', notes: 'Release notes', pubDate: '2026-11-23T00:00:00Z' };
 
 class FakeChannel {
   onmessage: (e: unknown) => void = () => {};
@@ -14,7 +14,7 @@ class FakeChannel {
   }
 }
 
-/** Pasang __TAURI__.core tiruan; `responses` = cmd → nilai (throw = lempar). Mengembalikan log panggilan. */
+/** Install a fake __TAURI__.core; `responses` = cmd → value (throw = reject). Returns the call log. */
 function tauri(responses: Record<string, unknown | (() => unknown)>): Cmd[] {
   const calls: Cmd[] = [];
   FakeChannel.instances = [];
@@ -50,12 +50,12 @@ afterEach(() => vi.unstubAllGlobals());
 const load = () => import('./updates.ts');
 
 describe('parseUpdatePolicy / isDesktop', () => {
-  it('auto/ask dipakai, selain itu auto', () => {
+  it('auto/ask are used, otherwise auto', () => {
     expect(parseUpdatePolicy('auto')).toBe('auto');
     expect(parseUpdatePolicy('ask')).toBe('ask');
     for (const v of ['manual', '', null, undefined, 1]) expect(parseUpdatePolicy(v)).toBe('auto');
   });
-  it('isDesktop hanya bila __TAURI__.core.invoke ada', () => {
+  it('isDesktop only when __TAURI__.core.invoke exists', () => {
     tauri({});
     expect(isDesktop()).toBe(true);
     vi.unstubAllGlobals();
@@ -65,7 +65,7 @@ describe('parseUpdatePolicy / isDesktop', () => {
 });
 
 describe('checkForUpdate', () => {
-  it('null → up-to-date tanpa update', async () => {
+  it('null → up-to-date without an update', async () => {
     const calls = tauri({ check_update: null });
     const u = await load();
     await u.checkForUpdate();
@@ -73,25 +73,25 @@ describe('checkForUpdate', () => {
     expect(u.getUpdateState().update).toBeNull();
     expect(calls).toEqual([['check_update', undefined]]);
   });
-  it('metadata → available dengan info update', async () => {
+  it('metadata → available with the update info', async () => {
     tauri({ check_update: META });
     const u = await load();
     await u.checkForUpdate();
     expect(u.getUpdateState().status).toBe('available');
     expect(u.getUpdateState().update?.version).toBe('0.10.0');
   });
-  it('gagal → failed dengan pesan; dicoba ulang bisa pulih', async () => {
+  it('failure → failed with a message; retrying can recover', async () => {
     let ok = false;
-    tauri({ check_update: () => (ok ? META : new Error('jaringan')) });
+    tauri({ check_update: () => (ok ? META : new Error('network')) });
     const u = await load();
     await u.checkForUpdate();
     expect(u.getUpdateState().status).toBe('failed');
-    expect(u.getUpdateState().error).toBe('jaringan');
+    expect(u.getUpdateState().error).toBe('network');
     ok = true;
     await u.checkForUpdate();
     expect(u.getUpdateState().status).toBe('available');
   });
-  it('tanpa __TAURI__ → no-op', async () => {
+  it('without __TAURI__ → no-op', async () => {
     const u = await load();
     await u.checkForUpdate();
     expect(u.getUpdateState().status).toBe('idle');
@@ -99,7 +99,7 @@ describe('checkForUpdate', () => {
 });
 
 describe('downloadUpdate', () => {
-  it('progress lewat Channel; sukses → ready', async () => {
+  it('progress through Channel; success → ready', async () => {
     const calls = tauri({ check_update: META, download_update: null });
     const u = await load();
     await u.checkForUpdate();
@@ -116,14 +116,14 @@ describe('downloadUpdate', () => {
     const args = calls.find((c) => c[0] === 'download_update')?.[1];
     expect(args?.onProgress).toBe(channel);
   });
-  it('gagal → failed tanpa banner (status bukan ready)', async () => {
-    tauri({ check_update: META, download_update: new Error('unduhan gagal') });
+  it('failure → failed without a banner (status not ready)', async () => {
+    tauri({ check_update: META, download_update: new Error('download failed') });
     const u = await load();
     await u.checkForUpdate();
     await u.downloadUpdate();
     expect(u.getUpdateState().status).toBe('failed');
   });
-  it('bukan dari available → tidak memanggil command', async () => {
+  it('not from available → no command called', async () => {
     const calls = tauri({ check_update: null });
     const u = await load();
     await u.checkForUpdate();
@@ -133,12 +133,12 @@ describe('downloadUpdate', () => {
 });
 
 describe('installAndRelaunch', () => {
-  it('ready → install_update + relaunch_app; penanda ditulis sebelum install', async () => {
+  it('ready → install_update + relaunch_app; marker written before install', async () => {
     const calls = tauri({
       check_update: META,
       download_update: null,
       install_update: () => {
-        // Penanda harus sudah ada saat install berjalan (Windows keluar di tengah install).
+        // The marker must already exist while install runs (Windows exits mid-install).
         expect(store.get(UPDATED_KEY)).toContain('0.10.0');
       },
       relaunch_app: null,
@@ -148,10 +148,10 @@ describe('installAndRelaunch', () => {
     await u.downloadUpdate();
     await u.installAndRelaunch();
     expect(calls.map((c) => c[0])).toEqual(['check_update', 'download_update', 'install_update', 'relaunch_app']);
-    expect(JSON.parse(store.get(UPDATED_KEY)!)).toEqual({ version: '0.10.0', notes: 'Catatan rilis' });
+    expect(JSON.parse(store.get(UPDATED_KEY)!)).toEqual({ version: '0.10.0', notes: 'Release notes' });
   });
-  it('gagal install → failed dan penanda dibersihkan', async () => {
-    tauri({ check_update: META, install_update: new Error('gagal pasang') });
+  it('install failure → failed and the marker is cleared', async () => {
+    tauri({ check_update: META, install_update: new Error('install failed') });
     const u = await load();
     await u.checkForUpdate();
     await u.installAndRelaunch();
@@ -161,7 +161,7 @@ describe('installAndRelaunch', () => {
 });
 
 describe('initUpdates + dismissUpdated', () => {
-  it('versi tersimpan == versi berjalan → justUpdated; Dismiss menghapusnya', async () => {
+  it('stored version == running version → justUpdated; Dismiss clears it', async () => {
     store.set(UPDATED_KEY, JSON.stringify({ version: '0.10.0', notes: 'n' }));
     tauri({ app_version: '0.10.0', check_update: null });
     const u = await load();
@@ -172,7 +172,7 @@ describe('initUpdates + dismissUpdated', () => {
     expect(u.getUpdateState().justUpdated).toBeUndefined();
     expect(store.get(UPDATED_KEY)).toBeUndefined();
   });
-  it('versi tersimpan beda → penanda dibuang, tanpa banner', async () => {
+  it('stored version differs → marker dropped, no banner', async () => {
     store.set(UPDATED_KEY, JSON.stringify({ version: '0.9.0' }));
     tauri({ app_version: '0.10.0', check_update: null });
     const u = await load();
@@ -181,7 +181,7 @@ describe('initUpdates + dismissUpdated', () => {
     expect(u.getUpdateState().justUpdated).toBeUndefined();
     expect(store.get(UPDATED_KEY)).toBeUndefined();
   });
-  it('kebijakan auto → download_update di latar; ask → berhenti di available', async () => {
+  it('auto policy → download_update in the background; ask → stops at available', async () => {
     store.set(UPDATE_POLICY_KEY, 'auto');
     let calls = tauri({ app_version: '0.9.0', check_update: META, download_update: null });
     let u = await load();
@@ -197,20 +197,20 @@ describe('initUpdates + dismissUpdated', () => {
     await vi.waitFor(() => expect(u.getUpdateState().status).toBe('available'));
     expect(calls.map((c) => c[0])).toEqual(['app_version', 'update_channel', 'check_update']);
   });
-  it('idempotent dan tanpa __TAURI__ tidak melakukan apa-apa', async () => {
+  it('idempotent and does nothing without __TAURI__', async () => {
     const u = await load();
     u.initUpdates();
     u.initUpdates();
     expect(u.getUpdateState().status).toBe('idle');
   });
-  it('update_channel gagal → channel undefined, check tetap jalan', async () => {
+  it('update_channel fails → channel undefined, check still runs', async () => {
     tauri({ app_version: '0.9.0', update_channel: new Error('unknown command'), check_update: null });
     const u = await load();
     u.initUpdates();
     await vi.waitFor(() => expect(u.getUpdateState().status).toBe('up-to-date'));
     expect(u.getUpdateState().channel).toBeUndefined();
   });
-  it('update_channel sukses → channel + saved dari respons', async () => {
+  it('update_channel succeeds → channel + saved from the response', async () => {
     tauri({ app_version: '0.9.0', update_channel: { channel: 'nightly', saved: true }, check_update: null });
     const u = await load();
     u.initUpdates();
@@ -219,25 +219,25 @@ describe('initUpdates + dismissUpdated', () => {
   });
 });
 
-describe('helper murni', () => {
-  it('isNightlyVersion mengenali sufiks -nightly dan -nightly.<ts>', () => {
+describe('pure helpers', () => {
+  it('isNightlyVersion recognizes the -nightly and -nightly.<ts> suffixes', () => {
     expect(isNightlyVersion('0.1.9-nightly.202611251800')).toBe(true);
     expect(isNightlyVersion('0.1.9-nightly')).toBe(true);
     expect(isNightlyVersion('0.1.9')).toBe(false);
     expect(isNightlyVersion('0.1.9-rc1')).toBe(false);
     expect(isNightlyVersion(undefined)).toBe(false);
   });
-  it('displayVersion memetakan pola nightly, selain itu mentah', () => {
+  it('displayVersion maps the nightly pattern, otherwise raw', () => {
     expect(displayVersion('0.1.9-nightly.202611251800')).toBe('0.1.9 Nightly (2026-11-25)');
     expect(displayVersion('0.1.8')).toBe('0.1.8');
     expect(displayVersion('0.1.9-nightly')).toBe('0.1.9-nightly');
   });
-  it('updateErrorText memetakan prefiks per channel', () => {
+  it('updateErrorText maps prefixes per channel', () => {
     expect(updateErrorText(undefined, 'stable')).toBeUndefined();
     expect(updateErrorText('CHANNEL_CHANGED: x', 'nightly')).toBeUndefined();
     expect(updateErrorText('RELEASE_NOT_FOUND: x', 'nightly')).toContain('No nightly build is available');
     expect(updateErrorText('RELEASE_NOT_FOUND: x', 'stable')).toContain('latest release');
-    expect(updateErrorText('jaringan putus', 'stable')).toBe('jaringan putus');
+    expect(updateErrorText('network down', 'stable')).toBe('network down');
   });
 });
 
@@ -252,15 +252,15 @@ describe('changeUpdateChannel', () => {
     });
     const u = await load();
     await u.checkForUpdate();
-    // state.channel masih undefined sampai update_channel dimuat (init); set manual untuk tes:
-    // di sini update_channel belum dipanggil, jadi pakai state apa adanya — channel undefined ≠ 'nightly' → lanjut.
+    // state.channel is still undefined until update_channel is loaded (init); set by hand to test:
+    // update_channel has not been called here, so use the state as is — channel undefined ≠ 'nightly' → continue.
     await u.changeUpdateChannel('nightly');
     await vi.waitFor(() => expect(u.getUpdateState().status).toBe('ready'));
     expect(calls.map((c) => c[0])).toEqual(['check_update', 'set_update_channel', 'check_update', 'download_update']);
     expect(u.getUpdateState().channel).toBe('nightly');
     expect(u.getUpdateState().channelSaved).toBe(true);
   });
-  it('kebijakan ask → hanya check, tanpa unduhan', async () => {
+  it('ask policy → check only, no download', async () => {
     store.set(UPDATE_POLICY_KEY, 'ask');
     const calls = tauri({ set_update_channel: { channel: 'nightly', saved: true }, check_update: META });
     const u = await load();
@@ -268,7 +268,7 @@ describe('changeUpdateChannel', () => {
     expect(u.getUpdateState().status).toBe('available');
     expect(calls.map((c) => c[0])).toEqual(['set_update_channel', 'check_update']);
   });
-  it('pilihan sama / busy → tidak memanggil command', async () => {
+  it('same choice / busy → no command called', async () => {
     const calls = tauri({ update_channel: { channel: 'stable', saved: false }, set_update_channel: null, check_update: null });
     const u = await load();
     u.initUpdates();
@@ -276,22 +276,22 @@ describe('changeUpdateChannel', () => {
     await u.changeUpdateChannel('stable');
     expect(calls.map((c) => c[0])).not.toContain('set_update_channel');
   });
-  it('set gagal → channelError save, channel lama dipertahankan', async () => {
+  it('set fails → channelError save, old channel kept', async () => {
     const calls = tauri({
       update_channel: { channel: 'stable', saved: false },
-      set_update_channel: new Error('gagal tulis'),
+      set_update_channel: new Error('write failed'),
       check_update: null,
     });
     const u = await load();
     u.initUpdates();
     await vi.waitFor(() => expect(u.getUpdateState().channel).toBe('stable'));
-    calls.length = 0; // buang panggilan init (app_version/update_channel/check_update)
+    calls.length = 0; // drop the init calls (app_version/update_channel/check_update)
     await u.changeUpdateChannel('nightly');
     expect(u.getUpdateState().channelError).toBe('save');
     expect(u.getUpdateState().channel).toBe('stable');
     expect(calls.map((c) => c[0])).toEqual(['set_update_channel']);
   });
-  it('CHANNEL_CHANGED dari check diabaikan (bukan failed)', async () => {
+  it('CHANNEL_CHANGED from check is ignored (not failed)', async () => {
     tauri({ check_update: new Error('CHANNEL_CHANGED: update channel changed while checking') });
     const u = await load();
     await u.checkForUpdate();

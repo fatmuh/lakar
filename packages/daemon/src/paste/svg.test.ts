@@ -1,5 +1,5 @@
-// Importer paste SVG (epic paste-vektor story 3, AD-14/AD-15): pemetaan atribut, transform, warisan, laporan, dan
-// round trip korpus ikon-vektor (impor → layer identik dengan fixture v6 → `vectorToSvg` memuat ulang atribut sumber).
+// SVG paste importer (epic paste-vektor story 3, AD-14/AD-15): mapping of attributes, transforms, inheritance, the report,
+// and a round trip of the vector icon corpus (import → layers identical to the v6 fixtures → `vectorToSvg` restores the source attributes).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyOps, parseDocument, transact } from '@lakar/core';
@@ -13,10 +13,10 @@ import { parseXml, type XmlElement } from './xml.js';
 
 const fixture = (p: string) => readFileSync(new URL(`../../../../tests/fixtures/${p}`, import.meta.url), 'utf8');
 const ICONS = { lonceng: 'BrdBel01', cincin: 'BrdCin01', zigzag: 'BrdZig01' } as const;
-// Fixture v6 dibawa ke versi terkini (migrasi identitas) supaya bisa di-commit.
+// v6 fixtures brought to the current version (identity migration) so they can be committed.
 const corpus = (): LakarDocument => parseDocument(JSON.parse(fixture('docs/v6/ikon-vektor.lakar.json')));
 
-/** Buang id/nama (rekursif) untuk perbandingan struktur. */
+/** Drop ids/names (recursively) for structure comparison. */
 function shape(n: Record<string, unknown>): Record<string, unknown> {
   const { id: _id, name: _name, children, ...rest } = n;
   return children ? { ...rest, children: (children as Record<string, unknown>[]).map(shape) } : rest;
@@ -40,7 +40,7 @@ const TRACKED = [
 const FILL_ONLY = new Set(['fill-rule', 'fill-opacity']);
 const INHERIT = new Set<string>(TRACKED);
 
-/** Atribut efektif tiap `<path>` (warisan svg/g); atribut warisan yang tidak berefek (stroke-* tanpa stroke) dibuang. */
+/** Effective attributes of each `<path>` (svg/g inheritance); inherited attributes with no effect (stroke-* without stroke) are dropped. */
 function effectivePaths(svg: string): { d: string; attrs: Map<string, string> }[] {
   const out: { d: string; attrs: Map<string, string> }[] = [];
   const walkEl = (el: XmlElement, parent: Map<string, { v: string; own: boolean }>) => {
@@ -74,7 +74,7 @@ const sameValue = (k: string, a: string, b: string) => {
   return a === b;
 };
 
-/** Paste `node` ke board `boardId` korpus lewat op core (jalur commit route) → node tersimpan ter-resolve. */
+/** Paste `node` into corpus board `boardId` through a core op (the route's commit path) → resolved stored node. */
 function commit(doc: LakarDocument, boardId: string, node: ImportedNode) {
   const board = findBoard(doc, boardId)!;
   return transact(doc, { sessionId: 'test', description: 'Paste SVG' }, (tx) => applyOps(tx, pasteOps(node, board as never, { x: 0, y: 0 }))).then((c) => {
@@ -83,9 +83,9 @@ function commit(doc: LakarDocument, boardId: string, node: ImportedNode) {
   });
 }
 
-describe('importSvg: korpus ikon-vektor', () => {
+describe('importSvg: vector icon corpus', () => {
   for (const [file, boardId] of Object.entries(ICONS)) {
-    it(`${file}.svg → layer identik dengan fixture v6, ekspor ulang tanpa kehilangan atribut`, async () => {
+    it(`${file}.svg → layers identical to the v6 fixture, re-export without losing attributes`, async () => {
       const source = fixture(`svg/ikon-vektor/${file}.svg`);
       const r = importSvg(source);
       const frame = (findBoard(corpus(), boardId) as unknown as { children: Record<string, unknown>[] }).children[0]!;
@@ -102,7 +102,7 @@ describe('importSvg: korpus ikon-vektor', () => {
         for (const k of TRACKED) {
           const want = p.attrs.get(k);
           if (want === undefined) continue;
-          // Bawaan SVG: tanpa atribut stroke = none.
+          // SVG default: no stroke attribute = none.
           const got = exp[i]!.attrs.get(k) ?? (k === 'stroke' ? 'none' : undefined);
           expect({ path: i, attr: k, ok: got !== undefined && sameValue(k, want, got), got, want }).toMatchObject({ ok: true });
         }
@@ -110,7 +110,7 @@ describe('importSvg: korpus ikon-vektor', () => {
     });
   }
 
-  it('ikon dengan transform: d dipanggang, atribut lain utuh saat diekspor ulang', async () => {
+  it('icon with transforms: d is baked, other attributes intact on re-export', async () => {
     const source = fixture('svg/ikon-vektor/zigzag.svg');
     const rotated = source.replace(/(<svg[^>]*>)/, '$1<g transform="rotate(90 12 12)">').replace('</svg>', '</g></svg>');
     const r = importSvg(rotated);
@@ -119,7 +119,7 @@ describe('importSvg: korpus ikon-vektor', () => {
     const exp = effectivePaths(vectorToSvg(resolved as ResolvedFrameNode).svg);
     const src = effectivePaths(source);
     src.forEach((p, i) => {
-      // Garis horizontal sumber menjadi vertikal sesudah rotasi 90° di sekitar (12,12).
+      // The source's horizontal line becomes vertical after the 90° rotation around (12,12).
       expect(exp[i]!.d).toBe(serializePath(transformPath(parsePath(p.d), parseTransform('rotate(90 12 12)')!)));
       for (const k of TRACKED) {
         const want = p.attrs.get(k);
@@ -130,20 +130,20 @@ describe('importSvg: korpus ikon-vektor', () => {
     });
   });
 
-  it('kept melaporkan atribut bertipe yang dipetakan', () => {
+  it('kept reports the mapped typed attributes', () => {
     expect(importSvg(fixture('svg/ikon-vektor/zigzag.svg')).kept).toEqual(['stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-miterlimit', 'shape-rendering']);
     expect(importSvg(fixture('svg/ikon-vektor/cincin.svg')).kept).toEqual(['fill-rule', 'fill-opacity', 'stroke-opacity', 'paint-order']);
   });
 });
 
-describe('importSvg: pemetaan', () => {
-  it('satu path → node path dengan fill hitam bawaan; d disalin apa adanya', () => {
+describe('importSvg: mapping', () => {
+  it('one path → path node with the default black fill; d copied as is', () => {
     const r = importSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d=" M0 0h24v24z"/></svg>', { name: 'Logo' });
     expect(r.paths).toBe(1);
     expect(r.node).toEqual({ type: 'path', name: 'Logo', d: 'M0 0h24v24z', viewBox: [0, 0, 24, 24], width: 24, height: 24, fills: [{ type: 'solid', color: '#000000' }] });
   });
 
-  it('nama path dari id/inkscape:label/<title>; frame dari <title> akar', () => {
+  it('path name from id/inkscape:label/<title>; frame from the root <title>', () => {
     const r = importSvg(
       '<svg viewBox="0 0 10 10"><title>Rocket</title><path id="body" d="M0 0L1 1"/><path inkscape:label="Fin" d="M0 0L1 1"/><path d="M0 0L1 1"><title>Flame</title></path><path d="M0 0L1 1"/></svg>',
     );
@@ -151,7 +151,7 @@ describe('importSvg: pemetaan', () => {
     expect(r.node.children!.map((c) => c.name)).toEqual(['body', 'Fin', 'Flame', 'Path 4']);
   });
 
-  it('bentuk dasar → d setara', () => {
+  it('basic shapes → equivalent d', () => {
     const r = importSvg(
       '<svg viewBox="0 0 100 100" fill="none" stroke="#000">' +
         '<rect x="1" y="2" width="10" height="20"/><rect x="0" y="0" width="10" height="10" rx="2"/>' +
@@ -171,14 +171,14 @@ describe('importSvg: pemetaan', () => {
     expect(r.kept).toEqual([]);
   });
 
-  it('transform bertumpuk dipanggang ke d; stroke dikalikan skala', () => {
+  it('stacked transforms are baked into d; stroke is scaled', () => {
     const r = importSvg('<svg width="48" height="48" viewBox="0 0 24 24"><g transform="translate(2 2) scale(2)"><path d="M0 0L5 0" stroke="red" stroke-width="1" fill="none"/></g></svg>');
     expect(r.node).toMatchObject({ type: 'path', d: 'M2 2L12 2', stroke: { color: '#FF0000', width: 4, align: 'center' } });
     expect(r.node.fills).toBeUndefined();
     expect(r.kept).toEqual(['transform']);
   });
 
-  it('rotate(a cx cy) pada arc → kubik terotasi', () => {
+  it('rotate(a cx cy) on an arc → rotated cubics', () => {
     const r = importSvg('<svg viewBox="0 0 24 24"><path transform="rotate(90 12 12)" d="M2 12A10 10 0 0 1 22 12"/></svg>');
     const d = r.node.d as string;
     expect(d.startsWith('M12 2C')).toBe(true);
@@ -186,35 +186,35 @@ describe('importSvg: pemetaan', () => {
     expect(d.endsWith('12 22')).toBe(true);
   });
 
-  it('style menimpa atribut; currentColor dari color; inherit', () => {
+  it('style overrides attributes; currentColor from color; inherit', () => {
     const r = importSvg('<svg viewBox="0 0 10 10" color="#123456"><g stroke="blue" style="stroke: #f00; stroke-width: 2 !important" fill="currentColor"><path d="M0 0L1 1" stroke="inherit"/></g></svg>');
     expect(r.node).toMatchObject({ fills: [{ type: 'solid', color: '#123456' }], stroke: { color: '#FF0000', width: 2 } });
   });
 
-  it('warna rgb()/hsl()/nama/hex pendek dan alpha', () => {
+  it('rgb()/hsl()/named/short hex colors and alpha', () => {
     const r = importSvg(
       '<svg viewBox="0 0 1 1"><path d="M0 0" fill="rgb(255 0 0 / 50%)"/><path d="M0 0" fill="hsl(120, 100%, 50%)"/><path d="M0 0" fill="rebeccapurple"/><path d="M0 0" fill="#abc8"/></svg>',
     );
     expect(r.node.children!.map((c) => (c.fills as { color: string }[])[0]!.color)).toEqual(['#FF000080', '#00FF00', '#663399', '#AABBCC88']);
   });
 
-  it('opacity elemen × leluhur; fill-opacity/stroke-opacity dinormalkan', () => {
+  it('element × ancestor opacity; fill-opacity/stroke-opacity normalized', () => {
     const r = importSvg('<svg viewBox="0 0 1 1"><g opacity="0.5"><path d="M0 0" opacity="50%" fill-opacity="40%" stroke="#000" stroke-opacity="1.5"/></g></svg>');
     expect(r.node).toMatchObject({ opacity: 0.25, svg: { 'fill-opacity': '0.4', 'stroke-opacity': '1' } });
     expect(r.kept).toEqual(['fill-opacity', 'stroke-opacity', 'opacity']);
   });
 
-  it('vector-effect non-scaling-stroke → lebar px apa adanya', () => {
+  it('vector-effect non-scaling-stroke → px width as is', () => {
     const r = importSvg('<svg width="96" height="96" viewBox="0 0 24 24"><path d="M0 0L1 1" stroke="#000" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>');
     expect((r.node.stroke as { width: number }).width).toBe(2);
   });
 
-  it('tanpa viewBox dan ukuran → kotak titik kendali', () => {
+  it('without viewBox and size → the control point box', () => {
     const r = importSvg('<svg><path d="M10 20L30 60"/></svg>');
     expect(r.node).toMatchObject({ viewBox: [10, 20, 20, 40], width: 20, height: 40 });
   });
 
-  it('preserveAspectRatio meet pada kotak tak sebanding → frame dengan path ter-offset', () => {
+  it('preserveAspectRatio meet on a box of another ratio → frame with offset paths', () => {
     const r = importSvg('<svg width="100" height="50" viewBox="0 0 10 10"><path d="M0 0L10 10" stroke="#000"/></svg>');
     expect(r.node.type).toBe('frame');
     expect(r.node.children![0]).toMatchObject({ position: 'absolute', x: 25, y: 0, width: 50, height: 50, stroke: { width: 5 } });
@@ -222,7 +222,7 @@ describe('importSvg: pemetaan', () => {
     expect(n.node).toMatchObject({ type: 'path', width: 100, height: 50 });
   });
 
-  it('display none / visibility hidden dilewati tanpa laporan; metadata dan namespace editor diabaikan', () => {
+  it('display none / visibility hidden skipped without a report; metadata and editor namespaces ignored', () => {
     const r = importSvg(
       '<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY x "y">]><!-- c --><svg xmlns:inkscape="i" xmlns:sodipodi="s" viewBox="0 0 1 1" version="1.1" data-x="1" aria-label="a"><metadata>m</metadata><sodipodi:namedview/>' +
         '<path d="M0 0" display="none"/><g visibility="hidden"><path d="M0 0"/></g><path d="M0 0" class="k" inkscape:connector="1"/></svg>',
@@ -231,7 +231,7 @@ describe('importSvg: pemetaan', () => {
     expect(r.dropped).toEqual([]);
   });
 
-  it('yang tidak terpetakan dibuang dan dilaporkan dengan jumlah', () => {
+  it('what cannot be mapped is dropped and reported with a count', () => {
     const r = importSvg(
       '<svg viewBox="0 0 10 10"><defs><linearGradient id="g"/><mask id="m"/></defs><mask id="m2"/>' +
         '<path d="M0 0L1 1" filter="url(#f)" fill="url(#g)" stroke="#000" stroke-linejoin="arcs" style="mix-blend-mode: multiply"/>' +
@@ -260,7 +260,7 @@ describe('importSvg: pemetaan', () => {
     expect(r.node.children![0]!.fills).toBeUndefined();
   });
 
-  it('preserveAspectRatio: perataan xMin/xMax; slice dan nilai rusak dilaporkan sekali', () => {
+  it('preserveAspectRatio: xMin/xMax alignment; slice and broken values reported once', () => {
     const at = (par: string) => importSvg(`<svg width="100" height="50" viewBox="0 0 10 10" preserveAspectRatio="${par}"><path d="M0 0L10 10"/></svg>`);
     expect(at('xMinYMin meet').node).toMatchObject({ type: 'frame', width: 100, height: 50 });
     expect(at('xMinYMin meet').node.children![0]).toMatchObject({ width: 50, height: 50 });
@@ -271,7 +271,7 @@ describe('importSvg: pemetaan', () => {
     expect(at('xMinYMin meet').dropped).toEqual([]);
   });
 
-  it('nilai warisan tak didukung dilaporkan sekali per elemen sumber, bukan per path', () => {
+  it('unsupported inherited values are reported once per source element, not per path', () => {
     const r = importSvg('<svg viewBox="0 0 1 1"><g fill="url(#g)" stroke-linejoin="arcs" stroke="#000"><path d="M0 0L1 1"/><path d="M0 0L1 1"/><path d="M0 0L1 1"/></g><path d="M0 0L1 1" fill="url(#h)"/></svg>');
     expect(r.dropped).toEqual([
       { kind: 'value', name: 'fill', count: 2 },
@@ -279,14 +279,14 @@ describe('importSvg: pemetaan', () => {
     ]);
   });
 
-  it('nama: <title> akar mendahului id akar; name eksplisit menamai path tunggal', () => {
+  it('name: root <title> comes before the root id; an explicit name names a single path', () => {
     expect(importSvg('<svg id="Layer_1" viewBox="0 0 1 1"><title>Rocket</title><path d="M0 0"/><path d="M0 0"/></svg>').node.name).toBe('Rocket');
     expect(importSvg('<svg id="Layer_1" viewBox="0 0 1 1"><path d="M0 0"/><path d="M0 0"/></svg>').node.name).toBe('Layer_1');
     expect(importSvg('<svg viewBox="0 0 1 1"><path id="path1" d="M0 0"/></svg>', { name: 'logo' }).node.name).toBe('logo');
     expect(importSvg('<svg viewBox="0 0 1 1"><path id="path1" d="M0 0"/></svg>').node.name).toBe('path1');
   });
 
-  it('tanpa viewBox dengan satu ukuran: satuan user = px dari 0,0; ukuran satuan lain dilaporkan', () => {
+  it('without viewBox with one size: user units = px from 0,0; other unit sizes are reported', () => {
     const r = importSvg('<svg width="100"><path d="M10 10L20 40"/></svg>');
     expect(r.node).toMatchObject({ viewBox: [0, 0, 100, 40], width: 100, height: 40 });
     const pct = importSvg('<svg width="100%" height="2em" viewBox="0 0 24 24"><path d="M0 0L1 1"/></svg>');
@@ -297,7 +297,7 @@ describe('importSvg: pemetaan', () => {
     ]);
   });
 
-  it('kasus tepi: points ganjil, fallback currentColor, alpha ≈ 1, angka tak hingga, vector-effect lain', () => {
+  it('edge cases: odd points, currentColor fallback, alpha ≈ 1, infinite numbers, other vector-effect', () => {
     const r = importSvg(
       '<svg viewBox="0 0 10 10" color="#123456"><polyline points="0 0 5 5 9" stroke="#000"/><path d="M0 0L1 1" fill="url(#g) currentColor"/>' +
         '<path d="M0 0L1 1" fill="rgba(255,0,0,0.999)"/><path d="M0 0L1e999 1"/><rect width="1e999" height="1"/><path d="M0 0L1 1" vector-effect="non-rotation"/></svg>',
@@ -313,26 +313,26 @@ describe('importSvg: pemetaan', () => {
     ]);
   });
 
-  it('<a> sebagai grup, akar ber-prefiks svg:, <svg> bersarang dibuang', () => {
+  it('<a> as a group, root with an svg: prefix, nested <svg> dropped', () => {
     const r = importSvg('<svg:svg xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><svg:a href="#x"><svg:path d="M0 0L1 1"/></svg:a><svg:svg><svg:path d="M0 0"/></svg:svg><svg:path d="M0 0L1 1"/></svg:svg>');
     expect(r.paths).toBe(2);
     expect(r.dropped).toEqual([{ kind: 'element', name: '<svg>', count: 1 }]);
   });
 
-  it(`bersarang lebih dari ${SVG_DEPTH_MAX} tingkat → SvgImportError (bukan stack overflow)`, () => {
+  it(`nested more than ${SVG_DEPTH_MAX} levels → SvgImportError (not a stack overflow)`, () => {
     const deep = `<svg>${'<g>'.repeat(100_000)}<path d="M0 0L1 1"/>${'</g>'.repeat(100_000)}</svg>`;
     expect(() => importSvg(deep)).toThrow(SvgImportError);
     const ok = `<svg>${'<g>'.repeat(SVG_DEPTH_MAX - 1)}<path d="M0 0L1 1"/>${'</g>'.repeat(SVG_DEPTH_MAX - 1)}</svg>`;
     expect(importSvg(ok).paths).toBe(1);
   });
 
-  it('bukan SVG, rusak, atau tanpa bentuk → SvgImportError', () => {
+  it('not SVG, broken, or without shapes → SvgImportError', () => {
     for (const bad of ['hello', '<svg><path d="M0 0"></svg>', '<svg></svg>', '<html><svg/></html>', '<svg><g><text>x</text></g></svg>', '<svg/><svg/>']) {
       expect(() => importSvg(bad), bad).toThrow(SvgImportError);
     }
   });
 
-  it('parseTransform: daftar fungsi, koma, dan error', () => {
+  it('parseTransform: function list, commas, and errors', () => {
     expect(parseTransform('translate(10,20) scale(2)')).toEqual([2, 0, 0, 2, 10, 20]);
     expect(parseTransform('matrix(1 0 0 1 5 6)')).toEqual([1, 0, 0, 1, 5, 6]);
     expect(parseTransform('skewX(45)')![2]).toBeCloseTo(1);
@@ -340,7 +340,7 @@ describe('importSvg: pemetaan', () => {
     expect(parseTransform('wobble(1)')).toBeUndefined();
   });
 
-  it('hasil lolos skema saat di-commit (path ter-resolve bisa diekspor)', async () => {
+  it('the result passes the schema on commit (resolved paths can be exported)', async () => {
     const r = importSvg('<svg viewBox="0 0 24 24"><path d="M0 0h24v24z" fill="#fff" stroke="#000" stroke-dasharray="2,1"/></svg>');
     const { resolved } = await commit(corpus(), 'BrdBel01', r.node);
     expect(vectorToSvg(resolved as ResolvedPathNode).svg).toContain('stroke-dasharray="2 1"');

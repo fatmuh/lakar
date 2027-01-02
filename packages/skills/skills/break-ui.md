@@ -1,64 +1,64 @@
 # Lakar: break-ui
 
-Opsional, di langkah review atau atas permintaan ("uji data terburuk", "cari edge case", "coba nama panjang"). Desain yang rapi dengan data contoh sering pecah dengan data nyata. Tugasnya satu: isi salinan board dengan data terburuk yang masuk akal, lalu laporkan apa yang pecah beserta perbaikannya. Tidak mendesain ulang (itu `variants`) dan tidak menilai selera (itu `review`).
+Optional, in the review step or on request ("test worst-case data", "find edge cases", "try long names"). A design that is tidy with sample data often breaks with real data. One job: fill a copy of the board with the worst plausible data, then report what breaks and how to fix it. It doesn't redesign (that is `variants`) and doesn't judge taste (that is `review`).
 
-## Aturan
+## Rules
 
-1. Masuk akal, bukan acak. `aaaaaaaa…` dan nama 5.000 huruf tidak membuktikan apa pun. Pakai nilai yang benar-benar dihasilkan pengguna, atau batas dari permintaan atau brief.
-2. Ubah data, bukan komponen. Di salinan hanya `content` teks dan jumlah butir yang berubah; ukuran, layout, dan warna tetap. Board sumber tidak disentuh.
-3. Satu set, banyak kegagalan. Sebar ke baris berbeda: baris 1 nama panjang, baris 2 email panjang, baris 3 nama satu huruf.
-4. Lapor dulu, perbaiki bila diminta. Sebagian temuan adalah keputusan desain (bungkus atau potong?).
-5. Hanya aksara font terpasang (Latin + diakritik). Emoji (LC-01a) dan CJK/Arab (FONT_MISSING) tidak bisa diuji: tulis "tidak diuji".
-6. Mode tema: dokumen ber-≥ 2 mode (`getTokens().modes`) → salinan (Alur 2) per mode lain, hanya `themeMode` beda; cek geometri, bukan hanya warna.
-7. Master: instance salinan ikut master sumber → nilai terburuk lewat `props` instance; perbaikan di master mengenai semua instance, cek ulang setiap board pemakainya.
+1. Plausible, not random. `aaaaaaaa…` and 5,000-letter names prove nothing. Use values users really produce, or limits from the request or brief.
+2. Change data, not components. In the copy only text `content` and the number of items change; sizes, layout and colors stay. The source board isn't touched.
+3. One set, many failures. Spread them over rows: row 1 long name, row 2 long email, row 3 one-letter name.
+4. Report first, fix on request. Some findings are design decisions (wrap or cut?).
+5. Only scripts the installed fonts cover (Latin + diacritics). Emoji (LC-01a) and CJK/Arabic (FONT_MISSING) can't be tested: write "not tested".
+6. Theme modes: document with ≥ 2 modes (`getTokens().modes`) → one copy (Flow 2) per other mode, only `themeMode` differs; check the geometry, not just the colors.
+7. Masters: instances in the copy follow the source master → worst values through instance `props`; a fix in the master reaches every instance, so recheck every board that uses it.
 
-## Alur
+## Flow
 
-1. **Peta.** `find({type:'text', within:board})` lalu catat teks yang berasal dari data: nama, email, peran, angka, hitungan, tanggal, label badge dan tombol, isi daftar (panjang daftar juga nilai).
-2. **Salinan.** Satu execute: `const s=get(board), p=place(s.width,s.height,{near:board})`, lalu `duplicate(board,{name:'<nama> · Kasus terburuk', x:p.x, y:p.y})`. Isi teks salinan lewat `update(id,{content})` (cari node lewat `find({name, within:salinan})`). Daftar: satu salinan lagi untuk **Kosong** (butir dihapus, keadaan kosong tampil) bila daftar bisa kosong, dan **Satu** (satu butir, hitungan tepat 1).
-3. **Pecahkan.** Baca `check` respons (LC-02a/b/c, LC-03, LC-11, LC-31, LC-34, LC-35 = pecah; `LC-12` tinggi pas di salinan bukan temuan, tinggi salinan sengaja sama dengan sumber), lalu `screenshot` salinan + zoom `scale:2` di baris terpadat.
-4. **Lapor dan berhenti.** Tabel di bawah. Board salinan tetap ada sebagai uji regresi sampai pengguna memintanya dihapus.
-5. **Perbaiki bila diminta** ("perbaiki semua", "perbaiki 1, 3"): ubah board sumber, ulangi perbaikan yang sama di salinan, pastikan keduanya bersih.
+1. **Map.** `find({type:'text', within:board})`, then note the text that comes from data: names, emails, roles, numbers, counts, dates, badge and button labels, list contents (list length is a value too).
+2. **Copy.** One execute: `const s=get(board), p=place(s.width,s.height,{near:board})`, then `duplicate(board,{name:'<name> · Worst case', x:p.x, y:p.y})`. Fill the copy's text with `update(id,{content})` (find nodes with `find({name, within:copy})`). Lists: one more copy for **Empty** (items removed, empty state shown) if the list can be empty, and **One** (a single item, count exactly 1).
+3. **Break.** Read `check` in the response (LC-02a/b/c, LC-03, LC-11, LC-31, LC-34, LC-35 = broken; the exact-height `LC-12` on a copy is not a finding, the copy keeps the source height on purpose), then `screenshot` the copy + zoom `scale:2` on the densest row.
+4. **Report and stop.** Table below. The copies stay as regression tests until the user asks to delete them.
+5. **Fix on request** ("fix all", "fix 1, 3"): change the source board, repeat the same fix in the copy, make sure both are clean.
 
-## Nilai terburuk
+## Worst values
 
-| Jenis | Nilai | Yang biasanya pecah |
+| Kind | Value | What usually breaks |
 |---|---|---|
-| Nama panjang | `Raden Ajeng Siti Nurhaliza Kusumawardhani` | baris tunggal meluber, inisial |
-| Nama tunggal/pendek | `Sukarno`, `Jo`, `J` | kolom kosong, inisial satu huruf |
-| Gelar | `Prof. Dr. Ir. Bambang Hartono, M.Sc.` | titik dan koma memotong baris |
-| Email | `bartholomew.fitzgerald@northwind-industries-holdings.example.com` | tanpa spasi: mendorong saudara keluar |
-| Jabatan | `Senior Product Design Engineer, Platform Infrastructure` | slot sekunder tiga baris |
-| Badge | `Menunggu verifikasi dokumen` | badge memanjang, judul terdesak |
-| Uang | `Rp 1.250.000.000`, `−Rp 48.500` | kolom angka sempit |
-| Hitungan | `0`, `1`, `1.284`, `99+` | keadaan kosong, tunggal, pemisah ribuan |
-| Tanggal | `Rabu, 30 September 2026 · 23.59 WIB` | meta satu baris |
-| Field opsional | kosong | baris yatim atau `—` sisa |
-| Copy Inggris | `Notification settings`, `1 members` | label memanjang, jamak salah |
+| Long name | `Alexandria Wilhelmina Featherstonehaugh-Montgomery` | single line overflows, initials |
+| Single/short name | `Cher`, `Jo`, `J` | empty column, one-letter initials |
+| Titles | `Prof. Dr. Ing. Bernard Hart, M.Sc.` | periods and commas break the line |
+| Email | `bartholomew.fitzgerald@northwind-industries-holdings.example.com` | no spaces: pushes siblings out |
+| Job title | `Senior Product Design Engineer, Platform Infrastructure` | secondary slot takes three lines |
+| Badge | `Waiting for document verification` | badge stretches, title squeezed |
+| Money | `$1,250,000,000.00`, `−$48,500` | number column too narrow |
+| Counts | `0`, `1`, `1,284`, `99+` | empty state, singular, thousands separator |
+| Date | `Wednesday, September 30, 2026 · 11:59 PM EST` | one-line meta |
+| Optional field | empty | orphaned row or leftover `—` |
+| Translated copy | `Benachrichtigungseinstellungen`, `1 members` | label stretches, wrong plural |
 
-## Tanda dan perbaikan
+## Signs and fixes
 
-| Yang terlihat | Sebab | Perbaikan |
+| What you see | Cause | Fix |
 |---|---|---|
-| Teks satu baris meluber (LC-02b/LC-03) | teks tanpa `width` (tidak dibungkus) | `width:'fill'`, atau potong isinya dengan "…" |
-| Aksi di ujung baris terdorong atau terpotong | kolom tengah hug atau lebar tetap | kolom teks `width:'fill'`, aksi lebar tetap |
-| Badge memanjang mendesak judul | dua-duanya hug | putuskan yang mengalah: judul `fill`, badge hug |
-| Avatar atau ikon melayang di tengah nama tiga baris | baris `align:'center'` | `align:'start'` bila teks bisa membungkus |
-| Baris terakhir terpotong di kartu (LC-31/LC-02a) | tinggi kartu tetap | tinggi ikut isi, atau `Scroll /` yang disengaja |
-| Kartu grid tak sama tinggi | panjang deskripsi beda | regang (`align:'stretch'`), isi dipotong ke 2 baris |
-| Angka tak sejajar | proporsional | `numeric:'tabular'`, kolom lebar tetap rata kanan |
-| Tombol pecah dengan label panjang | lebar tetap | lebar dari padding (hug) + `minWidth` |
-| Diakritik terpotong | lineHeight terlalu rapat | lineHeight token `TY` |
+| One-line text overflows (LC-02b/LC-03) | text without `width` (doesn't wrap) | `width:'fill'`, or cut the content with "…" |
+| Action at the row end pushed out or cut | middle column hug or fixed | text column `width:'fill'`, action fixed width |
+| Long badge squeezes the title | both hug | decide which yields: title `fill`, badge hug |
+| Avatar or icon floats mid-way beside a three-line name | row `align:'center'` | `align:'start'` if the text can wrap |
+| Last line cut in a card (LC-31/LC-02a) | fixed card height | height follows content, or a deliberate `Scroll /` |
+| Grid cards of unequal height | descriptions differ in length | stretch (`align:'stretch'`), cut content to 2 lines |
+| Numbers don't line up | proportional figures | `numeric:'tabular'`, fixed right-aligned column |
+| Button breaks with a long label | fixed width | width from padding (hug) + `minWidth` |
+| Diacritics cut off | lineHeight too tight | the `TY` token's lineHeight |
 
-**Bungkus, potong, atau batasi** per field, bukan global. Bungkus nilai yang dipakai mengenali sesuatu (nama, judul di detail). Potong di akhir untuk meta sekunder (peran, cuplikan pesan). Potong di tengah bila nilai berbeda di ujung (nama file, email berdomain sama). Batasi 2 baris untuk cuplikan di kartu. Angka, harga, dan tanggal tidak pernah dipotong. Model dokumen tidak punya ellipsis otomatis: tulis isi terpotong dengan "…" dan sebut aturannya di laporan.
+**Wrap, cut or limit** per field, not globally. Wrap values that identify something (names, titles in detail views). Cut at the end for secondary meta (roles, message previews). Cut in the middle when values differ at the end (file names, emails on one domain). Limit card excerpts to 2 lines. Numbers, prices and dates are never cut. The document model has no automatic ellipsis: write the shortened content with "…" and state the rule in the report.
 
-## Laporan
+## Report
 
 ```text
-| # | Tingkat | Node | Nilai terburuk | Yang terjadi | Perbaikan |
-| 1 | Pecah | Item / Email (Ab12Cd34) | bartholomew.…@….example.com | tombol ••• terdorong keluar | Teks width:'fill'; aksi width 40 |
+| # | Level | Node | Worst value | What happens | Fix |
+| 1 | Broken | Item / Email (Ab12Cd34) | bartholomew.…@….example.com | ••• button pushed out | Text width:'fill'; action width 40 |
 ```
 
-Tingkat: **Pecah** (tak terbaca, aksi tak terjangkau, data salah), **Jelek** (terbaca tapi tampak salah), **Rapuh** (belum pecah, satu langkah lagi). Lalu: keputusan untuk pengguna (satu baris per keputusan + saran), yang bertahan, letak board salinan, dan "Balas `perbaiki semua` atau `perbaiki 1, 3`".
+Levels: **Broken** (unreadable, action unreachable, wrong data), **Ugly** (readable but looks wrong), **Fragile** (not broken yet, one step away). Then: decisions for the user (one line each + advice), what held up, where the copies are, and "Reply `fix all` or `fix 1, 3`".
 
-Adaptasi dari skill `break-ui` Emil Kowalski (MIT), lihat `packages/skills/NOTICE.md`.
+Adapted from Emil Kowalski's `break-ui` skill (MIT), see `packages/skills/NOTICE.md`.

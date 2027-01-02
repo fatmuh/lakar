@@ -1,4 +1,4 @@
-// Ikon sendiri (spec-custom-icons) di viewer: tambah lewat tempel, sisip, kelola, dan ganti ikon dari panel Design.
+// Own icons (spec-custom-icons) in the viewer: add by paste, insert, manage, and change icons from the Design panel.
 import type { LakarDocument } from '@lakar/schema';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -15,7 +15,7 @@ function iconDoc(icons: object | undefined): LakarDocument {
   const doc = makeDoc(1) as unknown as { icons?: object; pages: { children: Record<string, unknown>[] }[] };
   doc.pages[0]!.children[0]!.children = [
     { id: 'IconLuc1', type: 'icon', name: 'Icon / lucide / star', lib: 'lucide', icon: 'star', version: '1.0.0', size: 24 },
-    ...(icons ? [{ id: 'IconOwn1', type: 'icon', name: 'Brand', lib: 'custom', icon: 'pita', size: 24 }] : []),
+    ...(icons ? [{ id: 'IconOwn1', type: 'icon', name: 'Brand', lib: 'custom', icon: 'ribbon', size: 24 }] : []),
   ];
   if (icons) doc.icons = icons;
   return doc as unknown as LakarDocument;
@@ -36,48 +36,48 @@ const ops = (d: Awaited<ReturnType<typeof open>>, i = 0) => (d.find('POST', OPS)
 const changeIcon = async (current: string) => fireEvent.click(await screen.findByRole('button', { name: `Change icon, currently ${current}` }));
 const paste = (text: string) => fireEvent.paste(screen.getByRole('textbox', { name: 'Search icons' }), { clipboardData: { files: [], getData: (t: string) => (t === 'text/plain' ? text : '') } });
 
-describe('Viewer — ikon sendiri', () => {
-  it('tempel SVG di dialog → satu op setIcons dengan ringkasan; teks biasa tidak dicegat', async () => {
+describe('Viewer — own icons', () => {
+  it('pasting SVG in the dialog → one setIcons op with a summary; plain text is not intercepted', async () => {
     const d = await open();
     fireEvent.click(row('IconLuc1'));
     await changeIcon('star');
     expect(await screen.findByText('Paste or drop an SVG here to use your own icon.')).toBeInTheDocument();
     paste('arrow');
-    paste('<svg viewBox="0 0 24 24"><title>Logo Kopi</title><path fill="#111" d="M0 0h4v4z"/><defs><linearGradient id="g"/></defs></svg>');
-    expect(await screen.findByText('Added logo-kopi. Left out of logo-kopi: gradients.')).toBeInTheDocument();
+    paste('<svg viewBox="0 0 24 24"><title>Logo Coffee</title><path fill="#111" d="M0 0h4v4z"/><defs><linearGradient id="g"/></defs></svg>');
+    expect(await screen.findByText('Added logo-coffee. Left out of logo-coffee: gradients.')).toBeInTheDocument();
     expect(d.find('POST', OPS)).toHaveLength(1);
-    expect(ops(d)).toEqual([{ op: 'setIcons', icons: { 'logo-kopi': { viewBox: [0, 0, 24, 24], color: '#111111', paths: [{ d: 'M0 0h4v4z', fill: 'currentColor' }] } } }]);
+    expect(ops(d)).toEqual([{ op: 'setIcons', icons: { 'logo-coffee': { viewBox: [0, 0, 24, 24], color: '#111111', paths: [{ d: 'M0 0h4v4z', fill: 'currentColor' }] } } }]);
     paste('<svg><text>x</text></svg>');
     expect(await screen.findByRole('alert')).toHaveTextContent('The pasted SVG has no shapes Lakar can read.');
   });
 
-  it('ganti ikon lucide dengan ikon sendiri: versi dibuang, nama layer bawaan ikut', async () => {
-    const d = await open({ pita: MULTI, kopi: MONO });
+  it('replacing a lucide icon with an own icon: the version is dropped, the default layer name follows', async () => {
+    const d = await open({ ribbon: MULTI, coffee: MONO });
     fireEvent.click(row('IconLuc1'));
     await changeIcon('star');
     const own = await screen.findByRole('listbox', { name: 'Icons in this file' });
-    fireEvent.click(within(own).getByRole('option', { name: 'kopi' }));
+    fireEvent.click(within(own).getByRole('option', { name: 'coffee' }));
     await waitFor(() => expect(d.find('POST', OPS)).toHaveLength(1));
-    expect(ops(d)).toEqual([{ op: 'update', id: 'IconLuc1', patch: { lib: 'custom', icon: 'kopi', version: null, name: 'Icon / custom / kopi' } }]);
+    expect(ops(d)).toEqual([{ op: 'update', id: 'IconLuc1', patch: { lib: 'custom', icon: 'coffee', version: null, name: 'Icon / custom / coffee' } }]);
     expect(screen.queryByRole('dialog', { name: 'Change icon' })).toBeNull();
   });
 
-  it('kelola: ikon terpakai tidak bisa dihapus/diganti nama; yang lain bisa', async () => {
-    const d = await open({ pita: MULTI, kopi: MONO });
+  it('manage: used icons cannot be deleted/renamed; others can', async () => {
+    const d = await open({ ribbon: MULTI, coffee: MONO });
     fireEvent.click(row('IconOwn1'));
     expect(await screen.findByText('This icon keeps the colors of its SVG.')).toBeInTheDocument();
-    await changeIcon('pita');
+    await changeIcon('ribbon');
     fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
-    expect(screen.getByRole('button', { name: 'Delete pita' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete ribbon' })).toBeDisabled();
     expect(screen.getByText('Used by 1 layer')).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: 'Name of pita' })).toBeNull();
-    const name = screen.getByRole('textbox', { name: 'Name of kopi' });
-    fireEvent.change(name, { target: { value: 'Kopi Susu' } });
+    expect(screen.queryByRole('textbox', { name: 'Name of ribbon' })).toBeNull();
+    const name = screen.getByRole('textbox', { name: 'Name of coffee' });
+    fireEvent.change(name, { target: { value: 'Milk Coffee' } });
     fireEvent.blur(name);
     await waitFor(() => expect(d.find('POST', OPS)).toHaveLength(1));
-    expect(ops(d)).toEqual([{ op: 'setIcons', icons: { kopi: null, 'kopi-susu': MONO } }]);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete kopi' }));
+    expect(ops(d)).toEqual([{ op: 'setIcons', icons: { coffee: null, 'milk-coffee': MONO } }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete coffee' }));
     await waitFor(() => expect(d.find('POST', OPS)).toHaveLength(2));
-    expect(ops(d, 1)).toEqual([{ op: 'setIcons', icons: { kopi: null } }]);
+    expect(ops(d, 1)).toEqual([{ op: 'setIcons', icons: { coffee: null } }]);
   });
 });

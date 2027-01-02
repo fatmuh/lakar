@@ -1,9 +1,9 @@
-// Updater otomatis aplikasi (tauri-plugin-updater): endpoint statis `latest.json` di GitHub Release fatmuh/lakar.
-// Viewer (origin remote http://127.0.0.1) memanggil command di sini lewat `__TAURI__.core.invoke` (pola
-// `set_ui_theme`), bukan JS plugin updater, supaya tidak bergantung pada injeksi JS plugin ke origin remote.
-// `PendingUpdate` menyimpan `Update` hasil check terakhir beserta bytes unduhan: banner "Restart now" memasang
-// tanpa mengunduh ulang; jalur manual "Download and install" mengunduh + memasang dalam satu panggilan (progress
-// lewat Channel). Guard `std::sync::Mutex` tidak Send, jadi `Update` di-Clone keluar kunci sebelum await.
+// Automatic app updater (tauri-plugin-updater): static `latest.json` endpoint on the fatmuh/lakar GitHub Release.
+// The viewer (remote origin http://127.0.0.1) calls the commands here through `__TAURI__.core.invoke` (the
+// `set_ui_theme` pattern), not the updater's JS plugin, so it does not rely on injecting plugin JS into a remote origin.
+// `PendingUpdate` keeps the `Update` from the last check together with the downloaded bytes: the "Restart now" banner
+// installs without downloading again; the manual "Download and install" path downloads + installs in one call (progress
+// through a Channel). A `std::sync::Mutex` guard is not Send, so `Update` is cloned out of the lock before an await.
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -13,25 +13,25 @@ use serde::Serialize;
 use tauri::{ipc::Channel, AppHandle, Manager, Url};
 use tauri_plugin_updater::{Error as UpdaterError, Update, UpdaterExt};
 
-/// Channel update per instalasi (Settings → Updates). Stable memakai endpoint dari
-/// `tauri.conf.json` seperti biasa; Nightly mengganti endpoint per check.
+/// Update channel per installation (Settings → Updates). Stable uses the endpoint from
+/// `tauri.conf.json` as usual; Nightly swaps the endpoint on each check.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum UpdateChannel {
     Stable,
     Nightly,
 }
 
-/// Endpoint `latest.json` channel nightly. Rilis nightly memakai tag unik `nightly-<ts>`
-/// (immutable releases melarang tag bergulir), jadi feed statisnya disimpan CI di branch
-/// `nightly-feed` dan dilayani raw.githubusercontent.com.
+/// `latest.json` endpoint of the nightly channel. Nightly releases use a unique `nightly-<ts>` tag
+/// (immutable releases do not allow a rolling tag), so CI keeps the static feed on the
+/// `nightly-feed` branch, served by raw.githubusercontent.com.
 const NIGHTLY_ENDPOINT: &str =
     "https://raw.githubusercontent.com/fatmuh/lakar/nightly-feed/latest.json";
 
-/// File teks polos di app_config_dir (pola `theme`) berisi `stable`/`nightly`; dibuat hanya saat
-/// pengguna memilih eksplisit — tanpa file, channel diturunkan dari versi yang berjalan.
+/// Plain text file in app_config_dir (the `theme` pattern) holding `stable`/`nightly`; created only when
+/// the user chooses explicitly. Without the file, the channel is derived from the running version.
 const CHANNEL_FILE: &str = "update-channel";
 
-/// Nilai tersimpan/terkirim → channel; selain dua nilai sah → `None` (file rusak dianggap tak ada).
+/// Stored/sent value → channel; anything but the two valid values → `None` (a broken file counts as missing).
 fn parse_channel(value: &str) -> Option<UpdateChannel> {
     match value.trim() {
         "stable" => Some(UpdateChannel::Stable),
@@ -47,8 +47,8 @@ fn channel_name(channel: UpdateChannel) -> &'static str {
     }
 }
 
-/// Channel efektif + apakah berasal dari file tersimpan. Urutan: file sah → pra-rilis versi
-/// berjalan diawali `nightly` (pemasang installer nightly sudah memilih nightly) → stable.
+/// Effective channel + whether it came from the saved file. Order: valid file → the running version's
+/// pre-release starts with `nightly` (whoever installed a nightly chose nightly) → stable.
 fn effective_channel(saved: Option<&str>, version: &str) -> (UpdateChannel, bool) {
     if let Some(channel) = saved.and_then(parse_channel) {
         return (channel, true);
@@ -65,12 +65,12 @@ fn channel_file(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|d| dunce::simplified(&d).join(CHANNEL_FILE))
 }
 
-/// Isi file channel mentah; file tidak ada/tak terbaca → `None` (default turunan dipakai).
+/// Raw content of the channel file; missing/unreadable file → `None` (the derived default is used).
 fn saved_channel(app: &AppHandle) -> Option<String> {
     channel_file(app).and_then(|p| fs::read_to_string(p).ok())
 }
 
-/// Info channel untuk UI (camelCase): `saved` = pilihan eksplisit tersimpan, bukan turunan versi.
+/// Channel info for the UI (camelCase): `saved` = an explicit saved choice, not derived from the version.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateChannelInfo {
@@ -78,7 +78,7 @@ pub struct UpdateChannelInfo {
     pub saved: bool,
 }
 
-/// Channel efektif saat ini (tersimpan, atau turunan dari versi yang berjalan).
+/// Current effective channel (saved, or derived from the running version).
 #[tauri::command]
 pub fn update_channel(app: AppHandle) -> UpdateChannelInfo {
     let version = app.package_info().version.to_string();
@@ -86,23 +86,23 @@ pub fn update_channel(app: AppHandle) -> UpdateChannelInfo {
     UpdateChannelInfo { channel: channel_name(channel).to_string(), saved }
 }
 
-/// Simpan pilihan channel dan buang update yang pending (bytes ikut hilang — unduhan bisa diulang).
-/// Generation dinaikkan supaya check yang sedang berjalan membuang hasil basinya.
+/// Save the channel choice and drop the pending update (its bytes go too; the download can be repeated).
+/// The generation is raised so a check in progress drops its stale result.
 #[tauri::command]
 pub fn set_update_channel(app: AppHandle, pending: tauri::State<'_, PendingUpdate>, channel: String) -> Result<UpdateChannelInfo, String> {
-    let channel = parse_channel(&channel).ok_or_else(|| format!("channel tidak dikenal: {channel}"))?;
+    let channel = parse_channel(&channel).ok_or_else(|| format!("unknown channel: {channel}"))?;
     let name = channel_name(channel);
     if let Some(path) = channel_file(&app) {
-        // Tulis hanya bila isi berubah (pola set_ui_theme).
+        // Write only when the content changes (the set_ui_theme pattern).
         if fs::read_to_string(&path).ok().as_deref().map(str::trim) != Some(name) {
-            fs::write(&path, name).map_err(|e| format!("gagal menulis {}: {e}", path.display()))?;
+            fs::write(&path, name).map_err(|e| format!("could not write {}: {e}", path.display()))?;
         }
     }
     pending.clear_and_bump();
     Ok(UpdateChannelInfo { channel: name.to_string(), saved: true })
 }
 
-/// Metadata update untuk UI (serialisasi camelCase, seperti field command lain).
+/// Update metadata for the UI (camelCase serialization, like the other command fields).
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateMetadata {
@@ -110,7 +110,7 @@ pub struct UpdateMetadata {
     pub current_version: String,
     pub notes: Option<String>,
     pub pub_date: Option<String>,
-    /// Channel yang menemukan update ini — `latest.json` channel lain bisa memuat versi berbeda.
+    /// The channel that found this update; another channel's `latest.json` may have a different version.
     pub channel: String,
 }
 
@@ -120,15 +120,15 @@ impl UpdateMetadata {
             version: update.version.clone(),
             current_version: update.current_version.clone(),
             notes: update.body.clone(),
-            // Tanggal rilis dari latest.json mentah (RFC3339) — `Update::date` memakai tipe `time`
-            // yang bukan dependensi langsung aplikasi.
+            // Release date from the raw latest.json (RFC3339): `Update::date` uses a `time` type
+            // that is not a direct dependency of the app.
             pub_date: update.raw_json.get("pub_date").and_then(|v| v.as_str()).map(str::to_owned),
             channel: channel_name(channel).to_string(),
         }
     }
 }
 
-/// Event progress unduhan untuk `tauri::ipc::Channel`; bentuk sama dengan DownloadEvent JS plugin updater:
+/// Download progress events for `tauri::ipc::Channel`; same shape as the updater JS plugin's DownloadEvent:
 /// `{event:"started",data:{contentLength}}`, `{event:"progress",data:{chunkLength}}`, `{event:"finished"}`.
 #[derive(Clone, Serialize)]
 #[serde(tag = "event", content = "data", rename_all = "camelCase")]
@@ -140,8 +140,8 @@ pub enum DownloadEvent {
     Finished,
 }
 
-/// Update hasil check terakhir + bytes unduhan (bila sudah terunduh lewat `download_update`).
-/// `channel` dicatat supaya metadata unduhan melaporkan channel yang sama dengan check-nya.
+/// The update from the last check + the downloaded bytes (when `download_update` has fetched them).
+/// `channel` is recorded so the download metadata reports the same channel as its check.
 #[derive(Clone)]
 struct Pending {
     update: Update,
@@ -149,8 +149,8 @@ struct Pending {
     bytes: Option<Vec<u8>>,
 }
 
-/// State aplikasi: `Mutex<Option<Pending>>` (kosong sampai `check_update` pertama kali menemukan
-/// update) + `generation` yang naik tiap `set_update_channel` untuk membuang hasil check basi.
+/// App state: `Mutex<Option<Pending>>` (empty until `check_update` first finds an
+/// update) + a `generation` that goes up on every `set_update_channel` to drop stale check results.
 #[derive(Default)]
 pub struct PendingUpdate {
     pending: Mutex<Option<Pending>>,
@@ -158,7 +158,7 @@ pub struct PendingUpdate {
 }
 
 impl PendingUpdate {
-    /// Salinan `Pending` saat ini (guard dilepas sebelum await).
+    /// Copy of the current `Pending` (the guard is released before an await).
     fn pending(&self) -> Option<Pending> {
         self.pending.lock().unwrap().clone()
     }
@@ -167,19 +167,19 @@ impl PendingUpdate {
         self.generation.load(Ordering::SeqCst)
     }
 
-    /// Ganti channel: buang pending (update + bytes) dan naikkan generation — check yang sedang
-    /// berjalan di channel lama akan membuang hasilnya (CHANNEL_CHANGED).
+    /// Change the channel: drop the pending update (update + bytes) and raise the generation, so a check
+    /// running on the old channel drops its result (CHANNEL_CHANGED).
     fn clear_and_bump(&self) {
         *self.pending.lock().unwrap() = None;
         self.generation.fetch_add(1, Ordering::SeqCst);
     }
 
-    /// Simpan hasil check terbaru (update baru selalu tanpa bytes).
+    /// Store the latest check result (a new update never has bytes yet).
     fn set_update(&self, update: Option<Update>, channel: UpdateChannel) {
         *self.pending.lock().unwrap() = update.map(|update| Pending { update, channel, bytes: None });
     }
 
-    /// Lampirkan bytes hasil unduhan, hanya bila update yang sama masih pending.
+    /// Attach the downloaded bytes, only when the same update is still pending.
     fn set_bytes(&self, update: &Update, bytes: Vec<u8>) {
         let mut g = self.pending.lock().unwrap();
         if let Some(p) = g.as_mut() {
@@ -190,8 +190,8 @@ impl PendingUpdate {
     }
 }
 
-/// Forward progress unduhan plugin ke Channel: `started` sekali di chunk pertama (content_length dari header),
-/// `progress` per chunk, `finished` di akhir.
+/// Forward the plugin's download progress to the Channel: `started` once on the first chunk (content_length from the
+/// header), `progress` per chunk, `finished` at the end.
 fn send_started(on_progress: &Channel<DownloadEvent>, content_length: Option<u64>) {
     let _ = on_progress.send(DownloadEvent::Started { content_length });
 }
@@ -206,14 +206,14 @@ fn send_finished(on_progress: &Channel<DownloadEvent>) {
 
 const NO_UPDATE: &str = "no update is pending; run check_update first";
 
-/// Versi aplikasi yang sedang berjalan (dipakai Settings → Updates dan banner "Updated to Lakar x.y").
+/// The running app version (used by Settings → Updates and the "Updated to Lakar x.y" banner).
 #[tauri::command]
 pub fn app_version(app: AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
-/// Endpoint 404/non-2xx atau JSON tak valid → `RELEASE_NOT_FOUND: <detail>` (bukan "up to date",
-/// supaya viewer bisa membedakan channel yang kosong). Error lain mentah seperti biasa.
+/// Endpoint 404/non-2xx or invalid JSON → `RELEASE_NOT_FOUND: <detail>` (not "up to date",
+/// so the viewer can tell that a channel is empty). Other errors are passed through as usual.
 fn update_check_error(e: UpdaterError) -> String {
     match e {
         UpdaterError::ReleaseNotFound => "RELEASE_NOT_FOUND: no release found at the update endpoint".to_string(),
@@ -221,11 +221,11 @@ fn update_check_error(e: UpdaterError) -> String {
     }
 }
 
-/// Periksa update di endpoint channel efektif: stable → `app.updater()` (config tauri.conf.json,
-/// sama seperti sebelumnya), nightly → `updater_builder` dengan endpoint `nightly/latest.json`
-/// (pubkey/installMode tetap dari config). `Some` → update disimpan sebagai pending.
-/// Bila channel diganti di tengah check, hasil dibuang dan `CHANNEL_CHANGED` dikembalikan
-/// (viewer sudah memulai check baru di channel baru, jadi error ini tidak ditampilkan).
+/// Check for an update on the effective channel's endpoint: stable → `app.updater()` (config in tauri.conf.json,
+/// same as before), nightly → `updater_builder` with the `nightly/latest.json` endpoint
+/// (pubkey/installMode still come from the config). `Some` → the update is stored as pending.
+/// When the channel changes during a check, the result is dropped and `CHANNEL_CHANGED` is returned
+/// (the viewer has already started a new check on the new channel, so this error is not shown).
 #[tauri::command]
 pub async fn check_update(app: AppHandle, pending: tauri::State<'_, PendingUpdate>) -> Result<Option<UpdateMetadata>, String> {
     let generation = pending.generation();
@@ -249,7 +249,7 @@ pub async fn check_update(app: AppHandle, pending: tauri::State<'_, PendingUpdat
     Ok(metadata)
 }
 
-/// Unduh update yang pending (tanpa memasang): bytes disimpan supaya "Restart now" tidak mengunduh ulang.
+/// Download the pending update (without installing): the bytes are kept so "Restart now" does not download again.
 #[tauri::command]
 pub async fn download_update(pending: tauri::State<'_, PendingUpdate>, on_progress: Channel<DownloadEvent>) -> Result<UpdateMetadata, String> {
     let p = pending.pending().ok_or(NO_UPDATE)?;
@@ -273,13 +273,13 @@ pub async fn download_update(pending: tauri::State<'_, PendingUpdate>, on_progre
     Ok(UpdateMetadata::new(&p.update, p.channel))
 }
 
-/// Pasang update yang pending: bytes yang sudah terunduh dipakai langsung (banner "Restart now"), selain itu
-/// unduh + pasang dalam satu langkah dengan progress lewat Channel (tombol "Download and install").
+/// Install the pending update: bytes already downloaded are used directly ("Restart now" banner), otherwise
+/// download + install in one step with progress through a Channel ("Download and install" button).
 #[tauri::command]
 pub async fn install_update(pending: tauri::State<'_, PendingUpdate>, on_progress: Channel<DownloadEvent>) -> Result<(), String> {
     let p = pending.pending().ok_or(NO_UPDATE)?;
     if let Some(bytes) = p.bytes {
-        // Windows: install keluar sendiri sesudah installer updater diluncurkan.
+        // Windows: install exits on its own once the updater's installer has been launched.
         p.update.install(bytes).map_err(|e| e.to_string())
     } else {
         let mut started = false;
@@ -301,8 +301,8 @@ pub async fn install_update(pending: tauri::State<'_, PendingUpdate>, on_progres
     }
 }
 
-/// Mulai ulang aplikasi (macOS/Linux: menjalankan versi yang baru dipasang). Di Windows install keluar sendiri
-/// dan installer yang memulai ulang, jadi command ini tidak sempat berjalan di sana.
+/// Restart the app (macOS/Linux: runs the version just installed). On Windows install exits on its own
+/// and the installer restarts the app, so this command never gets to run there.
 #[tauri::command]
 pub fn relaunch_app(app: AppHandle) {
     app.restart();
@@ -326,7 +326,7 @@ mod tests {
 
     #[test]
     fn effective_channel_saved_file_wins() {
-        // Pilihan eksplisit mengalahkan versi yang berjalan (E11: nightly tersimpan + installer stable).
+        // An explicit choice beats the running version (E11: saved nightly + stable installer).
         assert_eq!(effective_channel(Some("nightly"), "0.1.8"), (UpdateChannel::Nightly, true));
         assert_eq!(effective_channel(Some("stable\n"), "0.1.9-nightly.202611251800"), (UpdateChannel::Stable, true));
     }
@@ -335,7 +335,7 @@ mod tests {
     fn effective_channel_derives_from_running_version() {
         assert_eq!(effective_channel(None, "0.1.9-nightly.202611251800"), (UpdateChannel::Nightly, false));
         assert_eq!(effective_channel(None, "0.1.8"), (UpdateChannel::Stable, false));
-        // Nightly lama (versi tertanam 0.1.0 tanpa sufiks) → turunan stable.
+        // Old nightly (embedded version 0.1.0 without a suffix) → derived stable.
         assert_eq!(effective_channel(None, "0.1.0"), (UpdateChannel::Stable, false));
     }
 

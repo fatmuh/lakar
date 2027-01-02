@@ -18,17 +18,17 @@ import { testLog } from '../../../tests/support/log.ts';
 import { startFakeProviders, type FakeProviders } from '../../../tests/support/photos.ts';
 import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
 
-const TRACER = `const b=add(null,{type:'board',name:'Tracer',x:0,y:0,width:390,height:844,screen:'mobile'}); add(b,{type:'text',name:'Judul',content:'Halo dari Lakar',size:32})`;
+const TRACER = `const b=add(null,{type:'board',name:'Tracer',x:0,y:0,width:390,height:844,screen:'mobile'}); add(b,{type:'text',name:'Title',content:'Hello from Lakar',size:32})`;
 
-// Tes tidak pernah memakai key Unsplash nyata: file key default dialihkan ke path yang tidak ada.
+// Tests never use a real Unsplash key: the default key file is redirected to a path that does not exist.
 const baseConfig = { ...loadConfig({}), unsplashKeyFile: '/nonexistent/lakar-test/unsplash-access-key' };
 const browsersPath = process.env.LAKAR_BROWSERS_PATH || baseConfig.browsersPath;
 const browserInstalled = chromiumInstalled(browsersPath);
 if (!browserInstalled) {
-  console.warn(`[@lakar/daemon] SKIP tes Chromium: chromium-headless-shell belum terpasang di ${browsersPath}. Jalankan: bash scripts/install-browser.sh`);
+  console.warn(`[@lakar/daemon] SKIP Chromium tests: chromium-headless-shell is not installed at ${browsersPath}. Run: bash scripts/install-browser.sh`);
 }
 
-/** Ukuran sintetis untuk RenderPort tiruan (tanpa Chromium): ukuran board, tanpa node. */
+/** Synthetic sizes for the fake RenderPort (no Chromium): board sizes, no nodes. */
 const fakeMeasure = async (doc: any, boardId: string) => {
   const b = doc.pages.flatMap((p: any) => p.children).find((x: any) => x.id === boardId);
   return { width: b.width, height: b.height, nodes: [], texts: [] };
@@ -38,11 +38,11 @@ type Res = { status: number; body: { ok: boolean; data?: any; error?: { code: st
 
 let d: RunningDaemon;
 let dataDir: string;
-/** Penyedia foto palsu lokal: contoh API `photo` tanpa jaringan. */
+/** Local fake photo provider: the `photo` API example without network. */
 let fakePhotos: FakeProviders;
 
-/** Label riwayat default untuk /execute di tes yang tidak menguji description (kunci `description` ada → tidak diisi). */
-const DESC = 'langkah uji daemon lakar';
+/** Default history label for /execute in tests that do not test description (`description` key present → not filled in). */
+const DESC = 'lakar daemon test step';
 const withDesc = (path: string, body: unknown) =>
   path === '/execute' && body && typeof body === 'object' && 'code' in body && !('description' in body) ? { ...body, description: DESC } : body;
 
@@ -55,7 +55,7 @@ beforeAll(async () => {
   const keyFile = join(dataDir, 'pexels-api-key');
   await writeFile(keyFile, 'TESTKEYdaemon0000000000\n');
   await chmod(keyFile, 0o600);
-  // Key Unsplash palsu (contoh `photo('unsplash:…')` di api.md/skill memakai penyedia palsu lokal, tanpa jaringan).
+  // Fake Unsplash key (the `photo('unsplash:…')` examples in api.md/skill use the local fake provider, no network).
   const unsplashKeyFile = join(dataDir, 'unsplash-access-key');
   await writeFile(unsplashKeyFile, 'TESTKEYunsplash000000000\n');
   await chmod(unsplashKeyFile, 0o600);
@@ -69,24 +69,31 @@ afterAll(async () => {
 });
 
 describe('@lakar/daemon', () => {
-  it('mengekspor nama paket, bind hanya 127.0.0.1', () => {
+  it('exports the package name, binds only 127.0.0.1', () => {
     expect(PACKAGE).toBe('@lakar/daemon');
     expect(d.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     const addr = d.app.server.address();
     expect(typeof addr === 'object' && addr?.address).toBe('127.0.0.1');
   });
 
-  it('config: default port 7466, host default 127.0.0.1 (non-loopback hanya bersama token, AD-C3), LAKAR_PORT tidak valid ditolak', () => {
+  it('config: default port 7466, host default 127.0.0.1 (non-loopback only together with a token, AD-C3), invalid LAKAR_PORT rejected', () => {
     expect(loadConfig({}).port).toBe(7466);
     expect(loadConfig({ LAKAR_PORT: '0' }).port).toBe(0);
     expect(loadConfig({}).host).toBe('127.0.0.1');
-    // Tanpa LAKAR_WORKSPACE_TOKEN, LAKAR_HOST tetap diabaikan (host terkunci, perilaku lama); bersama token berlaku (AD-C3).
+    // Without LAKAR_WORKSPACE_TOKEN, LAKAR_HOST is still ignored (host locked, old behaviour); with a token it applies (AD-C3).
     expect(loadConfig({ LAKAR_HOST: '0.0.0.0' } as NodeJS.ProcessEnv).host).toBe('127.0.0.1');
     expect(loadConfig({ LAKAR_HOST: '0.0.0.0', LAKAR_WORKSPACE_TOKEN: 'x'.repeat(32) } as NodeJS.ProcessEnv).host).toBe('0.0.0.0');
     expect(() => loadConfig({ LAKAR_PORT: 'abc' })).toThrow(/LAKAR_PORT/);
   });
 
-  it('dist render tanpa impor non-relatif (dimuat apa adanya di Chromium)', async () => {
+  it('import_scripts: auto by default, on/off from the environment, anything else refused', () => {
+    expect(loadConfig({}).importScripts).toBeUndefined();
+    expect(loadConfig({ LAKAR_IMPORT_SCRIPTS: 'on' } as NodeJS.ProcessEnv).importScripts).toBe('on');
+    expect(loadConfig({ LAKAR_IMPORT_SCRIPTS: 'off' } as NodeJS.ProcessEnv).importScripts).toBe('off');
+    expect(() => loadConfig({ LAKAR_IMPORT_SCRIPTS: 'yes' } as NodeJS.ProcessEnv)).toThrow(/LAKAR_IMPORT_SCRIPTS/);
+  });
+
+  it('render dist has no non-relative imports (loaded as is in Chromium)', async () => {
     const files = readdirSync(RENDER_DIST_DIR).filter((f) => f.endsWith('.js'));
     expect(files).toContain('index.js');
     for (const f of files) {
@@ -96,7 +103,7 @@ describe('@lakar/daemon', () => {
     }
   });
 
-  it('open_doc baru → dibuat, ditulis, rev 0; buka lagi dari sesi baru → created:false', async () => {
+  it('new open_doc → created, written, rev 0; reopening from a new session → created:false', async () => {
     const s = await newSession();
     const r = await call('/docs/open', { slug: 'tracer-a' }, s);
     expect(r.status).toBe(200);
@@ -108,57 +115,57 @@ describe('@lakar/daemon', () => {
     expect(r2.body.data).toMatchObject({ docId: r.body.data.docId, rev: 0, created: false });
   });
 
-  it('dokumen yang ada dibaca dari file; file rusak → SCHEMA_INVALID', async () => {
+  it('an existing document is read from its file; broken file → SCHEMA_INVALID', async () => {
     const { mkdir } = await import('node:fs/promises');
     await mkdir(join(dataDir, 'docs'), { recursive: true });
-    await writeFile(join(dataDir, 'docs', 'rusak.lakar.json'), '{"schemaVersion":1,', 'utf8');
-    const r = await call('/docs/open', { slug: 'rusak' }, await newSession());
+    await writeFile(join(dataDir, 'docs', 'broken.lakar.json'), '{"schemaVersion":1,', 'utf8');
+    const r = await call('/docs/open', { slug: 'broken' }, await newSession());
     expect(r.body.ok).toBe(false);
     expect(r.body.error!.code).toBe('SCHEMA_INVALID');
-    await writeFile(join(dataDir, 'docs', 'rusak2.lakar.json'), '{"schemaVersion":1}', 'utf8');
-    expect((await call('/docs/open', { slug: 'rusak2' }, await newSession())).body.error!.code).toBe('SCHEMA_INVALID');
+    await writeFile(join(dataDir, 'docs', 'broken2.lakar.json'), '{"schemaVersion":1}', 'utf8');
+    expect((await call('/docs/open', { slug: 'broken2' }, await newSession())).body.error!.code).toBe('SCHEMA_INVALID');
   });
 
-  it('file schemaVersion lebih baru → VERSION_MISMATCH + hint perbarui, bukan "rusak"', async () => {
+  it('newer schemaVersion file → VERSION_MISMATCH + update hint, not "broken"', async () => {
     const { mkdir } = await import('node:fs/promises');
     await mkdir(join(dataDir, 'docs'), { recursive: true });
     await writeFile(join(dataDir, 'docs', 'masa-depan.lakar.json'), JSON.stringify({ schemaVersion: SCHEMA_VERSION + 1, id: 'Dddddddd', rev: 0, pages: [] }), 'utf8');
     const r = await call('/docs/open', { slug: 'masa-depan' }, await newSession());
     expect(r.body.ok).toBe(false);
     expect(r.body.error!.code).toBe('VERSION_MISMATCH');
-    expect(r.body.error!.hint).toMatch(/perbarui Lakar/);
-    expect(r.body.error!.message).not.toMatch(/rusak/);
+    expect(r.body.error!.hint).toMatch(/update Lakar/);
+    expect(r.body.error!.message).not.toMatch(/broken/);
   });
 
-    it.each(['../x', 'A B', ''])('slug tidak valid %j → SCHEMA_INVALID + hint pola', async (slug) => {
+    it.each(['../x', 'A B', ''])('invalid slug %j → SCHEMA_INVALID + pattern hint', async (slug) => {
     const r = await call('/docs/open', { slug }, await newSession());
     expect(r.status).toBe(400);
     expect(r.body.error).toMatchObject({ code: 'SCHEMA_INVALID', retryable: false });
     expect(r.body.error!.hint).toContain('^[a-z0-9][a-z0-9-]{0,63}$');
   });
 
-  it('execute tanpa open_doc → NO_ACTIVE_DOC', async () => {
+  it('execute without open_doc → NO_ACTIVE_DOC', async () => {
     const r = await call('/execute', { code: TRACER }, await newSession());
     expect(r.body.error!.code).toBe('NO_ACTIVE_DOC');
     expect(r.body.error!.hint).toMatch(/open_doc/);
   });
 
-  it('NOT_FOUND biasa pada slug berisi "sesi" tetap 404 (bukan 401 sesi)', async () => {
+  it('a plain NOT_FOUND on a slug containing "session" stays 404 (not a 401 session)', async () => {
     const s = await newSession();
-    await call('/docs/open', { slug: 'sesi-latihan' }, s);
+    await call('/docs/open', { slug: 'practice-session' }, s);
     const r = await call('/screenshot', { boardId: 'ZZZZZZZZ' }, s);
     expect(r.status).toBe(404);
     expect(r.body.error!.code).toBe('NOT_FOUND');
-    expect(r.body.error!.message).toContain('sesi-latihan');
+    expect(r.body.error!.message).toContain('practice-session');
   });
 
-  it('sesi tidak dikenal → 401 NOT_FOUND', async () => {
-    const r = await call('/execute', { code: '1' }, 'tidak-ada');
+  it('unknown session → 401 NOT_FOUND', async () => {
+    const r = await call('/execute', { code: '1' }, 'does-not-exist');
     expect(r.status).toBe(401);
     expect(r.body.error!.code).toBe('NOT_FOUND');
   });
 
-  describe('execute pada dokumen', () => {
+  describe('execute on a document', () => {
     let s: string;
     const file = () => join(dataDir, 'docs', 'exec-a.lakar.json');
     const hist = () => join(dataDir, 'docs', 'exec-a.history.jsonl');
@@ -169,41 +176,41 @@ describe('@lakar/daemon', () => {
       await call('/docs/open', { slug: 'exec-a' }, s);
     });
 
-    it('sukses: rev +1, file ditulis, satu baris riwayat, created 2 entri', async () => {
-      const r = await call('/execute', { code: TRACER, description: 'board tracer halo lakar' }, s);
+    it('success: rev +1, file written, one history line, 2 created entries', async () => {
+      const r = await call('/execute', { code: TRACER, description: 'tracer board hello lakar' }, s);
       expect(r.status).toBe(200);
       expect(r.body.data.rev).toBe(1);
       expect(r.body.data.created).toEqual([
         { id: expect.stringMatching(/^[A-Za-z0-9]{8}$/), name: 'Tracer', path: ['Tracer'] },
-        { id: expect.stringMatching(/^[A-Za-z0-9]{8}$/), name: 'Judul', path: ['Tracer', 'Judul'] },
+        { id: expect.stringMatching(/^[A-Za-z0-9]{8}$/), name: 'Title', path: ['Tracer', 'Title'] },
       ]);
       const doc = JSON.parse(await readFile(file(), 'utf8'));
       expect(doc.rev).toBe(1);
       expect(doc.pages[0].children[0]).toMatchObject({ type: 'board', width: 390, height: 844 });
       const lines = (await readFile(hist(), 'utf8')).trim().split('\n');
       expect(lines).toHaveLength(1);
-      expect(JSON.parse(lines[0]!)).toMatchObject({ rev: 1, sessionId: s, description: 'board tracer halo lakar', opsSummary: 'add×2' });
+      expect(JSON.parse(lines[0]!)).toMatchObject({ rev: 1, sessionId: s, description: 'tracer board hello lakar', opsSummary: 'add×2' });
       const files = readdirSync(join(dataDir, 'docs'));
       expect(files.filter((f) => f.endsWith('.tmp'))).toEqual([]);
     });
 
-    it('snippet tanpa mutasi → ok, rev tetap, file dan riwayat tidak berubah', async () => {
+    it('snippet without mutations → ok, rev unchanged, file and history unchanged', async () => {
       const before = await snapshot();
-      const r = await call('/execute', { code: '1+1', description: 'baca saja tanpa mutasi' }, s);
+      const r = await call('/execute', { code: '1+1', description: 'read only without any mutation' }, s);
       expect(r.status, JSON.stringify(r.body.error)).toBe(200);
       expect(r.body).toEqual({ ok: true, data: { docId: expect.stringMatching(/^[A-Za-z0-9]{8}$/), rev: 1, created: [], target: { slug: expect.any(String), name: expect.any(String), boardIds: expect.any(Array) }, value: 2 } });
       expect(await snapshot()).toEqual(before);
     });
 
-    it('x/y pada node flow → SCHEMA_INVALID + hint, rollback penuh, file tidak berubah', async () => {
+    it('x/y on a flow node → SCHEMA_INVALID + hint, full rollback, file unchanged', async () => {
       const before = await snapshot();
       const r = await call('/execute', { code: `const b=add(null,{type:'board',name:'B2',x:500,y:0,width:100,height:100,screen:'app'}); add(b,{type:'text',name:'T',content:'a',size:12,x:10})` }, s);
       expect(r.body.error!.code).toBe('SCHEMA_INVALID');
-      expect(r.body.error!.hint).toMatch(/x\/y hanya untuk board\/node absolute/);
+      expect(r.body.error!.hint).toMatch(/x\/y is only for boards and absolute nodes/);
       expect(await snapshot()).toEqual(before);
     });
 
-    it('error tak tertangkap → EXEC_ERROR, rev tetap, tanpa baris riwayat', async () => {
+    it('uncaught error → EXEC_ERROR, rev unchanged, no history line', async () => {
       const before = await snapshot();
       const r = await call('/execute', { code: `add(null,{type:'board',name:'B3',x:0,y:0,width:10,height:10,screen:'app'}); throw new Error('x')` }, s);
       expect(r.body.error!.code).toBe('EXEC_ERROR');
@@ -211,7 +218,7 @@ describe('@lakar/daemon', () => {
       expect(await snapshot()).toEqual(before);
     });
 
-    it('loop tak berujung → EXEC_TIMEOUT, daemon tetap melayani', async () => {
+    it('endless loop → EXEC_TIMEOUT, the daemon keeps serving', async () => {
       const before = await snapshot();
       const loop = call('/execute', { code: 'while(true){}' }, s);
       const other = call('/sessions', {});
@@ -223,63 +230,63 @@ describe('@lakar/daemon', () => {
       expect(after.body.data.rev).toBe(1);
     });
 
-    it('screenshot board tak ada → NOT_FOUND', async () => {
+    it('screenshot of a missing board → NOT_FOUND', async () => {
       const r = await call('/screenshot', { boardId: 'ZZZZZZZZ' }, s);
       expect(r.body.error!.code).toBe('NOT_FOUND');
     });
 
-    it.skipIf(!browserInstalled)('screenshot tanpa id → board pertama, PNG 390×844 skala 1 dengan piksel teks', async () => {
+    it.skipIf(!browserInstalled)('screenshot without id → first board, 390×844 PNG at scale 1 with text pixels', async () => {
       const r = await call('/screenshot', {}, s);
       expect(r.status, JSON.stringify(r.body.error)).toBe(200);
       expect(r.body.data).toMatchObject({ width: 390, height: 844, mimeType: 'image/png' });
       const png = Buffer.from(r.body.data.png, 'base64');
       expect(readPngSize(png)).toEqual({ width: 390, height: 844 });
       const img = decodePng(png);
-      // teks 32px di kiri atas board, latar putih
+      // 32px text at the top left of the board, white background
       expect(countDarkPixels(img, 0, 0, 390, 60)).toBeGreaterThan(100);
       expect(countDarkPixels(img, 0, 200, 390, 844)).toBe(0);
-      // panggilan kedua (halaman pool mana pun) memberi PNG identik
+      // a second call (any pool page) gives an identical PNG
       const r2 = await call('/screenshot', { boardId: r.body.data.boardId }, s);
       expect(r2.body.data.png).toBe(r.body.data.png);
     }, 60_000);
   });
 });
 
-describe('execute katalog v1', () => {
+describe('execute catalog v1', () => {
   let s: string;
-  const file = () => join(dataDir, 'docs', 'katalog-v1.lakar.json');
-  const hist = () => join(dataDir, 'docs', 'katalog-v1.history.jsonl');
+  const file = () => join(dataDir, 'docs', 'catalog-v1.lakar.json');
+  const hist = () => join(dataDir, 'docs', 'catalog-v1.history.jsonl');
   const snapshot = async () => ({ doc: await readFile(file(), 'utf8'), hist: existsSync(hist()) ? await readFile(hist(), 'utf8') : '' });
   const SEVEN = `
-    const b = add(null, {type:'board', name:'Katalog', x:0, y:0, width:400, height:300, screen:'app', expectedSize:{width:400,height:300}, fills:[{type:'solid', color:'#F7F5F0'}]});
-    const f = add(b, {type:'frame', name:'Isi', layout:'column', gap:8, padding:[16,24], width:'fill', height:'hug', radius:8,
+    const b = add(null, {type:'board', name:'Catalog', x:0, y:0, width:400, height:300, screen:'app', expectedSize:{width:400,height:300}, fills:[{type:'solid', color:'#F7F5F0'}]});
+    const f = add(b, {type:'frame', name:'Content', layout:'column', gap:8, padding:[16,24], width:'fill', height:'hug', radius:8,
       fills:[{type:'linear', angle:90, stops:[{offset:0,color:'#FFFFFF'},{offset:1,color:'#EEEEEEFF'}]}],
       stroke:{color:'#E5E5E5', width:1, align:'inside'}, shadows:[{x:0,y:2,blur:4,color:'#0000001A'}]});
-    add(f, {type:'text', name:'Judul', content:'Halo', size:24, weight:600, family:'Inter', lineHeight:32, color:'#1A1A1A'});
-    add(f, {type:'rect', name:'Garis', width:100, height:1, fills:[{type:'solid', color:'#E5E5E5'}]});
-    add(f, {type:'ellipse', name:'Titik', width:12, height:12, inner:0.5, sweepDeg:270});
-    add(f, {type:'path', name:'Panah', d:'M0 0L10 10', viewBox:[0,0,10,10], width:10, height:10});
+    add(f, {type:'text', name:'Title', content:'Hello', size:24, weight:600, family:'Inter', lineHeight:32, color:'#1A1A1A'});
+    add(f, {type:'rect', name:'Line', width:100, height:1, fills:[{type:'solid', color:'#E5E5E5'}]});
+    add(f, {type:'ellipse', name:'Dot', width:12, height:12, inner:0.5, sweepDeg:270});
+    add(f, {type:'path', name:'Arrow', d:'M0 0L10 10', viewBox:[0,0,10,10], width:10, height:10});
     add(b, {type:'icon', name:'Icon / lucide / arrow-right', icon:'arrow-right', lib:'lucide', size:20, color:'#111111', position:'absolute', x:360, y:16});
   `;
 
   beforeAll(async () => {
     s = await newSession();
-    await call('/docs/open', { slug: 'katalog-v1' }, s);
+    await call('/docs/open', { slug: 'catalog-v1' }, s);
   });
 
-  it('snippet berisi ketujuh tipe → ok, created 7 entri, file tersimpan', async () => {
-    const r = await call('/execute', { code: SEVEN, description: 'katalog tujuh tipe' }, s);
+  it('snippet with all seven types → ok, 7 created entries, file saved', async () => {
+    const r = await call('/execute', { code: SEVEN, description: 'catalog of seven types' }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     expect(r.body.ok).toBe(true);
     expect(r.body.data.created).toHaveLength(7);
     expect(r.body.data.created.map((c: { path: string[] }) => c.path)).toEqual([
-      ['Katalog'],
-      ['Katalog', 'Isi'],
-      ['Katalog', 'Isi', 'Judul'],
-      ['Katalog', 'Isi', 'Garis'],
-      ['Katalog', 'Isi', 'Titik'],
-      ['Katalog', 'Isi', 'Panah'],
-      ['Katalog', 'Icon / lucide / arrow-right'],
+      ['Catalog'],
+      ['Catalog', 'Content'],
+      ['Catalog', 'Content', 'Title'],
+      ['Catalog', 'Content', 'Line'],
+      ['Catalog', 'Content', 'Dot'],
+      ['Catalog', 'Content', 'Arrow'],
+      ['Catalog', 'Icon / lucide / arrow-right'],
     ]);
     const doc = JSON.parse(await readFile(file(), 'utf8'));
     expect(doc.rev).toBe(1);
@@ -289,10 +296,10 @@ describe('execute katalog v1', () => {
   });
 
   it.each([
-    ['warna non-hex', `const b=add(null,{type:'board',name:'X',x:0,y:0,width:10,height:10,screen:'app'}); add(b,{type:'rect',name:'R',fills:[{type:'solid',color:'rgba(0,0,0,1)'}]})`, /warna/],
-    ['x/y pada node flow', `const b=add(null,{type:'board',name:'X',x:0,y:0,width:10,height:10,screen:'app'}); add(b,{type:'rect',name:'R',x:4})`, /x\/y hanya untuk board\/node absolute/],
-    ['tipe asing', `const b=add(null,{type:'board',name:'X',x:0,y:0,width:10,height:10,screen:'app'}); add(b,{type:'image',name:'I'})`, /katalog/],
-  ])('%s → HTTP 400 SCHEMA_INVALID, rev tetap', async (_l, code, hint) => {
+    ['non-hex color', `const b=add(null,{type:'board',name:'X',x:0,y:0,width:10,height:10,screen:'app'}); add(b,{type:'rect',name:'R',fills:[{type:'solid',color:'rgba(0,0,0,1)'}]})`, /write colors as hex/],
+    ['x/y on a flow node', `const b=add(null,{type:'board',name:'X',x:0,y:0,width:10,height:10,screen:'app'}); add(b,{type:'rect',name:'R',x:4})`, /x\/y is only for boards and absolute nodes/],
+    ['unknown type', `const b=add(null,{type:'board',name:'X',x:0,y:0,width:10,height:10,screen:'app'}); add(b,{type:'image',name:'I'})`, /catalog/],
+  ])('%s → HTTP 400 SCHEMA_INVALID, rev unchanged', async (_l, code, hint) => {
     const before = await snapshot();
     const r = await call('/execute', { code }, s);
     expect(r.status).toBe(400);
@@ -301,23 +308,23 @@ describe('execute katalog v1', () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it('ref token tak dikenal → TOKEN_UNKNOWN, rev tetap', async () => {
+  it('unknown token ref → TOKEN_UNKNOWN, rev unchanged', async () => {
     const before = await snapshot();
     const r = await call('/execute', { code: `const b=add(null,{type:'board',name:'X',x:0,y:0,width:10,height:10,screen:'app'}); add(b,{type:'text',name:'T',content:'a',size:12,color:{$token:'colors.text-primary'}})` }, s);
     expect(r.status).toBe(422);
     expect(r.body).toMatchObject({ ok: false, error: { code: 'TOKEN_UNKNOWN' } });
     expect(r.body.error!.message).toContain('colors.text-primary');
     expect(await snapshot()).toEqual(before);
-    expect((await call('/docs/open', { slug: 'katalog-v1' }, await newSession())).body.data.rev).toBe(1);
+    expect((await call('/docs/open', { slug: 'catalog-v1' }, await newSession())).body.data.rev).toBe(1);
   });
 
-  it.skipIf(!browserInstalled)('screenshot board katalog: PNG 400×300, latar dari fills board', async () => {
+  it.skipIf(!browserInstalled)('catalog board screenshot: 400×300 PNG, background from the board fills', async () => {
     const r = await call('/screenshot', {}, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     const img = decodePng(Buffer.from(r.body.data.png, 'base64'));
     expect(img.width).toBe(400);
     expect(img.height).toBe(300);
-    // piksel pojok kanan bawah = fill solid board #F7F5F0
+    // bottom-right pixel = the board's solid fill #F7F5F0
     const at = (299 * img.width + 399) * img.channels;
     expect([...img.pixels.subarray(at, at + 3)]).toEqual([0xf7, 0xf5, 0xf0]);
   }, 60_000);
@@ -337,81 +344,81 @@ describe('execute AD-7: description, editId, keep, value/logs', () => {
   });
 
   it.each([
-    ['tanpa description', { code: BOARD, description: undefined }],
-    ['2 kata', { code: BOARD, description: 'dua kata' }],
-    ['9 kata', { code: BOARD, description: 'satu dua tiga empat lima enam tujuh delapan sembilan' }],
-  ])('%s → SCHEMA_INVALID + contoh label + editId; kirim ulang {editId, description} tanpa kode → jalan', async (_l, body) => {
+    ['no description', { code: BOARD, description: undefined }],
+    ['2 words', { code: BOARD, description: 'two words' }],
+    ['9 words', { code: BOARD, description: 'one two three four five six seven eight nine' }],
+  ])('%s → SCHEMA_INVALID + label example + editId; resending {editId, description} without code → runs', async (_l, body) => {
     const before = await snapshot();
     const r = await call('/execute', body, s);
     expect(r.status).toBe(400);
     expect(r.body.error!.code).toBe('SCHEMA_INVALID');
     expect(r.body.error!.message).toMatch(/description/);
-    expect(r.body.error!.hint).toMatch(/mis\. description: /);
+    expect(r.body.error!.hint).toMatch(/e\.g\. description: /);
     expect(r.body.error!.editId).toMatch(/^[A-Za-z0-9]{8}$/);
     expect(await snapshot()).toEqual(before);
-    const again = await call('/execute', { editId: r.body.error!.editId, description: 'board hero dari editId' }, s);
+    const again = await call('/execute', { editId: r.body.error!.editId, description: 'hero board from the editId' }, s);
     expect(again.status, JSON.stringify(again.body.error)).toBe(200);
     expect(again.body.data.created.map((c: { name: string }) => c.name)).toEqual(['Hero']);
     const last = JSON.parse((await readFile(hist(), 'utf8')).trim().split('\n').at(-1)!);
-    expect(last).toMatchObject({ description: 'board hero dari editId', rev: again.body.data.rev });
+    expect(last).toMatchObject({ description: 'hero board from the editId', rev: again.body.data.rev });
   });
 
-  it('description 3–8 kata → jalan; value dan logs dikembalikan', async () => {
-    const r = await call('/execute', { code: `console.log('halo', {a: 1}); find({name:'Hero'}).length`, description: 'hitung board hero yang ada' }, s);
+  it('3–8 word description → runs; value and logs are returned', async () => {
+    const r = await call('/execute', { code: `console.log('hello', {a: 1}); find({name:'Hero'}).length`, description: 'count the existing hero boards' }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
-    expect(r.body.data).toMatchObject({ value: 3, logs: 'halo {"a":1}' });
+    expect(r.body.data).toMatchObject({ value: 3, logs: 'hello {"a":1}' });
     expect(r.body.data).not.toHaveProperty('valueTruncated');
-    const u = await call('/execute', { code: 'let x = 1', description: 'tanpa nilai akhir apa pun' }, s);
+    const u = await call('/execute', { code: 'let x = 1', description: 'no final value at all' }, s);
     expect(u.body.data).not.toHaveProperty('value');
     expect(u.body.data).not.toHaveProperty('logs');
   });
 
-  it('snippet gagal → editId + hint edits; perbaikan via edits commit; description diwarisi', async () => {
+  it('failing snippet → editId + edits hint; fixing via edits commits; description is inherited', async () => {
     const before = await snapshot();
-    const code = `const b = ${BOARD};\nconst t = add(b, {type:'text', name:'Judul', content:'Halo', size:'besar'});`;
-    const r = await call('/execute', { code, description: 'judul hero lewat perbaikan' }, s);
+    const code = `const b = ${BOARD};\nconst t = add(b, {type:'text', name:'Title', content:'Hello', size:'big'});`;
+    const r = await call('/execute', { code, description: 'hero title through a fix' }, s);
     expect(r.body.error!.code).toBe('SCHEMA_INVALID');
-    expect(r.body.error!.message).toMatch(/^baris 2:/);
+    expect(r.body.error!.message).toMatch(/^line 2:/);
     expect(r.body.error!.hint).toMatch(/execute\(\{editId:'[A-Za-z0-9]{8}', edits:\[\{find:/);
     const editId = r.body.error!.editId!;
     expect(await snapshot()).toEqual(before);
 
-    // find 0 kali / >1 kali → SCHEMA_INVALID menyebut indeks; editId lama tetap berlaku
-    const none = await call('/execute', { editId, edits: [{ find: "size:'besar'", replace: 'size:32' }, { find: 'tidak-ada', replace: '' }] }, s);
+    // find matches 0 / >1 times → SCHEMA_INVALID names the index; the old editId stays valid
+    const none = await call('/execute', { editId, edits: [{ find: "size:'big'", replace: 'size:32' }, { find: 'not-there', replace: '' }] }, s);
     expect(none.body.error!.code).toBe('SCHEMA_INVALID');
-    expect(none.body.error!.message).toMatch(/edits\[1\]\.find tidak ditemukan/);
+    expect(none.body.error!.message).toMatch(/edits\[1\]\.find was not found/);
     const many = await call('/execute', { editId, edits: [{ find: 'add(', replace: 'add (' }] }, s);
-    expect(many.body.error!.message).toMatch(/edits\[0\]\.find muncul 2 kali/);
-    expect(many.body.error!.hint).toMatch(/perpanjang find/);
-    const overlap = await call('/execute', { editId, edits: [{ find: "size:'besar'", replace: "size:'aaa'" }, { find: 'aa', replace: 'a' }] }, s);
-    expect(overlap.body.error!.message).toMatch(/edits\[1\]\.find muncul 2 kali/);
+    expect(many.body.error!.message).toMatch(/edits\[0\]\.find occurs 2 times/);
+    expect(many.body.error!.hint).toMatch(/extend find/);
+    const overlap = await call('/execute', { editId, edits: [{ find: "size:'big'", replace: "size:'aaa'" }, { find: 'aa', replace: 'a' }] }, s);
+    expect(overlap.body.error!.message).toMatch(/edits\[1\]\.find occurs 2 times/);
 
-    // gagal lagi → editId baru, yang lama tetap berlaku
-    const again = await call('/execute', { editId, edits: [{ find: "size:'besar'", replace: "size:'raksasa'" }] }, s);
+    // fails again → new editId, the old one stays valid
+    const again = await call('/execute', { editId, edits: [{ find: "size:'big'", replace: "size:'giant'" }] }, s);
     expect(again.body.error!.code).toBe('SCHEMA_INVALID');
     expect(again.body.error!.editId).toMatch(/^[A-Za-z0-9]{8}$/);
     expect(again.body.error!.editId).not.toBe(editId);
 
-    const fixed = await call('/execute', { editId, edits: [{ find: "size:'besar'", replace: 'size:32' }] }, s);
+    const fixed = await call('/execute', { editId, edits: [{ find: "size:'big'", replace: 'size:32' }] }, s);
     expect(fixed.status, JSON.stringify(fixed.body.error)).toBe(200);
-    expect(fixed.body.data.created.map((c: { path: string[] }) => c.path)).toEqual([['Hero'], ['Hero', 'Judul']]);
+    expect(fixed.body.data.created.map((c: { path: string[] }) => c.path)).toEqual([['Hero'], ['Hero', 'Title']]);
     const last = JSON.parse((await readFile(hist(), 'utf8')).trim().split('\n').at(-1)!);
-    expect(last.description).toBe('judul hero lewat perbaikan');
+    expect(last.description).toBe('hero title through a fix');
   });
 
-  it('EXEC_ERROR dan EXEC_TIMEOUT juga memberi editId; edits kosong = jalankan ulang', async () => {
-    const e = await call('/execute', { code: `throw new Error('sengaja')`, description: 'lempar error untuk tes' }, s);
+  it('EXEC_ERROR and EXEC_TIMEOUT also give an editId; empty edits = run again', async () => {
+    const e = await call('/execute', { code: `throw new Error('on purpose')`, description: 'throw an error for testing' }, s);
     expect(e.body.error!.code).toBe('EXEC_ERROR');
     expect(e.body.error!.editId).toBeDefined();
-    const t = await call('/execute', { code: 'while(true){}', description: 'loop tanpa akhir untuk tes' }, s);
+    const t = await call('/execute', { code: 'while(true){}', description: 'endless loop for testing' }, s);
     expect(t.body.error!.code).toBe('EXEC_TIMEOUT');
     expect(t.body.error!.editId).toBeDefined();
     const rerun = await call('/execute', { editId: e.body.error!.editId }, s);
     expect(rerun.body.error!.code).toBe('EXEC_ERROR');
   });
 
-  it('editId tak dikenal / sesi lain → NOT_FOUND + hint kirim code lengkap; code+editId / edits tanpa editId / kunci asing → SCHEMA_INVALID', async () => {
-    const e = await call('/execute', { code: 'throw 1', description: 'gagal di sesi pertama' }, s);
+  it('unknown editId / other session → NOT_FOUND + send-full-code hint; code+editId / edits without editId / unknown key → SCHEMA_INVALID', async () => {
+    const e = await call('/execute', { code: 'throw 1', description: 'fails in the first session' }, s);
     const other = await newSession();
     await call('/docs/open', { slug }, other);
     const r = await call('/execute', { editId: e.body.error!.editId }, other);
@@ -419,32 +426,32 @@ describe('execute AD-7: description, editId, keep, value/logs', () => {
     expect(r.body.error!.code).toBe('NOT_FOUND');
     expect(r.body.error!.hint).toMatch(/code/);
     expect((await call('/execute', { editId: 'ZZZZZZZZ' }, s)).body.error!.code).toBe('NOT_FOUND');
-    const both = await call('/execute', { code: '1', editId: e.body.error!.editId, description: 'dua dua dua' }, s);
+    const both = await call('/execute', { code: '1', editId: e.body.error!.editId, description: 'two two two' }, s);
     expect(both.body.error!.code).toBe('SCHEMA_INVALID');
     expect(both.body.error!.editId).toBeUndefined();
-    expect((await call('/execute', { code: '1', edits: [], description: 'tiga kata saja' }, s)).body.error!.code).toBe('SCHEMA_INVALID');
-    expect((await call('/execute', { code: '1', description: 'tiga kata saja', extra: 1 }, s)).body.error!.code).toBe('SCHEMA_INVALID');
+    expect((await call('/execute', { code: '1', edits: [], description: 'just three words' }, s)).body.error!.code).toBe('SCHEMA_INVALID');
+    expect((await call('/execute', { code: '1', description: 'just three words', extra: 1 }, s)).body.error!.code).toBe('SCHEMA_INVALID');
   });
 
-  it('keep bertahan antar-panggilan di sesi yang sama; sesi lain {}; panggilan gagal tidak mengubah keep', async () => {
-    const r1 = await call('/execute', { code: `keep.hero = ${BOARD}; keep.n = 1`, description: 'simpan hero di keep' }, s);
+  it('keep survives between calls in the same session; another session gets {}; a failed call does not change keep', async () => {
+    const r1 = await call('/execute', { code: `keep.hero = ${BOARD}; keep.n = 1`, description: 'store the hero in keep' }, s);
     expect(r1.status, JSON.stringify(r1.body.error)).toBe(200);
     const heroId = r1.body.data.created[0].id;
-    const fail = await call('/execute', { code: `keep.n = 99; keep.hero = null; throw new Error('batal')`, description: 'ubah keep lalu gagal' }, s);
+    const fail = await call('/execute', { code: `keep.n = 99; keep.hero = null; throw new Error('abort')`, description: 'change keep then fail' }, s);
     expect(fail.body.error!.code).toBe('EXEC_ERROR');
-    const bigKeep = await call('/execute', { code: `keep.x = 'a'.repeat(70000)`, description: 'keep terlalu besar ditolak' }, s);
+    const bigKeep = await call('/execute', { code: `keep.x = 'a'.repeat(70000)`, description: 'oversized keep is rejected' }, s);
     expect(bigKeep.body.error!.code).toBe('SCHEMA_INVALID');
-    const r2 = await call('/execute', { code: `[keep.n, get(keep.hero).name, get(keep.hero).id]`, description: 'baca hero dari keep' }, s);
+    const r2 = await call('/execute', { code: `[keep.n, get(keep.hero).name, get(keep.hero).id]`, description: 'read the hero from keep' }, s);
     expect(r2.body.data.value).toEqual([1, 'Hero', heroId]);
     const other = await newSession();
     await call('/docs/open', { slug }, other);
-    expect((await call('/execute', { code: 'keep', description: 'keep sesi lain kosong' }, other)).body.data.value).toEqual({});
+    expect((await call('/execute', { code: 'keep', description: 'other session keep is empty' }, other)).body.data.value).toEqual({});
   });
 
-  it('loop tak berujung: permintaan lain dijawab setelahnya, kunci dokumen lepas, execute berikutnya sukses', async () => {
-    const loop = call('/execute', { code: 'while(true){}', description: 'loop tanpa akhir untuk tes' }, s);
+  it('endless loop: other requests are answered afterwards, the document lock is released, the next execute succeeds', async () => {
+    const loop = call('/execute', { code: 'while(true){}', description: 'endless loop for testing' }, s);
     const other = call('/sessions', {});
-    const next = call('/execute', { code: '1+1', description: 'execute setelah loop selesai' }, s);
+    const next = call('/execute', { code: '1+1', description: 'execute after the loop ends' }, s);
     const [r, o, n] = await Promise.all([loop, other, next]);
     expect(r.body.error!.code).toBe('EXEC_TIMEOUT');
     expect(o.body.ok).toBe(true);
@@ -452,7 +459,7 @@ describe('execute AD-7: description, editId, keep, value/logs', () => {
   });
 });
 
-describe('execute dryRun (story 9.5): pratinjau tanpa commit', () => {
+describe('execute dryRun (story 9.5): preview without commit', () => {
   let s: string;
   const slug = 'dry-run-doc';
   const file = () => join(dataDir, 'docs', `${slug}.lakar.json`);
@@ -463,49 +470,49 @@ describe('execute dryRun (story 9.5): pratinjau tanpa commit', () => {
     s = await newSession();
     await call('/docs/open', { slug }, s);
     const r = await call('/execute', {
-      code: `const b=add(null,{type:'board',name:'Base',x:0,y:0,width:390,height:844,screen:'mobile'}); add(b,{type:'text',name:'Satu',content:'satu',size:16}); add(b,{type:'text',name:'Dua',content:'dua',size:16})`,
-      description: 'board dasar untuk dry run',
+      code: `const b=add(null,{type:'board',name:'Base',x:0,y:0,width:390,height:844,screen:'mobile'}); add(b,{type:'text',name:'One',content:'one',size:16}); add(b,{type:'text',name:'Two',content:'two',size:16})`,
+      description: 'base board for dry run',
     }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
   });
 
-  it('ops pada salinan: changes added/updated/deleted per board, check ada, rev+file+riwayat identik byte', async () => {
+  it('ops on a copy: changes added/updated/deleted per board, check present, rev+file+history byte-identical', async () => {
     const before = await snapshot();
     const diffBefore = (await call('/viewer/visual-diff', {}, s)).body.data;
     const docBefore = JSON.parse(before.doc) as { rev: number; pages: { id: string; children: { id: string; children: { id: string }[] }[] }[] };
     const pageId = docBefore.pages[0]!.id;
     const boardId = docBefore.pages[0]!.children[0]!.id;
     const [t1 = '', t2 = ''] = docBefore.pages[0]!.children[0]!.children.map((c) => c.id);
-    const code = `update('${t1}',{content:'baru'}); add('${boardId}',{type:'rect',name:'Baru',width:10,height:10}); remove('${t2}')`;
-    const r = await call('/execute', { code, description: 'pratinjau tiga jenis perubahan', dryRun: true }, s);
+    const code = `update('${t1}',{content:'new'}); add('${boardId}',{type:'rect',name:'New',width:10,height:10}); remove('${t2}')`;
+    const r = await call('/execute', { code, description: 'preview three kinds of change', dryRun: true }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     const d = r.body.data;
     expect(d.dryRun).toBe(true);
     expect(d.rev).toBe(docBefore.rev);
-    // Teks diupdate, rect ditambah, teks dihapus; board sendiri updated karena children berubah.
+    // Text updated, rect added, text removed; the board itself is updated because its children changed.
     expect(d.changes.counts).toEqual({ added: 1, updated: 2, deleted: 1, moved: 0 });
-    expect(d.changes.added[0]).toMatchObject({ type: 'rect', name: 'Baru', pageId, boardId });
+    expect(d.changes.added[0]).toMatchObject({ type: 'rect', name: 'New', pageId, boardId });
     const upd = Object.fromEntries(d.changes.updated.map((u: { id: string; props: string[] }) => [u.id, u.props]));
     expect(upd[t1]).toEqual(['content']);
     expect(upd[boardId]).toEqual(['children']);
     expect(d.changes.deleted[0]).toMatchObject({ id: t2, type: 'text', pageId, boardId });
-    // Check dihitung pada salinan seperti commit sungguhan.
+    // Check is computed on the copy, like a real commit.
     expect(d.check.boards).toEqual([boardId]);
     expect(d.check.summary).toBeDefined();
-    // Disk identik byte: tidak ada rev/riwayat/snapshot baru.
+    // Disk is byte-identical: no new rev/history/snapshot.
     expect(await snapshot()).toEqual(before);
-    // Jejak in-memory: docs map tidak bocor (Baru tidak ada), dasar visual_diff tidak bergeser.
-    const find = await call('/execute', { code: `find({name:'Baru'}).length`, description: 'cari node pratinjau tadi' }, s);
+    // In-memory traces: the docs map does not leak (New does not exist), the visual_diff base does not move.
+    const find = await call('/execute', { code: `find({name:'New'}).length`, description: 'look for the previewed node' }, s);
     expect(find.body.data.value).toBe(0);
     expect((await call('/viewer/visual-diff', {}, s)).body.data).toEqual(diffBefore);
   });
 
-  it('move di salinan: node muncul di moved (bukan added/deleted), parent updated children', async () => {
+  it('move on a copy: the node shows up in moved (not added/deleted), the parent gets updated children', async () => {
     const before = await snapshot();
     const doc = JSON.parse(before.doc) as { pages: { children: { id: string; children: { id: string }[] }[] }[] };
     const boardId = doc.pages[0]!.children[0]!.id;
     const t2 = doc.pages[0]!.children[0]!.children[1]!.id;
-    const r = await call('/execute', { code: `move('${t2}','${boardId}',0)`, description: 'pratinjau pindah urutan node', dryRun: true }, s);
+    const r = await call('/execute', { code: `move('${t2}','${boardId}',0)`, description: 'preview moving node order', dryRun: true }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     expect(r.body.data.changes.moved.map((m: { id: string }) => m.id)).toContain(t2);
     expect(r.body.data.changes.counts.moved).toBe(2);
@@ -513,19 +520,19 @@ describe('execute dryRun (story 9.5): pratinjau tanpa commit', () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it('setTokens di salinan: tanpa perubahan node, other menandai tokens', async () => {
+  it('setTokens on a copy: no node changes, other flags tokens', async () => {
     const before = await snapshot();
-    const r = await call('/execute', { code: `setTokens({'colors.brand':'#FF0000'})`, description: 'pratinjau set token warna', dryRun: true }, s);
+    const r = await call('/execute', { code: `setTokens({'colors.brand':'#FF0000'})`, description: 'preview setting a color token', dryRun: true }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     expect(r.body.data.changes.counts).toEqual({ added: 0, updated: 0, deleted: 0, moved: 0 });
     expect(r.body.data.changes.other).toContain('tokens');
-    // Token tidak benar-benar tersimpan (file identik byte).
+    // The token is not actually saved (file byte-identical).
     expect(await snapshot()).toEqual(before);
   });
 
-  it('snippet baca-saja: changes kosong, tanpa check, tanpa rev', async () => {
+  it('read-only snippet: empty changes, no check, no rev', async () => {
     const before = await snapshot();
-    const r = await call('/execute', { code: `find({name:'Base'}).length`, description: 'hitung board saja', dryRun: true }, s);
+    const r = await call('/execute', { code: `find({name:'Base'}).length`, description: 'count the boards only', dryRun: true }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     expect(r.body.data.dryRun).toBe(true);
     expect(r.body.data.changes.counts).toEqual({ added: 0, updated: 0, deleted: 0, moved: 0 });
@@ -534,9 +541,9 @@ describe('execute dryRun (story 9.5): pratinjau tanpa commit', () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it('snippet gagal → error + editId; perbaikan lewat editId tetap dry-run tanpa jejak', async () => {
+  it('failing snippet → error + editId; fixing via editId is still a dry run with no trace', async () => {
     const before = await snapshot();
-    const fail = await call('/execute', { code: `update('ZZzzzz99',{content:'x'})`, description: 'gagal untuk edit id', dryRun: true }, s);
+    const fail = await call('/execute', { code: `update('ZZzzzz99',{content:'x'})`, description: 'fails to get an editId', dryRun: true }, s);
     expect(fail.status).toBe(404);
     expect(fail.body.error!.editId).toMatch(/^[A-Za-z0-9]{8}$/);
     const docNow = JSON.parse((await snapshot()).doc) as { pages: { children: { children: { id: string }[] }[] }[] };
@@ -548,28 +555,28 @@ describe('execute dryRun (story 9.5): pratinjau tanpa commit', () => {
     expect(await snapshot()).toEqual(before);
   });
 
-  it('keep tidak tertulis oleh dry-run: variabel dari pratinjau tidak hidup di execute berikutnya', async () => {
-    const r = await call('/execute', { code: `keep.dry = 42`, description: 'isi keep lewat dry run', dryRun: true }, s);
+  it('dry run does not write keep: variables from the preview do not live into the next execute', async () => {
+    const r = await call('/execute', { code: `keep.dry = 42`, description: 'fill keep through a dry run', dryRun: true }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
-    const after = await call('/execute', { code: `typeof keep.dry`, description: 'cek keep sesudah dry run' }, s);
+    const after = await call('/execute', { code: `typeof keep.dry`, description: 'check keep after the dry run' }, s);
     expect(after.body.data.value).toBe('undefined');
   });
 });
 
-describe('ikon (AD-9): kanonik, ICON_UNKNOWN, /icons/search, render', () => {
+describe('icons (AD-9): canonical, ICON_UNKNOWN, /icons/search, render', () => {
   let s: string;
-  const slug = 'ikon-a';
+  const slug = 'icon-a';
   const file = () => join(dataDir, 'docs', `${slug}.lakar.json`);
-  const BOARD = `add(null,{type:'board',name:'Ikon',x:0,y:0,width:200,height:120,screen:'app',fills:[{type:'solid',color:'#FFFFFF'}]})`;
-  /** Saran dari pesan ICON_UNKNOWN (`…; saran: a, b, c`). */
-  const suggestionsOf = (message: string) => /saran: ([a-z0-9_, -]+)/.exec(message)![1]!.split(', ');
+  const BOARD = `add(null,{type:'board',name:'Icon',x:0,y:0,width:200,height:120,screen:'app',fills:[{type:'solid',color:'#FFFFFF'}]})`;
+  /** Suggestions from the ICON_UNKNOWN message (`…; suggestions: a, b, c`). */
+  const suggestionsOf = (message: string) => /suggestions: ([a-z0-9_, -]+)/.exec(message)![1]!.split(', ');
 
   beforeAll(async () => {
     s = await newSession();
     await call('/docs/open', { slug }, s);
   });
 
-  it.skipIf(!browserInstalled)('execute icon:home → get mengembalikan house + version + default name; screenshot memuat piksel ikon berwarna', async () => {
+  it.skipIf(!browserInstalled)('execute icon:home → get returns house + version + default name; screenshot contains colored icon pixels', async () => {
     const r = await call(
       '/execute',
       { code: `const b = ${BOARD};\nconst i = add(b, {type:'icon', lib:'lucide', icon:'home', size:48, color:'#E53935', strokeWidth:2.5, position:'absolute', x:76, y:36});\nget(i)` },
@@ -596,12 +603,12 @@ describe('ikon (AD-9): kanonik, ICON_UNKNOWN, /icons/search, render', () => {
     expect(redOutside).toBe(0);
   }, 60_000);
 
-  it.each(['hoem', 'tidak-ada'])('icon:%s → 422 ICON_UNKNOWN, tepat 3 saran, editId, rev tetap', async (icon) => {
+  it.each(['hoem', 'not-there'])('icon:%s → 422 ICON_UNKNOWN, exactly 3 suggestions, editId, rev unchanged', async (icon) => {
     const before = await readFile(file(), 'utf8');
     const r = await call('/execute', { code: `const b = ${BOARD};\nadd(b, {type:'icon', lib:'lucide', icon:'${icon}', size:24});` }, s);
     expect(r.status).toBe(422);
     expect(r.body.error!.code).toBe('ICON_UNKNOWN');
-    expect(r.body.error!.message).toMatch(/^baris 2:/);
+    expect(r.body.error!.message).toMatch(/^line 2:/);
     const sug = suggestionsOf(r.body.error!.message);
     expect(sug).toHaveLength(3);
     expect(new Set(sug).size).toBe(3);
@@ -611,7 +618,7 @@ describe('ikon (AD-9): kanonik, ICON_UNKNOWN, /icons/search, render', () => {
     expect(await readFile(file(), 'utf8')).toBe(before);
   });
 
-  it('salah pustaka → hint lib; versi asing → SCHEMA_INVALID', async () => {
+  it('wrong library → lib hint; unknown version → SCHEMA_INVALID', async () => {
     const r = await call('/execute', { code: `const b = ${BOARD}; add(b, {type:'icon', lib:'lucide', icon:'github', size:24});` }, s);
     expect(r.body.error!.code).toBe('ICON_UNKNOWN');
     expect(r.body.error!.hint).toContain("lib:'simple-icons'");
@@ -619,7 +626,7 @@ describe('ikon (AD-9): kanonik, ICON_UNKNOWN, /icons/search, render', () => {
     expect(v.body.error!.code).toBe('SCHEMA_INVALID');
   });
 
-  it('POST /icons/search: dumbbell pertama lucide/dumbbell; input tidak valid → 400; tanpa sesi → 401', async () => {
+  it('POST /icons/search: first dumbbell hit is lucide/dumbbell; invalid input → 400; no session → 401', async () => {
     const r = await call('/icons/search', { query: 'dumbbell' }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     expect(r.body.data.query).toBe('dumbbell');
@@ -627,7 +634,7 @@ describe('ikon (AD-9): kanonik, ICON_UNKNOWN, /icons/search, render', () => {
     const gh = await call('/icons/search', { query: 'github', lib: 'simple-icons', limit: 2 }, s);
     expect(gh.body.data.results).toHaveLength(2);
     expect(gh.body.data.results[0]).toMatchObject({ lib: 'simple-icons', icon: 'github' });
-    // tanpa dokumen aktif tetap bisa
+    // works without an active document too
     expect((await call('/icons/search', { query: 'gym' }, await newSession())).body.data.results.map((m: { icon: string }) => m.icon)).toContain('dumbbell');
     for (const bad of [{}, { query: '' }, { query: 'x', limit: 0 }, { query: 'x', limit: 51 }, { query: 'x', lib: 'feather' }, { query: 'x', extra: 1 }]) {
       const e = await call('/icons/search', bad, s);
@@ -637,14 +644,14 @@ describe('ikon (AD-9): kanonik, ICON_UNKNOWN, /icons/search, render', () => {
     expect((await call('/icons/search', { query: 'x' })).status).toBe(401);
   });
 
-  it.each(Object.entries(API))('contoh API %s sukses dengan katalog asli', async (name, fn) => {
+  it.each(Object.entries(API))('API example %s succeeds with the real catalog', async (name, fn) => {
     const sid = await newSession();
-    await call('/docs/open', { slug: `contoh-${name.toLowerCase()}` }, sid);
+    await call('/docs/open', { slug: `example-${name.toLowerCase()}` }, sid);
     const r = await call('/execute', { code: fn.example }, sid);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
   });
 
-  it('screenshot dokumen lama berisi ikon tak dikenal → 422 ICON_UNKNOWN + 3 saran sebelum render; setelah diperbaiki → 200', async () => {
+  it('screenshot of an old document with an unknown icon → 422 ICON_UNKNOWN + 3 suggestions before rendering; after fixing → 200', async () => {
     const tmp = await mkdtemp(join(tmpdir(), 'lakar-icon-old-'));
     const seen: unknown[] = [];
     const capture = { screenshot: async (doc: unknown) => (seen.push(doc), new Uint8Array([1])), measure: fakeMeasure };
@@ -663,28 +670,28 @@ describe('ikon (AD-9): kanonik, ICON_UNKNOWN, /icons/search, render', () => {
             children: [
               {
                 type: 'board', name: 'B', x: 0, y: 0, width: 100, height: 100, screen: 'app', id: 'Bbbbbbbb',
-                children: [{ type: 'icon', name: 'Ikon', id: 'Iiiiiiii', lib: 'lucide', icon: 'hoem', size: 24 }],
+                children: [{ type: 'icon', name: 'Icon', id: 'Iiiiiiii', lib: 'lucide', icon: 'hoem', size: 24 }],
               },
             ],
           },
         ],
       };
-      await writeFile(join(tmp, 'docs', 'lama.lakar.json'), JSON.stringify(stored), 'utf8');
+      await writeFile(join(tmp, 'docs', 'old.lakar.json'), JSON.stringify(stored), 'utf8');
       const post = (url: string, payload: unknown, session?: string) =>
         app.inject({ method: 'POST', url, payload: payload as object, headers: session ? { 'x-lakar-session': session } : {} });
       const sid = (await post('/sessions', {})).json().data.sessionId as string;
-      expect((await post('/docs/open', { slug: 'lama' }, sid)).json().ok).toBe(true);
+      expect((await post('/docs/open', { slug: 'old' }, sid)).json().ok).toBe(true);
       const r = await post('/screenshot', {}, sid);
       expect(r.statusCode).toBe(422);
       expect(r.json().error.code).toBe('ICON_UNKNOWN');
       expect(suggestionsOf(r.json().error.message)).toHaveLength(3);
       expect(seen).toHaveLength(0);
-      const fix = await post('/execute', { code: `update('Iiiiiiii', {icon:'home'})`, description: 'perbaiki nama ikon lama' }, sid);
+      const fix = await post('/execute', { code: `update('Iiiiiiii', {icon:'home'})`, description: 'fix the old icon name' }, sid);
       expect(fix.statusCode, fix.body).toBe(200);
       const ok = await post('/screenshot', {}, sid);
       expect(ok.statusCode, ok.body).toBe(200);
       expect(seen).toHaveLength(1);
-      expect((seen[0] as typeof stored).pages[0]!.children[0]!.children[0]).toMatchObject({ icon: 'house', version: '1.74.0', name: 'Ikon' });
+      expect((seen[0] as typeof stored).pages[0]!.children[0]!.children[0]).toMatchObject({ icon: 'house', version: '1.74.0', name: 'Icon' });
     } finally {
       await app.close();
       await rm(tmp, { recursive: true, force: true });
@@ -698,14 +705,14 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
   const file = () => join(dataDir, 'docs', `${slug}.lakar.json`);
   const FIXTURE = `
     const b = add(null, {type:'board', name:'Home · mobile', x:0, y:0, width:390, height:800, screen:'mobile'});
-    add(b, {type:'text', name:'Sapaan', content:'Halo 👋', size:16, lineHeight:24});
+    add(b, {type:'text', name:'Greeting', content:'Hello 👋', size:16, lineHeight:24});
     add(b, {type:'text', name:'Rating', content:'★★★★★', size:16, lineHeight:24});
-    add(b, {type:'text', name:'Caption', content:'Catatan kecil', size:11});
-    add(b, {type:'text', name:'Hak cipta', content:'© 2026 Kopi', size:12, lineHeight:16});
-    const k = add(b, {type:'frame', name:'Kartu', width:200, height:40, clip:true});
-    add(k, {type:'rect', name:'Lebar', width:260, height:20, fills:[{type:'solid', color:'#DDDDDD'}]});
-    const c = add(b, {type:'frame', name:'Konten', layout:'column', width:390});
-    add(c, {type:'rect', name:'Isi', width:390, height:640, fills:[{type:'solid', color:'#F0F0F0'}]});
+    add(b, {type:'text', name:'Caption', content:'Small note', size:11});
+    add(b, {type:'text', name:'Copyright', content:'© 2026 Coffee', size:12, lineHeight:16});
+    const k = add(b, {type:'frame', name:'Card', width:200, height:40, clip:true});
+    add(k, {type:'rect', name:'Wide', width:260, height:20, fills:[{type:'solid', color:'#DDDDDD'}]});
+    const c = add(b, {type:'frame', name:'Content', layout:'column', width:390});
+    add(c, {type:'rect', name:'Fill', width:390, height:640, fills:[{type:'solid', color:'#F0F0F0'}]});
     add(b, {type:'frame', name:'Overlay / Tab bar', position:'absolute', x:0, y:736, width:390, height:64, fills:[{type:'solid', color:'#FFFFFF'}]});
     b`;
   const SIX = ['LC-01a', 'LC-01b', 'LC-05', 'LC-02a', 'LC-20', 'LC-12'];
@@ -715,8 +722,8 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
     await call('/docs/open', { slug }, s);
   });
 
-  it('fixture enam aturan: commit (rev +1) dengan tepat 6 temuan, gate 5, © bukan temuan; /layout-check sama', async () => {
-    const r = await call('/execute', { code: FIXTURE, description: 'fixture enam aturan check' }, s);
+  it('six-rule fixture: commit (rev +1) with exactly 6 findings, gate 5, © is not a finding; /layout-check matches', async () => {
+    const r = await call('/execute', { code: FIXTURE, description: 'six-rule fixture check' }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     expect(r.body.data.rev).toBe(1);
     const boardId = r.body.data.value as string;
@@ -724,13 +731,13 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
     const { check } = r.body.data;
     expect(check.boards).toEqual([boardId]);
     expect(check.findings.map((f: { rule: string }) => f.rule)).toEqual(SIX);
-    expect(check.findings.map((f: { nodeName: string }) => f.nodeName)).toEqual(['Sapaan', 'Rating', 'Caption', 'Lebar', 'Konten', 'Home · mobile']);
+    expect(check.findings.map((f: { nodeName: string }) => f.nodeName)).toEqual(['Greeting', 'Rating', 'Caption', 'Wide', 'Content', 'Home · mobile']);
     expect(check.summary).toEqual({ error: 5, warning: 1, gate: 5, info: 0 });
-    expect(check.findings.some((f: { nodeId: string }) => f.nodeId === byName['Hak cipta'])).toBe(false);
-    expect(check.findings[0]).toMatchObject({ level: 'error', rule: 'LC-01a', nodeId: byName.Sapaan, detail: 'emoji "👋" U+1F44B di "Halo 👋"' });
-    expect(check.findings[3].detail).toMatch(/^keluar 60px di kanan dari clip Kartu/);
-    expect(check.findings[5]).toMatchObject({ level: 'warning', detail: 'ukuran 390×800', expected: 'lebar 390, tinggi ≥ 844 (isi lebih panjang: satu board panjang)' });
-    // bounds: board + node baru, dibulatkan, relatif board
+    expect(check.findings.some((f: { nodeId: string }) => f.nodeId === byName['Copyright'])).toBe(false);
+    expect(check.findings[0]).toMatchObject({ level: 'error', rule: 'LC-01a', nodeId: byName.Greeting, detail: 'emoji "👋" U+1F44B in "Hello 👋"' });
+    expect(check.findings[3].detail).toMatch(/^sticks out of clip Card/);
+    expect(check.findings[5]).toMatchObject({ level: 'warning', detail: 'size 390×800', expected: 'width 390, height ≥ 844 (longer content: one long board)' });
+    // bounds: board + new nodes, rounded, relative to the board
     expect(r.body.data.bounds[boardId]).toEqual([0, 0, 390, 800]);
     expect(r.body.data.bounds[byName['Overlay / Tab bar']]).toEqual([0, 736, 390, 64]);
     expect(Object.keys(r.body.data.bounds).sort()).toEqual(r.body.data.created.map((c: { id: string }) => c.id).sort());
@@ -739,20 +746,20 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
 
     const lc = await call('/layout-check', {}, s);
     expect(lc.status, JSON.stringify(lc.body.error)).toBe(200);
-    // layout_check = temuan execute + info (LC-22: board memuat `Overlay /`), urut setelah warning.
+    // layout_check = execute findings + info (LC-22: the board contains `Overlay /`), ordered after warnings.
     const lcSummary = { error: 5, warning: 1, gate: 5, info: 1 };
     expect(lc.body.data).toMatchObject({ docId: r.body.data.docId, rev: 1, boards: [{ id: boardId, name: 'Home · mobile', summary: lcSummary }], summary: lcSummary });
     expect(lc.body.data.findings.slice(0, 6)).toEqual(check.findings);
     expect(lc.body.data.findings.slice(6)).toMatchObject([{ level: 'info', rule: 'LC-22', nodeId: boardId, detail: 'Crop 0, Overlay 1, Scroll 0, Ekstra 0' }]);
     const one = await call('/layout-check', { boardId }, s);
     expect(one.body.data.findings).toEqual(lc.body.data.findings);
-    // screenshot tetap FONT_MISSING untuk emoji (allowGlyphs hanya untuk ukur)
+    // screenshot is still FONT_MISSING for emoji (allowGlyphs is only for measuring)
     const shot = await call('/screenshot', { boardId }, s);
     expect(shot.status).toBe(422);
     expect(shot.body.error!.code).toBe('FONT_MISSING');
   }, 60_000);
 
-  it('temuan info (LC-13, LC-22) tidak ada di execute; layout_check memuatnya sesudah warning + summary.info', async () => {
+  it('info findings (LC-13, LC-22) are not in execute; layout_check includes them after the warnings + summary.info', async () => {
     const sid = await newSession();
     await call('/docs/open', { slug: 'check-info' }, sid);
     const code = `
@@ -760,7 +767,7 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
       add(b, {type:'rect', name:'Rectangle', width:390, height:200, fills:[{type:'solid', color:'#EEEEEE'}]});
       add(b, {type:'frame', name:'Overlay / Tab bar', position:'absolute', x:0, y:780, width:390, height:64, fills:[{type:'solid', color:'#FFFFFF'}]});
       b`;
-    const r = await call('/execute', { code, description: 'board dengan nama default dan overlay' }, sid);
+    const r = await call('/execute', { code, description: 'board with default names and overlay' }, sid);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     const boardId = r.body.data.value as string;
     expect(r.body.data.check).toEqual({ boards: [boardId], summary: { error: 0, warning: 0, gate: 0, info: 0 }, findings: [] });
@@ -774,7 +781,7 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
     ]);
   }, 60_000);
 
-  it('dokumen asli P8 polish-4: LC-02c pada Batang mini dan LC-31 pada baris terakhir tabel (error gerbang)', async () => {
+  it('real P8 polish-4 document: LC-02c on Batang mini and LC-31 on the last table row (gate errors)', async () => {
     const { mkdir } = await import('node:fs/promises');
     await mkdir(join(dataDir, 'docs'), { recursive: true });
     const src = fileURLToPath(new URL('../test/fixtures/p8-polish-4-lumbung.lakar.json', import.meta.url));
@@ -788,24 +795,24 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
       ['error', 'LC-02c', 'Batang mini'],
       ['error', 'LC-31', 'Baris / Pasar Induk Cipinang Kios 14B'],
     ]);
-    expect(found[0].detail).toMatch(/^meluap 19\.5px di kanan \(sisa 4\.5px ke tepi Kartu \/ Pengiriman\)/);
-    expect(found[1].detail).toBe('baris terakhir rata di tepi bawah Kartu / Pesanan keluar (bawah 0px, atas 20px)');
+    expect(found[0].detail).toMatch(/^overflows Nilai content 19\.5px on the right \(4\.5px left to Kartu \/ Pengiriman edge\)/);
+    expect(found[1].detail).toBe('last row flush with the bottom edge of Kartu / Pesanan keluar (bottom 0px, top 20px)');
     expect(found.map((f: Parameters<typeof findingLine>[0]) => findingLine(f).split(' (')[0])).toEqual([
-      'error·gerbang · LC-02c · Batang mini',
-      'error·gerbang · LC-31 · Baris / Pasar Induk Cipinang Kios 14B',
+      'error·gate · LC-02c · Batang mini',
+      'error·gate · LC-31 · Baris / Pasar Induk Cipinang Kios 14B',
     ]);
     expect(lc.body.data.summary.gate).toBeGreaterThanOrEqual(2);
   }, 60_000);
 
-  // Regresi golden (story G1 2.8 + 2.9, R3): desain target A–E dibangun ulang di Lakar; foto = byte lokal (tanpa Unsplash, AD-10).
-  describe('regresi golden A–E (dokumen nyata)', () => {
+  // Golden regression (story G1 2.8 + 2.9, R3): target designs A–E rebuilt in Lakar; photos = local bytes (no Unsplash, AD-10).
+  describe('golden regression A–E (real documents)', () => {
     const GOLDEN = new URL('../test/fixtures/golden/', import.meta.url);
     const cases = [
-      // Tinggi = tinggi pas hasil build (landing: bawah footer; mobile: satu board panjang ≥ 844, zona bawah menempel).
+      // Height = the exact built height (landing: below the footer; mobile: one long board ≥ 844, bottom zone pinned).
       { file: 'A-kasku.lakar.json', board: 'Kasku / Beranda · landing · Jernih', screen: 'landing', width: 1440, height: 3954, assets: 0 },
       { file: 'B-gerak.lakar.json', board: 'Gerak / Beranda · mobile · Malam', screen: 'mobile', width: 390, height: 1292, assets: 3 },
       { file: 'D-singgah.lakar.json', board: 'Singgah / Checkout · mobile · Ramah', screen: 'mobile', width: 390, height: 1974, assets: 1 },
-      // Web app: ukuran board persis permintaan (C 1440 × 1024 sidebar 248; E 1440 × 900 sidebar 72 + panel detail).
+      // Web app: board size exactly as requested (C 1440 × 1024 sidebar 248; E 1440 × 900 sidebar 72 + detail panel).
       { file: 'C-arus.lakar.json', board: 'Arus / Ringkasan penjualan · app · Padat', screen: 'app', width: 1440, height: 1024, assets: 0 },
       { file: 'E-gudangku.lakar.json', board: 'Gudangku / Inventaris barang · app · Padat', screen: 'app', width: 1440, height: 900, assets: 0 },
     ];
@@ -818,12 +825,12 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
       }
     });
     for (const c of cases) {
-      it(`${c.file}: 0 error, LC-17/18/19 = 0, satu board ${c.width} × ${c.height}, aset lokal saja`, async () => {
+      it(`${c.file}: 0 error, LC-17/18/19 = 0, one ${c.width} × ${c.height} board, local assets only`, async () => {
         const raw = await readFile(fileURLToPath(new URL(c.file, GOLDEN)), 'utf8');
-        // Aset jarak jauh (Unsplash) tidak punya byte di store: setiap assetId harus berupa file byte di fixture.
+        // Remote assets (Unsplash) have no bytes in the store: every assetId must be a byte file in the fixture.
         const assets = [...raw.matchAll(/"assetId":\s*"([^"]*)"/g)].map((m) => m[1]!);
         expect(assets).toHaveLength(c.assets);
-        for (const a of assets) expect(existsSync(fileURLToPath(new URL(`assets/${a}`, GOLDEN))), `aset ${a} ada di fixture`).toBe(true);
+        for (const a of assets) expect(existsSync(fileURLToPath(new URL(`assets/${a}`, GOLDEN))), `asset ${a} exists in the fixture`).toBe(true);
         const slug = `golden-${c.file.slice(0, 1).toLowerCase()}`;
         await writeFile(join(dataDir, 'docs', `${slug}.lakar.json`), raw, 'utf8');
         const sid = await newSession();
@@ -837,13 +844,13 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
         expect(findings.filter((f) => f.level === 'error').map(findingLine)).toEqual([]);
         expect(findings.filter((f) => ['LC-17', 'LC-18', 'LC-19'].includes(f.rule)).map(findingLine)).toEqual([]);
         expect(lc.body.data.summary).toMatchObject({ error: 0, gate: 0 });
-        // Dibangun dengan 0 warning; warning baru = regresi aturan atau render yang perlu diperiksa.
+        // Built with 0 warnings; a new warning = a rule or render regression to look at.
         expect(findings.filter((f) => f.level === 'warning').map(findingLine)).toEqual([]);
       }, 120_000);
     }
   });
 
-  it('/layout-check: board tak ada → 404 NOT_FOUND + hint; body asing → 400; tanpa dokumen aktif → NO_ACTIVE_DOC', async () => {
+  it('/layout-check: missing board → 404 NOT_FOUND + hint; unknown body → 400; no active document → NO_ACTIVE_DOC', async () => {
     const r = await call('/layout-check', { boardId: 'Zzzzzzzz' }, s);
     expect(r.status).toBe(404);
     expect(r.body.error).toMatchObject({ code: 'NOT_FOUND' });
@@ -852,59 +859,59 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
     expect((await call('/layout-check', {}, await newSession())).body.error!.code).toBe('NO_ACTIVE_DOC');
   });
 
-  it('board bersih: summary 0, findings [], bounds = board + node baru; get() saja → tanpa check/bounds', async () => {
+  it('clean board: summary 0, findings [], bounds = board + new node; get() only → no check/bounds', async () => {
     const r = await call(
       '/execute',
-      { code: `const b = add(null, {type:'board', name:'Bersih', x:500, y:0, width:390, height:844, screen:'mobile'}); add(b, {type:'text', name:'Judul', content:'Kopi pagi', size:24, lineHeight:32}); b`, description: 'board bersih tanpa temuan' },
+      { code: `const b = add(null, {type:'board', name:'Clean', x:500, y:0, width:390, height:844, screen:'mobile'}); add(b, {type:'text', name:'Title', content:'Morning coffee', size:24, lineHeight:32}); b`, description: 'clean board without findings' },
       s,
     );
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     expect(r.body.data.check).toEqual({ boards: [r.body.data.value], summary: { error: 0, warning: 0, gate: 0, info: 0 }, findings: [] });
     expect(Object.keys(r.body.data.bounds).sort()).toEqual(r.body.data.created.map((c: { id: string }) => c.id).sort());
-    const ro = await call('/execute', { code: `get('${r.body.data.value}').name`, description: 'baca nama board saja' }, s);
-    expect(ro.body.data).toEqual({ docId: r.body.data.docId, rev: r.body.data.rev, created: [], target: expect.objectContaining({ boardIds: expect.any(Array) }), value: 'Bersih' });
-    // update satu node → bounds memuat board + node yang berubah
-    const judul = r.body.data.created[1].id;
-    const u = await call('/execute', { code: `update('${judul}', {size: 28, lineHeight: 36})`, description: 'perbesar judul board bersih' }, s);
-    expect(Object.keys(u.body.data.bounds)).toEqual([r.body.data.value, judul]);
+    const ro = await call('/execute', { code: `get('${r.body.data.value}').name`, description: 'read the board name only' }, s);
+    expect(ro.body.data).toEqual({ docId: r.body.data.docId, rev: r.body.data.rev, created: [], target: expect.objectContaining({ boardIds: expect.any(Array) }), value: 'Clean' });
+    // update one node → bounds include the board + the changed node
+    const titleId = r.body.data.created[1].id;
+    const u = await call('/execute', { code: `update('${titleId}', {size: 28, lineHeight: 36})`, description: 'enlarge the clean board title' }, s);
+    expect(Object.keys(u.body.data.bounds)).toEqual([r.body.data.value, titleId]);
   }, 60_000);
 
-  // spec-board-hug-height: tinggi board hug = isi, diukur saat render; jalur tanpa render memakai ukuran terakhir.
-  it("board height:'hug': bounds/screenshot/list_boards = tinggi isi; tumbuh per seksi; measuredHeight dan place memakainya", async () => {
+  // spec-board-hug-height: a hug board's height = its content, measured at render; paths without rendering use the last size.
+  it("board height:'hug': bounds/screenshot/list_boards = content height; grows per section; measuredHeight and place use it", async () => {
     const sid = await newSession();
     await call('/docs/open', { slug: 'check-hug' }, sid);
-    const seksi = (name: string, h: number) => `add(b, {type:'frame', name:'${name}', layout:'column', width:'fill', height:${h}, fills:[{type:'solid', color:'#EEEEEE'}]})`;
+    const section = (name: string, h: number) => `add(b, {type:'frame', name:'${name}', layout:'column', width:'fill', height:${h}, fills:[{type:'solid', color:'#EEEEEE'}]})`;
     const r1 = await call(
       '/execute',
-      { code: `const b = add(null, {type:'board', name:'Landing', x:0, y:0, width:1440, height:'hug', screen:'landing'}); keep.b = b; ${seksi('Navbar', 72)}; ${seksi('Seksi / Hero', 828)}; b`, description: 'landing hug: navbar dan hero' },
+      { code: `const b = add(null, {type:'board', name:'Landing', x:0, y:0, width:1440, height:'hug', screen:'landing'}); keep.b = b; ${section('Navbar', 72)}; ${section('Section / Hero', 828)}; b`, description: 'hug landing: navbar and hero' },
       sid,
     );
     expect(r1.status, JSON.stringify(r1.body.error)).toBe(200);
     const b = r1.body.data.value as string;
     expect(r1.body.data.bounds[b]).toEqual([0, 0, 1440, 900]);
-    // Seksi kedua: board tumbuh tanpa angka tinggi; LC-12 tidak menilai tinggi pas board hug.
-    const r2 = await call('/execute', { code: `const b = keep.b; ${seksi('Seksi / Fitur', 600)}; get(b).measuredHeight`, description: 'landing hug: seksi fitur' }, sid);
+    // Second section: the board grows without a height number; LC-12 does not judge the exact height of a hug board.
+    const r2 = await call('/execute', { code: `const b = keep.b; ${section('Section / Features', 600)}; get(b).measuredHeight`, description: 'hug landing: features section' }, sid);
     expect(r2.status, JSON.stringify(r2.body.error)).toBe(200);
-    expect(r2.body.data.value).toBe(900); // ukuran render terakhir sebelum snippet ini
+    expect(r2.body.data.value).toBe(900); // last rendered size before this snippet
     expect(r2.body.data.bounds[b]).toEqual([0, 0, 1440, 1500]);
     expect(r2.body.data.check.findings.filter((f: { rule: string }) => f.rule === 'LC-12')).toEqual([]);
     const boards = (await call('/boards', {}, sid)).body.data.boards as { id: string; height: number; heightMode?: string }[];
     expect(boards.find((x) => x.id === b)).toMatchObject({ height: 1500, heightMode: 'hug' });
     const shot = await call('/screenshot', { boardId: b }, sid);
     expect(shot.body.data).toMatchObject({ width: 1440, height: 1500 });
-    const p = await call('/execute', { code: `place(1440, 'hug', {near: keep.b, gap: 80})`, description: 'posisi board kedua' }, sid);
+    const p = await call('/execute', { code: `place(1440, 'hug', {near: keep.b, gap: 80})`, description: 'place a second board' }, sid);
     expect(p.body.data.value).toEqual({ x: 1520, y: 0 });
-    // Tarik tinggi jadi angka = fixed (board fixed lama tetap berperilaku sama).
-    const f = await call('/execute', { code: `update(keep.b, {height: 1600})`, description: 'tinggi landing jadi fixed' }, sid);
+    // Dragging the height to a number = fixed (old fixed boards behave the same).
+    const f = await call('/execute', { code: `update(keep.b, {height: 1600})`, description: 'landing height becomes fixed' }, sid);
     expect(f.body.data.bounds[b]).toEqual([0, 0, 1440, 1600]);
     expect(((await call('/boards', {}, sid)).body.data.boards as { id: string; heightMode?: string }[]).find((x) => x.id === b)!.heightMode).toBeUndefined();
   }, 60_000);
 
-  // spec-collab-backlog-gaps: board hug tanpa anak flow terukur 0 px → screenshot memakai lantai 1 px (model tetap).
-  it("board height:'hug' kosong: screenshot 200 dengan tinggi 1 px; model tetap hug", async () => {
+  // spec-collab-backlog-gaps: a hug board without flow children measures 0 px → the screenshot uses a 1 px floor (the model is unchanged).
+  it("board height:'hug' empty: screenshot 200 with height 1 px; the model stays hug", async () => {
     const sid = await newSession();
-    await call('/docs/open', { slug: 'check-hug-kosong' }, sid);
-    const r = await call('/execute', { code: `add(null, {type:'board', name:'Kosong', x:0, y:0, width:640, height:'hug', screen:'landing'})`, description: 'board hug kosong' }, sid);
+    await call('/docs/open', { slug: 'check-hug-empty' }, sid);
+    const r = await call('/execute', { code: `add(null, {type:'board', name:'Empty', x:0, y:0, width:640, height:'hug', screen:'landing'})`, description: 'empty hug board' }, sid);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     const b = r.body.data.value as string;
     const shot = await call('/screenshot', { boardId: b }, sid);
@@ -914,126 +921,126 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
     expect(boards.find((x) => x.id === b)).toMatchObject({ height: 0, heightMode: 'hug' });
   }, 60_000);
 
-  it('setTokens yang dipakai 2 board → kedua board dirender dan diperiksa', async () => {
+  it('setTokens used by 2 boards → both boards are rendered and checked', async () => {
     const sid = await newSession();
     await call('/docs/open', { slug: 'check-token' }, sid);
     const mk = (name: string, x: number) =>
       `{ const b = add(null, {type:'board', name:'${name}', x:${x}, y:0, width:390, height:844, screen:'mobile'}); add(b, {type:'rect', name:'Blok', width:100, height:40, fills:[{type:'solid', color:{$token:'colors.brand'}}]}); }`;
-    const r = await call('/execute', { code: `setTokens({'colors.brand':'#111111'}); ${mk('A', 0)} ${mk('B', 500)} add(null, {type:'board', name:'C', x:1000, y:0, width:390, height:844, screen:'mobile'})`, description: 'dua board pakai token' }, sid);
+    const r = await call('/execute', { code: `setTokens({'colors.brand':'#111111'}); ${mk('A', 0)} ${mk('B', 500)} add(null, {type:'board', name:'C', x:1000, y:0, width:390, height:844, screen:'mobile'})`, description: 'two boards use the token' }, sid);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     expect(r.body.data.check.boards).toHaveLength(3);
-    const t = await call('/execute', { code: `setTokens({'colors.brand':'#222222'})`, description: 'ganti warna token brand' }, sid);
+    const t = await call('/execute', { code: `setTokens({'colors.brand':'#222222'})`, description: 'change the brand token color' }, sid);
     expect(t.status, JSON.stringify(t.body.error)).toBe(200);
     expect(t.body.data.check.boards).toEqual(r.body.data.check.boards.slice(0, 2));
   }, 60_000);
 
-  it('scroll akhir: board akhir (scrollY > 0) → LC-20 pada wadah; board awal (scrollY 0) → wadah tidak dievaluasi, hanya kartu terpotong tab bar', async () => {
+  it('end scroll: end board (scrollY > 0) → LC-20 on the container; start board (scrollY 0) → container not evaluated, only the card cut by the tab bar', async () => {
     const sid = await newSession();
     await call('/docs/open', { slug: 'check-scroll' }, sid);
     const code = `
-      const b = add(null, {type:'board', name:'Feed awal', x:0, y:0, width:390, height:844, screen:'mobile'});
+      const b = add(null, {type:'board', name:'Feed start', x:0, y:0, width:390, height:844, screen:'mobile'});
       const s = add(b, {type:'frame', name:'Scroll / Feed', layout:'column', gap:16, width:390, height:844, clip:true});
-      for (let i = 0; i < 8; i++) add(s, {type:'rect', name:'Kartu ' + i, width:390, height:150, fills:[{type:'solid', color:'#EEEEEE'}]});
+      for (let i = 0; i < 8; i++) add(s, {type:'rect', name:'Card ' + i, width:390, height:150, fills:[{type:'solid', color:'#EEEEEE'}]});
       add(b, {type:'frame', name:'Overlay / Tab bar', position:'absolute', x:0, y:780, width:390, height:64, fills:[{type:'solid', color:'#FFFFFF'}]});
-      const b2 = duplicate(b, {name:'Feed akhir', x:470});
+      const b2 = duplicate(b, {name:'Feed end', x:470});
       update(children(b2)[0].id, {scrollY: 500});
       [b, b2]`;
-    const r = await call('/execute', { code, description: 'feed awal dan akhir scroll' }, sid);
+    const r = await call('/execute', { code, description: 'start and end scroll of feed' }, sid);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
-    const [awal, akhir] = r.body.data.value as string[];
-    expect(r.body.data.check.boards).toEqual([awal, akhir]);
-    // Awal: Kartu 4 (y 664–814) terpotong tab bar y 780; akhir: wadah dilaporkan, kartu di dalamnya tidak lagi.
+    const [startId, endId] = r.body.data.value as string[];
+    expect(r.body.data.check.boards).toEqual([startId, endId]);
+    // Start: Card 4 (y 664–814) is cut by the tab bar at y 780; end: the container is reported, cards inside it no longer are.
     expect(r.body.data.check.findings.map((f: { rule: string; nodeName: string }) => [f.rule, f.nodeName])).toEqual([
-      ['LC-20', 'Kartu 4'],
+      ['LC-20', 'Card 4'],
       ['LC-20', 'Scroll / Feed'],
-      // Pola dua board (scrollY) kini usang: warning LC-12 pada board akhir.
-      ['LC-12', 'Feed akhir'],
+      // The two-board (scrollY) pattern is now outdated: LC-12 warning on the end board.
+      ['LC-12', 'Feed end'],
     ]);
-    const lc = await call('/layout-check', { boardId: akhir }, sid);
-    // layout_check menambah info LC-22 (Scroll / + Overlay /) sesudah warning.
+    const lc = await call('/layout-check', { boardId: endId }, sid);
+    // layout_check adds LC-22 info (Scroll / + Overlay /) after the warnings.
     expect(lc.body.data.findings.map((f: { rule: string }) => f.rule)).toEqual(['LC-20', 'LC-12', 'LC-22']);
-    const f0 = (await call('/layout-check', { boardId: awal }, sid)).body.data.findings;
-    expect(f0.map((f: { nodeName: string }) => f.nodeName)).toEqual(['Kartu 4', 'Feed awal']);
+    const f0 = (await call('/layout-check', { boardId: startId }, sid)).body.data.findings;
+    expect(f0.map((f: { nodeName: string }) => f.nodeName)).toEqual(['Card 4', 'Feed start']);
     expect(f0[1]).toMatchObject({ level: 'info', rule: 'LC-22', detail: 'Crop 0, Overlay 1, Scroll 1, Ekstra 0' });
-    expect(f0[0].detail).toMatch(/^kartu terpotong zona bawah: terlihat y 664–780, tertutup "Overlay \/ Tab bar" \(\w+\) mulai y 780$/);
+    expect(f0[0].detail).toMatch(/^card cut by the bottom zone: visible y 664–780, covered by "Overlay \/ Tab bar" \(\w+\) from y 780$/);
   }, 60_000);
 
-  it('allowGlyphs per glyph: `❤️ Favorit` + `Suka ❤` di satu board → 422 FONT_MISSING + editId, rev/file tetap; edits hapus ❤ → commit dengan LC-01a', async () => {
+  it('allowGlyphs per glyph: `❤️ Favorite` + `Like ❤` on one board → 422 FONT_MISSING + editId, rev/file unchanged; edits remove ❤ → commit with LC-01a', async () => {
     const sid = await newSession();
-    const slug2 = 'check-campur';
+    const slug2 = 'check-mixed';
     await call('/docs/open', { slug: slug2 }, sid);
-    const base = await call('/execute', { code: `add(null, {type:'board', name:'Dasar', x:0, y:0, width:390, height:844, screen:'mobile'})`, description: 'board dasar tanpa isi' }, sid);
+    const base = await call('/execute', { code: `add(null, {type:'board', name:'Base', x:0, y:0, width:390, height:844, screen:'mobile'})`, description: 'empty base board' }, sid);
     expect(base.status, JSON.stringify(base.body.error)).toBe(200);
     const path = join(dataDir, 'docs', `${slug2}.lakar.json`);
     const before = await readFile(path, 'utf8');
     const code = `
-      const b = add(null, {type:'board', name:'Campur', x:500, y:0, width:390, height:844, screen:'mobile'});
-      add(b, {type:'text', name:'Favorit', content:'❤️ Favorit', size:16, lineHeight:24});
-      add(b, {type:'text', name:'Suka', content:'Suka ❤', size:16, lineHeight:24});
+      const b = add(null, {type:'board', name:'Mixed', x:500, y:0, width:390, height:844, screen:'mobile'});
+      add(b, {type:'text', name:'Favorite', content:'❤️ Favorite', size:16, lineHeight:24});
+      add(b, {type:'text', name:'Like', content:'Like ❤', size:16, lineHeight:24});
       b`;
-    const r = await call('/execute', { code, description: 'emoji dan glyph sama di satu board' }, sid);
+    const r = await call('/execute', { code, description: 'same emoji and glyph on one board' }, sid);
     expect(r.status, JSON.stringify(r.body)).toBe(422);
     expect(r.body.error).toMatchObject({ code: 'FONT_MISSING', editId: expect.stringMatching(/^[A-Za-z0-9]{8}$/) });
     expect(r.body.error!.message).toContain('U+2764');
-    expect(r.body.error!.hint).toContain('dokumen tidak di-commit');
+    expect(r.body.error!.hint).toContain('document not committed');
     expect(await readFile(path, 'utf8')).toBe(before);
-    const fixed = await call('/execute', { editId: r.body.error!.editId, edits: [{ find: "'Suka ❤'", replace: "'Suka'" }] }, sid);
+    const fixed = await call('/execute', { editId: r.body.error!.editId, edits: [{ find: "'Like ❤'", replace: "'Like'" }] }, sid);
     expect(fixed.status, JSON.stringify(fixed.body.error)).toBe(200);
     expect(fixed.body.data.rev).toBe(base.body.data.rev + 1);
-    expect(fixed.body.data.check.findings.map((f: { rule: string; nodeName: string }) => [f.rule, f.nodeName])).toEqual([['LC-01a', 'Favorit']]);
+    expect(fixed.body.data.check.findings.map((f: { rule: string; nodeName: string }) => [f.rule, f.nodeName])).toEqual([['LC-01a', 'Favorite']]);
   }, 60_000);
 
-  it('LC-20 batas bawah terlihat: wrapper melewati board tanpa scroll akhir → wadah tanpa LC-20 (hanya kartu terpotong); konten tertutup tab bar (wrapper hug / tinggi tetap tanpa clip) → LC-20', async () => {
+  it('LC-20 visible bottom edge: wrapper past the board without end scroll → no LC-20 on the container (only the cut card); content covered by the tab bar (hug wrapper / fixed height without clip) → LC-20', async () => {
     const sid = await newSession();
     await call('/docs/open', { slug: 'check-lc20' }, sid);
     const mk = (name: string, x: number, wrap: string, cards: number) => `
       { const b = add(null, {type:'board', name:'${name}', x:${x}, y:0, width:390, height:844, screen:'mobile'});
-        const c = add(b, {type:'frame', name:'Konten', layout:'column', width:390${wrap}});
-        for (let i = 0; i < ${cards}; i++) add(c, {type:'rect', name:'Kartu ' + i, width:390, height:158, fills:[{type:'solid', color:'#EEEEEE'}]});
+        const c = add(b, {type:'frame', name:'Content', layout:'column', width:390${wrap}});
+        for (let i = 0; i < ${cards}; i++) add(c, {type:'rect', name:'Card ' + i, width:390, height:158, fills:[{type:'solid', color:'#EEEEEE'}]});
         add(b, {type:'frame', name:'Overlay / Tab bar', position:'absolute', x:0, y:780, width:390, height:64, fills:[{type:'solid', color:'#FFFFFF'}]});
         out.push(b); }`;
     const code = `const out = [];
-      ${mk('Panjang', 0, '', 8)}
-      ${mk('Tertutup', 470, '', 5)}
-      ${mk('Tetap', 940, ', height:700', 5)}
+      ${mk('Long', 0, '', 8)}
+      ${mk('Covered', 470, '', 5)}
+      ${mk('Fixed', 940, ', height:700', 5)}
       out`;
-    const r = await call('/execute', { code, description: 'tiga varian wadah LC-20' }, sid);
+    const r = await call('/execute', { code, description: 'three LC-20 container variants' }, sid);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
-    const [panjang, tertutup, tetap] = r.body.data.value as [string, string, string];
+    const [long, covered, fixed] = r.body.data.value as [string, string, string];
     const lc20 = async (boardId: string) =>
       (await call('/layout-check', { boardId }, sid)).body.data.findings.filter((f: { rule: string }) => f.rule === 'LC-20');
-    // 8×158 = 1264 > 844: posisi awal (terpotong board) → wadah tidak dievaluasi; Kartu 4 (y 632–790) terpotong tab bar.
-    expect((await lc20(panjang)).map((f: { nodeName: string }) => f.nodeName)).toEqual(['Kartu 4']);
-    // 5×158 = 790 > 772 (y tab bar − 8), terlihat utuh → LC-20 pada Konten.
-    for (const id of [tertutup, tetap]) {
+    // 8×158 = 1264 > 844: start position (cut by the board) → container not evaluated; Card 4 (y 632–790) is cut by the tab bar.
+    expect((await lc20(long)).map((f: { nodeName: string }) => f.nodeName)).toEqual(['Card 4']);
+    // 5×158 = 790 > 772 (tab bar y − 8), fully visible → LC-20 on Content.
+    for (const id of [covered, fixed]) {
       const f = await lc20(id);
       expect(f).toHaveLength(1);
-      expect(f[0]).toMatchObject({ nodeName: 'Konten', level: 'error' });
-      expect(f[0].detail).toMatch(/berakhir di y 790, Overlay \/ Tab bar \(\w+\) mulai di y 780/);
+      expect(f[0]).toMatchObject({ nodeName: 'Content', level: 'error' });
+      expect(f[0].detail).toMatch(/ends at y 790, Overlay \/ Tab bar \(\w+\) starts at y 780/);
     }
     expect(r.body.data.check.findings.filter((f: { rule: string }) => f.rule === 'LC-20')).toHaveLength(3);
   }, 60_000);
 
-  it('latensi: 12 update pada board ±150 node → p50 checkMs ≤ 600 ms (anggaran p50 300 / p95 800)', async () => {
+  it('latency: 12 updates on a ±150-node board → p50 checkMs ≤ 600 ms (budget p50 300 / p95 800)', async () => {
     const sid = await newSession();
     await call('/docs/open', { slug: 'check-latensi' }, sid);
     const build = `
-      const b = add(null, {type:'board', name:'Daftar', x:0, y:0, width:390, height:844, screen:'mobile'});
-      const list = add(b, {type:'frame', name:'Scroll / Daftar', layout:'column', gap:4, width:390, height:844, clip:true});
+      const b = add(null, {type:'board', name:'List', x:0, y:0, width:390, height:844, screen:'mobile'});
+      const list = add(b, {type:'frame', name:'Scroll / List', layout:'column', gap:4, width:390, height:844, clip:true});
       keep.items = [];
       for (let i = 0; i < 30; i++) {
-        const row = add(list, {type:'frame', name:'Baris ' + i, layout:'row', gap:8, padding:[4, 16], width:'fill', align:'center'});
+        const row = add(list, {type:'frame', name:'Row ' + i, layout:'row', gap:8, padding:[4, 16], width:'fill', align:'center'});
         add(row, {type:'icon', lib:'lucide', icon:'coffee', size:20});
-        keep.items.push(add(row, {type:'text', name:'Nama', content:'Kopi susu ' + i, size:14, lineHeight:20}));
-        add(row, {type:'text', name:'Harga', content:'Rp 25.000', size:12, lineHeight:16, color:'#555555'});
-        add(row, {type:'rect', name:'Garis', width:40, height:1, fills:[{type:'solid', color:'#E5E5E5'}]});
+        keep.items.push(add(row, {type:'text', name:'Name', content:'Milk coffee ' + i, size:14, lineHeight:20}));
+        add(row, {type:'text', name:'Price', content:'Rp 25.000', size:12, lineHeight:16, color:'#555555'});
+        add(row, {type:'rect', name:'Line', width:40, height:1, fills:[{type:'solid', color:'#E5E5E5'}]});
       }
       b`;
-    const r = await call('/execute', { code: build, description: 'daftar seratus lima puluh node' }, sid);
+    const r = await call('/execute', { code: build, description: 'list of 150 nodes total' }, sid);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     expect(r.body.data.created).toHaveLength(152);
     for (let i = 0; i < 12; i++) {
-      const u = await call('/execute', { code: `update(keep.items[${i}], {content:'Kopi gula aren ${i}'})`, description: `ubah nama item ${i}` }, sid);
+      const u = await call('/execute', { code: `update(keep.items[${i}], {content:'Palm sugar coffee ${i}'})`, description: `rename list item ${i}` }, sid);
       expect(u.status, JSON.stringify(u.body.error)).toBe(200);
       expect(u.body.data.check.boards).toEqual([r.body.data.value]);
     }
@@ -1042,14 +1049,14 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
     const sorted = [...times].sort((a, b) => a - b);
     const p50 = sorted[Math.floor((sorted.length - 1) * 0.5)]!;
     const p95 = sorted[Math.ceil((sorted.length - 1) * 0.95)]!;
-    testLog(`[check] latensi render + check (1 board, 152 node, 12 execute): p50 ${p50} ms, p95 ${p95} ms`);
+    testLog(`[check] render + check latency (1 board, 152 node, 12 execute): p50 ${p50} ms, p95 ${p95} ms`);
     expect(d.sessions.require(sid).log.at(-1)!.summary).toEqual({ error: 0, warning: 0, gate: 0, info: 0 });
     expect(p50).toBeLessThanOrEqual(600);
   }, 120_000);
 });
 
-describe('screenshot menerima dokumen ter-resolve', () => {
-  it('ref token diganti nilai sebelum RenderPort dipanggil', async () => {
+describe('screenshot receives the resolved document', () => {
+  it('token refs are replaced with values before RenderPort is called', async () => {
     const tmp = await mkdtemp(join(tmpdir(), 'lakar-tokens-'));
     const seen: unknown[] = [];
     const capture = { screenshot: async (doc: unknown) => (seen.push(doc), new Uint8Array([1])), measure: fakeMeasure };
@@ -1057,7 +1064,7 @@ describe('screenshot menerima dokumen ter-resolve', () => {
     try {
       const { mkdir } = await import('node:fs/promises');
       await mkdir(join(tmp, 'docs'), { recursive: true });
-      // Dokumen v2 (token datar): dibuka lewat migrasi v2 → v3 lalu ditulis balik.
+      // v2 document (flat tokens): opened through the v2 → v3 migration and written back.
       const stored = {
         schemaVersion: 2,
         id: 'Dddddddd',
@@ -1088,7 +1095,7 @@ describe('screenshot menerima dokumen ter-resolve', () => {
       const doc = seen[0] as typeof stored;
       expect(doc.pages[0]!.children[0]!.fills).toEqual([{ type: 'solid', color: '#101010' }]);
       expect(doc.pages[0]!.children[0]!.children[0]).toMatchObject({ size: 18, color: '#FAFAFA' });
-      // file tetap menyimpan referensi, kini sebagai v3 bertipe
+      // the file still stores references, now as typed v3
       const file = await readFile(join(tmp, 'docs', 'tok.lakar.json'), 'utf8');
       expect(file).toContain('"$token"');
       expect(JSON.parse(file)).toMatchObject({
@@ -1103,11 +1110,11 @@ describe('screenshot menerima dokumen ter-resolve', () => {
 });
 
 describe('RENDER_FAILED', () => {
-  it('render port gagal → HTTP 503, RENDER_FAILED retryable, dokumen tidak berubah', async () => {
+  it('render port failure → HTTP 503, RENDER_FAILED retryable, document unchanged', async () => {
     const tmp = await mkdtemp(join(tmpdir(), 'lakar-render-fail-'));
     const failing = {
       screenshot: async () => {
-        throw new LakarError('RENDER_FAILED', 'render Chromium gagal: tiruan', { hint: 'coba lagi', retryable: true });
+        throw new LakarError('RENDER_FAILED', 'Chromium render failed: fake', { hint: 'try again', retryable: true });
       },
       measure: fakeMeasure,
     };
@@ -1129,13 +1136,13 @@ describe('RENDER_FAILED', () => {
     }
   });
 
-  it('render gagal saat check execute → 503 RENDER_FAILED retryable + editId, rollback (file dan rev tetap)', async () => {
+  it('render failure during the execute check → 503 RENDER_FAILED retryable + editId, rollback (file and rev unchanged)', async () => {
     const tmp = await mkdtemp(join(tmpdir(), 'lakar-check-fail-'));
     let broken = true;
     const render = {
       screenshot: async () => new Uint8Array([1]),
       measure: async (doc: any, id: string) => {
-        if (broken) throw new LakarError('RENDER_FAILED', 'render Chromium gagal: tiruan', { hint: 'coba lagi', retryable: true });
+        if (broken) throw new LakarError('RENDER_FAILED', 'Chromium render failed: fake', { hint: 'try again', retryable: true });
         return fakeMeasure(doc, id);
       },
     };
@@ -1149,7 +1156,7 @@ describe('RENDER_FAILED', () => {
       const r = await post('/execute', { code: TRACER, description: DESC }, s);
       expect(r.statusCode).toBe(503);
       expect(r.json().error).toMatchObject({ code: 'RENDER_FAILED', retryable: true, editId: expect.stringMatching(/^[A-Za-z0-9]{8}$/) });
-      expect(r.json().error.hint).toContain('dokumen tidak di-commit');
+      expect(r.json().error.hint).toContain('document not committed');
       expect(await readFile(join(tmp, 'docs', 'cf.lakar.json'), 'utf8')).toBe(before);
       broken = false;
       const again = await post('/execute', { editId: r.json().error.editId }, s);
@@ -1161,7 +1168,7 @@ describe('RENDER_FAILED', () => {
     }
   });
 
-  it.skipIf(!browserInstalled)('adaptor Chromium: halaman render tidak bisa dimuat → LakarError RENDER_FAILED retryable', async () => {
+  it.skipIf(!browserInstalled)('Chromium adapter: render page cannot be loaded → LakarError RENDER_FAILED retryable', async () => {
     const renderer = new ChromiumRenderer({
       browsersPath,
       pageUrl: () => 'http://127.0.0.1:1/render/page',
@@ -1182,18 +1189,18 @@ describe('RENDER_FAILED', () => {
   }, 60_000);
 });
 
-describe('font lokal (registry + FONT_MISSING)', () => {
+describe('local fonts (registry + FONT_MISSING)', () => {
   let s: string;
   const board = (body: string, name: string) =>
     `const b=add(null,{type:'board',name:'${name}',x:0,y:0,width:200,height:60,screen:'app'}); ${body}; b`;
-  const file = () => join(dataDir, 'docs', 'font-lokal.lakar.json');
+  const file = () => join(dataDir, 'docs', 'local-fonts.lakar.json');
 
   beforeAll(async () => {
     s = await newSession();
-    await call('/docs/open', { slug: 'font-lokal' }, s);
+    await call('/docs/open', { slug: 'local-fonts' }, s);
   });
 
-  it('registry: 8 keluarga arketipe terdaftar, tanpa paket hilang', () => {
+  it('registry: 8 archetype families registered, no missing package', () => {
     const reg = FontRegistry.load();
     expect(reg.missing).toEqual([]);
     expect(reg.families()).toEqual(['Inter', 'Plus Jakarta Sans', 'JetBrains Mono', 'Manrope', 'IBM Plex Mono', 'Bricolage Grotesque', 'DM Sans', 'DM Mono']);
@@ -1202,28 +1209,28 @@ describe('font lokal (registry + FONT_MISSING)', () => {
     expect(faces[0]!.unicodeRange).toMatch(/^U\+0000-00FF/);
   });
 
-  /** Execute yang harus gagal render saat check: 422 FONT_MISSING + editId, rev dan file tidak berubah. */
+  /** An execute that must fail to render during check: 422 FONT_MISSING + editId, rev and file unchanged. */
   const expectFontMissing = async (body: string, name: string) => {
     const before = await readFile(file(), 'utf8');
     const r = await call('/execute', { code: board(body, name) }, s);
     expect(r.status, JSON.stringify(r.body)).toBe(422);
     expect(r.body).toMatchObject({ ok: false, error: { code: 'FONT_MISSING', retryable: false, editId: expect.stringMatching(/^[A-Za-z0-9]{8}$/) } });
-    expect(r.body.error!.hint).toContain('dokumen tidak di-commit');
+    expect(r.body.error!.hint).toContain('document not committed');
     expect(await readFile(file(), 'utf8')).toBe(before);
     return r.body.error!;
   };
 
   it.skipIf(!browserInstalled).each([
-    ['Manrope italic', `add(b,{type:'text',name:'T',content:'a',size:12,family:'Manrope',style:'italic'})`, /Manrope 400 italic/, /Manrope tersedia weight 200\/300\/400\/500\/600\/700\/800 style normal/],
-    ['DM Mono 700', `add(b,{type:'text',name:'T',content:'a',size:12,family:'DM Mono',weight:700})`, /DM Mono 700 normal/, /DM Mono tersedia weight 300\/400\/500/],
-  ])('varian hilang %s → execute 422 FONT_MISSING + varian tersedia, tidak di-commit', async (_l, body, msg, hint) => {
-    const e = await expectFontMissing(body, 'Varian');
+    ['Manrope italic', `add(b,{type:'text',name:'T',content:'a',size:12,family:'Manrope',style:'italic'})`, /Manrope 400 italic/, /Manrope has weights 200\/300\/400\/500\/600\/700\/800 styles normal/],
+    ['DM Mono 700', `add(b,{type:'text',name:'T',content:'a',size:12,family:'DM Mono',weight:700})`, /DM Mono 700 normal/, /DM Mono has weights 300\/400\/500/],
+  ])('missing variant %s → execute 422 FONT_MISSING + available variants, not committed', async (_l, body, msg, hint) => {
+    const e = await expectFontMissing(body, 'Variant');
     expect(e.message).toMatch(msg);
     expect(e.hint).toMatch(hint);
   });
 
-  it.skipIf(!browserInstalled)('family tak terdaftar → execute 422 FONT_MISSING (hint memuat Inter); perbaikan lewat edits langsung commit + screenshot 200', async () => {
-    const e = await expectFontMissing(`add(b,{type:'text',name:'T',content:'Halo',size:16,family:'Roboto'})`, 'Roboto');
+  it.skipIf(!browserInstalled)('unregistered family → execute 422 FONT_MISSING (hint includes Inter); fixing via edits commits right away + screenshot 200', async () => {
+    const e = await expectFontMissing(`add(b,{type:'text',name:'T',content:'Hello',size:16,family:'Roboto'})`, 'Roboto');
     expect(e.message).toContain('Roboto');
     expect(e.hint).toContain('Inter');
     const fixed = await call('/execute', { editId: e.editId, edits: [{ find: "family:'Roboto'", replace: 'weight:700' }] }, s);
@@ -1235,29 +1242,29 @@ describe('font lokal (registry + FONT_MISSING)', () => {
     expect(countDarkPixels(img, 0, 0, 200, 60)).toBeGreaterThan(50);
   }, 60_000);
 
-  it.skipIf(!browserInstalled)('cakupan glyph: "Lihat →", "⌘K cari", "Suka ❤" → execute 422 FONT_MISSING (hint: node icon); perbaikan edits commit', async () => {
-    const arrow = await expectFontMissing(`add(b,{type:'text',name:'T',content:'Lihat →',size:16})`, 'Panah');
+  it.skipIf(!browserInstalled)('glyph coverage: "View →", "⌘K search", "Like ❤" → execute 422 FONT_MISSING (hint: icon node); fixing via edits commits', async () => {
+    const arrow = await expectFontMissing(`add(b,{type:'text',name:'T',content:'View →',size:16})`, 'Arrow');
     expect(arrow.message).toContain('U+2192');
     expect(arrow.hint).toContain('Inter');
-    expect(arrow.hint).toMatch(/node icon/);
-    const cmd = await expectFontMissing(`add(b,{type:'text',name:'Pintasan',content:'⌘K cari',size:14,lineHeight:20})`, 'Pintasan');
+    expect(arrow.hint).toMatch(/icon node/);
+    const cmd = await expectFontMissing(`add(b,{type:'text',name:'Shortcut',content:'⌘K search',size:14,lineHeight:20})`, 'Shortcut');
     expect(cmd.message).toContain('U+2318');
-    const heart = await expectFontMissing(`add(b,{type:'text',name:'Suka',content:'Suka ❤',size:14})`, 'Suka');
+    const heart = await expectFontMissing(`add(b,{type:'text',name:'Like',content:'Like ❤',size:14})`, 'Like');
     expect(heart.message).toContain('U+2764');
-    const rev = (await call('/docs/open', { slug: 'font-lokal' }, await newSession())).body.data.rev;
-    const fixed = await call('/execute', { editId: cmd.editId, edits: [{ find: '⌘K cari', replace: 'Ctrl K cari' }] }, s);
+    const rev = (await call('/docs/open', { slug: 'local-fonts' }, await newSession())).body.data.rev;
+    const fixed = await call('/execute', { editId: cmd.editId, edits: [{ find: '⌘K search', replace: 'Ctrl K search' }] }, s);
     expect(fixed.status, JSON.stringify(fixed.body.error)).toBe(200);
     expect(fixed.body.data.rev).toBe(rev + 1);
     expect(fixed.body.data.check.summary).toEqual({ error: 0, warning: 1, gate: 0, info: 0 });
   }, 60_000);
 
-  it.skipIf(!browserInstalled)('face gagal dimuat (URL 404) → LakarError FONT_MISSING non-retryable, renderer tetap bisa dipakai', async () => {
+  it.skipIf(!browserInstalled)('face fails to load (URL 404) → LakarError FONT_MISSING non-retryable, the renderer stays usable', async () => {
     const real = FontRegistry.load();
     let broken = true;
     const fonts = {
       families: () => real.families(),
       resolveFaces: (reqs: Parameters<FontRegistry['resolveFaces']>[0]) =>
-        real.resolveFaces(reqs).map((f) => (broken ? { ...f, url: `${f.url}.hilang` } : f)),
+        real.resolveFaces(reqs).map((f) => (broken ? { ...f, url: `${f.url}.missing` } : f)),
     } as unknown as FontRegistry;
     const renderer = new ChromiumRenderer({ browsersPath, pageUrl: () => `${d.url}/render/page`, timeoutMs: 15000, fonts, icons: IconCatalog.load() });
     try {
@@ -1278,7 +1285,7 @@ describe('font lokal (registry + FONT_MISSING)', () => {
     }
   }, 60_000);
 
-  it('GET /status: fonts.entries berisi keluarga + weight + style (list_fonts agen)', async () => {
+  it('GET /status: fonts.entries contains family + weight + style (agent list_fonts)', async () => {
     const r = await fetch(`${d.url}/status`);
     expect(r.status).toBe(200);
     const { data } = (await r.json()) as { data: { fonts: { entries: { family: string; weights: number[]; styles: string[] }[] } } };
@@ -1289,7 +1296,7 @@ describe('font lokal (registry + FONT_MISSING)', () => {
     expect(inter.styles).toContain('italic');
   });
 
-  it('GET /fonts: file registry → 200 font/woff2; traversal / id asing / file asing → 404', async () => {
+  it('GET /fonts: registry file → 200 font/woff2; traversal / unknown id / unknown file → 404', async () => {
     const ok = await fetch(`${d.url}/fonts/inter/inter-latin-400-normal.woff2`);
     expect(ok.status).toBe(200);
     expect(ok.headers.get('content-type')).toBe('font/woff2');
@@ -1308,7 +1315,7 @@ describe('font lokal (registry + FONT_MISSING)', () => {
     }
   });
 
-  it('GET /render/:file: modul dist disajikan; nama lain → 404', async () => {
+  it('GET /render/:file: dist modules are served; other names → 404', async () => {
     const r = await fetch(`${d.url}/render/layout.js`);
     expect(r.status).toBe(200);
     expect(r.headers.get('content-type')).toMatch(/javascript/);
@@ -1317,7 +1324,7 @@ describe('font lokal (registry + FONT_MISSING)', () => {
   });
 });
 
-/** PNG RGB 8-bit `w`×`h` satu warna (encoder minimal untuk fixture aset). */
+/** PNG RGB 8-bit `w`×`h` of one color (minimal encoder for asset fixtures). */
 function solidPng(w: number, h: number, rgb: [number, number, number]): Buffer {
   const chunk = (type: string, data: Buffer) => {
     const len = Buffer.alloc(4);
@@ -1337,7 +1344,7 @@ function solidPng(w: number, h: number, rgb: [number, number, number]): Buffer {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-describe('aset gambar (/assets + fill image)', () => {
+describe('image assets (/assets + image fill)', () => {
   let s: string;
   let pngHash: string;
   const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
@@ -1348,7 +1355,7 @@ describe('aset gambar (/assets + fill image)', () => {
     return name;
   };
   const imageBoard = async (assetId: string, name: string) => {
-    const code = `const b=add(null,{type:'board',name:'${name}',x:0,y:0,width:100,height:80,screen:'app'}); add(b,{type:'frame',name:'Gambar',width:60,height:40,fills:[{type:'image',assetId:'${assetId}',fit:'cover'}]}); b`;
+    const code = `const b=add(null,{type:'board',name:'${name}',x:0,y:0,width:100,height:80,screen:'app'}); add(b,{type:'frame',name:'Image',width:60,height:40,fills:[{type:'image',assetId:'${assetId}',fit:'cover'}]}); b`;
     const r = await call('/execute', { code }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     return r.body.data.created[0].id as string;
@@ -1357,10 +1364,10 @@ describe('aset gambar (/assets + fill image)', () => {
   beforeAll(async () => {
     pngHash = await putAsset(solidPng(16, 16, [0xe5, 0x39, 0x35]));
     s = await newSession();
-    await call('/docs/open', { slug: 'aset-gambar' }, s);
+    await call('/docs/open', { slug: 'image-assets' }, s);
   });
 
-  it('GET /assets: PNG valid → 200 image/png immutable; traversal/hash salah/non-raster/tak ada → 404', async () => {
+  it('GET /assets: valid PNG → 200 image/png immutable; traversal/wrong hash/non-raster/missing → 404', async () => {
     const ok = await fetch(`${d.url}/assets/${pngHash}`);
     expect(ok.status).toBe(200);
     expect(ok.headers.get('content-type')).toBe('image/png');
@@ -1369,7 +1376,7 @@ describe('aset gambar (/assets + fill image)', () => {
     const svg = await putAsset(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'));
     const html = await putAsset(Buffer.from('<!doctype html><p>x</p>'));
     for (const path of [
-      '/assets/..%2Fdocs%2Faset-gambar.lakar.json',
+      '/assets/..%2Fdocs%2Fimage-assets.lakar.json',
       '/assets/..%2F..%2Fetc%2Fpasswd',
       '/assets/abc',
       `/assets/${pngHash.toUpperCase()}`,
@@ -1383,8 +1390,8 @@ describe('aset gambar (/assets + fill image)', () => {
     }
   });
 
-  it.skipIf(!browserInstalled)('screenshot fill gambar dari store → 200 PNG menampilkan gambar; assetId tak ada → 404 NOT_FOUND; berikutnya 200', async () => {
-    const good = await imageBoard(pngHash, 'Gambar');
+  it.skipIf(!browserInstalled)('screenshot of an image fill from the store → 200 PNG showing the image; missing assetId → 404 NOT_FOUND; the next one 200', async () => {
+    const good = await imageBoard(pngHash, 'Image');
     const r = await call('/screenshot', { boardId: good }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     const img = decodePng(Buffer.from(r.body.data.png, 'base64'));
@@ -1393,22 +1400,22 @@ describe('aset gambar (/assets + fill image)', () => {
     expect(at(80, 60)).toEqual([0xff, 0xff, 0xff]);
 
     const missing = 'a'.repeat(64);
-    const before = await readFile(join(dataDir, 'docs', 'aset-gambar.lakar.json'), 'utf8');
-    const code = `const b=add(null,{type:'board',name:'Hilang',x:200,y:0,width:100,height:80,screen:'app'}); add(b,{type:'frame',name:'Gambar',width:60,height:40,fills:[{type:'image',assetId:'${missing}',fit:'cover'}]}); b`;
+    const before = await readFile(join(dataDir, 'docs', 'image-assets.lakar.json'), 'utf8');
+    const code = `const b=add(null,{type:'board',name:'Missing',x:200,y:0,width:100,height:80,screen:'app'}); add(b,{type:'frame',name:'Image',width:60,height:40,fills:[{type:'image',assetId:'${missing}',fit:'cover'}]}); b`;
     const r2 = await call('/execute', { code }, s);
     expect(r2.status).toBe(404);
     expect(r2.body).toMatchObject({ ok: false, error: { code: 'NOT_FOUND', retryable: false, editId: expect.any(String) } });
     expect(r2.body.error!.message).toContain(missing);
     expect(r2.body.error!.hint).toMatch(/sha256/);
-    expect(r2.body.error!.hint).toContain('dokumen tidak di-commit');
-    expect(await readFile(join(dataDir, 'docs', 'aset-gambar.lakar.json'), 'utf8')).toBe(before);
+    expect(r2.body.error!.hint).toContain('document not committed');
+    expect(await readFile(join(dataDir, 'docs', 'image-assets.lakar.json'), 'utf8')).toBe(before);
 
     const r3 = await call('/screenshot', { boardId: good }, s);
     expect(r3.status, JSON.stringify(r3.body.error)).toBe(200);
     expect(r3.body.data.png).toBe(r.body.data.png);
   }, 60_000);
 
-  it('POST /photos/import: dataBase64/path → assetId sha + tersaji di /assets; input salah → SCHEMA_INVALID/NOT_FOUND/401', async () => {
+  it('POST /photos/import: dataBase64/path → assetId sha + served at /assets; bad input → SCHEMA_INVALID/NOT_FOUND/401', async () => {
     const png = solidPng(8, 4, [0x12, 0x34, 0x56]);
     const r = await call('/photos/import', { dataBase64: png.toString('base64') }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
@@ -1417,7 +1424,7 @@ describe('aset gambar (/assets + fill image)', () => {
     expect(served.status).toBe(200);
     expect(Buffer.from(await served.arrayBuffer())).toEqual(png);
 
-    // path: file lokal yang sama → assetId identik (idempoten menurut isi).
+    // path: the same local file → identical assetId (idempotent by content).
     const tmp = join(dataDir, `impor-${randomBytes(4).toString('hex')}.png`);
     await writeFile(tmp, png);
     const r2 = await call('/photos/import', { path: tmp }, s);
@@ -1430,7 +1437,7 @@ describe('aset gambar (/assets + fill image)', () => {
       expect(e.status, JSON.stringify(bad)).toBe(400);
       expect(e.body.error!.code).toBe('SCHEMA_INVALID');
     }
-    expect((await call('/photos/import', { path: join(dataDir, 'tidak-ada.png') }, s)).status).toBe(404);
+    expect((await call('/photos/import', { path: join(dataDir, 'does-not-exist.png') }, s)).status).toBe(404);
     expect((await call('/photos/import', { dataBase64: png.toString('base64') })).status).toBe(401);
   });
 });
@@ -1438,7 +1445,7 @@ describe('aset gambar (/assets + fill image)', () => {
 describe('lakard main', () => {
   const mainJs = fileURLToPath(new URL('../dist/main.js', import.meta.url));
 
-  it('port terpakai → exit 1 dengan pesan LAKAR_PORT', async () => {
+  it('port in use → exit 1 with a LAKAR_PORT message', async () => {
     const blocker = createServer();
     await new Promise<void>((r) => blocker.listen(0, '127.0.0.1', r));
     const port = (blocker.address() as { port: number }).port;
@@ -1457,19 +1464,19 @@ describe('lakard main', () => {
     }
   });
 
-  it('SIGTERM → berhenti bersih (exit 0)', async () => {
+  it('SIGTERM → clean stop (exit 0)', async () => {
     const tmp = await mkdtemp(join(tmpdir(), 'lakar-main-'));
     const child = spawn(process.execPath, [mainJs], { env: { ...process.env, LAKAR_PORT: '0', LAKAR_DATA_DIR: tmp } });
     try {
       await new Promise<void>((resolve, reject) => {
-        child.stdout.on('data', (c: Buffer) => c.toString().includes('mendengarkan http://127.0.0.1:') && resolve());
-        child.on('exit', () => reject(new Error('keluar sebelum listen')));
+        child.stdout.on('data', (c: Buffer) => c.toString().includes('listening on http://127.0.0.1:') && resolve());
+        child.on('exit', () => reject(new Error('exited before listen')));
       });
       const exited = new Promise<number | null>((r) => child.on('exit', r));
       child.kill('SIGTERM');
       expect(await exited).toBe(0);
     } finally {
-      // Timeout/assert gagal: jangan tinggalkan lakard yatim.
+      // Timeout/failed assert: do not leave an orphaned lakard behind.
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
       await rm(tmp, { recursive: true, force: true });
     }
@@ -1484,13 +1491,13 @@ describe('video export (spec-video-export)', () => {
     s = await newSession();
     await call('/docs/open', { slug: 'video-export' }, s);
     const r = await call('/execute', {
-      code: `const b=add(null,{type:'board',name:'Video',x:0,y:0,width:121,height:81,screen:'app',fills:[{type:'solid',color:'#FFFFFF'}]}); add(b,{type:'rect',name:'Kotak',x:10,y:10,width:40,height:30,position:'absolute',fills:[{type:'solid',color:'#FF0000'}]}); b`,
+      code: `const b=add(null,{type:'board',name:'Video',x:0,y:0,width:121,height:81,screen:'app',fills:[{type:'solid',color:'#FFFFFF'}]}); add(b,{type:'rect',name:'Box',x:10,y:10,width:40,height:30,position:'absolute',fills:[{type:'solid',color:'#FF0000'}]}); b`,
     }, s);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
     boardId = r.body.data.created[0].id;
   });
 
-  it('parameter video tidak valid / field asing → 400 SCHEMA_INVALID; input PNG lama tetap sama', async () => {
+  it('invalid video parameters / unknown field → 400 SCHEMA_INVALID; old PNG input unchanged', async () => {
     for (const body of [
       { type: 'video', durationSeconds: 0.5 },
       { type: 'video', durationSeconds: 151 },
@@ -1514,7 +1521,7 @@ describe('video export (spec-video-export)', () => {
     expect(png.body.data.type).toBeUndefined();
   });
 
-  it.skipIf(!browserInstalled)('mp4/webm frame-stepped: file valid, metadata additive, ukuran mengikuti board', async () => {
+  it.skipIf(!browserInstalled)('mp4/webm frame-stepped: valid file, additive metadata, size follows the board', async () => {
     for (const format of ['mp4', 'webm'] as const) {
       const r = await call('/export', { id: boardId, type: 'video', format, durationSeconds: 1, fps: 1 }, s);
       expect(r.status, JSON.stringify(r.body.error)).toBe(200);
@@ -1536,10 +1543,10 @@ describe('video export (spec-video-export)', () => {
   }, 60_000);
 
 
-  it.skipIf(!browserInstalled)('determinisme frame-stepping: frame video mengikuti screenshot(time) dalam toleransi encode lossy', async () => {
+  it.skipIf(!browserInstalled)('frame-stepping determinism: video frames follow screenshot(time) within lossy-encode tolerance', async () => {
     const ffmpegDir = existsSync(browsersPath) ? readdirSync(browsersPath).find((f) => f.startsWith('ffmpeg-')) : undefined;
     const ffmpeg = ffmpegDir ? join(browsersPath, ffmpegDir, readdirSync(join(browsersPath, ffmpegDir)).find((f) => f.startsWith('ffmpeg-'))!) : undefined;
-    expect(ffmpeg && existsSync(ffmpeg), `ffmpeg playwright tidak ada di ${browsersPath}`).toBe(true);
+    expect(ffmpeg && existsSync(ffmpeg), `playwright ffmpeg is missing in ${browsersPath}`).toBe(true);
     const renderer = new ChromiumRenderer({ browsersPath, pageUrl: () => `${d.url}/render/page`, timeoutMs: 15000, fonts: FontRegistry.load(), icons: IconCatalog.load() });
     const doc = {
       schemaVersion: SCHEMA_VERSION,
@@ -1634,7 +1641,7 @@ describe('video export (spec-video-export)', () => {
         expect(Math.abs(vf.x - sf.x), `x frame ${i}: video ${vf.x}, screenshot ${sf.x}`).toBeLessThan(3);
         expect(Math.abs(vf.y - sf.y), `y frame ${i}: video ${vf.y}, screenshot ${sf.y}`).toBeLessThan(3);
       }
-      // Kontrol: kedua waktu memang berbeda jauh, jadi tes bukan kebetulan dua frame statis.
+      // Control: the two times really differ a lot, so the test is not two static frames by chance.
       expect(centroid(shots[1]!).x - centroid(shots[0]!).x).toBeGreaterThan(25);
     } finally {
       await renderer.close();

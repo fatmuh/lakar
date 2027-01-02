@@ -1,8 +1,10 @@
-// Seksi Animation panel Design (spec-animation-inspector): daftar animasi per layer, editor timing/sumber, dan
-// manajemen keyframes typed v17. Semua tulis lewat ops generik viewer (satu field = satu commit; antrean menunggu rev).
+// Animation section of the Design panel (spec-animation-inspector): per-layer animation list, timing/source editor, and
+// typed v17 keyframes management. All writes through the viewer's generic ops (one field = one commit; the queue waits for the rev).
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ANIMATION_PRESETS, ANIMATION_PRESET_IDS, KEYFRAMES_MAX, KEYFRAME_STEPS_MAX, type AnimationEasing, type AnimationPresetId, type DocOp, type KeyframeProps, type KeyframeStep, type KeyframesDef, type LakarDocument, type LayerAnimation } from '@lakar/schema';
+import { ANIMATION_PRESETS, ANIMATION_PRESET_IDS, HOVER_UP_MAX, KEYFRAMES_MAX, KEYFRAME_STEPS_MAX, LAYER_ANIMATIONS_MAX, type AnimationEasing, type AnimationPresetId, type DocOp, type KeyframeProps, type KeyframeStep, type KeyframesDef, type LakarDocument, type LayerAnimation } from '@lakar/schema';
 import { ApiError } from './api';
+import { SelectEdit, StepEasingEdit, SwitchEdit, TextEdit } from './AnimationFields';
+import { fieldsOf, formatLength, KEYFRAME_FIELDS, parseLength, startValue, withProp } from './keyframeFields';
 import { Select } from './Select';
 import {
   across,
@@ -38,6 +40,7 @@ import { formatNumber, parseNumber } from './designValues';
 import { Menu, type Item } from './FileMenu';
 import { Icon } from './icons';
 import { getPlayMotion, setPlayMotion, subscribePlayMotion } from './liveBoard';
+import { DEFAULT_PAGE_RANGE, DEFAULT_VIEW_RANGE } from '@lakar/render';
 
 type Commit = (ops: DocOp[], description: string, onError?: (error: unknown) => void, onSuccess?: (rev: number) => void) => Promise<boolean>;
 type State = { targets: DesignTarget[]; doc: LakarDocument };
@@ -46,7 +49,7 @@ type Job = (state: State) => Built | undefined;
 
 const PENDING_MAX_MS = 3000;
 
-/** Antrean edit inspector: input cepat tidak menimpa dokumen basi; job dievaluasi pada dokumen terbaru. */
+/** Inspector edit queue: quick input does not overwrite a stale document; jobs are evaluated on the latest document. */
 function useCommitQueue(targets: DesignTarget[], doc: LakarDocument, rev: number, onCommit: Commit, onError: (error: unknown) => void) {
   const queue = useRef<Job[]>([]);
   const running = useRef(false);
@@ -58,7 +61,7 @@ function useCommitQueue(targets: DesignTarget[], doc: LakarDocument, rev: number
   commit.current = onCommit;
   const error = useRef(onError);
   error.current = onError;
-  /** Rev commit sebelumnya yang harus sudah tampil sebelum job antrean berikutnya dibangun. */
+  /** The previous commit rev that must be visible before the next queued job is built. */
   const waitRev = useRef<number | undefined>(undefined);
 
   const pump = useCallback(async () => {
@@ -109,56 +112,6 @@ function useCommitQueue(targets: DesignTarget[], doc: LakarDocument, rev: number
 
 const errorMessage = (e: unknown): string => (e instanceof ApiError ? `${e.message}${e.hint ? ` — ${e.hint}` : ''}` : e instanceof Error ? e.message : 'Commit failed.');
 
-/** Input teks kecil: commit pada Enter/blur; nilai invalid ditolak pemanggil dan draft kembali ke nilai dokumen. */
-function TextEdit({ label, value, placeholder, onCommit, disabled, mono }: { label: string; value: string; placeholder?: string; onCommit: (text: string) => boolean; disabled?: boolean; mono?: boolean }) {
-  const [draft, setDraft] = useState<string | undefined>(undefined);
-  const shown = draft ?? value;
-  const commit = () => {
-    if (draft !== undefined && draft !== value) onCommit(draft);
-    setDraft(undefined);
-  };
-  return (
-    <label className={`dp-field anim-field${mono ? ' anim-mono' : ''}`}>
-      <span className="dp-field-label">{label}</span>
-      <input
-        className="dp-inline"
-        aria-label={label}
-        value={shown}
-        placeholder={placeholder}
-        disabled={disabled}
-        onChange={(e) => setDraft(e.currentTarget.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            commit();
-          } else if (e.key === 'Escape') setDraft(undefined);
-        }}
-      />
-    </label>
-  );
-}
-
-function SelectEdit({ label, value, mixed, options, onPick, disabled }: { label: string; value: string; mixed?: boolean; options: readonly (readonly [string, string])[]; onPick: (value: string) => void; disabled?: boolean }) {
-  const cur = mixed ? '__mixed' : value;
-  return (
-    <label className={`dp-select anim-select${disabled ? ' disabled' : ''}`}>
-      <span className="dp-field-label">{label}</span>
-      <Select
-        size="sm"
-        className="bare"
-        aria-label={label}
-        value={cur.startsWith('__') ? undefined : cur}
-        placeholder="Mixed"
-        disabled={disabled}
-        onChange={onPick}
-        options={[...(!options.some(([v]) => v === cur) && !cur.startsWith('__') ? [{ value: cur, label: cur }] : []), ...options.map(([v, l]) => ({ value: v, label: l }))]}
-      />
-      <Icon name="chevronDown" size={12} className="dp-select-chevron" />
-    </label>
-  );
-}
-
 const num = (v: number | undefined): string => (v === undefined ? '' : formatNumber(v));
 const parseTiming = (text: string, key: 'durationMs' | 'delayMs' | 'posterTimeMs' | 'perspective', min: number): number | null | undefined => {
   const t = text.trim();
@@ -197,6 +150,22 @@ export function AnimationSection({ targets, doc, rev, editable, onCommit }: { ta
       run(({ targets: ts }) => ({ ops: patchAnimationOps(ts, index, { [key]: value } as Partial<LayerAnimation>), label })),
     [run],
   );
+
+  const patchAll = (index: number, change: Partial<Record<keyof LayerAnimation, unknown>>, label: string) =>
+    run(({ targets: ts }) => ({ ops: patchAnimationOps(ts, index, change as Partial<LayerAnimation>), label }));
+  /** Each trigger has its own settings; leaving one clears what the next cannot use. */
+  const pickTrigger = (index: number, trigger: string, first: LayerAnimation) =>
+    patchAll(
+      index,
+      {
+        trigger: trigger || undefined,
+        scroll: trigger === 'scroll' ? first.scroll : undefined,
+        pointer: trigger === 'pointer' ? (first.pointer ?? { axis: 'x' }) : undefined,
+        revert: trigger === 'hover' ? first.revert : undefined,
+        hoverUp: trigger === 'hover' ? first.hoverUp : undefined,
+      },
+      'Change animation trigger',
+    );
 
   const addDefault = () => {
     setExpanded(rowCount);
@@ -259,6 +228,9 @@ export function AnimationSection({ targets, doc, rev, editable, onCommit }: { ta
     const fillState = across(entries, (a) => a.fillMode);
     const isCubic = !easingState.mixed && typeof easingState.value === 'object' && easingState.value !== null && 'cubicBezier' in easingState.value;
     const stepsEasing = !easingState.mixed && typeof easingState.value === 'object' && easingState.value !== null && 'steps' in easingState.value ? easingState.value : undefined;
+    const trigger = triggerState.mixed ? undefined : triggerState.value;
+    /** Driven by the scroll position or the cursor: no clock, so no timing fields. */
+    const follows = trigger === 'scroll' || trigger === 'pointer';
     rows.push(
       <div className={`anim-row${open ? ' open' : ''}`} key={`animation-${index}`}>
         <div className="anim-row-head">
@@ -266,7 +238,7 @@ export function AnimationSection({ targets, doc, rev, editable, onCommit }: { ta
             <Icon name="chevronDown" size={12} />
             <span className="anim-row-title">{summary}</span>
             <span className="anim-row-meta">
-              {(triggerState.mixed ? 'Mixed' : (triggerState.value ?? 'load'))} · {durationState.mixed ? 'Mixed' : `${num(durationState.value ?? effectiveDurationMs(first))} ms`}
+              {follows ? (trigger === 'scroll' ? 'On scroll' : 'Follow cursor') : <>{(triggerState.mixed ? 'Mixed' : (triggerState.value ?? 'load'))} · {durationState.mixed ? 'Mixed' : `${num(durationState.value ?? effectiveDurationMs(first))} ms`}</>}
             </span>
           </button>
           <button type="button" className="dp-icon-btn" aria-label={`Move animation ${index + 1} up`} disabled={!editable || index === 0} onClick={() => run(({ targets: ts }) => ({ ops: moveAnimationOps(ts, index, -1), label: 'Move animation up' }))}>
@@ -294,9 +266,9 @@ export function AnimationSection({ targets, doc, rev, editable, onCommit }: { ta
               }}
             />
             <div className="anim-grid">
-              {numberField(index, 'durationMs', 'Duration', 1, entries)}
-              {numberField(index, 'delayMs', 'Delay', 0, entries)}
-              <TextEdit
+              {!follows && numberField(index, 'durationMs', 'Duration', 1, entries)}
+              {!follows && numberField(index, 'delayMs', 'Delay', 0, entries)}
+              {!follows && <TextEdit
                 key={`iterations:${iterationsState.mixed ? 'mixed' : String(iterationsState.value)}`}
                 label="Iterations"
                 value={iterationsState.mixed ? '' : iterationsState.value === undefined ? '' : String(iterationsState.value)}
@@ -311,16 +283,16 @@ export function AnimationSection({ targets, doc, rev, editable, onCommit }: { ta
                   patch(index, 'iterations', parsed === null ? undefined : parsed, 'Change animation iterations');
                   return true;
                 }}
-              />
-              {numberField(index, 'posterTimeMs', 'Poster ms', 0, entries)}
+              />}
+              {!follows && numberField(index, 'posterTimeMs', 'Poster ms', 0, entries)}
               {numberField(index, 'perspective', 'Perspective', 0, entries)}
               <SelectEdit
                 label="Trigger"
                 value={triggerState.mixed ? '' : (triggerState.value ?? '')}
                 mixed={triggerState.mixed}
                 disabled={!editable}
-                options={[['', 'Default (load)'], ['load', 'Load'], ['hover', 'Hover'], ['inView', 'In view'], ['prototype', 'Prototype']]}
-                onPick={(v) => patch(index, 'trigger', v || undefined, 'Change animation trigger')}
+                options={[['', 'Default (load)'], ['load', 'Load'], ['hover', 'Hover'], ['inView', 'In view'], ['scroll', 'On scroll'], ['pointer', 'Follow cursor'], ['prototype', 'Prototype']]}
+                onPick={(v) => pickTrigger(index, v, first)}
               />
               <SelectEdit
                 label="Direction"
@@ -397,7 +369,41 @@ export function AnimationSection({ targets, doc, rev, editable, onCommit }: { ta
                   />
                 </>
               )}
+              <SelectEdit
+                label="Combine"
+                value={first.composition ?? 'replace'}
+                mixed={across(entries, (a) => a.composition).mixed}
+                disabled={!editable}
+                options={[['replace', 'Replace others'], ['add', 'Add to others']]}
+                onPick={(v) => patch(index, 'composition', v === 'add' ? 'add' : undefined, 'Change how animations combine')}
+              />
+              {[0, 1].map((axis) => {
+                const origin = across(entries, (a) => a.origin);
+                const label = axis === 0 ? 'Pivot X' : 'Pivot Y';
+                return (
+                  <TextEdit
+                    key={label}
+                    label={label}
+                    value={origin.mixed || !origin.value ? '' : formatLength(origin.value[axis as 0 | 1])}
+                    placeholder={origin.mixed ? 'Mixed' : '50%'}
+                    disabled={!editable}
+                    onCommit={(text) => {
+                      const v = text.trim() ? parseLength(text) : { pct: 0.5 };
+                      if (v === undefined) {
+                        setError(`${label} must be a number, or a percentage like 50%.`);
+                        return false;
+                      }
+                      const next = [...(first.origin ?? [{ pct: 0.5 }, { pct: 0.5 }])];
+                      next[axis] = v;
+                      const centered = next.every((o) => typeof o === 'object' && o.pct === 0.5);
+                      patch(index, 'origin', centered ? undefined : next, 'Change animation pivot');
+                      return true;
+                    }}
+                  />
+                );
+              })}
             </div>
+            {trigger && <TriggerFields trigger={trigger} entries={entries} first={first} editable={editable} onError={setError} patch={(key, value, label) => patch(index, key, value, label)} />}
           </div>
         )}
       </div>,
@@ -441,7 +447,7 @@ export function AnimationSection({ targets, doc, rev, editable, onCommit }: { ta
     <section className="dp-group" data-section="animation">
       <div className="dp-group-header">
         <h3>Animation</h3>
-        <button type="button" className="dp-header-btn" aria-label="Add animation" disabled={!editable || targets.length === 0 || rowCount >= 8} onClick={addDefault}>
+        <button type="button" className="dp-header-btn" aria-label="Add animation" disabled={!editable || targets.length === 0 || rowCount >= LAYER_ANIMATIONS_MAX} onClick={addDefault}>
           <Icon name="plus" size={13} />
         </button>
       </div>
@@ -508,6 +514,82 @@ export function AnimationSection({ targets, doc, rev, editable, onCommit }: { ta
       {createMenu && <Menu x={createMenu.x} y={createMenu.y} items={keyframeItems} onClose={() => setCreateMenu(undefined)} />}
     </section>
   );
+}
+
+/** Settings that only exist for one trigger. */
+function TriggerFields({ trigger, entries, first, editable, onError, patch }: { trigger: NonNullable<LayerAnimation['trigger']>; entries: readonly (LayerAnimation | undefined)[]; first: LayerAnimation; editable: boolean; onError: (message: string) => void; patch: (key: keyof LayerAnimation, value: unknown, label: string) => void }) {
+  const numeric = (label: string, value: string, placeholder: string, mixed: boolean, max: number | undefined, write: (n: number | undefined) => void) => (
+    <TextEdit
+      key={label}
+      label={label}
+      value={mixed ? '' : value}
+      placeholder={mixed ? 'Mixed' : placeholder}
+      disabled={!editable}
+      onCommit={(text) => {
+        const t = text.trim().replace(/(%|ms)$/, '');
+        const n = t ? parseNumber(t, max === undefined ? {} : { min: 0, max }) : undefined;
+        if (t && n === undefined) {
+          onError(max === undefined ? `${label} must be a number.` : `${label} must be from 0 to ${max}.`);
+          return false;
+        }
+        write(n);
+        return true;
+      }}
+    />
+  );
+  if (trigger === 'hover') {
+    const up = across(entries, (a) => a.hoverUp ?? 0);
+    const levels = Array.from({ length: Math.min(HOVER_UP_MAX, Math.max(6, first.hoverUp ?? 0)) }, (_, i): [string, string] => [String(i + 1), i === 0 ? 'Parent' : `${i + 1} levels up`]);
+    return (
+      <div className="anim-trigger">
+        <SwitchEdit label="Return smoothly" on={first.revert === true} disabled={!editable} onChange={(on) => patch('revert', on || undefined, on ? 'Turn on smooth return' : 'Turn off smooth return')} />
+        <SelectEdit label="Hover over" value={up.mixed ? '' : String(up.value ?? 0)} mixed={up.mixed} disabled={!editable} options={[['0', 'This layer'], ...levels]} onPick={(v) => patch('hoverUp', Number(v) || undefined, 'Change hover target')} />
+      </div>
+    );
+  }
+  if (trigger === 'scroll') {
+    const scroll = first.scroll ?? {};
+    const mixed = across(entries, (a) => a.scroll).mixed;
+    const page = scroll.source === 'page';
+    const range = scroll.range ?? (page ? DEFAULT_PAGE_RANGE : DEFAULT_VIEW_RANGE);
+    const k = page ? 1 : 100;
+    const write = (next: NonNullable<LayerAnimation['scroll']>, label: string) => {
+      const clean = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined));
+      patch('scroll', Object.keys(clean).length ? clean : undefined, label);
+    };
+    const end = (i: 0 | 1, label: string) =>
+      numeric(`${label} ${page ? 'px' : '%'}`, formatNumber(+(range[i] * k).toFixed(3)), '', mixed, undefined, (n) => {
+        const next: [number, number] = [range[0], range[1]];
+        next[i] = n === undefined ? (page ? DEFAULT_PAGE_RANGE : DEFAULT_VIEW_RANGE)[i] : n / k;
+        write({ ...scroll, range: next }, 'Change scroll range');
+      });
+    return (
+      <div className="anim-trigger">
+        {/* The two sources measure in different units, so a range does not carry over. */}
+        <SelectEdit label="Scroll by" value={scroll.source ?? 'view'} mixed={mixed} disabled={!editable} options={[['view', 'Layer on screen'], ['page', 'Page']]} onPick={(v) => write({ source: v === 'page' ? 'page' : undefined, smoothMs: scroll.smoothMs }, 'Change scroll source')} />
+        <div className="anim-grid">
+          {end(0, 'Start')}
+          {end(1, 'End')}
+          {numeric('Smoothing ms', num(scroll.smoothMs), '0', mixed, 5000, (n) => write({ ...scroll, smoothMs: n || undefined }, 'Change scroll smoothing'))}
+        </div>
+      </div>
+    );
+  }
+  if (trigger === 'pointer') {
+    const pointer = first.pointer ?? { axis: 'x' as const };
+    const mixed = across(entries, (a) => a.pointer).mixed;
+    const write = (change: Partial<NonNullable<LayerAnimation['pointer']>>, label: string) => patch('pointer', Object.fromEntries(Object.entries({ ...pointer, ...change }).filter(([, v]) => v !== undefined)), label);
+    return (
+      <div className="anim-trigger">
+        <div className="anim-grid">
+          <SelectEdit label="Cursor moves" value={pointer.axis} mixed={mixed} disabled={!editable} options={[['x', 'Left to right'], ['y', 'Top to bottom']]} onPick={(v) => write({ axis: v as 'x' | 'y' }, 'Change cursor direction')} />
+          <SelectEdit label="Over" value={pointer.area ?? 'self'} mixed={mixed} disabled={!editable} options={[['self', 'This layer'], ['board', 'Whole board']]} onPick={(v) => write({ area: v === 'board' ? 'board' : undefined }, 'Change cursor area')} />
+          {numeric('Smoothing ms', num(pointer.smoothMs), '0', mixed, 5000, (n) => write({ smoothMs: n || undefined }, 'Change cursor smoothing'))}
+        </div>
+      </div>
+    );
+  }
+  return null;
 }
 
 function KeyframesEditor({ name, def, editable, table, onError, commitDefinition, run }: { name: string; def: KeyframesDef; editable: boolean; table: Record<string, KeyframesDef>; onError: (message: string | undefined) => void; commitDefinition: (name: string, make: (base: KeyframesDef) => KeyframesDef, label: string) => void; run: (job: Job) => void }) {
@@ -686,7 +768,56 @@ function KeyframesEditor({ name, def, editable, table, onError, commitDefinition
               ))}
             </>
           )}
+          {fieldsOf(step).flatMap((f) =>
+            f.inputs.map((input) => (
+              <TextEdit
+                key={`${f.prop}:${input.label}`}
+                label={input.label}
+                value={input.read(props[f.prop]!)}
+                mono={input.mono ?? false}
+                disabled={!editable}
+                onCommit={(text) => {
+                  // Clearing the field takes the property out of this step.
+                  if (!text.trim()) writeProps((current) => withProp(current, f.prop, undefined), `Remove keyframe ${f.label.toLowerCase()}`);
+                  else {
+                    const next = input.write(props[f.prop]!, text);
+                    if (next === undefined) return invalid(input.hint);
+                    writeProps((current) => withProp(current, f.prop, input.write(current[f.prop] ?? f.start, text) ?? next), `Change keyframe ${f.label.toLowerCase()}`);
+                  }
+                  return true;
+                }}
+              />
+            )),
+          )}
+          {index < def.steps.length - 1 && (
+            <StepEasingEdit
+              value={step.easing}
+              disabled={!editable}
+              onError={onError}
+              onChange={(easing) =>
+                commitStep(
+                  index,
+                  ({ easing: _old, ...current }) => ({ ...current, ...(easing !== undefined ? { easing } : {}) }),
+                  'Change keyframe easing',
+                )
+              }
+            />
+          )}
         </div>
+        <Select
+          size="sm"
+          className="anim-add-prop"
+          aria-label={`Add property to step ${index + 1}`}
+          value={undefined}
+          placeholder="Add property"
+          leadingIcon="plus"
+          disabled={!editable}
+          options={KEYFRAME_FIELDS.filter((f) => props[f.prop] === undefined).map((f) => ({ value: f.prop as string, label: f.label }))}
+          onChange={(prop) => {
+            const f = KEYFRAME_FIELDS.find((x) => x.prop === prop);
+            if (f) commitDefinition(name, (base) => (base.steps[index] ? setKeyframeStep(base, index, { ...base.steps[index], props: withProp(base.steps[index].props, f.prop, startValue(base.steps, index, f)) }) : base), `Add keyframe ${f.label.toLowerCase()}`);
+          }}
+        />
       </div>
     );
   };

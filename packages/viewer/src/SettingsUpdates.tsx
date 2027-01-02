@@ -1,7 +1,7 @@
-// Settings → Updates (desain Section 11 `k6R96Q` Up to date, `ynWXN` Available, `b4i13` Check failed): kartu
-// status versi (pola kartu lakard di Settings → Connections), section "What's new" saat ada update, dan
-// "Automatic updates" (komponen Input mode select "Download updates": Automatically / Ask me first).
-// Halaman ini hanya dirender di aplikasi desktop — tab Updates disembunyikan di browser (isDesktop).
+// Settings → Updates (design Section 11 `k6R96Q` Up to date, `ynWXN` Available, `b4i13` Check failed): version status
+// card (the lakard card pattern from Settings → Connections), "What's new" section when there is an update, and
+// "Automatic updates" (Input mode select component "Download updates": Automatically / Ask me first).
+// This page is rendered only in the desktop app — the Updates tab is hidden in the browser (isDesktop).
 import { useState } from 'react';
 import { Select } from './Select';
 import { Icon } from './icons';
@@ -26,7 +26,7 @@ function formatBytes(n: number): string {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** Tombol aksi kartu sesuai status: Check / Download and install / Restart now / Try again. */
+/** Card action button by status: Check / Download and install / Restart now / Try again. */
 function Action({ s }: { s: UpdateState }) {
   switch (s.status) {
     case 'available':
@@ -64,11 +64,11 @@ function Action({ s }: { s: UpdateState }) {
   }
 }
 
-/** Kartu status versi: ikon + "Lakar" + badge status + versi, tombol aksi; error/progress di baris bawah. */
+/** Version status card: icon + "Lakar" + status badge + version, action button; error/progress on the bottom row. */
 function VersionCard({ s }: { s: UpdateState }) {
   const pill = PILL[s.status];
-  // Status `installing` menutup dua fase (updates.ts `installPhase`): jalur manual masih mengunduh bytes,
-  // jalur "ready" (bytes sudah ada) langsung memasang tanpa event channel.
+  // The `installing` status covers two phases (updates.ts `installPhase`): the manual path is still downloading bytes,
+  // the "ready" path (bytes already there) installs directly without a channel event.
   const downloading = s.status === 'downloading' || (s.status === 'installing' && s.installPhase === 'download');
   const progress = (s.status === 'downloading' || s.status === 'installing') && (
     <div className="conn-render" role="status">
@@ -109,15 +109,15 @@ function VersionCard({ s }: { s: UpdateState }) {
   );
 }
 
-/** Segmented Stable/Nightly + baris catatan sesuai matriks C1–C10 (spec-update-channel). Channel
- * disimpan di sisi aplikasi (`set_update_channel`); ganti channel langsung memeriksa ulang. */
+/** Stable/Nightly segmented control + note line following matrix C1–C10 (spec-update-channel). The channel
+ * is stored on the app side (`set_update_channel`); switching channel checks again right away. */
 function UpdateChannelPicker({ s }: { s: UpdateState }) {
   const disabled = s.status === 'checking' || s.status === 'downloading' || s.status === 'installing';
   const channels: { id: UpdateChannel; label: string }[] = [
     { id: 'stable', label: 'Stable' },
     { id: 'nightly', label: 'Nightly' },
   ];
-  // Baris bantuan dasar (C1–C3): deskripsi channel + catatan khusus "stable di atas build nightly".
+  // Basic help line (C1–C3): channel description + special note for "stable on top of a nightly build".
   const base =
     s.channel === 'nightly'
       ? { icon: 'alert' as const, text: 'Pre-release builds — may be unstable. A new build ships every night.' }
@@ -167,7 +167,7 @@ function UpdateChannelPicker({ s }: { s: UpdateState }) {
   );
 }
 
-/** Select "Download updates" (komponen Input mode select): Automatically / Ask me first. */
+/** Select "Download updates" (Input component in select mode): Automatically / Ask me first. */
 function UpdatePolicySelect() {
   const [policy, setPolicy] = useState<UpdatePolicy>(() => getUpdatePolicy());
   return (
@@ -191,7 +191,7 @@ function UpdatePolicySelect() {
   );
 }
 
-/** "View full changelog →" (spec-changelog-screen): riwayat lengkap ada di Settings → Changelog. */
+/** "View full changelog →" (spec-changelog-screen): the full history is in Settings → Changelog. */
 function ChangelogLink() {
   return (
     <a className="update-changelog-link" href={CHANGELOG_HASH}>
@@ -202,9 +202,9 @@ function ChangelogLink() {
 
 export function SettingsUpdates() {
   const s = useUpdateState();
-  // Deep link `#/settings/updates` di browser biasa: halaman tidak bermakna tanpa IPC aplikasi → tidak dirender.
+  // Deep link `#/settings/updates` in a plain browser: the page means nothing without app IPC → not rendered.
   if (!isDesktop()) return null;
-  // Catatan rilis dari update yang pending, atau dari update yang baru dipasang ("See what's new" di banner).
+  // Release notes from the pending update, or from the just installed one ("See what's new" in the banner).
   const notes = s.update?.notes ?? s.justUpdated?.notes;
   const notesVersion = s.update?.notes ? s.update.version : s.justUpdated?.version;
   return (

@@ -1,6 +1,6 @@
-// Command aplikasi didaftarkan di manifest ACL: izin `allow-<command>` dibuat otomatis dan setiap command harus
-// diizinkan eksplisit di capabilities/*.json (layar mulai: daemon_state, restart_daemon; viewer: set_ui_theme +
-// command updater di updates.rs).
+// App commands are registered in the ACL manifest: the `allow-<command>` permissions are generated automatically, and
+// every command must be allowed explicitly in capabilities/*.json (start screen: daemon_state, restart_daemon; viewer:
+// set_ui_theme + the updater commands in updates.rs).
 const COMMANDS: &[&str] = &[
     "daemon_state",
     "restart_daemon",
@@ -16,5 +16,5 @@ const COMMANDS: &[&str] = &[
 
 fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)))
-        .expect("gagal menjalankan tauri-build");
+        .expect("could not run tauri-build");
 }

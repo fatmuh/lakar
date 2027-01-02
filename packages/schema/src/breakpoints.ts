@@ -1,6 +1,6 @@
-// Ekspansi breakpoint board (v19, spec-breakpoints): breakpoint bukan duplikasi dokumen, melainkan salinan
-// virtual isi base board yang sudah diekspansi instance, digambar pada width board breakpoint sendiri.
-// Cascade desktop-first mengikuti media query max-width: breakpoint lebih sempit menang per properti.
+// Board breakpoint expansion (v19, spec-breakpoints): a breakpoint is not a document duplicate but a virtual copy
+// of the instance-expanded content of the base board, drawn at the breakpoint board's own width.
+// Desktop-first cascade that follows max-width media queries: the narrower breakpoint wins per property.
 import { breakpointIssues, hasBreakpoints } from './breakpoint-issues.js';
 import { applyLenient, expandedNodeAt, expandInstances, type ExpandedHit } from './components.js';
 import { LakarError } from './errors.js';
@@ -16,11 +16,11 @@ import {
   zodToLakarError,
 } from './nodes.js';
 
-/** Diagnostik override breakpoint yang basi/tidak sah; render tetap jalan (lenient, sama seperti instance). */
+/** Diagnostic for a stale/invalid breakpoint override; render still runs (lenient, same as instances). */
 export type BreakpointIssue = {
   boardId: string;
   baseId: string;
-  /** Breakpoint sumber override dalam cascade (bisa breakpoint lebih lebar). */
+  /** Breakpoint that is the source of the override in the cascade (may be a wider breakpoint). */
   sourceBoardId: string;
   kind: 'override';
   key: string;
@@ -29,7 +29,7 @@ export type BreakpointIssue = {
 
 const ISSUES = new WeakMap<object, readonly BreakpointIssue[]>();
 
-/** Diagnostik milik hasil `expandBreakpoints`/`resolveDocument` (kosong untuk objek lain). */
+/** Diagnostics of an `expandBreakpoints`/`resolveDocument` result (empty for other objects). */
 export function breakpointOverrideIssues(doc: object): readonly BreakpointIssue[] {
   return ISSUES.get(doc) ?? [];
 }
@@ -41,11 +41,11 @@ export function attachBreakpointIssues<T extends object>(doc: T, issues: readonl
 
 type Mut = Record<string, unknown> & { id: string; type: string; children?: Mut[] };
 type BoardLike = Pick<BoardNode, 'id' | 'width' | 'breakpoint'>;
-/** Anak halaman (v20): board, atau node bebas yang dilewati semua fungsi breakpoint. */
+/** Page child (v20): a board, or a free node that every breakpoint function skips. */
 type PagesDoc = { pages: readonly { children: readonly { type: string }[] }[] };
 const boardsOf = (p: { children: readonly { type: string }[] }): BoardLike[] => p.children.filter((c) => c.type === 'board') as unknown as BoardLike[];
 
-/** Semua breakpoint satu base pada halaman yang sama, urut width menurun (wider lebih dulu). */
+/** All breakpoints of one base on the same page, by descending width (wider first). */
 export function breakpointChain(doc: PagesDoc, board: BoardLike): BoardLike[] {
   if (!board.breakpoint) return [];
   for (const page of doc.pages) {
@@ -58,14 +58,14 @@ export function breakpointChain(doc: PagesDoc, board: BoardLike): BoardLike[] {
   return [];
 }
 
-/** Daftar breakpoint board dokumen (opsional dibatasi satu base), urut width menurun per halaman. */
+/** The document's breakpoint board list (optionally limited to one base), by descending width per page. */
 export function breakpointBoards(doc: PagesDoc, baseId?: string): BoardLike[] {
   return doc.pages.flatMap((p) => boardsOf(p).filter((b) => b.breakpoint && (baseId === undefined || b.breakpoint.baseId === baseId)).sort((a, b) => b.width - a.width));
 }
 
 /**
- * Override cascade efektif untuk board breakpoint: semua breakpoint satu base dengan width >= width target,
- * digabung wider → narrower. Entri belakangan (lebih sempit) menang per `(layer, prop)`.
+ * Effective cascade override for a breakpoint board: all breakpoints of one base with width >= the target width,
+ * merged wider → narrower. The later (narrower) entry wins per `(layer, prop)`.
  */
 export function cascadedBreakpointOverrides(doc: PagesDoc, board: BoardLike): OverrideMap {
   const flat = new Map<string, unknown>();
@@ -75,7 +75,7 @@ export function cascadedBreakpointOverrides(doc: PagesDoc, board: BoardLike): Ov
   return groupOverrides(flat);
 }
 
-/** Salin node virtual dengan prefiks board breakpoint; penanda master tidak ikut ke salinan. */
+/** Copies a virtual node with the breakpoint board prefix; the master marker is not copied. */
 function copyVirtual(node: ExpandedChildNode, prefix: string): Mut {
   const { children, ...rest } = node as ExpandedChildNode & { children?: ExpandedChildNode[] };
   const out = { ...rest, id: `${prefix}/${node.id}` } as Mut;
@@ -88,16 +88,16 @@ function copyVirtual(node: ExpandedChildNode, prefix: string): Mut {
 function assertBreakpointStructure(doc: ExpandedDocument): void {
   const structural = breakpointIssues(doc);
   if (structural.length) {
-    throw new LakarError('SCHEMA_INVALID', `breakpoint tidak valid: ${structural.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`, {
-      hint: 'breakpoint board harus satu halaman dengan base board biasa, children kosong, dan width unik per base',
+    throw new LakarError('SCHEMA_INVALID', `invalid breakpoint: ${structural.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`, {
+      hint: 'a breakpoint board must be on the same page as a regular base board, with empty children and a width unique per base',
     });
   }
 }
 
 /**
- * Ekspansi semua breakpoint board pada dokumen yang sudah melewati `expandInstances`. Board breakpoint tetap
- * membawa metadata `breakpoint` sebagai provenance, tetapi `children`-nya menjadi salinan virtual beralamat
- * `<breakpointId>/<layerBase>`. Input tidak dimutasi; dokumen tanpa breakpoint dikembalikan apa adanya.
+ * Expands all breakpoint boards of a document that already passed `expandInstances`. A breakpoint board keeps its
+ * `breakpoint` metadata as provenance, but its `children` become a virtual copy addressed
+ * `<breakpointId>/<baseLayer>`. The input is not mutated; a document without breakpoints is returned as is.
  */
 export function expandBreakpoints(doc: ExpandedDocument): ExpandedDocument {
   if (!hasBreakpoints(doc)) return doc;
@@ -115,7 +115,7 @@ export function expandBreakpoints(doc: ExpandedDocument): ExpandedDocument {
         const base = bases.get(meta.baseId)!;
         const children = base.children.map((c) => copyVirtual(c, board.id));
 
-        // Indeks target ber-key relatif base (tanpa prefiks breakpoint), termasuk alamat composite instance.
+        // Target index keyed relative to the base (without the breakpoint prefix), including composite instance addresses.
         const targets = new Map<string, Mut>();
         const index = (n: Mut) => {
           targets.set(n.id.slice(board.id.length + 1), n);
@@ -123,7 +123,7 @@ export function expandBreakpoints(doc: ExpandedDocument): ExpandedDocument {
         };
         children.forEach(index);
 
-        // Wide → narrow. Nilai dan sumbernya ditulis ulang oleh breakpoint lebih sempit, persis cascade max-width.
+        // Wide → narrow. Values and their sources are rewritten by narrower breakpoints, exactly like a max-width cascade.
         const chain = boards
           .filter((b) => b.breakpoint?.baseId === meta.baseId && b.width >= board.width)
           .sort((a, b) => b.width - a.width);
@@ -146,7 +146,7 @@ export function expandBreakpoints(doc: ExpandedDocument): ExpandedDocument {
           const target = targets.get(layerKey);
           if (!target) {
             const source = chain.find((b) => b.breakpoint?.overrides?.[layerKey] !== undefined)?.id ?? board.id;
-            issues.push({ boardId: board.id, baseId: meta.baseId, sourceBoardId: source, kind: 'override', key: layerKey, detail: 'layer base tidak ada lagi; override breakpoint diabaikan' });
+            issues.push({ boardId: board.id, baseId: meta.baseId, sourceBoardId: source, kind: 'override', key: layerKey, detail: 'the base layer no longer exists; breakpoint override ignored' });
             continue;
           }
           const patch = patches[layerKey];
@@ -154,13 +154,13 @@ export function expandBreakpoints(doc: ExpandedDocument): ExpandedDocument {
           const bad = applyLenient(target, patch);
           for (const prop of bad) {
             const source = sources.get(`${layerKey}|${prop}`) ?? board.id;
-            issues.push({ boardId: board.id, baseId: meta.baseId, sourceBoardId: source, kind: 'override', key: layerKey, detail: `${prop} tidak sah lagi untuk ${target.type}; override properti itu diabaikan` });
+            issues.push({ boardId: board.id, baseId: meta.baseId, sourceBoardId: source, kind: 'override', key: layerKey, detail: `${prop} is no longer valid for ${target.type}; that property override is ignored` });
           }
         }
 
         const out: ExpandedBoardNode = { ...board, children: children as unknown as ExpandedChildNode[] };
-        // Properti root visual yang diwarisi: ketiadaan pada breakpoint berarti mengikuti base. Mengisi nilai
-        // pada breakpoint adalah override root langsung (bukan bagian map override v1).
+        // Inherited visual root properties: absent on the breakpoint means follow the base. Setting a value
+        // on the breakpoint is a direct root override (not part of the v1 override map).
         if (out.fills === undefined && base.fills !== undefined) out.fills = base.fills;
         if (out.themeMode === undefined && base.themeMode !== undefined) out.themeMode = base.themeMode;
         return out;
@@ -170,18 +170,18 @@ export function expandBreakpoints(doc: ExpandedDocument): ExpandedDocument {
   const out = { ...doc, pages };
   const parsed = ExpandedLakarDocument.safeParse(out);
   if (!parsed.success) {
-    const e = zodToLakarError(parsed.error, 'breakpoint tidak valid');
+    const e = zodToLakarError(parsed.error, 'invalid breakpoint');
     throw new LakarError('SCHEMA_INVALID', e.message, {
-      hint: 'override breakpoint harus sah untuk node base efektif; null menghapus properti; struktur layer diubah di base board',
+      hint: 'a breakpoint override must be valid for the effective base node; null removes a property; change the layer structure on the base board',
     });
   }
   return attachBreakpointIssues(parsed.data, issues);
 }
 
 /**
- * Node efektif pada alamat dokumen tersimpan. Alamat instance biasa didelegasikan ke `expandedNodeAt`;
- * alamat `<breakpointId>/<layerBase>` dicari pada ekspansi breakpoint. `parent` bernilai null untuk anak
- * langsung board (sama seperti akar instance: board bukan node anak).
+ * Effective node at a stored document address. Regular instance addresses go to `expandedNodeAt`;
+ * `<breakpointId>/<baseLayer>` addresses are looked up in the breakpoint expansion. `parent` is null for direct
+ * board children (same as instance roots: a board is not a child node).
  */
 export function expandedDocumentNodeAt(doc: Doc, address: string): ExpandedHit | undefined {
   const root = address.split('/')[0]!;

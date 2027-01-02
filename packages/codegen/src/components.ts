@@ -1,9 +1,9 @@
-// Master → komponen React, instance → pemakaian komponen (AD-12, AD-16; epic kode story 3). Isi komponen diturunkan
-// dari ekspansi instance sintetis master lewat `expandInstances` (AD-10) pada salinan dokumen: satu per kombinasi
-// nilai prop boolean/enum yang perlu, sehingga aturan props/override/slot tidak pernah ditulis ulang di sini. Setiap
-// pemakaian dicek: hasil evaluasi komponen (+ selisih akar + isi slot) harus sama dengan pohon ter-ekspansi asli;
-// selain itu di-inline. Murni dan deterministik.
-import { expandInstances, LakarError, type ComponentDef, type ComponentProp, type ExpandedBoardNode, type ExpandedChildNode, type IconGlyph, type LakarDocument } from '@lakar/schema';
+// Master → React component, instance → component use (AD-12, AD-16; epic kode story 3). Component content is derived
+// from a synthetic instance expansion of the master with `expandInstances` (AD-10) on a document copy: one per needed
+// combination of boolean/enum prop values, so the props/override/slot rules are never rewritten here. Every use is
+// checked: the evaluated component (+ root difference + slot content) must equal the original expanded tree;
+// otherwise it is inlined. Pure and deterministic.
+import { expandInstances, LakarError, type AnyNode, type ComponentDef, type ComponentProp, type ExpandedBoardNode, type ExpandedChildNode, type IconGlyph, type LakarDocument } from '@lakar/schema';
 import {
   combos,
   comboKey,
@@ -26,11 +26,12 @@ import {
   type Varying,
 } from './jsx.js';
 import { NameAllocator, pascalName } from './names.js';
+import { animatedIds, hoversOutside, motionContext, type MotionContext } from './motion.js';
 import { makeCtx, nodeElement, type CodeElement, type CodeNode, type CodegenWarning, type InstanceMark, type StoredIndex, type TreeCtx } from './tree.js';
 
-/** Batas kombinasi nilai prop per elemen komponen; lebih dari ini → komponen tidak diekspor (instance di-inline). */
+/** Limit of prop value combinations per component element; more than this → the component is not exported (instances inlined). */
 export const COMBOS_MAX = 64;
-/** Batas kasar node hasil ekspansi per panggilan sintetis (di bawah `EXPANSION_NODES_MAX` schema). */
+/** Rough limit of expanded nodes per synthetic call (below the schema `EXPANSION_NODES_MAX`). */
 const SYNTH_NODES_PER_CALL = 10_000;
 
 type StoredMaster = Readonly<Record<string, unknown>> & { id: string; name: string; component: ComponentDef };
@@ -41,8 +42,8 @@ type TNode = { key: string; drivers: Driver[]; states: Map<string, NodeState | n
 const SKIP = Symbol('skip');
 
 /**
- * Nama prop/slot yang lolos pola schema tetapi tidak aman di kode keluaran: kata kunci/cadangan JS, nama yang dipakai
- * berkas komponen (`className`, `style`, `styles`), dan prop yang ditelan React (`key`, `ref`).
+ * Prop/slot names that pass the schema pattern but are unsafe in output code: JS keywords/reserved words, names used by
+ * the component file (`className`, `style`, `styles`), and props swallowed by React (`key`, `ref`).
  */
 const RESERVED_NAMES: ReadonlySet<string> = new Set(
   (
@@ -54,7 +55,7 @@ const RESERVED_NAMES: ReadonlySet<string> = new Set(
 
 const values = (p: ComponentProp): PropValue[] => (p.type === 'boolean' ? [true, false] : p.type === 'enum' ? [...p.options] : []);
 
-/** Salin node ter-ekspansi dengan id relatif master: akar sintetis → id master, `sid/x` → `x`. */
+/** Copies an expanded node with ids relative to the master: synthetic root → master id, `sid/x` → `x`. */
 function relabel(n: ExpandedChildNode, sid: string, masterId: string): ExpandedChildNode {
   const id = n.id === sid ? masterId : n.id.startsWith(`${sid}/`) ? n.id.slice(sid.length + 1) : n.id;
   const out = { ...n, id } as ExpandedChildNode;
@@ -62,7 +63,7 @@ function relabel(n: ExpandedChildNode, sid: string, masterId: string): ExpandedC
   return out;
 }
 
-/** State per node (elemen node tanpa anak node; anak = bagian internal: teks, svg, lapisan fill). */
+/** State per node (element of the node without child nodes; children = inner parts: text, svg, fill layers). */
 function statesOf(root: CodeElement | null): StateMap {
   const out: StateMap = new Map();
   const walk = (e: CodeElement) => {
@@ -81,7 +82,7 @@ function statesOf(root: CodeElement | null): StateMap {
 
 const stateEq = (a: NodeState | null | undefined, b: NodeState | null | undefined) => (!a || !b ? !a === !b : sameTree(a.el, b.el, false));
 
-/** Gabung daftar anak dari beberapa ekspansi dengan urutan relatif tetap. */
+/** Merges child lists of several expansions keeping relative order. */
 function mergeOrder(lists: readonly (readonly string[])[]): string[] {
   const out: string[] = [];
   for (const list of lists) {
@@ -95,8 +96,8 @@ function mergeOrder(lists: readonly (readonly string[])[]): string[] {
 }
 
 /**
- * Proyeksi nilai per kombinasi ke driver yang relevan (`SKIP` = tidak peduli). Driver relevan bila dua kombinasi
- * yang dipedulikan dan hanya berbeda di driver itu punya nilai berbeda; proyeksi yang tidak konsisten → semua driver.
+ * Projects the values per combination onto the relevant drivers (`SKIP` = don't care). A driver is relevant when two
+ * combinations that care and differ only in that driver have different values; an inconsistent projection → all drivers.
  */
 function project<T>(ds: readonly Driver[], value: (c: readonly PropValue[]) => T | typeof SKIP, eq: (a: T, b: T) => boolean): Varying<T> | undefined {
   const all = combos(ds);
@@ -147,13 +148,21 @@ type Check = { site: SiteDecl[]; slots: Map<string, CodeElement>; root: CodeElem
 
 export type ExporterOptions = { icons?: readonly IconGlyph[] | undefined; assetBase?: string | undefined };
 
-/** Pembangun komponen dan pemakaian untuk satu dokumen. */
+/** Builder of components and uses for one document. */
 export class Exporter {
   private readonly masters = new Map<string, StoredMaster>();
   private readonly models = new Map<string, JComponent | null>();
   private readonly failed = new Map<string, CodegenWarning>();
   private readonly used = new Set<string>();
   private synthN = 0;
+  /**
+   * Looks of each master, for the animation stylesheet: the default one, then each that shows an animated layer the
+   * earlier ones hide.
+   */
+  readonly motionNodes = new Map<string, ExpandedChildNode[]>();
+  private readonly motionSeen = new Map<string, Set<string>>();
+  /** The exported layer itself. Nothing above it reaches the code, so its hover sources may stop at its root. */
+  exportRoot: string | undefined;
 
   constructor(
     private readonly doc: LakarDocument,
@@ -161,6 +170,8 @@ export class Exporter {
     private readonly opts: ExporterOptions,
     private readonly requested: TreeCtx['requested'],
     private readonly names: NameAllocator,
+    /** Set when the export uses v26 motion. */
+    private readonly motion?: MotionContext | undefined,
   ) {
     for (const [id, n] of stored) {
       this.used.add(id);
@@ -170,6 +181,15 @@ export class Exporter {
       this.used.add(p.id);
       for (const b of p.children) this.used.add(b.id);
     }
+  }
+
+  private keepMotion(masterId: string, n: ExpandedChildNode): void {
+    const looks = this.motionNodes.get(masterId) ?? this.motionNodes.set(masterId, []).get(masterId)!;
+    const seen = this.motionSeen.get(masterId) ?? this.motionSeen.set(masterId, new Set()).get(masterId)!;
+    const fresh = animatedIds(n as AnyNode).filter((id) => !seen.has(id));
+    if (looks.length && !fresh.length) return;
+    for (const id of fresh) seen.add(id);
+    looks.push(n);
   }
 
   isMaster(id: string): boolean {
@@ -186,14 +206,14 @@ export class Exporter {
     }
   }
 
-  /** Ekspansi instance sintetis master untuk setiap set props (null = akar tersembunyi). */
+  /** Synthetic instance expansion of the master for each props set (null = hidden root). */
   private expandMaster(master: StoredMaster, list: readonly Record<string, PropValue>[]): (ExpandedChildNode | null)[] {
     const ids = list.map(() => this.synthId());
     const pageId = this.synthId();
     const boardId = this.synthId();
     const insts = list.map((props, i) => ({ type: 'instance', id: ids[i], name: master.name, componentId: master.id, props }));
-    // Dokumen sintetis berisi semua master (tanpa halaman lain) + instance sintetis: biaya ekspansi tidak bergantung
-    // besar dokumen dan anggaran node ekspansi hanya terpakai oleh salinan master.
+    // Synthetic document with all masters (no other pages) + synthetic instance: the expansion cost does not depend on
+    // the document size and the expansion node budget is only used by master copies.
     const board = { type: 'board', id: boardId, name: 'codegen', x: 0, y: 0, width: 0, height: 0, screen: 'app', children: [...this.masters.values(), ...insts] };
     const doc = { ...this.doc, pages: [{ id: pageId, name: 'codegen', children: [board] }] } as unknown as LakarDocument;
     const out = (expandInstances(doc).pages[0]!.children[0] as ExpandedBoardNode).children;
@@ -203,7 +223,7 @@ export class Exporter {
     });
   }
 
-  /** Komponen untuk master `id` (dibangun sekali); null bila tidak bisa diekspor. */
+  /** Component for master `id` (built once); null when it cannot be exported. */
   component(id: string): JComponent | null {
     if (this.models.has(id)) return this.models.get(id)!;
     this.models.set(id, null);
@@ -213,7 +233,7 @@ export class Exporter {
     try {
       c = this.build(master);
     } catch (e) {
-      // Hanya galat schema (batas ekspansi, LakarError) yang menjadi fallback inline; galat lain adalah bug dan dilempar.
+      // Only schema errors (expansion limit, LakarError) fall back to inlining; other errors are bugs and are thrown.
       if (!(e instanceof LakarError)) throw e;
       c = null;
     }
@@ -227,7 +247,7 @@ export class Exporter {
   private build(master: StoredMaster): JComponent | null {
     const def = master.component;
     const warnings: CodegenWarning[] = [];
-    // Sumber terakhir `content` per node (props diterapkan berurutan; yang terakhir menang).
+    // Last source of `content` per node (props are applied in order; the last wins).
     const source = new Map<string, string>();
     for (const p of def.props) for (const b of p.binds) if (b.prop === 'content') source.set(b.nodeId, p.name);
     const exported: ExportedProp[] = [];
@@ -255,15 +275,22 @@ export class Exporter {
     const driverOf = new Map(finite.map((p): [string, Driver] => [p.name, { name: p.name, values: values(p) }]));
 
     const base = pascalName(master.name);
-    const ctx = makeCtx(base, this.opts, this.stored, this.requested);
+    const ctx = makeCtx(base, this.opts, this.stored, this.requested, this.doc);
     const cache = new Map<string, StateMap>();
     const flats = new Map<string, CodeElement | null>();
     let perCall = 1;
+    /** A layer that reacts to hovering something around the component cannot be written inside the component's file. */
+    let outside = false;
     const expand = (list: Record<string, PropValue>[]) => {
       const todo = list.filter((p, i) => !cache.has(fullKey(p)) && list.findIndex((q) => fullKey(q) === fullKey(p)) === i);
       for (let i = 0; i < todo.length; i += perCall) {
         const chunk = todo.slice(i, i + perCall);
         this.expandMaster(master, chunk).forEach((n, j) => {
+          if (this.motion && n) {
+            ctx.motion = motionContext(this.doc, n as AnyNode, this.motion);
+            this.keepMotion(master.id, n);
+            outside ||= master.id !== this.exportRoot && hoversOutside(n as AnyNode);
+          }
           const flat = n ? nodeElement(ctx, n, 'column', 0, undefined) : null;
           flats.set(fullKey(chunk[j]!), flat);
           cache.set(fullKey(chunk[j]!), statesOf(flat));
@@ -271,11 +298,12 @@ export class Exporter {
       }
     };
     expand([d0]);
+    if (outside) return null;
     perCall = Math.max(1, Math.floor(SYNTH_NODES_PER_CALL / Math.max(1, cache.get(fullKey(d0))!.size)));
 
-    // Driver per node (titik tetap): bind langsung ke node + warisan driver parent; lalu setiap prop lain yang,
-    // pada salah satu kombinasi driver node, mengubah state node (termasuk daftar anaknya) bila di-flip. Diulang
-    // sampai stabil, sehingga node yang hanya muncul pada kombinasi beberapa prop dan interaksi antar-prop ikut tertangkap.
+    // Drivers per node (fixed point): direct binds to the node + inherited parent drivers; then any other prop that,
+    // in one of the node's driver combinations, changes the node state (its child list included) when flipped. Repeated
+    // until stable, so nodes that only appear for a combination of several props and prop interactions are caught.
     const full = (ds: readonly Driver[], c: readonly PropValue[]) => ({ ...d0, ...Object.fromEntries(ds.map((d, i) => [d.name, c[i]!])) });
     const driverSets = new Map<string, Set<string>>();
     const addDriver = (k: string, p: string) => {
@@ -288,10 +316,10 @@ export class Exporter {
     const dsOf = (k: string) => finite.filter((p) => driverSets.get(k)?.has(p.name)).map((p) => driverOf.get(p.name)!);
     const stateAt = (props: Record<string, PropValue>, k: string) => cache.get(fullKey(props))?.get(k) ?? null;
     const sameState = (a: NodeState | null, b: NodeState | null) => stateEq(a, b) && (!a || !b || JSON.stringify(a.childKeys) === JSON.stringify(b.childKeys));
-    // Driver parent yang diwariskan hanya yang mengubah KEHADIRAN parent (anak tidak bisa hadir tanpa parent, jadi
-    // anak yang baru muncul pada kombinasi dua prop tetap tertangkap). Driver gaya parent (mis. `align` akar) tidak
-    // diwariskan: pengaruhnya ke anak (bila ada) tertangkap probe. Mewariskan semua driver membuat kombinasi daun
-    // meledak melewati COMBOS_MAX untuk komponen dengan beberapa enum (ditemukan uji paritas spec kode-4).
+    // Only parent drivers that change the parent's PRESENCE are inherited (a child cannot be present without its parent, so
+    // a child that only appears for a combination of two props is still caught). Parent style drivers (e.g. root `align`) are
+    // not inherited: their effect on children (if any) is caught by the probe. Inheriting all drivers makes the leaf combinations
+    // blow past COMBOS_MAX for components with several enums (found by the spec kode-4 parity test).
     const presenceDrivers = (k: string): string[] => {
       const ds = dsOf(k);
       return ds
@@ -322,7 +350,7 @@ export class Exporter {
       for (const k of keysNow) {
         const parent = parentOf.get(k);
         if (!parent) continue;
-        // Kehadiran parent dinilai pada semua kombinasi drivernya (driver bisa bertambah oleh probe di putaran ini).
+        // Parent presence is judged on all combinations of its drivers (the probe may add drivers in this round).
         const pds = dsOf(parent);
         if (combos(pds).length > COMBOS_MAX) return null;
         expand(combos(pds).map((c) => full(pds, c)));
@@ -330,6 +358,7 @@ export class Exporter {
       }
       for (const k of keysNow) if (combos(dsOf(k)).length > COMBOS_MAX) return null;
     }
+    if (outside) return null;
     const drivers = new Map([...driverSets.keys()].map((k): [string, Driver[]] => [k, dsOf(k)]));
 
     const childLists = new Map<string, string[][]>();
@@ -342,7 +371,7 @@ export class Exporter {
     const root = tnode(master.id);
 
     const name = this.names.take(base);
-    // Slot hanya untuk frame (selain itu ekspansi mengabaikan isinya) dan nama yang aman di kode.
+    // Slots only for frames (otherwise expansion ignores their content) with a code-safe name.
     const slotDefs = def.slots.filter((s) => {
       if (this.stored.get(s.nodeId)?.type !== 'frame') return false;
       if (!RESERVED_NAMES.has(s.name)) return true;
@@ -361,7 +390,7 @@ export class Exporter {
     return comp;
   }
 
-  /** Node template → model JSX komponen. `parentPresent` = kehadiran parent untuk props lengkap. */
+  /** Template node → component JSX model. `parentPresent` = parent presence for complete props. */
   private templateEl(
     t: TNode,
     d0: Record<string, PropValue>,
@@ -380,7 +409,7 @@ export class Exporter {
     const first = states[0]!;
     const warnings = this.dedupe(states.flatMap((s) => s.el.warnings ?? []));
 
-    // Instance bersarang → pemakaian komponen bila lolos cek dan turunannya tidak bergantung prop luar.
+    // Nested instance → component use when it passes the check and its descendants do not depend on outer props.
     if (!isRoot && first.el.instance && !first.el.instance.master) {
       const mark = first.el.instance;
       const use = this.nestedUse(t, mark, d0, full, slotOf, e0, present, whenV);
@@ -399,6 +428,7 @@ export class Exporter {
       return s ? styledOf(s) : SKIP;
     }, styledEq)!;
     const j: JEl = { kind: 'el', tag: first.el.tag, name: first.el.name, nodeId: t.key, attrs: first.el.attrs, style, children: [], when: whenV };
+    if (first.el.motion) j.motion = first.el.motion;
     if (warnings.length) j.warnings = warnings;
     const kids = t.children.map((c) => this.templateEl(c, d0, full, slotOf, e0, present, false)).filter((c): c is JChild => c !== null);
     const slot = slotOf.get(t.key);
@@ -411,7 +441,7 @@ export class Exporter {
     return j;
   }
 
-  /** Bagian internal node daun (teks, svg, lapisan fill): statis, teks bervarian, atau grup bersyarat per varian. */
+  /** Inner parts of a leaf node (text, svg, fill layers): static, variant text, or conditional group per variant. */
   private partsOf(t: TNode, stateAt: (c: readonly PropValue[]) => NodeState | null): JChild[] {
     const eq = (a: CodeNode[], b: CodeNode[]) => {
       const wrap = (children: CodeNode[]): CodeElement => ({ kind: 'element', tag: 'x', name: '', nodeId: '', decls: [], attrs: [], children });
@@ -434,7 +464,7 @@ export class Exporter {
       .map((d): JChild => ({ kind: 'cond', when: { drivers: v.drivers, table: new Map([...v.table].map(([k, p]) => [k, eq(p, d)])) }, children: convert(d) }));
   }
 
-  /** Pemakaian komponen untuk instance bersarang di template, atau undefined (inline). */
+  /** Component use for a nested instance in the template, or undefined (inline). */
   private nestedUse(
     t: TNode,
     mark: InstanceMark,
@@ -452,7 +482,7 @@ export class Exporter {
     const r = this.check(a, model, props);
     if (!r) return undefined;
     const provided = new Set([...r.slots.values()].map((e) => e.nodeId));
-    // Turunan (selain isi slot yang ditulis) harus statis terhadap prop luar selama akar instance hadir.
+    // Descendants (other than written slot content) must be static against outer props while the instance root is present.
     const invariant = (n: TNode): boolean => {
       let ref: NodeState | null | undefined;
       const same = combos(n.drivers).every((c) => {
@@ -489,7 +519,7 @@ export class Exporter {
     return { kind: 'use', comp: model, name: a.name, nodeId: t.key, props, site, slots, when };
   }
 
-  /** Props pemakaian (berbeda dari default): nilai tersimpan yang sah; prop text dibaca dari teks node terikat. */
+  /** Use props (different from the default): valid stored values; text props are read from the bound node's text. */
   private propsFor(mark: InstanceMark, a: CodeElement, model: JComponent): [string, PropValue][] {
     const master = this.masters.get(model.masterId)!;
     const given = mark.master ? {} : ((this.stored.get(mark.storedId)?.props as Record<string, PropValue> | undefined) ?? {});
@@ -511,7 +541,7 @@ export class Exporter {
     return out;
   }
 
-  /** Cek pemakaian: komponen dengan `props` + selisih akar + slot = pohon asli `a`. */
+  /** Use check: component with `props` + root difference + slot = original tree `a`. */
   private check(a: CodeElement, model: JComponent, props: readonly [string, PropValue][]): Check | undefined {
     const slotEls = new Map<CodeElement, string>();
     const root = evalComponent(model, fullProps(model, props), new Map(), slotEls);
@@ -521,7 +551,7 @@ export class Exporter {
     return { site: siteDiff(a.decls, root.decls), slots, root };
   }
 
-  /** Elemen flat pohon asli → model JSX: akar instance/master menjadi pemakaian bila lolos cek, selain itu inline. */
+  /** Flat element of the original tree → JSX model: instance/master roots become uses when they pass the check, otherwise inline. */
   toJ(e: CodeElement): JChild {
     if (e.instance) {
       const model = this.component(e.instance.componentId);
@@ -551,7 +581,7 @@ export class Exporter {
     return staticEl(e, (c) => this.toJ(c));
   }
 
-  /** Dedup peringatan per code + nodeId + message (urutan pertama). */
+  /** Dedupes warnings by code + nodeId + message (first order). */
   dedupe(list: readonly CodegenWarning[]): CodegenWarning[] {
     const seen = new Set<string>();
     return list.filter((w) => {
@@ -563,7 +593,7 @@ export class Exporter {
   }
 }
 
-/** Peringatan dari model JSX (elemen yang ditulis; isi komponen tidak diikutkan dari pemakaian). */
+/** Warnings from the JSX model (written elements; component content is not included from uses). */
 export function warningsOf(nodes: readonly JChild[], out: CodegenWarning[] = []): CodegenWarning[] {
   for (const n of nodes) {
     switch (n.kind) {
@@ -585,7 +615,7 @@ export function warningsOf(nodes: readonly JChild[], out: CodegenWarning[] = [])
   return out;
 }
 
-/** Komponen yang dipakai pohon (pre-order, rekursif ke dalam komponen). */
+/** Components used by the tree (pre-order, recursively into components). */
 export function componentsOf(root: JChild): JComponent[] {
   const out: JComponent[] = [];
   const visit = (nodes: readonly JChild[]) => {

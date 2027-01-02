@@ -1,5 +1,5 @@
-// Mode server (`lakar --server`): feedback ignoredStyles dievaluasi pada preview lokal lalu nodeId node baru
-// dipetakan ke ID final commit ber-seed lewat refs (spec-ignored-styles-feedback).
+// Server mode (`lakar --server`): ignoredStyles feedback is evaluated on the local preview, then the new node nodeId
+// is mapped to the final seeded commit ID through refs (spec-ignored-styles-feedback).
 import { describe, expect, it } from 'vitest';
 import { applyOps, createDocument, transact } from '@lakar/core';
 import { seededRandom, type LakarDocument } from '@lakar/schema';
@@ -24,7 +24,7 @@ function backendSeeded() {
 }
 
 describe('DocTransport ignoredStyles', () => {
-  it('execute memetakan nodeId preview ke refs final room', async () => {
+  it('execute maps preview nodeId to the final room refs', async () => {
     const b = backendSeeded();
     const transport = new DocTransport(b.backend);
     const code = [
@@ -33,7 +33,7 @@ describe('DocTransport ignoredStyles', () => {
       "const box=add(row,{type:'rect',name:'Box',width:20,height:20})",
       "update(box,{gridColumn:{span:2}})",
     ].join(';');
-    const r = await transport.call<any>('/execute', { code, description: 'uji grid column' });
+    const r = await transport.call<any>('/execute', { code, description: 'test grid column' });
     if (!r.ok) expect.unreachable(JSON.stringify(r.error));
     const refs = b.last()!.refs;
     expect(refs.r3).toMatch(/^[A-Za-z0-9]{8}$/);
@@ -44,12 +44,12 @@ describe('DocTransport ignoredStyles', () => {
 
 
 describe('DocTransport free roots', () => {
-  it('inspect node bebas v20 dan turunannya (paritas list_boards)', async () => {
+  it('inspect a v20 free node and its descendants (list_boards parity)', async () => {
     const b = backendSeeded();
     const transport = new DocTransport(b.backend);
     const e = await transport.call<{ created: { id: string }[] }>('/execute', {
       code: `const fr=add(null,{type:'frame',name:'Free Frame',position:'absolute',x:1500,y:0,width:200,height:150}); add(fr,{type:'rect',name:'Inside',position:'absolute',x:10,y:10,width:50,height:40})`,
-      description: 'node bebas untuk inspect',
+      description: 'free node for inspect',
     });
     if (!e.ok) expect.unreachable(JSON.stringify(e.error));
     const [freeId, childId] = e.data.created.map((c) => c.id);

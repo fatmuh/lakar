@@ -1,19 +1,19 @@
-// Indikator "agent is working" berbasis mutasi dokumen (spec-agent-working-indicator). Murni, tanpa DOM:
-// event `call` selesai yang membawa `mutation` digabung per target, diperbarui oleh mutasi berikutnya,
-// dan kedaluwarsa 40 detik setelah aktivitas terakhir. Posisi node memakai `bounds` bila daemon mengukurnya;
-// target tanpa bounds jatuh ke artboard pemilik (tidak menebak geometri).
+// "agent is working" indicator based on document mutations (spec-agent-working-indicator). Pure, no DOM:
+// finished `call` events carrying a `mutation` are merged per target, refreshed by the next mutation,
+// and expire 40 seconds after the last activity. Node positions use `bounds` when the daemon measured them;
+// a target without bounds falls back to its artboard (no guessed geometry).
 import { callEndMs, type ActivityCall, type SessionView } from './activity.js';
 import { liveSessionColors, sessionColor, type AgentColor } from './agentEffects.js';
 import type { NodeInfo } from './format.js';
 import type { Rect } from './presence.js';
 
-/** Timeout bawaan indikator working (sesuai pola riset straye: 40 detik). */
+/** Default timeout of the working indicator (following the straye research pattern: 40 seconds). */
 export const WORKING_INDICATOR_MS = 40_000;
-/** Maks node persis per mutasi; sisanya tetap tercakup penanda artboard. */
+/** Max exact nodes per mutation; the rest are still covered by the artboard marker. */
 export const WORKING_NODES_MAX = 12;
 
 export type WorkingMark = {
-  /** Kunci stabil target (`node:<id>` / `board:<id>`). */
+  /** Stable target key (`node:<id>` / `board:<id>`). */
   key: string;
   session: string;
   color: AgentColor;
@@ -22,7 +22,7 @@ export type WorkingMark = {
   nodeId?: string;
   rect?: Rect;
   created: boolean;
-  /** Waktu mutasi terakhir target ini (ms epoch). */
+  /** Time of the last mutation of this target (epoch ms). */
   lastAt: number;
   expiresAt: number;
 };
@@ -34,13 +34,13 @@ const isBoard = (index: ReadonlyMap<string, NodeInfo>, id: string) => index.get(
 
 function put(map: Map<string, Target>, key: string, target: Target): void {
   const prev = map.get(key);
-  // Commit diserialkan dokumen; pada jam yang sama, event yang diproses belakangan dianggap lebih baru.
+  // Commits are serialized per document; at the same clock time, the event processed later counts as newer.
   if (!prev || target.lastAt >= prev.lastAt) map.set(key, target);
 }
 
 /**
- * Penanda working aktif pada `now`. `views` dari `sessionsForSlug` untuk dokumen yang tampil; `index` boleh belum
- * memuat node baru — fungsi ini dipanggil ulang setelah dokumen dimuat dan penanda muncul selama sisa timeout.
+ * Active working markers at `now`. `views` from `sessionsForSlug` for the shown document; `index` may not yet
+ * hold new nodes — this function is called again after the document loads and the marker shows for the rest of the timeout.
  */
 export function workingMarks(views: readonly SessionView[], index: ReadonlyMap<string, NodeInfo>, now: number, timeoutMs = WORKING_INDICATOR_MS): WorkingMark[] {
   const targets = new Map<string, Target>();
@@ -80,7 +80,7 @@ export function workingMarks(views: readonly SessionView[], index: ReadonlyMap<s
     .sort((a, b) => a.expiresAt - b.expiresAt || a.key.localeCompare(b.key));
 }
 
-/** Deadline berikutnya untuk scheduler viewer (`undefined` = tidak ada penanda aktif). */
+/** Next deadline for the viewer scheduler (`undefined` = no active marker). */
 export function nextWorkingExpiry(marks: readonly WorkingMark[]): number | undefined {
   return marks.length ? Math.min(...marks.map((m) => m.expiresAt)) : undefined;
 }

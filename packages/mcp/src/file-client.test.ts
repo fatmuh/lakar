@@ -1,5 +1,5 @@
-// Mode `lakar --file` (spec-collab-cloud story 2): FileClient = LakarTransport untuk FileTransport daemon —
-// server MCP yang sama berjalan di atas satu `.lakar.json` tanpa lakard.
+// `lakar --file` mode (spec-collab-cloud story 2): FileClient = LakarTransport over the daemon FileTransport —
+// the same MCP server runs on one `.lakar.json` file without lakard.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -9,7 +9,7 @@ import { SCHEMA_VERSION } from '@lakar/schema';
 import { FileClient } from './file-client.js';
 import { createLakarMcpServer } from './index.js';
 
-/** Katalog ikon palsu (canonical lolos; tanpa file data lucide). */
+/** Fake icon catalog (canonical passes; no lucide data file). */
 const fakeIcons = {
   versions: { lucide: '0.test' },
   canonical: (_lib: string, icon: string) => ({ icon, version: '0.test' }),
@@ -17,7 +17,7 @@ const fakeIcons = {
   glyph: () => undefined,
 };
 
-/** Dokumen kosong valid (sama dengan `createDocument()` di @lakar/core): satu halaman, rev 0. */
+/** A valid empty document (same as `createDocument()` in @lakar/core): one page, rev 0. */
 const emptyDoc = () => ({
   schemaVersion: SCHEMA_VERSION,
   id: 'Ddocdocd',
@@ -34,7 +34,7 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-async function fixture(slug = 'desain'): Promise<string> {
+async function fixture(slug = 'design'): Promise<string> {
   const dir = await mkdtemp(join(root, 'fc-'));
   const file = join(dir, `${slug}.lakar.json`);
   await writeFile(file, JSON.stringify(emptyDoc()), 'utf8');
@@ -43,7 +43,7 @@ async function fixture(slug = 'desain'): Promise<string> {
 
 const client = (file: string) => new FileClient(file, { icons: fakeIcons });
 
-/** Server MCP di atas FileClient + klien in-memory (pola index.test.ts). */
+/** MCP server over FileClient + in-memory client (the index.test.ts pattern). */
 async function mcpClient(file: string) {
   const [ct, st] = InMemoryTransport.createLinkedPair();
   await createLakarMcpServer(client(file)).connect(st);
@@ -54,36 +54,36 @@ async function mcpClient(file: string) {
 
 const textOf = (r: { content?: unknown }) => ((r.content as { type: string; text?: string }[] | undefined)?.map((c) => c.text ?? '').join('\n') ?? '');
 
-describe('create_board di mode file (spec-fast-first-paint)', () => {
-  it('tanpa open_doc dan tanpa dukungan seleksi: kerangka tetap dibuat', async () => {
+describe('create_board in file mode (spec-fast-first-paint)', () => {
+  it('without open_doc and without selection support: skeletons are still created', async () => {
     const c = await mcpClient(await fixture());
-    const r = await c.callTool({ name: 'create_board', arguments: { kind: 'mobile', name: 'Uji / Beranda', sections: ['Status bar', 'Header', 'Daftar'] } });
+    const r = await c.callTool({ name: 'create_board', arguments: { kind: 'mobile', name: 'Test / Home', sections: ['Status bar', 'Header', 'List'] } });
     expect(r.isError, textOf(r)).toBeFalsy();
-    expect(JSON.parse(textOf(r).split('\n')[0]!)).toMatchObject({ reused: false, sections: [{ key: 'statusBar' }, { key: 'header' }, { key: 'daftar' }] });
+    expect(JSON.parse(textOf(r).split('\n')[0]!)).toMatchObject({ reused: false, sections: [{ key: 'statusBar' }, { key: 'header' }, { key: 'list' }] });
     await c.close();
   });
 });
 
-describe('FileClient: konstruktor', () => {
-  it('file hilang → error start yang jelas', () => {
-    expect(() => client(join(root, 'tidakada.lakar.json'))).toThrow(/tidak bisa membaca/);
+describe('FileClient: constructor', () => {
+  it('missing file → a clear start error', () => {
+    expect(() => client(join(root, 'tidakada.lakar.json'))).toThrow(/cannot read/);
   });
-  it('file bukan .lakar.json → error start', async () => {
+  it('a file that is not .lakar.json → start error', async () => {
     const dir = await mkdtemp(join(root, 'fc-suffix-'));
     const f = join(dir, 'doc.json');
     await writeFile(f, '{}');
     expect(() => client(f)).toThrow(/\.lakar\.json/);
   });
-  it('JSON rusak → error start', async () => {
+  it('broken JSON → start error', async () => {
     const dir = await mkdtemp(join(root, 'fc-bad-'));
-    const f = join(dir, 'rusak.lakar.json');
-    await writeFile(f, '{bukan json');
-    expect(() => client(f)).toThrow(/bukan JSON valid/);
+    const f = join(dir, 'broken.lakar.json');
+    await writeFile(f, '{not json');
+    expect(() => client(f)).toThrow(/is not valid JSON/);
   });
 });
 
 describe('FileClient: LakarTransport', () => {
-  it('status() menandai transport file', async () => {
+  it('status() marks the file transport', async () => {
     const file = await fixture('status');
     const r = await client(file).status<{ transport: string; slug: string; file: string }>();
     expect(r.ok && r.data.transport).toBe('file');
@@ -91,14 +91,14 @@ describe('FileClient: LakarTransport', () => {
     expect(r.ok && r.data.file).toBe(file);
   });
 
-  it('call(): open_doc + execute menulis file; list_boards membaca', async () => {
+  it('call(): open_doc + execute writes the file; list_boards reads it', async () => {
     const file = await fixture('eksek');
     const c = client(file);
     const open = await c.call<{ slug: string; rev: number }>('/docs/open', {});
     expect(open.ok && open.data).toMatchObject({ slug: 'eksek', rev: 0 });
     const ex = await c.call<{ rev: number; created: { id: string }[] }>('/execute', {
       code: `add(null,{type:'board',name:'Hero',x:0,y:0,width:390,height:844,screen:'mobile'})`,
-      description: 'tambah board hero uji',
+      description: 'add a test hero board',
     });
     expect(ex.ok && ex.data.rev).toBe(1);
     const onDisk = JSON.parse(await readFile(file, 'utf8')) as { rev: number; pages: { children: { name: string }[] }[] };
@@ -108,17 +108,17 @@ describe('FileClient: LakarTransport', () => {
     expect(boards.ok && boards.data.boards.map((b) => b.name)).toEqual(['Hero']);
   });
 
-  it('setAgent menyalurkan nama agen ke penulis komentar', async () => {
-    const file = await fixture('agen');
+  it('setAgent passes the agent name to the comment author', async () => {
+    const file = await fixture('agent');
     const c = client(file);
     c.setAgent(() => ({ name: 'Claude Code', version: '2.1.0' }));
-    const r = await c.call<{ thread: { messages: { author: { name: string; kind: string } }[] } }>('/comments/create', { text: 'geser tombol', x: 1, y: 2 });
+    const r = await c.call<{ thread: { messages: { author: { name: string; kind: string } }[] } }>('/comments/create', { text: 'move the button', x: 1, y: 2 });
     expect(r.ok && r.data.thread.messages[0]!.author).toEqual({ kind: 'agent', name: 'Claude Code' });
   });
 });
 
-describe('lakar --file: server MCP di atas FileClient', () => {
-  it('set_interactions/get_interactions/list_flows end-to-end menulis dan membaca file yang sama', async () => {
+describe('lakar --file: MCP server over FileClient', () => {
+  it('set_interactions/get_interactions/list_flows end to end write and read the same file', async () => {
     const file = await fixture('proto-flow');
     const c = await mcpClient(file);
     try {
@@ -126,7 +126,7 @@ describe('lakar --file: server MCP di atas FileClient', () => {
         name: 'execute',
         arguments: {
           code: "const a=add(null,{type:'board',name:'Home',x:0,y:0,width:390,height:844,screen:'mobile'}); const b=add(null,{type:'board',name:'Detail',x:480,y:0,width:390,height:844,screen:'mobile'}); const hot=add(a,{type:'frame',name:'Card',width:300,height:120}); keep.proto={a,b,hot};",
-          description: 'buat dua screen prototype',
+          description: 'build two prototype screens',
         },
       });
       expect(setup.isError).not.toBe(true);
@@ -154,13 +154,13 @@ describe('lakar --file: server MCP di atas FileClient', () => {
     }
   });
 
-  it('execute + list_boards + undo lewat tool MCP; screenshot → NOT_SUPPORTED', async () => {
+  it('execute + list_boards + undo through MCP tools; screenshot → NOT_SUPPORTED', async () => {
     const file = await fixture('mcp-doc');
     const c = await mcpClient(file);
     try {
       const tools = (await c.listTools()).tools.map((t) => t.name);
       expect(tools).toContain('execute');
-      const ex = await c.callTool({ name: 'execute', arguments: { code: `add(null,{type:'board',name:'B',x:0,y:0,width:10,height:10,screen:'app'})`, description: 'board lewat mcp uji' } });
+      const ex = await c.callTool({ name: 'execute', arguments: { code: `add(null,{type:'board',name:'B',x:0,y:0,width:10,height:10,screen:'app'})`, description: 'board through a test mcp' } });
       expect(ex.isError).not.toBe(true);
       const boards = await c.callTool({ name: 'list_boards', arguments: {} });
       expect(boards.isError).not.toBe(true);

@@ -1,11 +1,11 @@
-// Tes render korpus dokumen (spine model-dokumen AD-3): setiap akar halaman (board dan node bebas v20) di setiap fixture `tests/fixtures/docs/v<n>`
-// dirender di Chromium setelah migrasi + resolveDocument (ekspansi instance + token), dan wajib `ok: true`. Tanpa golden piksel.
+// Document corpus render test (spine model-dokumen AD-3): every page root (board and v20 free node) of every `tests/fixtures/docs/v<n>` fixture
+// is rendered in Chromium after migration + resolveDocument (instance expansion + tokens) and must return `ok: true`. No pixel goldens.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveDocument, type ResolvedBoardNode, type ResolvedFrameNode } from '@lakar/schema';
 import { vectorToSvg } from '../src/svg.js';
-// Tes boleh memakai core lewat path relatif (manifest render TIDAK bergantung pada @lakar/core).
+// Tests may use core through a relative path (the render manifest does NOT depend on @lakar/core).
 import { parseDocument } from '../../core/src/index.js';
 import { pageRootsOf, DOC_CORPUS_ASSETS_DIR, loadDocCorpus } from '../../../tests/support/doc-corpus.ts';
 import { addAsset, browserInstalled, comparePngs, currentPage, interFaces, render, start, stop } from './harness.js';
@@ -19,20 +19,20 @@ const cases = loadDocCorpus().flatMap((d) => {
   return pageRootsOf(doc).map((b) => ({ label: `v${d.version}/${d.name} › ${b.page} › ${b.name} (${b.id})`, doc, boardId: b.id }));
 });
 
-describe.skipIf(!browserInstalled)('korpus dokumen: render setiap akar halaman', () => {
+describe.skipIf(!browserInstalled)('document corpus: render every page root', () => {
   beforeAll(async () => {
     await start();
     for (const f of readdirSync(DOC_CORPUS_ASSETS_DIR).filter((n) => n.endsWith('.png'))) {
       const id = addAsset(readFileSync(join(DOC_CORPUS_ASSETS_DIR, f)));
-      // Nama file aset = sha256 isinya; fixture merujuknya lewat assetId.
-      expect(`${id}.png`, `aset korpus ${f}`).toBe(f);
+      // Asset file name = sha256 of its content; fixtures refer to it by assetId.
+      expect(`${id}.png`, `corpus asset ${f}`).toBe(f);
     }
   }, 60_000);
   afterAll(stop);
 
-  it('korpus punya board untuk dirender', () => {
+  it('the corpus has boards to render', () => {
     expect(cases.length).toBeGreaterThan(0);
-    expect(cases.some((c) => c.label.includes('v20/free-nodes') && c.label.includes('FreeCard')), 'node bebas v20 ikut korpus render').toBe(true);
+    expect(cases.some((c) => c.label.includes('v20/free-nodes') && c.label.includes('FreeCard')), 'the v20 free node is part of the render corpus').toBe(true);
   });
 
   it.each(cases.map((c): [string, (typeof cases)[number]] => [c.label, c]))('%s', async (label, c) => {
@@ -40,7 +40,7 @@ describe.skipIf(!browserInstalled)('korpus dokumen: render setiap akar halaman',
     expect(result.ok, `${label}: ${JSON.stringify(result)}`).toBe(true);
   }, 30_000);
 
-  it('v5 komponen: isi instance dirender dengan data-lakar-id alamat komposit (AD-12)', async () => {
+  it('v5 components: instance content renders with composite-address data-lakar-id (AD-12)', async () => {
     const c = cases.find((x) => x.label.startsWith('v5/komponen-kartu'))!;
     const { result } = await render(c.doc, c.boardId, faces);
     expect(result.ok).toBe(true);
@@ -49,9 +49,9 @@ describe.skipIf(!browserInstalled)('korpus dokumen: render setiap akar halaman',
     expect(ids).not.toContain('InsCard2/InsBadg0');
   }, 30_000);
 
-  // v6 vektor (AD-14): ikon dirender sama dengan SVG sumbernya, dan ekspor `vectorToSvg` dirender sama dengan Lakar.
+  // v6 vectors (AD-14): an icon renders the same as its source SVG, and the `vectorToSvg` export renders the same as Lakar.
   const v6 = () => cases.filter((x) => x.label.startsWith('v6/ikon-vektor'));
-  /** Render SVG mentah di kotak putih ukuran board, screenshot elemennya. */
+  /** Render raw SVG in a white box the size of the board and screenshot its element. */
   const renderSvg = async (svg: string, w: number, h: number): Promise<Buffer> => {
     const p = currentPage();
     await p.setViewportSize({ width: w, height: h });
@@ -73,17 +73,17 @@ describe.skipIf(!browserInstalled)('korpus dokumen: render setiap akar halaman',
     ['BrdBel01', 'lonceng'],
     ['BrdCin01', 'cincin'],
     ['BrdZig01', 'zigzag'],
-  ])('v6 vektor: board %s dirender sama dengan SVG sumber %s.svg', async (boardId, file) => {
+  ])('v6 vectors: board %s renders the same as source SVG %s.svg', async (boardId, file) => {
     const c = v6().find((x) => x.boardId === boardId)!;
     const { result, png } = await render(c.doc, c.boardId, faces);
     expect(result.ok).toBe(true);
     const source = readFileSync(join(SVG_FIXTURES, `${file}.svg`), 'utf8');
     const ref = await renderSvg(source, 96, 96);
     const r = await comparePngs(png!, ref, PARITY_TOL, PARITY_MAX);
-    expect(r.ok, `${file}: ${r.reason ?? ''} rasio ${r.ratio}`).toBe(true);
+    expect(r.ok, `${file}: ${r.reason ?? ''} ratio ${r.ratio}`).toBe(true);
   }, 30_000);
 
-  it.each(['BrdBel01', 'BrdCin01', 'BrdZig01', 'BrdLen01'])('v6 vektor: ekspor vectorToSvg frame di board %s dirender sama dengan Lakar', async (boardId) => {
+  it.each(['BrdBel01', 'BrdCin01', 'BrdZig01', 'BrdLen01'])('v6 vectors: the vectorToSvg export of the frames on board %s renders the same as Lakar', async (boardId) => {
     const c = v6().find((x) => x.boardId === boardId)!;
     const { result, png } = await render(c.doc, c.boardId, faces);
     expect(result.ok).toBe(true);
@@ -91,7 +91,7 @@ describe.skipIf(!browserInstalled)('korpus dokumen: render setiap akar halaman',
     const frame = board.children[0] as ResolvedFrameNode;
     const out = vectorToSvg(frame);
     expect(out.dropped).toEqual([]);
-    // Setiap atribut bertipe dan setiap entri `svg` fixture keluar lagi di SVG ekspor (AC story).
+    // Every typed attribute and every fixture `svg` entry comes out again in the exported SVG (story AC).
     const TYPED = { fillRule: 'fill-rule', strokeLinecap: 'stroke-linecap', strokeLinejoin: 'stroke-linejoin', strokeMiterlimit: 'stroke-miterlimit', strokeDasharray: 'stroke-dasharray' } as const;
     for (const p of frame.children as Record<string, unknown>[]) {
       for (const [prop, attr] of Object.entries(TYPED)) if (p[prop] !== undefined) expect(out.svg, `${String(p.id)} ${attr}`).toContain(` ${attr}="`);
@@ -102,6 +102,6 @@ describe.skipIf(!browserInstalled)('korpus dokumen: render setiap akar halaman',
       for (const key of Object.keys((p.svg as object | undefined) ?? {})) expect(out.svg, `${String(p.id)} svg ${key}`).toContain(` ${key}="`);
     }
     const r = await comparePngs(png!, await renderSvg(out.svg, 96, 96), PARITY_TOL, PARITY_MAX);
-    expect(r.ok, `${boardId}: ${r.reason ?? ''} rasio ${r.ratio}\n${out.svg}`).toBe(true);
+    expect(r.ok, `${boardId}: ${r.reason ?? ''} ratio ${r.ratio}\n${out.svg}`).toBe(true);
   }, 30_000);
 });

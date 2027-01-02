@@ -1,6 +1,6 @@
-// Lakar desktop: menjalankan `lakard` (runtime Node dibundel + hasil `pnpm deploy`) sebagai sidecar,
-// menampilkan layar mulai lokal (ui/index.html) sampai daemon siap, lalu membuka viewer di
-// http://127.0.0.1:<port>/app/. Ikon tray menjaga daemon tetap jalan saat jendela ditutup.
+// Lakar desktop: runs `lakard` (bundled Node runtime + the `pnpm deploy` output) as a sidecar,
+// shows a local start screen (ui/index.html) until the daemon is ready, then opens the viewer at
+// http://127.0.0.1:<port>/app/. The tray icon keeps the daemon running when the window is closed.
 #![cfg_attr(all(not(debug_assertions), target_os = "windows"), windows_subsystem = "windows")]
 
 use std::collections::VecDeque;
@@ -25,17 +25,17 @@ use tauri::utils::config::{Color, LogicalPosition, WindowConfig};
 use tauri::{AppHandle, Manager, RunEvent, Theme, TitleBarStyle, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 
-/// Port default lakard (sama dengan DEFAULT_LAKARD_PORT @lakar/schema) agar config MCP stabil.
+/// Default lakard port (same as DEFAULT_LAKARD_PORT in @lakar/schema) so the MCP config stays stable.
 const DEFAULT_PORT: u16 = 7466;
-/// Penanda pesan daemon saat Chrome/Edge sistem tidak ada (packages/daemon/src/chromium.ts).
-const NO_BROWSER_MARKER: &str = "Chrome atau Edge tidak ditemukan";
+/// Marker in the daemon's message when the system has no Chrome/Edge (packages/daemon/src/chromium.ts).
+const NO_BROWSER_MARKER: &str = "Chrome or Edge was not found";
 const LOG_LINES: usize = 200;
 const START_TIMEOUT: Duration = Duration::from_secs(40);
 const POOL_TIMEOUT: Duration = Duration::from_secs(25);
 const STOP_GRACE: Duration = Duration::from_secs(6);
-const DEFAULT_CONFIG: &str = "# Config lakard untuk Lakar desktop (TOML datar: kunci = nilai).\n\
-# Kunci yang berguna di sini: render_pages, render_timeout_ms, unsplash_key_file, unsplash_app_name.\n\
-# port, data_dir, browser_channel, viewer_dir, mcp_entry, dan mcp_node diatur aplikasi lewat env.\n";
+const DEFAULT_CONFIG: &str = "# lakard config for Lakar desktop (flat TOML: key = value).\n\
+# Useful keys here: render_pages, render_timeout_ms, unsplash_key_file, unsplash_app_name.\n\
+# port, data_dir, browser_channel, viewer_dir, mcp_entry, and mcp_node are set by the app through env.\n";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -55,14 +55,14 @@ struct Inner {
     phase: Phase,
     message: String,
     log: VecDeque<String>,
-    /// Naik setiap start; thread pengawas lama berhenti bila generasinya usang.
+    /// Goes up on every start; an old watcher thread stops when its generation is stale.
     generation: u64,
 }
 
 #[derive(Default)]
 struct DaemonState {
     inner: Arc<Mutex<Inner>>,
-    /// Restart sedang berjalan: restart kedua (tray + Retry, klik ganda) diabaikan.
+    /// A restart is in progress: a second one (tray + Retry, double click) is ignored.
     restarting: Arc<AtomicBool>,
 }
 
@@ -80,7 +80,7 @@ struct Paths {
     node: PathBuf,
     daemon_main: PathBuf,
     mcp_main: PathBuf,
-    /// Runtime Node untuk config MCP di luar direktori instalasi (Windows); `None` → runtime daemon.
+    /// Node runtime for the MCP config, outside the install directory (Windows); `None` → the daemon's runtime.
     mcp_node: Option<PathBuf>,
     viewer_dir: PathBuf,
     data_dir: PathBuf,
@@ -94,16 +94,16 @@ fn daemon_url(port: u16) -> String {
 }
 
 fn resolve_paths(app: &AppHandle) -> Result<Paths, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("lokasi aplikasi tidak diketahui: {e}"))?;
-    let exe_dir = exe.parent().ok_or("lokasi aplikasi tidak diketahui")?.to_path_buf();
-    // externalBin Tauri dipasang di samping executable utama, tanpa sufiks target.
+    let exe = std::env::current_exe().map_err(|e| format!("could not find the app location: {e}"))?;
+    let exe_dir = exe.parent().ok_or("could not find the app location")?.to_path_buf();
+    // Tauri's externalBin is installed next to the main executable, without the target suffix.
     let node = exe_dir.join(if cfg!(windows) { "lakar-node.exe" } else { "lakar-node" });
-    let res = app.path().resource_dir().map_err(|e| format!("direktori resource tidak diketahui: {e}"))?;
+    let res = app.path().resource_dir().map_err(|e| format!("could not find the resource folder: {e}"))?;
     let sidecar = dunce::simplified(&res).join("resources").join("sidecar");
     let path = app.path();
-    let data_root = path.app_local_data_dir().map_err(|e| format!("direktori data tidak diketahui: {e}"))?;
-    let config_dir = path.app_config_dir().map_err(|e| format!("direktori config tidak diketahui: {e}"))?;
-    let log_dir = path.app_log_dir().map_err(|e| format!("direktori log tidak diketahui: {e}"))?;
+    let data_root = path.app_local_data_dir().map_err(|e| format!("could not find the data folder: {e}"))?;
+    let config_dir = path.app_config_dir().map_err(|e| format!("could not find the config folder: {e}"))?;
+    let log_dir = path.app_log_dir().map_err(|e| format!("could not find the log folder: {e}"))?;
     let state_dir = dunce::simplified(&data_root).to_path_buf();
     let data_dir = state_dir.join("data");
     let config_dir = dunce::simplified(&config_dir).to_path_buf();
@@ -111,10 +111,10 @@ fn resolve_paths(app: &AppHandle) -> Result<Paths, String> {
     let config_file = config_dir.join("config.toml");
     let log_file = log_dir.join("lakard.log");
     for dir in [&data_dir, &config_dir, &log_dir] {
-        fs::create_dir_all(dir).map_err(|e| format!("gagal membuat {}: {e}", dir.display()))?;
+        fs::create_dir_all(dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
     }
     if !config_file.exists() {
-        fs::write(&config_file, DEFAULT_CONFIG).map_err(|e| format!("gagal menulis {}: {e}", config_file.display()))?;
+        fs::write(&config_file, DEFAULT_CONFIG).map_err(|e| format!("could not write {}: {e}", config_file.display()))?;
     }
     let mcp_dir = sidecar.join("mcp");
     let version = app.package_info().version.to_string();
@@ -122,8 +122,8 @@ fn resolve_paths(app: &AppHandle) -> Result<Paths, String> {
         let (node, mcp_main) = stable_runtime(&node, &mcp_dir, &state_dir, &version)?;
         (node, mcp_main, None)
     } else {
-        // Windows mengunci executable yang sedang berjalan: config MCP yang menunjuk `lakar-node.exe` di direktori
-        // instalasi membuat installer gagal menimpanya. Gagal menyalin → tetap memakai runtime instalasi.
+        // Windows locks a running executable: an MCP config that points at `lakar-node.exe` in the install
+        // directory makes the installer fail to overwrite it. If the copy fails → keep using the installed runtime.
         let mcp_node = if cfg!(windows) { mcp_node_copy(&node, &state_dir.join("mcp"), &version).ok() } else { None };
         (node, mcp_dir.join("dist").join("main.js"), mcp_node)
     };
@@ -140,8 +140,8 @@ fn resolve_paths(app: &AppHandle) -> Result<Paths, String> {
     })
 }
 
-/// AppImage (mount `/tmp/.mount_*` baru setiap peluncuran) dan macOS App Translocation memberi path yang berubah
-/// setiap peluncuran, sehingga config MCP yang disalin harness rusak setelah aplikasi dibuka ulang.
+/// AppImage (a new `/tmp/.mount_*` mount on every launch) and macOS App Translocation give a path that changes
+/// on every launch, so an MCP config copied into a harness breaks once the app is reopened.
 fn needs_stable_runtime(exe: &Path) -> bool {
     std::env::var_os("APPIMAGE").is_some() || exe.to_string_lossy().contains("/AppTranslocation/")
 }
@@ -160,24 +160,24 @@ fn copy_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Salin runtime Node + server MCP ke `<app-local-data>/runtime/<versi>` (sekali per versi) agar path di config
-/// MCP stabil. Daemon juga dijalankan dengan Node salinan ini, sehingga `process.execPath` ikut stabil.
+/// Copy the Node runtime + MCP server to `<app-local-data>/runtime/<version>` (once per version) so the paths in the
+/// MCP config stay stable. The daemon also runs with this Node copy, so `process.execPath` is stable too.
 fn stable_runtime(node: &Path, mcp_dir: &Path, state_dir: &Path, version: &str) -> Result<(PathBuf, PathBuf), String> {
     let root = state_dir.join("runtime");
     let dir = root.join(version);
-    let node_name = node.file_name().ok_or("nama runtime Node tidak diketahui")?;
+    let node_name = node.file_name().ok_or("the Node runtime has no file name")?;
     let stable_node = dir.join(node_name);
     let stable_mcp = dir.join("mcp");
     let complete = dir.join(".complete");
     if !complete.exists() {
-        let fail = |e: std::io::Error| format!("gagal menyalin runtime ke {}: {e}", dir.display());
+        let fail = |e: std::io::Error| format!("could not copy the runtime to {}: {e}", dir.display());
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).map_err(fail)?;
         fs::copy(node, &stable_node).map_err(fail)?;
         copy_dir(mcp_dir, &stable_mcp).map_err(fail)?;
         fs::write(&complete, version).map_err(fail)?;
     }
-    // Salinan versi lama tidak dipakai lagi.
+    // Copies for older versions are no longer used.
     if let Ok(entries) = fs::read_dir(&root) {
         for entry in entries.flatten() {
             if entry.file_name().to_string_lossy() != version {
@@ -188,12 +188,12 @@ fn stable_runtime(node: &Path, mcp_dir: &Path, state_dir: &Path, version: &str) 
     Ok((stable_node, stable_mcp.join("dist").join("main.js")))
 }
 
-/// Salin runtime Node ke `dir` (stabil lintas versi, di luar direktori instalasi) untuk `command` config MCP.
-/// Salinan diperbarui bila versi aplikasi atau ukuran biner berubah. Salinan lama yang masih dijalankan sesi agen
-/// (terkunci di Windows) diganti nama menjadi `*.old` lalu dihapus pada peluncuran berikutnya; Windows mengizinkan
-/// mengganti nama executable yang sedang berjalan, hanya menimpa/menghapusnya yang ditolak.
+/// Copy the Node runtime to `dir` (stable across versions, outside the install directory) for the MCP config `command`.
+/// The copy is refreshed when the app version or the binary size changes. An old copy still run by an agent session
+/// (locked on Windows) is renamed to `*.old` and deleted on the next launch; Windows allows renaming a running
+/// executable, it only refuses to overwrite or delete it.
 fn mcp_node_copy(node: &Path, dir: &Path, version: &str) -> std::io::Result<PathBuf> {
-    let name = node.file_name().ok_or_else(|| std::io::Error::other("nama runtime Node tidak diketahui"))?;
+    let name = node.file_name().ok_or_else(|| std::io::Error::other("the Node runtime has no file name"))?;
     let dst = dir.join(name);
     let marker = dir.join("lakar-node.version");
     let stamp = format!("{version} {}", fs::metadata(node)?.len());
@@ -224,8 +224,8 @@ fn port_free(port: u16) -> bool {
     TcpListener::bind(("127.0.0.1", port)).is_ok()
 }
 
-/// 7466 bila bebas. Kalau terpakai (mis. lakard lain): port cadangan yang dipakai terakhir kali (disimpan di
-/// `port_file`, agar config MCP yang sudah disalin tetap berlaku), atau port bebas baru.
+/// 7466 when it is free. When it is taken (e.g. by another lakard): the fallback port used last time (saved in
+/// `port_file`, so an MCP config that was already copied stays valid), or a new free port.
 fn pick_port(port_file: &Path) -> u16 {
     if port_free(DEFAULT_PORT) {
         return DEFAULT_PORT;
@@ -242,7 +242,7 @@ fn pick_port(port_file: &Path) -> u16 {
     port
 }
 
-/// GET JSON minimal ke lakard di loopback (tanpa dependensi HTTP tambahan).
+/// Minimal JSON GET to lakard on loopback (no extra HTTP dependency).
 fn http_get_json(port: u16, path: &str) -> Option<serde_json::Value> {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(500)).ok()?;
@@ -305,14 +305,14 @@ fn set_phase(inner: &Arc<Mutex<Inner>>, generation: u64, phase: Phase, message: 
 }
 
 fn open_log(path: &Path) -> Option<Arc<Mutex<File>>> {
-    // Log sederhana: dikosongkan bila sudah > 5 MB.
+    // Simple log: emptied once it is > 5 MB.
     if fs::metadata(path).map(|m| m.len() > 5 * 1024 * 1024).unwrap_or(false) {
         let _ = fs::remove_file(path);
     }
     OpenOptions::new().create(true).append(true).open(path).ok().map(|f| Arc::new(Mutex::new(f)))
 }
 
-/// Jalankan lakard. Kegagalan dicatat sebagai fase `failed` (layar mulai menampilkannya).
+/// Start lakard. A failure is recorded as the `failed` phase (the start screen shows it).
 fn start_daemon(app: &AppHandle) {
     let state = app.state::<DaemonState>();
     let inner = state.inner.clone();
@@ -329,10 +329,10 @@ fn start_daemon(app: &AppHandle) {
         Err(e) => return set_phase(&inner, generation, Phase::Failed, e),
     };
     let port = pick_port(&paths.port_file);
-    // Port yang sama sesudah restart sudah berizin.
+    // The same port after a restart already has its permission.
     if inner.lock().unwrap().port != port {
         if let Err(e) = app.add_capability(viewer_capability(port)) {
-            return set_phase(&inner, generation, Phase::Failed, format!("izin viewer gagal dipasang: {e}"));
+            return set_phase(&inner, generation, Phase::Failed, format!("could not grant the viewer its permissions: {e}"));
         }
     }
     let mut cmd = Command::new(&paths.node);
@@ -349,8 +349,8 @@ fn start_daemon(app: &AppHandle) {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    // spec-auth-hardening: build retail memaksa cloud URL produksi — `LAKAR_CLOUD_URL=off` dari
-    // env pengguna tidak boleh mematikan gate sign-in. Build debug tetap mewarisi env (dev).
+    // spec-auth-hardening: retail builds force the production cloud URL. `LAKAR_CLOUD_URL=off` from the
+    // user's env must not turn off the sign-in gate. Debug builds still inherit the env (dev).
     #[cfg(not(debug_assertions))]
     cmd.env("LAKAR_CLOUD_URL", "https://api.lakar.dev");
     if let Some(mcp_node) = &paths.mcp_node {
@@ -365,12 +365,12 @@ fn start_daemon(app: &AppHandle) {
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
-            return set_phase(&inner, generation, Phase::Failed, format!("gagal menjalankan {}: {e}", paths.node.display()));
+            return set_phase(&inner, generation, Phase::Failed, format!("could not run {}: {e}", paths.node.display()));
         }
     };
     let log_file = open_log(&paths.log_file);
     if let Some(f) = &log_file {
-        let _ = writeln!(f.lock().unwrap(), "--- lakar desktop: start lakard di {} ---", daemon_url(port));
+        let _ = writeln!(f.lock().unwrap(), "--- lakar desktop: start lakard at {} ---", daemon_url(port));
     }
     if let Some(out) = child.stdout.take() {
         pipe_lines(out, inner.clone(), log_file.clone());
@@ -388,8 +388,8 @@ fn start_daemon(app: &AppHandle) {
     thread::spawn(move || watch_startup(app, inner, generation, port));
 }
 
-/// Keputusan fase dari `pool` di /status: siap, browser tidak ada, atau (habis waktu / tanpa pool) buka viewer
-/// dengan pesan; `None` = masih hangat, tunggu lagi.
+/// Phase decision from `pool` in /status: ready, no browser, or (timed out / no pool) open the viewer
+/// with a message; `None` = still warming up, keep waiting.
 fn classify_pool(pool: &serde_json::Value, timed_out: bool) -> Option<(Phase, String)> {
     let ready = pool["ready"].as_u64().unwrap_or(0);
     let size = pool["size"].as_u64().unwrap_or(0);
@@ -401,13 +401,13 @@ fn classify_pool(pool: &serde_json::Value, timed_out: bool) -> Option<(Phase, St
         return Some((Phase::NoBrowser, last_error));
     }
     if pool.is_null() || timed_out {
-        // Viewer tetap bisa dipakai; masalah render terlihat di halaman Connections.
+        // The viewer is still usable; the render problem shows up on the Connections page.
         return Some((Phase::Ready, last_error));
     }
     None
 }
 
-/// Status proses generasi ini: `Err` = generasi usang (berhenti mengawasi), `Ok(Some)` = proses sudah keluar.
+/// Process status of this generation: `Err` = stale generation (stop watching), `Ok(Some)` = the process has exited.
 fn child_exit(inner: &Arc<Mutex<Inner>>, generation: u64) -> Result<Option<String>, ()> {
     let mut g = inner.lock().unwrap();
     if g.generation != generation {
@@ -416,14 +416,14 @@ fn child_exit(inner: &Arc<Mutex<Inner>>, generation: u64) -> Result<Option<Strin
     Ok(g.child.as_mut().and_then(|c| c.try_wait().ok().flatten()).map(|code| code.to_string()))
 }
 
-/// Tunggu /status menjawab, lalu tunggu pool render siap atau melapor browser tidak ada; setelah itu awasi proses.
+/// Wait for /status to answer, then for the render pool to be ready or report a missing browser; then watch the process.
 fn watch_startup(app: AppHandle, inner: Arc<Mutex<Inner>>, generation: u64, port: u16) {
     let deadline = Instant::now() + START_TIMEOUT;
     let mut status = loop {
         thread::sleep(Duration::from_millis(300));
         match child_exit(&inner, generation) {
             Err(()) => return,
-            Ok(Some(code)) => return set_phase(&inner, generation, Phase::Failed, format!("lakard berhenti saat start ({code})")),
+            Ok(Some(code)) => return set_phase(&inner, generation, Phase::Failed, format!("lakard stopped while starting ({code})")),
             Ok(None) => {}
         }
         if let Some(json) = http_get_json(port, "/status") {
@@ -432,7 +432,7 @@ fn watch_startup(app: AppHandle, inner: Arc<Mutex<Inner>>, generation: u64, port
             }
         }
         if Instant::now() > deadline {
-            return set_phase(&inner, generation, Phase::Failed, format!("lakard tidak menjawab di {} dalam {} detik", daemon_url(port), START_TIMEOUT.as_secs()));
+            return set_phase(&inner, generation, Phase::Failed, format!("lakard did not answer at {} within {} seconds", daemon_url(port), START_TIMEOUT.as_secs()));
         }
     };
     let deadline = Instant::now() + POOL_TIMEOUT;
@@ -444,7 +444,7 @@ fn watch_startup(app: AppHandle, inner: Arc<Mutex<Inner>>, generation: u64, port
         thread::sleep(Duration::from_millis(500));
         match child_exit(&inner, generation) {
             Err(()) => return,
-            Ok(Some(code)) => return set_phase(&inner, generation, Phase::Failed, format!("lakard berhenti saat start ({code})")),
+            Ok(Some(code)) => return set_phase(&inner, generation, Phase::Failed, format!("lakard stopped while starting ({code})")),
             Ok(None) => {}
         }
         if let Some(json) = http_get_json(port, "/status") {
@@ -454,14 +454,14 @@ fn watch_startup(app: AppHandle, inner: Arc<Mutex<Inner>>, generation: u64, port
     supervise(&app, &inner, generation);
 }
 
-/// Izin viewer (`capabilities/viewer-window.json`) untuk lakard di `port` saja. Berkasnya memakai port `*`; dipasang saat
-/// runtime karena aplikasi lain di 127.0.0.1 bisa tampil di dalam viewer (spec-app-preview), dan di Windows skrip Tauri
-/// ikut masuk ke iframe.
+/// Viewer permissions (`capabilities/viewer-window.json`) for lakard on `port` only. The file uses port `*`; it is added at
+/// runtime because other apps on 127.0.0.1 can be shown inside the viewer (spec-app-preview), and on Windows Tauri's
+/// scripts are injected into iframes too.
 fn viewer_capability(port: u16) -> String {
     include_str!("../capabilities/viewer-window.json").replace("http://127.0.0.1:*", &daemon_url(port))
 }
 
-/// Setelah siap: bila lakard berhenti tiba-tiba, tampilkan layar mulai dengan pesan gagal (tombol Restart).
+/// Once ready: when lakard stops unexpectedly, show the start screen with a failure message (Restart button).
 fn supervise(app: &AppHandle, inner: &Arc<Mutex<Inner>>, generation: u64) {
     loop {
         thread::sleep(Duration::from_secs(1));
@@ -469,7 +469,7 @@ fn supervise(app: &AppHandle, inner: &Arc<Mutex<Inner>>, generation: u64) {
             Err(()) => return,
             Ok(None) => {}
             Ok(Some(code)) => {
-                set_phase(inner, generation, Phase::Failed, format!("lakard berhenti tiba-tiba ({code})"));
+                set_phase(inner, generation, Phase::Failed, format!("lakard stopped unexpectedly ({code})"));
                 if let Some(win) = app.get_webview_window("main") {
                     if let Ok(url) = tauri::Url::parse(splash_url()) {
                         let _ = win.navigate(url);
@@ -481,7 +481,7 @@ fn supervise(app: &AppHandle, inner: &Arc<Mutex<Inner>>, generation: u64) {
     }
 }
 
-/// Hentikan lakard: tutup stdin (daemon shutdown rapi, LAKAR_EXIT_ON_STDIN_CLOSE), lalu kill bila macet.
+/// Stop lakard: close stdin (clean daemon shutdown, LAKAR_EXIT_ON_STDIN_CLOSE), then kill it if it hangs.
 fn stop_daemon(app: &AppHandle) {
     let state = app.state::<DaemonState>();
     let (child, stdin) = {
@@ -502,7 +502,7 @@ fn stop_daemon(app: &AppHandle) {
     let _ = child.wait();
 }
 
-/// URL layar mulai bawaan (frontendDist).
+/// URL of the built-in start screen (frontendDist).
 fn splash_url() -> &'static str {
     if cfg!(windows) {
         "http://tauri.localhost/index.html"
@@ -517,7 +517,7 @@ fn restart_daemon_bg(app: &AppHandle) {
         return;
     }
     {
-        // Layar mulai langsung melihat "starting", bukan fase gagal yang lama.
+        // The start screen sees "starting" right away instead of the old failed phase.
         let mut g = state.inner.lock().unwrap();
         g.phase = Phase::Starting;
         g.message.clear();
@@ -528,7 +528,7 @@ fn restart_daemon_bg(app: &AppHandle) {
         stop_daemon(&app);
         start_daemon(&app);
         restarting.store(false, Ordering::SeqCst);
-        // Layar mulai menunggu daemon siap lalu membuka viewer lagi (port bisa berubah).
+        // The start screen waits for the daemon, then opens the viewer again (the port may change).
         if let Some(win) = app.get_webview_window("main") {
             if let Ok(url) = tauri::Url::parse(splash_url()) {
                 let _ = win.navigate(url);
@@ -545,11 +545,11 @@ fn show_main(app: &AppHandle) {
     }
 }
 
-/// Undangan `lakar://join` yang menunggu viewer tampil di jendela utama (lihat deeplink::JoinQueue).
+/// `lakar://join` invites waiting for the viewer to show in the main window (see deeplink::JoinQueue).
 #[derive(Default)]
 struct JoinState(Mutex<deeplink::JoinQueue>);
 
-/// Arahkan jendela utama ke dialog Join viewer (terisi; pengguna tetap menekan Join sendiri).
+/// Send the main window to the viewer's Join dialog (filled in; the user still presses Join).
 fn navigate_join(app: &AppHandle, port: u16, link: &deeplink::JoinLink) {
     let Some(win) = app.get_webview_window("main") else { return };
     if let Ok(url) = tauri::Url::parse(&deeplink::join_url(&daemon_url(port), link)) {
@@ -557,14 +557,14 @@ fn navigate_join(app: &AppHandle, port: u16, link: &deeplink::JoinLink) {
     }
 }
 
-/// Deep link dari OS (cold start, instance kedua lewat single-instance, atau event macOS). Jendela utama selalu
-/// dimunculkan; link yang tidak lolos validasi hanya dicatat (tanpa isi URL — token adalah capability).
+/// Deep link from the OS (cold start, a second instance through single-instance, or a macOS event). The main window is
+/// always shown; a link that fails validation is only logged (without the URL, because the token is a capability).
 fn open_deep_link(app: &AppHandle, raw: &str) {
     show_main(app);
     let link = match deeplink::parse_join_link(raw) {
         Ok(link) => link,
         Err(reason) => {
-            eprintln!("lakar desktop: deep link diabaikan ({reason})");
+            eprintln!("lakar desktop: deep link ignored ({reason})");
             return;
         }
     };
@@ -573,21 +573,21 @@ fn open_deep_link(app: &AppHandle, raw: &str) {
         let g = daemon.inner.lock().unwrap();
         (g.port, matches!(g.phase, Phase::Ready | Phase::NoBrowser))
     };
-    // Viewer belum tampil (layar mulai, lakard start/gagal/restart): antre sampai viewer selesai dimuat.
+    // The viewer is not showing yet (start screen, lakard starting/failed/restarting): queue until it has loaded.
     let now = app.state::<JoinState>().0.lock().unwrap().offer(link, usable);
     if let Some(link) = now {
         navigate_join(app, port, &link);
     }
 }
 
-/// Instalasi (NSIS/MSI, deb/rpm, bundle macOS) mendaftarkan skema lewat `plugins.deep-link` di tauri.conf.json.
-/// Build debug dan AppImage (tanpa langkah instalasi) mendaftar saat runtime, sesuai saran plugin.
+/// Installed builds (NSIS/MSI, deb/rpm, macOS bundle) register the scheme through `plugins.deep-link` in tauri.conf.json.
+/// Debug builds and AppImage (no install step) register at runtime, as the plugin recommends.
 #[cfg(any(windows, target_os = "linux"))]
 fn register_deep_links(app: &AppHandle) {
     let appimage = cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_some();
     if cfg!(debug_assertions) || appimage {
         if let Err(e) = app.deep_link().register_all() {
-            eprintln!("lakar desktop: gagal mendaftarkan skema {}://: {e}", deeplink::SCHEME);
+            eprintln!("lakar desktop: could not register the {}:// scheme: {e}", deeplink::SCHEME);
         }
     }
 }
@@ -601,8 +601,8 @@ fn setup_deep_links(app: &AppHandle) {
             open_deep_link(&handle, url.as_str());
         }
     });
-    // Windows/Linux: link cold start ada di argv dan dibaca plugin sebelum listener di atas terpasang.
-    // macOS mengirimnya lewat event (RunEvent::Opened) setelah setup, jadi tertangkap listener.
+    // Windows/Linux: a cold start link is in argv and the plugin reads it before the listener above is attached.
+    // macOS sends it as an event (RunEvent::Opened) after setup, so the listener catches it.
     if let Ok(Some(urls)) = app.deep_link().get_current() {
         for url in urls {
             open_deep_link(app, url.as_str());
@@ -635,10 +635,10 @@ fn restart_daemon(app: AppHandle) {
     restart_daemon_bg(&app);
 }
 
-/// Nama file (di direktori config aplikasi) yang menyimpan pilihan tema viewer untuk peluncuran berikutnya.
+/// File name (in the app config directory) that stores the viewer's theme choice for the next launch.
 const THEME_FILE: &str = "theme";
 
-/// Pilihan tema Settings → General viewer (`lakar.viewer.theme`: `system | light | dark`).
+/// The viewer's theme choice in Settings → General (`lakar.viewer.theme`: `system | light | dark`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum UiTheme {
     System,
@@ -646,7 +646,7 @@ enum UiTheme {
     Dark,
 }
 
-/// Nilai tersimpan/terkirim → pilihan; selain tiga nilai sah → `None` (pemanggil memakai `System`).
+/// Stored/sent value → choice; anything but the three valid values → `None` (the caller uses `System`).
 fn parse_ui_theme(value: &str) -> Option<UiTheme> {
     match value.trim() {
         "system" => Some(UiTheme::System),
@@ -664,7 +664,7 @@ fn ui_theme_name(theme: UiTheme) -> &'static str {
     }
 }
 
-/// Tema native jendela. Webview ikut tema ini (`prefers-color-scheme` layar mulai dan viewer); `None` = ikut OS.
+/// Native window theme. The webview follows it (`prefers-color-scheme` of the start screen and viewer); `None` = follow the OS.
 fn native_theme(theme: UiTheme) -> Option<Theme> {
     match theme {
         UiTheme::System => None,
@@ -673,7 +673,7 @@ fn native_theme(theme: UiTheme) -> Option<Theme> {
     }
 }
 
-/// Warna latar native sebelum halaman ter-paint = `--bg` layar mulai (ui/index.html); `System` = bawaan platform.
+/// Native background color before the page paints = the start screen's `--bg` (ui/index.html); `System` = platform default.
 fn window_background(theme: UiTheme) -> Option<Color> {
     match theme {
         UiTheme::System => None,
@@ -691,21 +691,21 @@ fn theme_file(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|d| dunce::simplified(&d).join(THEME_FILE))
 }
 
-/// Pilihan tersimpan; file tidak ada/rusak → `System` (perilaku lama: ikut OS).
+/// Saved choice; missing/broken file → `System` (the old behavior: follow the OS).
 fn read_ui_theme(path: Option<&Path>) -> UiTheme {
     path.and_then(|p| fs::read_to_string(p).ok()).and_then(|s| parse_ui_theme(&s)).unwrap_or(UiTheme::System)
 }
 
-/// Dipanggil viewer (theme.ts) saat mulai dan saat pilihan berubah: simpan untuk layar mulai berikutnya dan
-/// terapkan ke jendela sekarang (layar mulai setelah restart lakard ikut tema baru).
+/// Called by the viewer (theme.ts) on start and when the choice changes: save it for the next start screen and
+/// apply it to the current window (the start screen after a lakard restart uses the new theme).
 #[tauri::command]
 async fn set_ui_theme(app: AppHandle, theme: String) -> Result<(), String> {
-    let theme = parse_ui_theme(&theme).ok_or_else(|| format!("tema tidak dikenal: {theme}"))?;
+    let theme = parse_ui_theme(&theme).ok_or_else(|| format!("unknown theme: {theme}"))?;
     let name = ui_theme_name(theme);
     if let Some(path) = theme_file(&app) {
-        // Viewer memanggil ini setiap kali dimuat: tulis hanya bila isi berubah.
+        // The viewer calls this on every load: write only when the content changes.
         if fs::read_to_string(&path).ok().as_deref().map(str::trim) != Some(name) {
-            fs::write(&path, name).map_err(|e| format!("gagal menulis {}: {e}", path.display()))?;
+            fs::write(&path, name).map_err(|e| format!("could not write {}: {e}", path.display()))?;
         }
     }
     if let Some(win) = app.get_webview_window("main") {
@@ -743,7 +743,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// `dir/name`, atau `dir/name (2).ext`, `(3)`, … bila sudah ada (unduhan tidak menimpa file lama).
+/// `dir/name`, or `dir/name (2).ext`, `(3)`, … when it already exists (downloads never overwrite older files).
 fn unique_path(dir: &Path, name: &str, exists: impl Fn(&Path) -> bool) -> PathBuf {
     let first = dir.join(name);
     if !exists(&first) {
@@ -762,7 +762,7 @@ fn unique_path(dir: &Path, name: &str, exists: impl Fn(&Path) -> bool) -> PathBu
     }
 }
 
-/// Nama file unduhan dari tujuan yang diusulkan webview (nama dari `<a download>`/server); kosong → `export.png`.
+/// Download file name from the destination the webview suggests (name from `<a download>`/server); empty → `export.png`.
 fn download_name(suggested: &Path) -> String {
     suggested
         .file_name()
@@ -771,11 +771,11 @@ fn download_name(suggested: &Path) -> String {
         .unwrap_or_else(|| "export.png".to_string())
 }
 
-/// Posisi traffic lights macOS (tepi kiri-atas tombol, tinggi ±14px): tengah vertikal title bar viewer (44px).
+/// macOS traffic lights position (top-left edge of the buttons, ±14px tall): vertical center of the viewer title bar (44px).
 const TRAFFIC_LIGHTS: LogicalPosition = LogicalPosition { x: 16.0, y: 15.0 };
 
-/// Title bar kustom viewer (tab + tombol jendela sendiri): Windows/Linux tanpa dekorasi native; macOS memakai
-/// title bar Overlay tanpa judul sehingga traffic lights native tampil di atas strip tab.
+/// The viewer's custom title bar (tabs + its own window buttons): Windows/Linux drop the native decorations; macOS uses an
+/// Overlay title bar without a title so the native traffic lights sit on top of the tab strip.
 fn apply_chrome(config: &mut WindowConfig, macos: bool) {
     if macos {
         config.decorations = true;
@@ -787,8 +787,8 @@ fn apply_chrome(config: &mut WindowConfig, macos: bool) {
     }
 }
 
-/// Jendela utama dari `tauri.conf.json` (`create: false`) dengan handler unduhan: Export PNG viewer disimpan ke
-/// folder Downloads OS, tanpa menimpa file yang sudah ada. Dekorasi jendela diatur `apply_chrome`.
+/// Main window from `tauri.conf.json` (`create: false`) with a download handler: the viewer's Export PNG is saved to the
+/// OS Downloads folder and never overwrites an existing file. `apply_chrome` sets the window decorations.
 fn build_main_window(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let mut config = app
         .config()
@@ -797,9 +797,9 @@ fn build_main_window(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> 
         .iter()
         .find(|w| w.label == "main")
         .cloned()
-        .ok_or("konfigurasi jendela main tidak ada di tauri.conf.json")?;
+        .ok_or("the main window config is missing from tauri.conf.json")?;
     apply_chrome(&mut config, cfg!(target_os = "macos"));
-    // Tema pilihan Settings sebelum jendela dibuat: layar mulai langsung ter-paint dengan warna yang benar.
+    // Apply the Settings theme before the window is created: the start screen paints with the right color at once.
     apply_ui_theme(&mut config, read_ui_theme(theme_file(app).as_deref()));
     WebviewWindowBuilder::from_config(app, &config)?
         .on_download(|webview, event| {
@@ -812,13 +812,13 @@ fn build_main_window(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> 
             true
         })
         .on_page_load(|win, payload| {
-            // Undangan tertunda dibuka begitu viewer lakard (port sekarang) selesai dimuat.
+            // A pending invite opens as soon as the lakard viewer (current port) has loaded.
             let finished = matches!(payload.event(), PageLoadEvent::Finished);
             let app = win.app_handle().clone();
             let port = app.state::<DaemonState>().inner.lock().unwrap().port;
             let ready = app.state::<JoinState>().0.lock().unwrap().page_load(payload.url(), finished, port);
             if let Some(link) = ready {
-                // Navigasi di luar callback muat halaman (callback ini berjalan di thread utama webview).
+                // Navigate outside the page load callback (the callback runs on the webview's main thread).
                 thread::spawn(move || navigate_join(&app, port, &link));
             }
         })
@@ -828,18 +828,18 @@ fn build_main_window(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> 
 
 fn main() {
     let app = tauri::Builder::default()
-        // Instance kedua hanya memunculkan jendela yang ada (satu daemon per data dir). Fitur `deep-link`
-        // meneruskan `lakar://…` di argv instance kedua (Windows/Linux) ke plugin deep-link sebelum callback ini.
+        // A second instance only shows the existing window (one daemon per data dir). The `deep-link` feature
+        // passes `lakar://…` from the second instance's argv (Windows/Linux) to the deep-link plugin before this callback.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
-        // Skema `lakar://` (plugins.deep-link di tauri.conf.json); harus didaftarkan setelah single-instance.
+        // The `lakar://` scheme (plugins.deep-link in tauri.conf.json); must be registered after single-instance.
         .plugin(tauri_plugin_deep_link::init())
-        // Updater otomatis (endpoint latest.json GitHub Release; command di modul updates).
+        // Automatic updater (latest.json endpoint on the GitHub Release; commands in the updates module).
         .plugin(tauri_plugin_updater::Builder::new().build())
-        // Opener: `window.open` diabaikan webview — URL eksternal (sign-in OAuth viewer) dibuka di
-        // browser sistem lewat `plugin:opener|open_url` (izin `opener:default` di viewer-window.json).
+        // Opener: the webview ignores `window.open`, so external URLs (the viewer's OAuth sign-in) open in the
+        // system browser through `plugin:opener|open_url` (the `opener:default` permission in viewer-window.json).
         .plugin(tauri_plugin_opener::init())
-        // Dialog native OS: viewer memilih folder tujuan export lewat `plugin:dialog|open`
-        // (hanya `dialog:allow-open` di viewer-window.json; save/message tidak diberikan).
+        // Native OS dialog: the viewer picks the export folder through `plugin:dialog|open`
+        // (only `dialog:allow-open` in viewer-window.json; save/message are not granted).
         .plugin(tauri_plugin_dialog::init())
         .manage(DaemonState::default())
         .manage(updates::PendingUpdate::default())
@@ -864,7 +864,7 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Menutup jendela hanya menyembunyikannya; daemon tetap jalan (keluar lewat tray).
+            // Closing the window only hides it; the daemon keeps running (quit from the tray).
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     api.prevent_close();
@@ -873,7 +873,7 @@ fn main() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("gagal memulai aplikasi Lakar");
+        .expect("could not start the Lakar app");
 
     app.run(|app, event| match event {
         RunEvent::Exit => stop_daemon(app),
@@ -920,7 +920,7 @@ mod tests {
         assert_eq!(config.traffic_light_position, Some(TRAFFIC_LIGHTS));
     }
 
-    /// Izin jendela yang dipakai title bar viewer (tombol + drag region); tidak lebih.
+    /// Window permissions used by the viewer title bar (buttons + drag region); nothing more.
     const WINDOW_PERMISSIONS: [&str; 6] = [
         "core:window:allow-minimize",
         "core:window:allow-toggle-maximize",
@@ -935,10 +935,10 @@ mod tests {
         let cap: serde_json::Value = serde_json::from_str(include_str!("../capabilities/viewer-window.json")).unwrap();
         assert_eq!(cap["remote"]["urls"], json!(["http://127.0.0.1:*"]));
         assert_eq!(cap["windows"], json!(["main"]));
-        // Command aplikasi untuk halaman remote: sinkron tema + updater + opener URL default
-        // (sign-in OAuth; `window.open` no-op di webview) + setFocus untuk gate first-run
-        // (kembali fokus sesudah sign-in di browser, spec-first-run-signin) + dialog open untuk
-        // memilih folder export native; daemon_state/restart_daemon tidak.
+        // App commands for the remote page: theme sync + updater + the default URL opener
+        // (OAuth sign-in; `window.open` is a no-op in the webview) + setFocus for the first-run gate
+        // (focus returns after signing in in the browser, spec-first-run-signin) + the open dialog to
+        // pick the export folder natively; not daemon_state/restart_daemon.
         let mut expected: Vec<&str> = WINDOW_PERMISSIONS.to_vec();
         expected.extend([
             "core:window:allow-set-focus",
@@ -956,8 +956,8 @@ mod tests {
         assert_eq!(cap["permissions"], json!(expected));
     }
 
-    /// Aplikasi yang tampil di canvas (spec-app-preview) bisa berada di 127.0.0.1 dengan port lain: tidak boleh memanggil
-    /// command apa pun, dan sebelum lakard mulai tidak ada halaman http yang boleh.
+    /// An app shown on the canvas (spec-app-preview) can live on 127.0.0.1 with another port: it must not call any
+    /// command, and before lakard starts no http page may.
     #[test]
     fn viewer_capability_only_covers_the_daemon_port() {
         use tauri::test::{get_ipc_response, mock_builder, INVOKE_KEY};
@@ -991,9 +991,9 @@ mod tests {
         let cap: serde_json::Value = serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
         assert!(cap.get("remote").is_none());
         let perms = cap["permissions"].as_array().unwrap();
-        // Manifest ACL aplikasi (build.rs) membuat command layar mulai wajib diizinkan eksplisit.
+        // The app's ACL manifest (build.rs) means the start screen commands must be allowed explicitly.
         for p in WINDOW_PERMISSIONS.iter().chain(&["allow-daemon-state", "allow-restart-daemon"]) {
-            assert!(perms.contains(&json!(p)), "{p} tidak ada di default.json");
+            assert!(perms.contains(&json!(p)), "{p} is missing from default.json");
         }
     }
 
@@ -1001,7 +1001,7 @@ mod tests {
     fn build_manifest_lists_every_command() {
         let build = include_str!("../build.rs");
         for cmd in ["daemon_state", "restart_daemon", "set_ui_theme", "app_version", "check_update", "download_update", "install_update", "relaunch_app", "update_channel", "set_update_channel"] {
-            assert!(build.contains(&format!("\"{cmd}\"")), "{cmd} tidak ada di manifest build.rs");
+            assert!(build.contains(&format!("\"{cmd}\"")), "{cmd} is missing from the build.rs manifest");
         }
     }
 
@@ -1033,7 +1033,7 @@ mod tests {
         apply_ui_theme(&mut config, UiTheme::Light);
         assert_eq!(config.theme, Some(Theme::Light));
         assert_eq!(config.background_color, Some(Color(0xfa, 0xfa, 0xfa, 0xff)));
-        // System: kembali ke perilaku lama (ikut OS, latar bawaan).
+        // System: back to the old behavior (follow the OS, default background).
         apply_ui_theme(&mut config, UiTheme::System);
         assert_eq!(config.theme, None);
         assert_eq!(config.background_color, None);
@@ -1064,12 +1064,12 @@ mod tests {
         let dst = mcp_node_copy(&node, &dir, "0.1.4").unwrap();
         assert_eq!(dst, dir.join("lakar-node.exe"));
         assert_eq!(fs::read(&dst).unwrap(), b"node-v1");
-        // Versi + ukuran sama → salinan lama dipakai ulang (tidak disalin lagi).
+        // Same version + size → the old copy is reused (not copied again).
         fs::write(&dst, b"keep-me").unwrap();
         fs::write(&node, b"node-v2").unwrap();
         fs::write(dir.join("lakar-node.version"), format!("0.1.4 {}", b"node-v2".len())).unwrap();
         assert_eq!(fs::read(mcp_node_copy(&node, &dir, "0.1.4").unwrap()).unwrap(), b"keep-me");
-        // Versi berubah → diganti; sisa `*.old` dibersihkan.
+        // Version changed → replaced; leftover `*.old` files are cleaned up.
         fs::write(dir.join("lakar-node.exe.1.old"), b"stale").unwrap();
         assert_eq!(fs::read(mcp_node_copy(&node, &dir, "0.1.5").unwrap()).unwrap(), b"node-v2");
         assert!(!dir.join("lakar-node.exe.1.old").exists());
@@ -1100,7 +1100,7 @@ mod tests {
 
     #[test]
     fn pool_no_browser_from_marker() {
-        let pool = json!({"size": 2, "ready": 0, "lastError": format!("{NO_BROWSER_MARKER} (dicoba: Google Chrome, Microsoft Edge)")});
+        let pool = json!({"size": 2, "ready": 0, "lastError": format!("{NO_BROWSER_MARKER} (tried: Google Chrome, Microsoft Edge)")});
         assert_eq!(classify_pool(&pool, false).map(|(phase, _)| phase), Some(Phase::NoBrowser));
     }
 
@@ -1111,8 +1111,8 @@ mod tests {
 
     #[test]
     fn pool_timeout_or_missing_opens_viewer() {
-        let pool = json!({"size": 2, "ready": 0, "lastError": "render Chromium gagal: x"});
-        assert_eq!(classify_pool(&pool, true), Some((Phase::Ready, "render Chromium gagal: x".to_string())));
+        let pool = json!({"size": 2, "ready": 0, "lastError": "Chromium render failed: x"});
+        assert_eq!(classify_pool(&pool, true), Some((Phase::Ready, "Chromium render failed: x".to_string())));
         assert_eq!(classify_pool(&serde_json::Value::Null, false), Some((Phase::Ready, String::new())));
     }
 
@@ -1121,7 +1121,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lakar-port-test-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let file = dir.join("port");
-        // Tahan 7466 bila bebas agar jalur cadangan teruji (bila sudah dipakai proses lain, hasilnya sama).
+        // Hold 7466 when it is free so the fallback path is tested (if another process has it, the result is the same).
         let _hold = TcpListener::bind(("127.0.0.1", DEFAULT_PORT)).ok();
         let first = pick_port(&file);
         assert_ne!(first, DEFAULT_PORT);

@@ -1,7 +1,7 @@
-// Done-when epic paste-vektor ujung ke ujung (story 5): ikon SVG di-paste lewat route viewer, titiknya diedit dengan
-// model editor viewer (pathEdit.ts → op `update {d}` lewat route ops, satu rev), lalu diekspor kembali dengan
-// `vectorToSvg`: hanya atribut `d` path yang diedit berubah, semua atribut lain tetap (R7). Undo lewat op invers
-// mengembalikan dokumen. Path baru dari Pen tool (penNode → op `add`) juga satu rev dan bisa di-undo.
+// Done-when of epic paste-vektor end to end (story 5): an SVG icon is pasted through the viewer route, its points are
+// edited with the viewer's editor model (pathEdit.ts → op `update {d}` through the ops route, one rev), then exported
+// again with `vectorToSvg`: only the `d` attribute of the edited path changes, every other attribute stays (R7). Undo
+// through the inverse ops restores the document. A new path from the Pen tool (penNode → op `add`) is also one rev and undoable.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -34,7 +34,7 @@ const find = (d: { pages: { children: unknown[] }[] }, id: string): Node | undef
   return undefined;
 };
 const content = (d: LakarDocument) => ({ pages: d.pages, tokens: d.tokens ?? {}, tokenModes: d.tokenModes });
-/** Atribut setiap elemen SVG ekspor (urut dokumen), `d` dipisah supaya perbandingan atribut lain eksak. */
+/** Attributes of every exported SVG element (document order), `d` separated so the other attributes compare exactly. */
 const elements = (svg: string) => [...svg.matchAll(/<([a-zA-Z]+)([^>]*)>/g)].map((m) => ({ tag: m[1], attrs: m[2]!.replace(/\sd="[^"]*"/, ''), d: /\sd="([^"]*)"/.exec(m[2]!)?.[1] }));
 
 async function setup() {
@@ -50,8 +50,8 @@ async function setup() {
   return { app, post, doc, history, slug, board };
 }
 
-describe('epic paste-vektor Done-when: impor → edit titik → ekspor', () => {
-  it('ikon lonceng: edit titik hanya mengubah d di ekspor SVG; satu rev per gestur; undo', async () => {
+describe('epic paste-vektor Done-when: import → edit points → export', () => {
+  it('bell icon: editing points changes only d in the SVG export; one rev per gesture; undo', async () => {
     const t = await setup();
     try {
       const pasted = await t.post(`/viewer/docs/${t.slug}/paste`, { content: ICON, parentId: t.board, name: 'Bell' });
@@ -64,7 +64,7 @@ describe('epic paste-vektor Done-when: impor → edit titik → ekspor', () => {
       const path = frame.children![1]! as Node & { d: string; viewBox: [number, number, number, number] };
       const box = { w: typeof path.width === 'number' ? path.width : path.viewBox[2], h: typeof path.height === 'number' ? path.height : path.viewBox[3] };
 
-      // Gestur 1: geser satu anchor di dalam viewBox (model editor viewer) → satu update {d}.
+      // Gesture 1: move one anchor inside the viewBox (the viewer's editor model) → one update {d}.
       const model = modelFromD(path.d);
       const ref = allRefs(model)[2]!;
       const moved = moveAnchors(model, [ref], 0.5, -0.5);
@@ -77,19 +77,19 @@ describe('epic paste-vektor Done-when: impor → edit titik → ekspor', () => {
       expect(after.rev).toBe(before.rev + 1);
       expect((await t.history(t.slug)).length).toBe(hist0 + 1);
 
-      // Ekspor ulang: elemen dan atribut sama persis kecuali `d` path yang diedit.
+      // Export again: elements and attributes are exactly the same except the `d` of the edited path.
       const a = elements(svgBefore);
       const b = elements(exportOf(after));
       expect(b.map((e) => [e.tag, e.attrs])).toEqual(a.map((e) => [e.tag, e.attrs]));
       const changed = a.flatMap((e, i) => (e.d !== b[i]!.d ? [i] : []));
       expect(changed).toHaveLength(1);
       expect(b[changed[0]!]!.d).toBe(patch.d);
-      // Node path: hanya `d` yang berbeda (svg, fillRule, stroke, linecap, dst. utuh).
+      // Path node: only `d` differs (svg, fillRule, stroke, linecap, etc. intact).
       const { d: _d1, ...restBefore } = path;
       const { d: _d2, ...restAfter } = find(after, path.id)!;
       expect(restAfter).toEqual(restBefore);
 
-      // Gestur 2: handle + tipe titik pada path yang sama (dari d terbaru) tetap satu rev.
+      // Gesture 2: handle + point type on the same path (from the latest d) is still one rev.
       const m2 = modelFromD(find(after, path.id)!.d as string);
       const withHandle = allRefs(m2).find((r) => handlesOf(m2, r).out)!;
       const h = handlesOf(m2, withHandle).out!;
@@ -98,10 +98,10 @@ describe('epic paste-vektor Done-when: impor → edit titik → ekspor', () => {
       const r2 = await t.post(`/viewer/docs/${t.slug}/ops`, { ops: [{ op: 'update', id: path.id, patch: p2 }], description: 'Change point type' });
       expect(r2.statusCode, r2.body).toBe(200);
       expect((await t.doc(t.slug)).rev).toBe(after.rev + 1);
-      // Label riwayat per gestur (spec: "Edit path <nama>", "Change point type").
+      // History label per gesture (spec: "Edit path <name>", "Change point type").
       expect((await t.history(t.slug)).slice(-2).map((l) => JSON.parse(l).description)).toEqual(['Edit path Path', 'Change point type']);
 
-      // Undo dua gestur (op invers, urutan terbalik) → dokumen seperti sesudah paste.
+      // Undo both gestures (inverse ops, reverse order) → the document as it was after the paste.
       for (const inv of [r2.json().data.inverse, r1.json().data.inverse]) {
         const u = await t.post(`/viewer/docs/${t.slug}/ops`, { ops: inv });
         expect(u.statusCode, u.body).toBe(200);
@@ -112,7 +112,7 @@ describe('epic paste-vektor Done-when: impor → edit titik → ekspor', () => {
     }
   });
 
-  it('Pen tool: path tertutup bezier = satu add, satu rev, valid, dan undo menghapusnya', async () => {
+  it('Pen tool: a closed bezier path = one add, one rev, valid, and undo removes it', async () => {
     const t = await setup();
     try {
       const before = await t.doc(t.slug);

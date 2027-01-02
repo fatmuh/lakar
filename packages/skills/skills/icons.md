@@ -1,142 +1,142 @@
-# Lakar: ikon
+# Lakar: icons
 
-## Aturan
+## Rules
 
-- Ikon selalu node `icon`: `add(p, {type:'icon', lib:'lucide', icon:'arrow-right', size:20, color})`. Nama ikon di field `icon`; `name` adalah nama layer (default `Icon / <lib> / <icon>`).
-- **lucide** untuk semua ikon UI. **simple-icons** khusus logo brand (tautan sosial, integrasi): `{lib:'simple-icons', icon:'whatsapp'}`, warna default = warna brand. Satu pustaka ikon UI per board.
-- Ukuran 16 / 20 / 24 / 32, stroke 2 (default). Warna mengikuti teks di sebelahnya, atau aksen untuk state aktif. Ikon dalam wadah: 24 di wadah tint 48 (fitur landing), 20 di wadah 40 (list mobile).
-- Bintang rating: `{icon:'star', filled:true}`; bintang kosong terbaca nol. Tanda centang di daftar fitur: `check`.
-- Logo pembayaran lokal (QRIS, GoPay, OVO, DANA): teks atau badge teks; jangan digambar ulang dari path.
-- Ikon milik pengguna (SVG dari project atau logo produk): tambahkan dulu dengan tool `add_icons`, lalu `{type:'icon', lib:'custom', icon:'<nama>'}`. Yang sudah ada di file: `iconSearch('*', {lib:'custom'})`.
-- Tidak yakin nama? `iconSearch('kata kunci', {lib:'lucide', limit:5})` di snippet atau tool `icon_search`. Nama salah → ICON_UNKNOWN + 3 saran; pilih salah satu, jangan beralih ke emoji/simbol.
+- An icon is always an `icon` node: `add(p, {type:'icon', lib:'lucide', icon:'arrow-right', size:20, color})`. The icon name goes in `icon`; `name` is the layer name (default `Icon / <lib> / <icon>`).
+- **lucide** for all UI icons. **simple-icons** only for brand logos (social links, integrations): `{lib:'simple-icons', icon:'whatsapp'}`, default color = brand color. One UI icon library per board.
+- Sizes 16 / 20 / 24 / 32, stroke 2 (default). The color follows the text beside it, or the accent for active states. Icons in a container: 24 in a 48 tint container (landing features), 20 in a 40 container (mobile lists).
+- Rating stars: `{icon:'star', filled:true}`; empty stars read as zero. Check marks in feature lists: `check`.
+- Local payment logos (QRIS, GoPay, OVO, DANA): text or a text badge; don't redraw them from paths.
+- The user's own icons (SVGs from the project or a product logo): add them first with the `add_icons` tool, then `{type:'icon', lib:'custom', icon:'<name>'}`. Those already in the file: `iconSearch('*', {lib:'custom'})`.
+- Not sure of a name? `iconSearch('keywords', {lib:'lucide', limit:5})` in a snippet or the `icon_search` tool. Wrong name → ICON_UNKNOWN + 3 suggestions; choose one, don't fall back to emoji/symbols.
 
-## Konsep → nama kanonik lucide (terpasang)
+## Concept → canonical lucide name (installed)
 
-| Konsep | lucide |
+| Concept | lucide |
 |---|---|
-| beranda | `house` |
-| cari | `search` |
-| notifikasi | `bell` |
-| profil / akun | `user` |
-| pengguna / tim | `users` |
-| foto profil kosong | `circle-user` |
-| tambah anggota | `user-plus` |
-| pengaturan | `settings` |
+| home | `house` |
+| search | `search` |
+| notifications | `bell` |
+| profile / account | `user` |
+| users / team | `users` |
+| empty profile photo | `circle-user` |
+| add member | `user-plus` |
+| settings | `settings` |
 | menu | `menu` |
-| lainnya (horizontal) | `ellipsis` |
-| lainnya (vertikal) | `ellipsis-vertical` |
-| tutup | `x` |
-| tambah | `plus` |
-| kurang | `minus` |
-| centang / fitur termasuk | `check` |
-| selesai / sukses | `circle-check` |
-| daftar tugas | `list-checks` |
-| kembali | `arrow-left` |
-| lanjut | `arrow-right` |
-| tautan keluar | `arrow-up-right` |
-| buka di tab baru | `external-link` |
-| chevron kanan | `chevron-right` |
-| chevron kiri | `chevron-left` |
-| buka pilihan | `chevron-down` |
-| keluar akun | `log-out` |
-| tanggal | `calendar` |
-| jam | `clock` |
-| durasi / hitung mundur | `timer` |
-| riwayat | `rotate-ccw-clock` |
-| lokasi | `map-pin` |
-| navigasi | `navigation` |
-| telepon | `phone` |
+| more (horizontal) | `ellipsis` |
+| more (vertical) | `ellipsis-vertical` |
+| close | `x` |
+| add | `plus` |
+| subtract | `minus` |
+| tick / included feature | `check` |
+| done / success | `circle-check` |
+| task list | `list-checks` |
+| back | `arrow-left` |
+| continue | `arrow-right` |
+| outbound link | `arrow-up-right` |
+| open in new tab | `external-link` |
+| chevron right | `chevron-right` |
+| chevron left | `chevron-left` |
+| open options | `chevron-down` |
+| sign out | `log-out` |
+| date | `calendar` |
+| time | `clock` |
+| duration / countdown | `timer` |
+| history | `rotate-ccw-clock` |
+| location | `map-pin` |
+| navigation | `navigation` |
+| phone | `phone` |
 | email | `mail` |
 | chat | `message-circle` |
-| kirim | `send` |
-| bagikan | `share-2` |
-| favorit | `heart` |
+| send | `send` |
+| share | `share-2` |
+| favorite | `heart` |
 | rating | `star` |
-| simpan | `bookmark` |
-| suka | `thumbs-up` |
-| keranjang | `shopping-cart` |
-| belanja | `shopping-bag` |
-| kartu | `credit-card` |
-| dompet / saldo | `wallet` |
-| struk / tagihan | `receipt` |
-| uang tunai | `banknote` |
-| harga / label | `tag` |
-| diskon | `percent` |
-| hadiah | `gift` |
-| pengiriman | `truck` |
-| paket | `package` |
-| toko | `store` |
-| kode QR | `qr-code` |
-| pindai | `scan-line` |
-| grafik batang | `chart-column` |
-| grafik garis | `chart-line` |
-| grafik lingkaran | `chart-pie` |
-| naik | `trending-up` |
-| turun | `trending-down` |
-| dasbor | `layout-dashboard` |
-| daftar | `list` |
+| save | `bookmark` |
+| like | `thumbs-up` |
+| cart | `shopping-cart` |
+| shopping | `shopping-bag` |
+| card | `credit-card` |
+| wallet / balance | `wallet` |
+| receipt / bill | `receipt` |
+| cash | `banknote` |
+| price / label | `tag` |
+| discount | `percent` |
+| gift | `gift` |
+| delivery | `truck` |
+| package | `package` |
+| store | `store` |
+| QR code | `qr-code` |
+| scan | `scan-line` |
+| bar chart | `chart-column` |
+| line chart | `chart-line` |
+| pie chart | `chart-pie` |
+| up | `trending-up` |
+| down | `trending-down` |
+| dashboard | `layout-dashboard` |
+| list | `list` |
 | grid | `layout-grid` |
-| tabel | `table` |
-| dokumen | `file-text` |
+| table | `table` |
+| document | `file-text` |
 | folder | `folder` |
-| unduh | `download` |
-| unggah | `upload` |
-| gambar | `image` |
-| kamera | `camera` |
+| download | `download` |
+| upload | `upload` |
+| image | `image` |
+| camera | `camera` |
 | video | `video` |
-| putar | `play` |
-| jeda | `pause` |
-| mikrofon / latihan bicara | `mic` |
-| audio / menyimak | `headphones` |
-| materi / kursus | `book-open` |
-| pendidikan | `graduation-cap` |
-| ide | `lightbulb` |
-| otomatis / AI | `sparkles` |
-| cepat / energi | `zap` |
-| streak / panas | `flame` |
-| target | `target` |
-| juara / pencapaian | `trophy` |
-| penghargaan | `award` |
-| aman / terverifikasi | `shield-check` |
-| terkunci | `lock` |
-| lihat | `eye` |
-| sembunyikan | `eye-off` |
+| play | `play` |
+| pause | `pause` |
+| microphone / speaking practice | `mic` |
+| audio / listening | `headphones` |
+| lessons / course | `book-open` |
+| education | `graduation-cap` |
+| idea | `lightbulb` |
+| automatic / AI | `sparkles` |
+| fast / energy | `zap` |
+| streak / hot | `flame` |
+| goal | `target` |
+| winner / achievement | `trophy` |
+| award | `award` |
+| safe / protected | `shield-check` |
+| locked | `lock` |
+| show | `eye` |
+| hide | `eye-off` |
 | filter | `funnel` |
-| atur | `sliders-horizontal` |
-| urutkan | `arrow-up-down` |
-| muat ulang | `refresh-cw` |
-| ubah | `pen` |
-| hapus | `trash` |
-| salin | `copy` |
-| tautan | `link` |
-| bahasa / web | `globe` |
-| mode terang | `sun` |
-| mode gelap | `moon` |
+| adjust | `sliders-horizontal` |
+| sort | `arrow-up-down` |
+| reload | `refresh-cw` |
+| edit | `pen` |
+| delete | `trash` |
+| copy | `copy` |
+| link | `link` |
+| language / web | `globe` |
+| light mode | `sun` |
+| dark mode | `moon` |
 | wifi | `wifi` |
-| sinyal | `signal` |
-| baterai | `battery-full` |
+| signal | `signal` |
+| battery | `battery-full` |
 | info | `info` |
-| peringatan error | `circle-exclamation-point` |
-| peringatan | `triangle-exclamation-point` |
-| gagal | `circle-x` |
-| bantuan | `circle-question-mark` |
-| kopi | `coffee` |
-| makanan | `utensils` |
-| kesehatan | `stethoscope` |
-| obat | `pill` |
-| kebugaran | `dumbbell` |
-| penginapan | `bed` |
-| mobil | `car` |
-| penerbangan | `plane` |
-| gedung / kantor | `building-complex` |
-| kerja | `briefcase` |
-| terverifikasi | `badge-check` |
+| error alert | `circle-exclamation-point` |
+| warning | `triangle-exclamation-point` |
+| failed | `circle-x` |
+| help | `circle-question-mark` |
+| coffee | `coffee` |
+| food | `utensils` |
+| health | `stethoscope` |
+| medicine | `pill` |
+| fitness | `dumbbell` |
+| lodging | `bed` |
+| car | `car` |
+| flight | `plane` |
+| building / office | `building-complex` |
+| work | `briefcase` |
+| verified | `badge-check` |
 
-## Alias lama → kanonik
+## Old aliases → canonical
 
-Alias tetap diterima dan disimpan sebagai nama kanonik, tetapi tulis nama kanonik langsung.
+Aliases are still accepted and stored under the canonical name, but write the canonical name directly.
 
-| Alias | Kanonik |
+| Alias | Canonical |
 |---|---|
 | `home` | `house` |
 | `more-horizontal` | `ellipsis` |
@@ -155,18 +155,18 @@ Alias tetap diterima dan disimpan sebagai nama kanonik, tetapi tulis nama kanoni
 | `history` | `rotate-ccw-clock` |
 | `building-2` | `building-complex` |
 
-## Logo brand (simple-icons)
+## Brand logos (simple-icons)
 
-`whatsapp`, `instagram`, `facebook`, `x`, `tiktok`, `youtube`, `telegram`, `github`, `figma`, `spotify`, `gmail`, `googlemaps`, `shopee`. LinkedIn tidak tersedia: pakai teks.
+`whatsapp`, `instagram`, `facebook`, `x`, `tiktok`, `youtube`, `telegram`, `github`, `figma`, `spotify`, `gmail`, `googlemaps`, `shopee`. LinkedIn is not available: use text.
 
 ```js
-const b = add(null, {type:'board', name:'Ikon / Contoh · mobile · Jernih', x:0, y:0, width:390, height:844, screen:'mobile'});
-const row = add(b, {type:'frame', name:'Baris ikon', layout:'row', gap:16, padding:20, align:'center'});
-const box = add(row, {type:'frame', name:'Wadah ikon', layout:'row', width:48, height:48, radius:12, justify:'center', align:'center', fills:[{type:'solid', color:'#0F766E14'}]});
+const b = add(null, {type:'board', name:'Icons / Example · mobile · Clear', x:0, y:0, width:390, height:844, screen:'mobile'});
+const row = add(b, {type:'frame', name:'Icon row', layout:'row', gap:16, padding:20, align:'center'});
+const box = add(row, {type:'frame', name:'Icon container', layout:'row', width:48, height:48, radius:12, justify:'center', align:'center', fills:[{type:'solid', color:'#0F766E14'}]});
 add(box, {type:'icon', lib:'lucide', icon:'truck', size:24, color:'#0F766E'});
-const rating = add(row, {type:'frame', name:'Rating', layout:'row', gap:4, align:'center'}); // bintang + nilai teks
-for (let i = 0; i < 5; i++) add(rating, {type:'icon', name:'Bintang '+(i+1), lib:'lucide', icon:'star', size:16, color:'#F5B700', filled:true});
-add(rating, {type:'text', name:'Nilai', content:'4,8', family:'Inter', size:14, lineHeight:20, weight:600, color:'#101828'});
+const rating = add(row, {type:'frame', name:'Rating', layout:'row', gap:4, align:'center'}); // stars + text value
+for (let i = 0; i < 5; i++) add(rating, {type:'icon', name:'Star '+(i+1), lib:'lucide', icon:'star', size:16, color:'#F5B700', filled:true});
+add(rating, {type:'text', name:'Value', content:'4.8', family:'Inter', size:14, lineHeight:20, weight:600, color:'#101828'});
 add(row, {type:'icon', lib:'simple-icons', icon:'whatsapp', size:24});
 const [m] = iconSearch('receipt', {lib:'lucide', limit:1});
 add(row, {type:'icon', lib:m.lib, icon:m.icon, size:20, color:'#475467'});

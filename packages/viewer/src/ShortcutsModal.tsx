@@ -1,5 +1,5 @@
-// Panel shortcut keyboard canvas (spec-canvas-shortcuts, paritas Figma Ctrl/⌘+Shift+?): daftar statis shortcut
-// yang aktif, dikelompokkan. `mod`/`alt` mengikuti platform (⌘/Ctrl, ⌥/Alt) seperti `EditMenu`.
+// Canvas keyboard shortcuts panel (spec-canvas-shortcuts, Figma Ctrl/⌘+Shift+? parity): static list of active
+// shortcuts, grouped. `mod`/`alt` follow the platform (⌘/Ctrl, ⌥/Alt) like `EditMenu`.
 import { Modal } from './NewFileDialog';
 
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);

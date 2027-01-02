@@ -1,7 +1,7 @@
-// Mode Present (spec-prototype-mode): delegasi trigger `tap`/`press`/`hover`/`drag` pada stage, diuji lewat DOM
-// dengan board yang benar-benar di-mount oleh @lakar/render ke shadow root (fixture tanpa teks/ikon → deps kosong).
-// tap=click, press=pointerdown, hover=pointerover sekali per masuk (reset saat pointerout), drag=pointerdown +
-// geser > 8px (klik sesudah drag tidak ikut memicu tap).
+// Present mode (spec-prototype-mode): delegation of `tap`/`press`/`hover`/`drag` triggers on the stage, tested through the DOM
+// with boards really mounted by @lakar/render into a shadow root (fixture without text/icons → empty deps).
+// tap=click, press=pointerdown, hover=pointerover once per entry (reset on pointerout), drag=pointerdown +
+// move > 8px (the click after a drag does not also trigger tap).
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SCHEMA_VERSION, type Interaction, type LakarDocument } from '@lakar/schema';
@@ -69,7 +69,7 @@ function makeDoc(boardInteractions: Interaction[] = []): LakarDocument {
 }
 
 const host = () => document.querySelector<HTMLElement>('.present-host')!;
-/** Elemen node `id` di dalam shadow root board yang sedang di-mount. */
+/** Element of node `id` inside the shadow root of the mounted board. */
 const el = async (id: string) => waitFor(() => expect(host().shadowRoot?.querySelector(`[data-lakar-id="${id}"]`) ?? null).not.toBeNull()).then(() => host().shadowRoot!.querySelector<HTMLElement>(`[data-lakar-id="${id}"]`)!);
 const onBoard = (name: string) => waitFor(() => expect(screen.getByText(name)).toBeInTheDocument());
 
@@ -82,20 +82,20 @@ async function present(doc = makeDoc()) {
   return { open };
 }
 
-describe('PresentView — trigger interaksi', () => {
-  it('tap: click pada node menavigasi ke board target', async () => {
+describe('PresentView — interaction triggers', () => {
+  it('tap: clicking a node navigates to the target board', async () => {
     await present();
     fireEvent.click(await el('TapNode1'));
     await onBoard('Screen B');
   });
 
-  it('press: pointerdown langsung menavigasi tanpa menunggu click', async () => {
+  it('press: pointerdown navigates right away without waiting for click', async () => {
     await present();
     fireEvent.pointerDown(await el('PressNd1'));
     await onBoard('Screen B');
   });
 
-  it('hover: pointerover memicu aksi sekali per masuk; pointerout lalu masuk lagi memicu ulang', async () => {
+  it('hover: pointerover triggers the action once per entry; pointerout then entering again triggers again', async () => {
     const { open } = await present();
     const h = await el('HoverNd1');
     fireEvent.pointerOver(h);
@@ -107,7 +107,7 @@ describe('PresentView — trigger interaksi', () => {
     expect(open).toHaveBeenCalledWith('https://lakar.example/x', '_blank', 'noopener');
   });
 
-  it('drag: geser di bawah ambang tidak memicu; melewati ambang menavigasi', async () => {
+  it('drag: movement below the threshold does not trigger; crossing it navigates', async () => {
     await present();
     const d = await el('DragNd01');
     fireEvent.pointerDown(d, { clientX: 100, clientY: 100 });
@@ -117,9 +117,9 @@ describe('PresentView — trigger interaksi', () => {
     await onBoard('Screen B');
   });
 
-  it('drag diikuti pointerup+click tidak ikut memicu interaksi tap pada node yang sama', async () => {
+  it('drag followed by pointerup+click does not also trigger the tap interaction on the same node', async () => {
     const { open } = await present();
-    // Node tetap ter-mount (drag → openLink): click gestur ini harus tertelan, bukan memicu tap.
+    // The node stays mounted (drag → openLink): this gesture's click must be swallowed, not trigger tap.
     const d = await el('LnkDrag1');
     fireEvent.pointerDown(d, { clientX: 100, clientY: 100 });
     fireEvent.pointerMove(d, { clientX: 120, clientY: 104 });
@@ -129,20 +129,20 @@ describe('PresentView — trigger interaksi', () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
 
-  it('key: interaksi keyboard dokumen menang sebelum shortcut bawaan Present', async () => {
+  it('key: document keyboard interactions win before Present\'s built-in shortcuts', async () => {
     const key = { id: 'IntKey01', trigger: 'key', key: 'x', action: NAV_B } as Interaction;
     await present(makeDoc([key]));
     fireEvent.keyDown(document.body, { key: 'x' });
     await onBoard('Screen B');
   });
 
-  it('afterDelay: timer board aktif menavigasi sekali tanpa input pengguna', async () => {
+  it('afterDelay: the active board\'s timer navigates once without user input', async () => {
     const delay = { id: 'IntDelay', trigger: 'afterDelay', delayMs: 1, action: NAV_B } as Interaction;
     await present(makeDoc([delay]));
     await onBoard('Screen B');
   });
 
-  it('smartAnimate: board keluar dan masuk hidup bersama selama transisi lalu board keluar dibersihkan', async () => {
+  it('smartAnimate: outgoing and incoming boards live together during the transition then the outgoing board is cleaned up', async () => {
     const animate = vi.fn(function (this: Element) {
       return { finished: Promise.resolve(), cancel: () => undefined } as unknown as Animation;
     });
@@ -157,5 +157,25 @@ describe('PresentView — trigger interaksi', () => {
     } finally {
       delete (HTMLElement.prototype as { animate?: unknown }).animate;
     }
+  });
+});
+
+describe('PresentView — boards that follow the scroll position', () => {
+  it('show as a page: full width, and the rest scrolls', async () => {
+    const doc = makeDoc() as unknown as { pages: { children: { id: string; height: number; children: { animations?: unknown }[] }[] }[] };
+    const board = doc.pages[0]!.children[0]!;
+    board.height = 4000;
+    board.children[0]!.animations = [{ presetId: 'fade', trigger: 'scroll' }];
+    await present(doc as unknown as LakarDocument);
+    await el('TapNode1');
+    await waitFor(() => expect(host()).toHaveAttribute('data-lakar-scrolls'));
+    expect(host().style.height).toBe(`${innerHeight}px`);
+  });
+
+  it('other boards still fit the screen whole', async () => {
+    await present();
+    await el('TapNode1');
+    expect(host()).not.toHaveAttribute('data-lakar-scrolls');
+    expect(host().style.height).toBe('300px');
   });
 });

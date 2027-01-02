@@ -1,19 +1,19 @@
-// Aljabar override internal (spec-override-engine, fase 1): representasi logis pipih per properti di atas
-// penyimpanan nested yang tetap menjadi format dokumen. Juga name-path master untuk carry variant dan
-// penghitungan turunan kunci override untuk reset subtree. Murni: tanpa IO, input tidak dimutasi.
+// Internal override algebra (spec-override-engine, phase 1): a flat per-property logical form on top of the nested
+// storage, which stays the document format. Also master name paths for variant carry, and
+// computation of descendant override keys for subtree reset. Pure: no IO, input not mutated.
 import type { ChildNode, InstanceNode } from './nodes.js';
 
-/** Peta override tersimpan/legacy: kunci layer → patch properti. */
+/** Stored/legacy override map: layer key → property patch. */
 export type OverrideMap = Record<string, Record<string, unknown>>;
-/** Kunci logis pipih `<layerKey>|<prop>`; hanya bentuk internal/diagnostik, bukan format file. */
+/** Flat logical key `<layerKey>|<prop>`; internal/diagnostic form only, not the file format. */
 export type FlatOverrideKey = string;
-/** Resolver master efektif instance bersarang (sudah memperhitungkan variant instance itu). */
+/** Resolver of the effective master of a nested instance (already accounts for that instance's variant). */
 export type ResolveInstanceMaster = (instance: InstanceNode) => ChildNode | undefined;
 
-/** Token name-path untuk akar master (bukan nama layer root, supaya rename root tidak memutus carry). */
+/** Name-path token for the master root (not the root layer name, so renaming the root does not break the carry). */
 export const ROOT_NAME_PATH = Object.freeze(['<root>'] as const);
 
-/** Urai nested override ke entri pipih per properti. Urutan input dipertahankan; `null` tetap nilai override. */
+/** Splits nested overrides into flat per-property entries. Input order is kept; `null` stays an override value. */
 export function flattenOverrides(overrides: OverrideMap | undefined): Map<FlatOverrideKey, unknown> {
   const out = new Map<FlatOverrideKey, unknown>();
   for (const [layerKey, patch] of Object.entries(overrides ?? {})) {
@@ -22,13 +22,13 @@ export function flattenOverrides(overrides: OverrideMap | undefined): Map<FlatOv
   return out;
 }
 
-/** Pisahkan kunci pipih menjadi layer dan properti. */
+/** Splits a flat key into layer and property. */
 export function splitFlatOverrideKey(key: FlatOverrideKey): { layerKey: string; prop: string } {
   const at = key.indexOf('|');
   return { layerKey: key.slice(0, at), prop: key.slice(at + 1) };
 }
 
-/** Kelompokkan entri pipih ke bentuk nested untuk batas kompatibilitas viewer/codegen/API. */
+/** Groups flat entries into the nested form for the viewer/codegen/API compatibility boundary. */
 export function groupOverrides(flat: ReadonlyMap<FlatOverrideKey, unknown>): OverrideMap {
   const out: OverrideMap = {};
   for (const [flatKey, value] of flat) {
@@ -38,14 +38,14 @@ export function groupOverrides(flat: ReadonlyMap<FlatOverrideKey, unknown>): Ove
   return out;
 }
 
-/** Gabungkan peta nested per properti; peta belakangan menang untuk `(layerKey, prop)` yang sama. */
+/** Merges nested maps per property; the later map wins for the same `(layerKey, prop)`. */
 export function mergeOverrideMaps(...maps: readonly (OverrideMap | undefined)[]): Map<FlatOverrideKey, unknown> {
   const out = new Map<FlatOverrideKey, unknown>();
   for (const map of maps) for (const [key, value] of flattenOverrides(map)) out.set(key, value);
   return out;
 }
 
-/** Name-path deterministik satu layer (array segmen; nama yang mengandung pemisah tidak perlu escaping). */
+/** Deterministic name path of one layer (array of segments; names containing the separator need no escaping). */
 export type NamePath = readonly string[];
 
 export type MasterLayer = {
@@ -58,17 +58,17 @@ export type MasterLayerIndex = {
   byPath: Map<string, ChildNode>;
 };
 
-/** Kunci map internal name-path (serialisasi hanya untuk Map; pencocokan konseptual tetap array). */
+/** Internal name-path map key (serialized only for the Map; matching is conceptually still on arrays). */
 const pathKey = (path: NamePath): string => JSON.stringify(path);
-/** Label diagnostik name-path; bukan format pencocokan. */
+/** Diagnostic name-path label; not the matching format. */
 export const namePathLabel = (path: NamePath): string => path.join('/');
 
 const childrenOf = (node: ChildNode): ChildNode[] => (node.type === 'frame' ? node.children : []);
 
 /**
- * Indeks layer master untuk carry variant. Nested instance adalah satu layer daun: isi komponennya bukan
- * bagian struktur master luar, sehingga hanya prefix instance-nya yang ikut dipindah oleh carry luar.
- * Nama duplikat di antara sibling mendapat suffix `#2`, `#3`, … sesuai urutan tersimpan.
+ * Master layer index for variant carry. A nested instance is one leaf layer: its component content is not
+ * part of the outer master structure, so only its instance prefix moves with the outer carry.
+ * Duplicate names among siblings get the suffix `#2`, `#3`, … in stored order.
  */
 export function masterLayerIndex(master: ChildNode): MasterLayerIndex {
   const byId = new Map<string, MasterLayer>();
@@ -103,22 +103,22 @@ const MAX_COMPONENT_DEPTH = 64;
 type CarryDrop = { key: string; reason: 'source-missing' | 'target-missing' | 'nested-mismatch' };
 
 export type VariantCarryResult = {
-  /** Override dalam koordinat master target; penyimpanan tetap nested. */
+  /** Overrides in target master coordinates; storage stays nested. */
   overrides: OverrideMap;
-  /** Entri layer yang kuncinya tidak berubah. */
+  /** Layer entries whose key did not change. */
   kept: number;
-  /** Entri layer yang dipindahkan ke kunci target berbeda (termasuk kanonisasi root). */
+  /** Layer entries moved to a different target key (root canonicalization included). */
   moved: number;
-  /** Entri sumber yang tidak punya padanan dan dikeluarkan dari map aktif (undo-inverse memulihkan persis). */
+  /** Source entries without a counterpart that are dropped from the active map (undo inverse restores them exactly). */
   dropped: CarryDrop[];
 };
 
 /**
- * Terjemahkan override saat master sumber dan target berada dalam satu variant set. Pencocokan memakai
- * name-path; root ditulis ulang ke kunci kanonik `targetAnchorId` (`componentId` instance sesudah op).
- * Untuk nested instance, prefix dipindah hanya bila instance target pada name-path sama merujuk componentId
- * yang sama. Bila master efektif nested juga berpindah dalam satu variant set, bagian dalam diterjemahkan
- * rekursif dengan aturan yang sama; bila master efektifnya sama, bagian dalam dipertahankan setelah divalidasi.
+ * Translates overrides when the source and target masters are in one variant set. Matching uses
+ * name paths; the root is rewritten to the canonical key `targetAnchorId` (the instance `componentId` after the op).
+ * For nested instances, the prefix moves only when the target instance on the same name path refers to the same
+ * componentId. When the effective nested master also changes within one variant set, the inside is translated
+ * recursively by the same rules; when the effective master is the same, the inside is kept after validation.
  */
 export function carryOverridesByNamePath(args: {
   sourceMaster: ChildNode;
@@ -202,8 +202,8 @@ export function carryOverridesByNamePath(args: {
     }
     if (nextKey === key) kept += 1;
     else moved += 1;
-    // Tabrakan alias (mis. root anchor + root master id) digabung per properti: entri belakangan menang,
-    // sama dengan urutan penerapan override nested pada ekspansi.
+    // Alias collisions (e.g. root anchor + root master id) merge per property: the later entry wins,
+    // same as the order nested overrides are applied at expansion.
     const targetPatch = (out[nextKey] ??= {});
     for (const [prop, value] of Object.entries(patch)) targetPatch[prop] = value;
   }
@@ -211,9 +211,9 @@ export function carryOverridesByNamePath(args: {
 }
 
 /**
- * Kunci override target beserta seluruh turunannya dalam struktur master efektif. Kunci normal Lakar tidak
- * hierarkis menurut frame (semua layer master memakai id datar), jadi turunan dihitung dari tree master dan
- * komponen nested — bukan prefix string. `layerKey = master.id` berarti seluruh subtree master.
+ * Target override key and all its descendants in the effective master structure. Normal Lakar keys are not
+ * hierarchical by frame (all master layers use flat ids), so descendants are computed from the master tree and
+ * nested components, not from string prefixes. `layerKey = master.id` means the whole master subtree.
  */
 export function subtreeLayerKeys(master: ChildNode, layerKey: string, resolveInstance: ResolveInstanceMaster): Set<string> {
   const parent = new Map<string, string | undefined>();

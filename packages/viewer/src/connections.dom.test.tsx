@@ -1,8 +1,8 @@
-// Halaman Connections → "Install in an agent" (story 8.11 + spec-agent-install-acp): katalog harness dengan logo,
-// urutan terinstal → terdeteksi → tidak terdeteksi + header grup sticky, footer "Other MCP client" tersemat,
-// state baris A–K board pe7T3 (Installed, just-now, Not installed, will be created, Installing, Failed, Not found
-// + "Get <app>", Other, header grup, skeleton), state kosong/gagal muat, dialog Confirm → POST install → toast
-// Undo, menu More, dan dialog Manual setup. Daemon diganti `dom().daemon` (FakeDaemon) per route.
+// Connections page → "Install in an agent" (story 8.11 + spec-agent-install-acp): harness catalog with logos,
+// order installed → detected → not detected + sticky group headers, pinned "Other MCP client" footer,
+// row states A–K of board pe7T3 (Installed, just-now, Not installed, will be created, Installing, Failed, Not found
+// + "Get <app>", Other, group headers, skeleton), empty/load failure states, Confirm dialog → POST install → Undo
+// toast, More menu, and Manual setup dialog. The daemon is `dom().daemon` (FakeDaemon) per route.
 import { fireEvent, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Connections } from './Connections';
@@ -42,7 +42,7 @@ const row = (id: string, label: string, p: Partial<Row> = {}): Row => ({
 const notFound = (id: string, label: string) => row(id, label, { state: 'not-found', detected: false, preview: null, linesAdded: 0, configExists: false });
 const OTHER = row('other', 'Other MCP client', { state: 'manual', configPath: null, detected: false, format: 'manual', preview: null, linesAdded: 0, configExists: false });
 
-/** Urutan respons daemon (empat lama dulu) sengaja tidak terurut — viewer yang mengurutkan. */
+/** The daemon response order (the four old ones first) is deliberately unsorted — the viewer sorts. */
 const ROWS: Row[] = [
   row('claude-code', 'Claude Code'),
   row('codex', 'Codex', { state: 'installed', installed: true, matches: true, configPath: '/home/u/.codex/config.toml', format: 'toml', preview: '[mcp_servers.lakar]' }),
@@ -53,7 +53,7 @@ const ROWS: Row[] = [
   OTHER,
 ];
 
-/** Daemon tiruan untuk halaman Connections; `rows`/`installResult` bisa diganti per tes. */
+/** Fake daemon for the Connections page; `rows`/`installResult` can be replaced per test. */
 function daemon(opts: { rows?: () => Row[]; installResult?: () => unknown; revertResult?: unknown; uninstallResult?: unknown; revealResult?: unknown } = {}) {
   const d = dom().daemon;
   d.on('GET', '/viewer/connections', () => ({ url: 'http://127.0.0.1:7466', mcp: MCP }));
@@ -69,7 +69,7 @@ function daemon(opts: { rows?: () => Row[]; installResult?: () => unknown; rever
 const posts = (action: string) => dom().daemon.find('POST', new RegExp(`^/viewer/connections/harnesses/[^/]+/${action}$`));
 const scans = () => dom().daemon.find('GET', '/viewer/connections/harnesses');
 
-/** Semua baris (daftar ter-scroll lalu footer), urut DOM. */
+/** All rows (the scrolled list then the footer), in DOM order. */
 const rowEls = () => [...document.querySelectorAll<HTMLElement>('.conn-installs .conn-install[data-harness]')];
 const labels = () => rowEls().map((r) => r.querySelector('.conn-install-title strong')!.textContent);
 const rowOf = (id: string) => document.querySelector<HTMLElement>(`.conn-install[data-harness="${id}"]`)!;
@@ -80,19 +80,19 @@ async function loaded() {
   await waitFor(() => expect(document.querySelector('.conn-install-scroll .conn-install')).not.toBeNull());
 }
 
-describe('Install in an agent — urutan + baris state', () => {
-  it('terinstal → terdeteksi → tidak terdeteksi (alfabetis per grup); header "Detected n"/"Not detected n"; Other di footer', async () => {
+describe('Install in an agent — order + row states', () => {
+  it('installed → detected → not detected (alphabetical per group); headers "Detected n"/"Not detected n"; Other in the footer', async () => {
     daemon();
     renderUi(<Connections />);
     await loaded();
     expect(labels()).toEqual(['Codex', 'Claude Code', 'VS Code', 'Amp', 'OpenCode', 'Pi', 'Other MCP client']);
     expect([...document.querySelectorAll('.conn-group-head')].map((h) => h.textContent)).toEqual(['Detected 3', 'Not detected 3']);
-    // Other tidak ikut viewport scroll: footer tersemat di luarnya.
+    // Other is not in the scroll viewport: the footer is pinned outside it.
     expect(document.querySelector('.conn-install-scroll [data-harness="other"]')).toBeNull();
     expect(document.querySelector('.conn-install-footer [data-harness="other"]')).not.toBeNull();
   });
 
-  it('state baris: pill, path, "will be created", Get <app> ↗ untuk Not found, logo per harness', async () => {
+  it('row states: pill, path, "will be created", Get <app> ↗ for Not found, logo per harness', async () => {
     daemon();
     renderUi(<Connections />);
     await loaded();
@@ -100,16 +100,16 @@ describe('Install in an agent — urutan + baris state', () => {
     expect(pillOf('claude-code')).toBe('Not installed');
     expect(pillOf('pi')).toBe('Not found');
     expect(pillOf('other')).toBe('');
-    // A: Installed → Reinstall + More; path dengan tooltip penuh, nama file utuh.
+    // A: Installed → Reinstall + More; path with full tooltip, whole file name.
     expect(buttonIn(rowOf('codex'), 'Reinstall')).toBeTruthy();
     expect(rowOf('codex').querySelector('button.icon-btn')!.getAttribute('aria-label')).toBe('Codex actions');
     const path = rowOf('codex').querySelector('.conn-path')!;
     expect(path.getAttribute('title')).toBe('/home/u/.codex/config.toml');
     expect(path.querySelector('.conn-path-file')!.textContent).toBe('config.toml');
-    // D: terdeteksi tanpa file config → Install membuatnya.
+    // D: detected without a config file → Install creates it.
     expect(rowOf('vscode').querySelector('.conn-install-sub')!.textContent).toBe('/home/u/.config/Code/User/mcp.json · will be created');
     expect(rowOf('claude-code').querySelector('.conn-install-sub')!.textContent).not.toContain('will be created');
-    // G: Not found → tile redup, path yang dicek, tautan produk (bukan tombol Install nonaktif).
+    // G: Not found → dimmed tile, checked path, product link (not a disabled Install button).
     expect(rowOf('pi').querySelector('.conn-install-icon.dim')).not.toBeNull();
     const get = rowOf('pi').querySelector<HTMLAnchorElement>('a.conn-get')!;
     expect(get.textContent).toBe('Get Pi');
@@ -117,17 +117,17 @@ describe('Install in an agent — urutan + baris state', () => {
     expect(get.target).toBe('_blank');
     expect(get.rel).toContain('noopener');
     expect(rowOf('pi').querySelector('button')).toBeNull();
-    // Logo: mark warna satu <img>, mark monokrom dua varian tema; Other = ikon plug.
+    // Logos: color marks one <img>, monochrome marks two theme variants; Other = plug icon.
     expect(rowOf('claude-code').querySelectorAll('img.conn-logo')).toHaveLength(1);
     expect([...rowOf('codex').querySelectorAll('img.conn-logo')].map((i) => i.className)).toEqual(['conn-logo on-dark', 'conn-logo on-light']);
     expect(rowOf('other').querySelector('img')).toBeNull();
     expect(rowOf('other').querySelector('.conn-install-icon svg')).not.toBeNull();
-    // I: Other → Set up manually, detail tetap.
+    // I: Other → Set up manually, detail stays.
     expect(rowOf('other').querySelector('.conn-install-sub')!.textContent).toBe('Any MCP-compatible client');
     expect(rowOf('other').querySelector('button')!.textContent).toBe('Set up manually');
   });
 
-  it('header grup disembunyikan bila hanya satu grup berisi', async () => {
+  it('group headers hidden when only one group has content', async () => {
     daemon({ rows: () => [row('cursor', 'Cursor'), row('amp', 'Amp'), OTHER] });
     renderUi(<Connections />);
     await loaded();
@@ -135,7 +135,7 @@ describe('Install in an agent — urutan + baris state', () => {
     expect(labels()).toEqual(['Amp', 'Cursor', 'Other MCP client']);
   });
 
-  it('K: muat pertama → baris skeleton + footer Other sudah bisa dipakai', async () => {
+  it('K: first load → skeleton rows + the Other footer already usable', async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((r) => (release = r));
     const d = daemon();
@@ -151,7 +151,7 @@ describe('Install in an agent — urutan + baris state', () => {
     expect(document.querySelector('.conn-install-skeletons')).toBeNull();
   });
 
-  it('gagal muat → pesan + Try again; footer Other tetap ada', async () => {
+  it('load failure → message + Try again; the Other footer stays', async () => {
     const d = daemon();
     d.on('GET', '/viewer/connections/harnesses', () => {
       throw fail('INTERNAL', 500, 'lakard did not respond');
@@ -167,7 +167,7 @@ describe('Install in an agent — urutan + baris state', () => {
     expect(document.querySelector('.conn-install-footer [data-harness="other"]')).not.toBeNull();
   });
 
-  it('kosong (tak ada yang terdeteksi) → ajakan + "Show supported harnesses" membuka daftar', async () => {
+  it('empty (nothing detected) → invitation + "Show supported harnesses" opens the list', async () => {
     daemon({ rows: () => [notFound('zed', 'Zed'), notFound('amp', 'Amp'), OTHER] });
     const { user } = renderUi(<Connections />);
     await waitFor(() => expect(document.querySelector('.conn-install-empty')).not.toBeNull());
@@ -183,13 +183,13 @@ describe('Install in an agent — urutan + baris state', () => {
   });
 });
 
-describe('Install in an agent — alur', () => {
-  it('Install → dialog Confirm (path, "Adds N lines", pratinjau) → POST → pill Installed + toast Undo → revert + Rescan', async () => {
+describe('Install in an agent — flow', () => {
+  it('Install → Confirm dialog (path, "Adds N lines", preview) → POST → Installed pill + Undo toast → revert + Rescan', async () => {
     daemon();
     const { user } = renderUi(<Connections />);
     await loaded();
     await user.click(buttonIn(rowOf('claude-code'), 'Install'));
-    // Dialog Confirm: label dialog, path file, badge baris, pratinjau, catatan backup.
+    // Confirm dialog: dialog label, file path, row badge, preview, backup note.
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'));
     expect(dialog!.getAttribute('aria-label')).toBe('Install in Claude Code');
     expect(dialog!.querySelector('.conn-confirm-path')!.textContent).toBe('/home/u/.config/claude-code.json');
@@ -199,7 +199,7 @@ describe('Install in an agent — alur', () => {
     await user.click([...dialog!.querySelectorAll('button')].find((b) => b.textContent === 'Install')!);
     await waitFor(() => expect(posts('install')).toHaveLength(1));
     expect(posts('install')[0]!.path).toBe('/viewer/connections/harnesses/claude-code/install');
-    // B: Installed + detail "Added just now"; baris tidak pindah posisi sebelum Rescan.
+    // B: Installed + detail "Added just now"; the row does not move before Rescan.
     await waitFor(() => expect(pillOf('claude-code')).toBe('Installed'));
     expect(rowOf('claude-code').querySelector('.conn-install-sub')!.textContent).toBe('Added just now · restart Claude Code to connect');
     expect(labels()).toEqual(['Codex', 'Claude Code', 'VS Code', 'Amp', 'OpenCode', 'Pi', 'Other MCP client']);
@@ -207,11 +207,11 @@ describe('Install in an agent — alur', () => {
     expect(toast.textContent).toContain('Installed in Claude Code');
     await user.click(buttonIn(toast, 'Undo'));
     await waitFor(() => expect(posts('revert')).toHaveLength(1));
-    await waitFor(() => expect(scans().length).toBeGreaterThanOrEqual(2)); // Rescan sesudah revert
+    await waitFor(() => expect(scans().length).toBeGreaterThanOrEqual(2)); // Rescan after revert
     await waitFor(() => expect(pillOf('claude-code')).toBe('Not installed'));
   });
 
-  it('dialog Confirm untuk file yang belum ada: teks "creates", tanpa catatan .bak', async () => {
+  it('Confirm dialog for a file that does not exist: "creates" text, no .bak note', async () => {
     daemon();
     const { user } = renderUi(<Connections />);
     await loaded();
@@ -221,7 +221,7 @@ describe('Install in an agent — alur', () => {
     expect(dialog!.textContent).not.toContain('.bak');
   });
 
-  it('E: selama POST install tombol baris "Installing…"; Rescan sesudahnya mengurutkan ulang', async () => {
+  it('E: during POST install the row button says "Installing…"; Rescan afterwards re-sorts', async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((r) => (release = r));
     let installed = false;
@@ -238,13 +238,13 @@ describe('Install in an agent — alur', () => {
     expect(rowOf('vscode').querySelector('.conn-install-actions button')).toBeDisabled();
     release();
     await waitFor(() => expect(pillOf('vscode')).toBe('Installed'));
-    expect(labels().slice(0, 3)).toEqual(['Codex', 'Claude Code', 'VS Code']); // di tempat
+    expect(labels().slice(0, 3)).toEqual(['Codex', 'Claude Code', 'VS Code']); // in place
     await user.click(buttonIn(document.querySelector('.conn-section-head')!, 'Rescan'));
     await waitFor(() => expect(labels().slice(0, 3)).toEqual(['Codex', 'VS Code', 'Claude Code']));
   });
 
-  it('F: install gagal → baris Failed: pesan + "Nothing was changed." + Set up manually (harness terpilih) / Try again', async () => {
-    daemon({ installResult: () => ({ id: 'claude-code', state: 'failed', message: 'file config bukan JSON valid' }) });
+  it('F: install fails → Failed row: message + "Nothing was changed." + Set up manually (selected harness) / Try again', async () => {
+    daemon({ installResult: () => ({ id: 'claude-code', state: 'failed', message: 'config file is not valid JSON' }) });
     const { user } = renderUi(<Connections />);
     await loaded();
     await user.click(buttonIn(rowOf('claude-code'), 'Install'));
@@ -253,7 +253,7 @@ describe('Install in an agent — alur', () => {
     await waitFor(() => expect(pillOf('claude-code')).toBe('Failed'));
     const r = rowOf('claude-code');
     expect(r.classList.contains('failed')).toBe(true);
-    expect(r.querySelector('.conn-install-sub')!.textContent).toBe('file config bukan JSON valid. Nothing was changed.');
+    expect(r.querySelector('.conn-install-sub')!.textContent).toBe('config file is not valid JSON. Nothing was changed.');
     expect([...r.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Set up manually', 'Try again']);
     await user.click(buttonIn(r, 'Set up manually'));
     const manual = await waitFor(() => document.querySelector('[role="dialog"][aria-label="Manual setup"]'));
@@ -261,7 +261,7 @@ describe('Install in an agent — alur', () => {
     expect(manual!.querySelector('.conn-code-file')!.textContent).toBe('/home/u/.config/claude-code.json');
   });
 
-  it('menu More pada baris Installed: Open config file → POST reveal; Remove → POST uninstall (baris tetap di tempat)', async () => {
+  it('More menu on an Installed row: Open config file → POST reveal; Remove → POST uninstall (the row stays in place)', async () => {
     daemon();
     const { user } = renderUi(<Connections />);
     await loaded();
@@ -277,7 +277,7 @@ describe('Install in an agent — alur', () => {
     expect(labels()[0]).toBe('Codex');
   });
 
-  it('Set up manually (Other) → dialog Manual setup: pemilih 17 harness + snippet', async () => {
+  it('Set up manually (Other) → Manual setup dialog: picker of 17 harnesses + snippet', async () => {
     daemon();
     const { user } = renderUi(<Connections />);
     await loaded();
@@ -296,7 +296,7 @@ describe('Install in an agent — alur', () => {
     expect(dialog!.querySelector('code')!.textContent).toContain('LAKAR_URL');
   });
 
-  it('Rescan memanggil ulang GET /viewer/connections/harnesses', async () => {
+  it('Rescan calls GET /viewer/connections/harnesses again', async () => {
     daemon();
     const { user } = renderUi(<Connections />);
     await loaded();
@@ -306,7 +306,7 @@ describe('Install in an agent — alur', () => {
   });
 });
 
-// ---- Lakar Cloud (story D): kartu sign-in di Connections — status + alur OAuth/magic/SSE/logout. ----
+// ---- Lakar Cloud (story D): sign-in card in Connections — status + OAuth/magic/SSE/logout flow. ----
 
 const CLOUD_USER = { id: 'u-1', email: 'adi@example.com', name: 'Adi Nugraha', avatarUrl: 'https://cdn.example/a.png' };
 
@@ -319,7 +319,7 @@ async function cloudLoaded() {
 }
 
 describe('Lakar Cloud — status', () => {
-  it('configured:false → pesan env LAKAR_CLOUD_URL (bukan CTA sign-in)', async () => {
+  it('configured:false → LAKAR_CLOUD_URL env message (not a sign-in CTA)', async () => {
     daemon();
     cloudStatus(() => ({ signedIn: false, configured: false }));
     renderUi(<Connections />);
@@ -330,7 +330,7 @@ describe('Lakar Cloud — status', () => {
     expect(cloudCard().querySelector('.cloud-email')).toBeNull();
   });
 
-  it('signed out + providers → tombol provider yang diiklankan + form magic link; host tampil', async () => {
+  it('signed out + providers → advertised provider buttons + magic link form; host shown', async () => {
     daemon();
     cloudStatus(() => ({ signedIn: false, configured: true, host: 'cloud.example', providers: ['google', 'github', 'email'] }));
     renderUi(<Connections />);
@@ -340,7 +340,7 @@ describe('Lakar Cloud — status', () => {
     expect(cloudCard().querySelector('.conn-daemon-sub')!.textContent).toBe('cloud.example');
   });
 
-  it('providers subset (hanya github) → hanya tombol GitHub, tanpa form email', async () => {
+  it('providers subset (github only) → only the GitHub button, no email form', async () => {
     daemon();
     cloudStatus(() => ({ signedIn: false, configured: true, providers: ['github'] }));
     renderUi(<Connections />);
@@ -349,7 +349,7 @@ describe('Lakar Cloud — status', () => {
     expect(cloudCard().querySelector('.cloud-email')).toBeNull();
   });
 
-  it('signed in → kartu akun tanpa head "Lakar Cloud"/host: avatar inisial + nama + email + Sign out', async () => {
+  it('signed in → account card without the "Lakar Cloud"/host head: initials avatar + name + email + Sign out', async () => {
     daemon();
     cloudStatus(() => ({ signedIn: true, configured: true, host: 'cloud.example', user: CLOUD_USER }));
     renderUi(<Connections />);
@@ -364,15 +364,15 @@ describe('Lakar Cloud — status', () => {
   });
 });
 
-describe('Lakar Cloud — alur', () => {
-  /** Jendela kosong palsu untuk `window.open('about:blank')` — URL OAuth diisi sesudah fetch. */
+describe('Lakar Cloud — flow', () => {
+  /** Fake blank window for `window.open('about:blank')` — the OAuth URL is filled in after the fetch. */
   const popup = () => {
     const w = { location: { href: '' }, close: vi.fn() };
     vi.spyOn(window, 'open').mockReturnValue(w as unknown as Window);
     return w;
   };
 
-  it('klik provider → POST start → jendela kosong diisi URL → "Waiting for sign-in" → Cancel kembali ke tombol', async () => {
+  it('click a provider → POST start → the blank window gets the URL → "Waiting for sign-in" → Cancel returns to the buttons', async () => {
     daemon();
     cloudStatus(() => ({ signedIn: false, configured: true, providers: ['google'] }));
     const w = popup();
@@ -388,7 +388,7 @@ describe('Lakar Cloud — alur', () => {
     expect([...cloudCard().querySelectorAll('.cloud-btn')].map((b) => b.textContent)).toEqual(['Continue with Google']);
   });
 
-  it('POST start pending → "Opening…" hanya di tombol yang diklik', async () => {
+  it('POST start pending → "Opening…" only on the clicked button', async () => {
     daemon();
     cloudStatus(() => ({ signedIn: false, configured: true, providers: ['google', 'github'] }));
     popup();
@@ -403,23 +403,23 @@ describe('Lakar Cloud — alur', () => {
     await waitFor(() => expect(cloudCard().textContent).toContain('Waiting for sign-in'));
   });
 
-  it('POST start gagal → error tampil + jendela kosong ditutup (tidak nyangkut di waiting)', async () => {
+  it('POST start fails → the error shows + the blank window is closed (not stuck waiting)', async () => {
     daemon();
     cloudStatus(() => ({ signedIn: false, configured: true, providers: ['google'] }));
     const w = popup();
     dom().daemon.on('POST', '/viewer/auth/start', () => {
-      throw fail('EXPORT_FAILED', 502, 'service auth tidak bisa dihubungi');
+      throw fail('EXPORT_FAILED', 502, 'auth service cannot be reached');
     });
     const { user } = renderUi(<Connections />);
     await cloudLoaded();
     await user.click(cloudButtons().find((b) => b.textContent === 'Continue with Google')!);
-    await waitFor(() => expect(cloudCard().querySelector('[role="alert"]')?.textContent).toContain('service auth tidak bisa dihubungi'));
+    await waitFor(() => expect(cloudCard().querySelector('[role="alert"]')?.textContent).toContain('auth service cannot be reached'));
     expect(w.close).toHaveBeenCalled();
     expect(cloudCard().textContent).not.toContain('Waiting for sign-in');
     expect(cloudButtons().map((b) => b.textContent)).toContain('Continue with Google');
   });
 
-  it('window.open diblokir (null) → error "Allow pop-ups", tombol provider tetap (tanpa fetch start)', async () => {
+  it('window.open blocked (null) → "Allow pop-ups" error, provider buttons stay (no start fetch)', async () => {
     daemon();
     cloudStatus(() => ({ signedIn: false, configured: true, providers: ['google'] }));
     vi.spyOn(window, 'open').mockReturnValue(null);
@@ -432,7 +432,7 @@ describe('Lakar Cloud — alur', () => {
     expect(dom().daemon.find('POST', '/viewer/auth/start')).toHaveLength(0);
   });
 
-  it('menunggu → SSE auth{signedIn:true} → status di-fetch ulang → tampilan signed-in', async () => {
+  it('waiting → SSE auth{signedIn:true} → status refetched → signed-in view', async () => {
     daemon();
     let signedIn = false;
     cloudStatus(() => (signedIn ? { signedIn: true, configured: true, host: 'cloud.example', user: CLOUD_USER } : { signedIn: false, configured: true, providers: ['google'] }));
@@ -448,7 +448,7 @@ describe('Lakar Cloud — alur', () => {
     expect(cloudCard().querySelector('.cloud-head')).toBeNull();
   });
 
-  it('signed in → SSE auth{signedIn:false} → status di-fetch ulang → tombol provider lagi', async () => {
+  it('signed in → SSE auth{signedIn:false} → status refetched → provider buttons again', async () => {
     daemon();
     let signedIn = true;
     cloudStatus(() => (signedIn ? { signedIn: true, configured: true, host: 'cloud.example', user: CLOUD_USER } : { signedIn: false, configured: true, providers: ['google'] }));
@@ -460,13 +460,13 @@ describe('Lakar Cloud — alur', () => {
     expect(cloudCard().querySelector('.cloud-user')).toBeNull();
   });
 
-  it('magic link: email → POST start {provider:email} → "Check your email" + Resend → POST ulang', async () => {
+  it('magic link: email → POST start {provider:email} → "Check your email" + Resend → POST again', async () => {
     daemon();
     cloudStatus(() => ({ signedIn: false, configured: true, providers: ['email'] }));
     dom().daemon.on('POST', '/viewer/auth/start', () => ({ sent: true }));
     const { user } = renderUi(<Connections />);
     await cloudLoaded();
-    // Hanya email yang diiklankan → tanpa tombol OAuth.
+    // Only email advertised → no OAuth buttons.
     expect(cloudCard().querySelectorAll('.cloud-btn')).toHaveLength(0);
     const input = cloudCard().querySelector<HTMLInputElement>('.cloud-email input')!;
     await user.type(input, 'adi@example.com');
@@ -476,23 +476,23 @@ describe('Lakar Cloud — alur', () => {
     expect(cloudButtons().find((b) => b.textContent?.startsWith('Resend in '))?.disabled).toBe(true);
   });
 
-  it('sent → "Use a different email" kembali ke tombol dengan email terisi', async () => {
+  it('sent → "Use a different email" returns to the buttons with the email filled in', async () => {
     daemon();
     cloudStatus(() => ({ signedIn: false, configured: true, providers: ['email'] }));
     dom().daemon.on('POST', '/viewer/auth/start', () => ({ sent: true }));
     const { user } = renderUi(<Connections />);
     await cloudLoaded();
     const input = cloudCard().querySelector<HTMLInputElement>('.cloud-email input')!;
-    await user.type(input, 'salah@example.com');
+    await user.type(input, 'wrong@example.com');
     await user.click(cloudButtons().find((b) => b.textContent === 'Prefer a link? Email me a link instead')!);
     await waitFor(() => expect(cloudCard().textContent).toContain('Check your email'));
     await user.click(cloudButtons().find((b) => b.textContent === 'Use a different email')!);
-    // Kembali ke fase `out`: form + tombol provider lagi, email lama tetap terisi.
+    // Back to phase `out`: form + provider buttons again, the old email stays filled in.
     await waitFor(() => expect(cloudCard().querySelector('.cloud-email')).not.toBeNull());
-    expect(cloudCard().querySelector<HTMLInputElement>('.cloud-email input')!.value).toBe('salah@example.com');
+    expect(cloudCard().querySelector<HTMLInputElement>('.cloud-email input')!.value).toBe('wrong@example.com');
   });
 
-  it('Sign out → POST logout → status di-fetch ulang → tombol provider lagi', async () => {
+  it('Sign out → POST logout → status refetched → provider buttons again', async () => {
     daemon();
     let signedIn = true;
     cloudStatus(() => (signedIn ? { signedIn: true, configured: true, host: 'cloud.example', user: CLOUD_USER } : { signedIn: false, configured: true, providers: ['google'] }));
@@ -516,7 +516,7 @@ describe('Lakar Cloud — OTP compact', () => {
     await waitFor(() => expect(cloudCard().textContent).toContain(`Enter the 6-digit code sent to ${email}`));
   };
 
-  it('Send code → method otp, pill Code sent, kotak compact 36×40; digit ke-6 memanggil verify in-place', async () => {
+  it('Send code → method otp, Code sent pill, compact 36×40 boxes; the 6th digit calls verify in place', async () => {
     daemon();
     cloudStatus(() => ({ signedIn: false, configured: true, providers: ['email'] }));
     dom().daemon.on('POST', '/viewer/auth/start', () => ({ sent: true }));
@@ -533,7 +533,7 @@ describe('Lakar Cloud — OTP compact', () => {
     expect(dom().daemon.find('POST', '/viewer/auth/otp/verify')[0]!.body).toEqual({ email: 'adi@example.com', code: '482913' });
   });
 
-  it('wrong-code compact → strip error kartu berisi copy tries-left dan kotak danger; edit membersihkan state', async () => {
+  it('wrong-code compact → card error strip with tries-left copy and danger boxes; editing clears the state', async () => {
     daemon();
     cloudStatus(() => ({ signedIn: false, configured: true, providers: ['email'] }));
     dom().daemon.on('POST', '/viewer/auth/start', () => ({ sent: true }));
@@ -554,7 +554,7 @@ describe('Lakar Cloud — OTP compact', () => {
     expect(cloudCard().querySelector('.otp-input')!.className).toContain('error');
   });
 
-  it('Use the link instead berpindah ke state Link sent tanpa POST ulang; Enter a code instead kembali', async () => {
+  it('Use the link instead moves to the Link sent state without another POST; Enter a code instead returns', async () => {
     daemon();
     cloudStatus(() => ({ signedIn: false, configured: true, providers: ['email'] }));
     dom().daemon.on('POST', '/viewer/auth/start', () => ({ sent: true }));
@@ -570,9 +570,9 @@ describe('Lakar Cloud — OTP compact', () => {
   });
 });
 
-// ---- Workspace cloud (AD-C3, spec-lakard-cloud-mode): `/status` `cloud:true` menyembunyikan kontrol khusus desktop. ----
+// ---- Cloud workspace (AD-C3, spec-lakard-cloud-mode): `/status` `cloud:true` hides desktop-only controls. ----
 
-/** Daemon tiruan workspace cloud: `/status` `cloud:true` (route harness tetap terdaftar untuk membuktikan tidak dipanggil). */
+/** Fake cloud workspace daemon: `/status` `cloud:true` (harness routes stay registered to prove they are not called). */
 function cloudDaemon() {
   const d = daemon();
   d.on('GET', '/status', () => ({ version: '0.0.0-test', host: '0.0.0.0', port: 7466, dataDir: '/data', cloud: true, mcpUrl: 'https://mcp.lakar.dev/mcp' }));
@@ -582,20 +582,20 @@ const statusCalls = () => dom().daemon.find('GET', '/status');
 const connectionCalls = () => dom().daemon.requests.filter((r) => r.path.startsWith('/viewer/connections'));
 
 describe('Workspace cloud — Connections', () => {
-  it('cloud:true → tanpa "Install in an agent" dan tanpa request /viewer/connections*', async () => {
+  it('cloud:true → no "Install in an agent" and no /viewer/connections* requests', async () => {
     cloudDaemon();
     cloudStatus(() => ({ signedIn: true, configured: true, host: 'api.lakar.dev', user: CLOUD_USER }));
     renderUi(<Connections />);
     await waitFor(() => expect(statusCalls()).toHaveLength(1));
     await waitFor(() => expect(cloudCard().querySelector('.cloud-user')).not.toBeNull());
-    // Beri kesempatan effect/promise lain berjalan sebelum memastikan tidak ada yang dimuat.
+    // Give other effects/promises a chance to run before asserting nothing was loaded.
     await new Promise((r) => setTimeout(r, 20));
     expect([...document.querySelectorAll('.conn-section h2')].map((h) => h.textContent)).not.toContain('Install in an agent');
     expect(document.querySelector('.conn-installs')).toBeNull();
     expect(connectionCalls()).toEqual([]);
   });
 
-  it('signed in → Sign out = form POST /auth/signout (navigasi gateway), tanpa request /viewer/auth/logout', async () => {
+  it('signed in → Sign out = POST /auth/signout form (gateway navigation), no /viewer/auth/logout request', async () => {
     cloudDaemon();
     cloudStatus(() => ({ signedIn: true, configured: true, host: 'api.lakar.dev', user: CLOUD_USER }));
     const { user } = renderUi(<Connections />);
@@ -608,7 +608,7 @@ describe('Workspace cloud — Connections', () => {
     expect(form.getAttribute('action')).toBe('/auth/signout');
     const submit = cloudButtons().find((b) => b.textContent === 'Sign out')!;
     expect(submit.type).toBe('submit');
-    // jsdom tidak bernavigasi: tahan submit dan pastikan form yang benar yang dikirim.
+    // jsdom does not navigate: block the submit and check the right form is sent.
     const submitted = vi.fn((e: Event) => e.preventDefault());
     form.addEventListener('submit', submitted);
     await user.click(submit);
@@ -617,7 +617,7 @@ describe('Workspace cloud — Connections', () => {
     expect(dom().daemon.find('POST', '/viewer/auth/logout')).toEqual([]);
   });
 
-  it('desktop signed in → Sign out lokal (tombol biasa), tanpa form gateway', async () => {
+  it('desktop signed in → local Sign out (ordinary button), no gateway form', async () => {
     daemon();
     cloudStatus(() => ({ signedIn: true, configured: true, host: 'cloud.example', user: CLOUD_USER }));
     renderUi(<Connections />);
@@ -626,7 +626,7 @@ describe('Workspace cloud — Connections', () => {
     expect(cloudButtons().find((b) => b.textContent === 'Sign out')!.type).toBe('button');
   });
 
-  it('signed out → catatan web app, tanpa tombol provider dan form email', async () => {
+  it('signed out → web app note, no provider buttons or email form', async () => {
     cloudDaemon();
     cloudStatus(() => ({ signedIn: false, configured: true, host: 'api.lakar.dev', providers: ['google', 'github', 'email'] }));
     renderUi(<Connections />);
@@ -640,14 +640,14 @@ describe('Workspace cloud — Connections', () => {
     expect(signIn.getAttribute('href')).toBe('/auth/signin');
   });
 
-  it('Connected agents kosong → copy tanpa rujukan install', async () => {
+  it('empty Connected agents → copy without an install reference', async () => {
     cloudDaemon();
     renderUi(<Connections />);
     stream.hello();
     await waitFor(() => expect(document.querySelector('.conn-agent.empty .conn-agent-sub')!.textContent).toBe('Connect an AI agent to this workspace to see it here.'));
   });
 
-  it('Connected agents: client dikenal → mark merek (svg[data-harness]); tidak dikenal → ikon terminal', async () => {
+  it('Connected agents: known client → brand mark (svg[data-harness]); unknown → terminal icon', async () => {
     cloudDaemon();
     renderUi(<Connections />);
     const at = new Date().toISOString();
@@ -670,7 +670,7 @@ describe('Workspace cloud — Connections', () => {
     expect(unknown.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('desktop juga: Connected agents memakai mark merek (Claude Code)', async () => {
+  it('desktop too: Connected agents uses brand marks (Claude Code)', async () => {
     daemon();
     renderUi(<Connections />);
     const at = new Date().toISOString();
@@ -678,7 +678,7 @@ describe('Workspace cloud — Connections', () => {
     await waitFor(() => expect(document.querySelector('.conn-agent-icon svg[data-harness="claude-code"]')).not.toBeNull());
   });
 
-  it('/status gagal → dianggap bukan cloud: Install in an agent tetap dimuat', async () => {
+  it('/status fails → treated as not cloud: Install in an agent still loads', async () => {
     const d = daemon();
     d.on('GET', '/status', () => {
       throw fail('INTERNAL', 500, 'boom');
@@ -689,11 +689,11 @@ describe('Workspace cloud — Connections', () => {
   });
 });
 
-// ---- Connect to AI + Personal access tokens (AD-C8, spec-connect-to-ai): hanya di workspace cloud. ----
+// ---- Connect to AI + Personal access tokens (AD-C8, spec-connect-to-ai): cloud workspace only. ----
 
 const MCP_URL = 'https://mcp.example.test/mcp';
 
-/** Daemon workspace cloud dengan `mcpUrl` tertentu (`null` = field tidak ada). */
+/** Cloud workspace daemon with a given `mcpUrl` (`null` = field absent). */
 function connectDaemon(mcpUrl: string | null = MCP_URL) {
   const d = daemon();
   d.on('GET', '/status', () => ({ version: '0.0.0-test', host: '0.0.0.0', port: 7466, dataDir: '/data', cloud: true, ...(mcpUrl !== null ? { mcpUrl } : {}) }));
@@ -714,7 +714,7 @@ const tokenCalls = () => dom().daemon.find('GET', '/gateway/tokens');
 const sectionTitles = () => [...document.querySelectorAll('.conn-section h2')].map((h) => h.textContent);
 
 describe('Connect to AI', () => {
-  it('desktop (/status tanpa cloud) → tanpa Connect to AI/PAT dan tanpa request /gateway/tokens', async () => {
+  it('desktop (/status without cloud) → no Connect to AI/PAT and no /gateway/tokens request', async () => {
     daemon();
     renderUi(<Connections />);
     await loaded();
@@ -724,7 +724,7 @@ describe('Connect to AI', () => {
     expect(dom().daemon.requests.filter((r) => r.path.startsWith('/gateway/'))).toEqual([]);
   });
 
-  it('cloud + mcpUrl → lima klien; perintah memuat URL; link Claude/VS Code/Grok Build ter-decode kembali', async () => {
+  it('cloud + mcpUrl → five clients; commands hold the URL; Claude/VS Code/Grok Build links decode back', async () => {
     connectDaemon();
     renderUi(<Connections />);
     await waitFor(() => expect(connectSection()).not.toBeNull());
@@ -732,7 +732,7 @@ describe('Connect to AI', () => {
     expect([...document.querySelectorAll('.connect-client')].map((r) => r.getAttribute('data-client'))).toEqual(['claude', 'vscode', 'grok-build', 'claude-code', 'codex']);
     expect(connectSection()!.querySelectorAll('.conn-install-icon')).toHaveLength(5);
 
-    // URL bukan produksi: perintah plugin (URL produksi tetap) tidak ditawarkan.
+    // Non production URL: the plugin command (fixed production URL) is not offered.
     expect(commandsIn(clientRow('claude-code'))).toEqual([`claude mcp add --transport http lakar ${MCP_URL}`]);
     expect(clientRow('claude-code').querySelector('.connect-or')).toBeNull();
     expect(commandsIn(clientRow('codex'))).toEqual([`codex mcp add lakar --url ${MCP_URL}`, 'codex mcp login lakar']);
@@ -753,11 +753,11 @@ describe('Connect to AI', () => {
       expect(a.getAttribute('target')).toBe('_blank');
       expect(a.getAttribute('rel')).toBe('noopener noreferrer');
     }
-    // Pengganti "Install in an agent": bagian install lokal tetap tidak ada.
+    // Replacement of "Install in an agent": the local install section stays absent.
     expect(sectionTitles()).not.toContain('Install in an agent');
   });
 
-  it('mcpUrl produksi → perintah plugin Claude Code ikut ditawarkan', async () => {
+  it('production mcpUrl → the Claude Code plugin command is offered too', async () => {
     connectDaemon('https://mcp.lakar.dev/mcp');
     renderUi(<Connections />);
     await waitFor(() => expect(connectSection()).not.toBeNull());
@@ -769,7 +769,7 @@ describe('Connect to AI', () => {
     expect(clientRow('claude-code').querySelector('.connect-or')).not.toBeNull();
   });
 
-  it('cloud tanpa mcpUrl → catatan "no public MCP URL", tanpa link/perintah', async () => {
+  it('cloud without mcpUrl → "no public MCP URL" note, no links/commands', async () => {
     connectDaemon(null);
     renderUi(<Connections />);
     await waitFor(() => expect(connectSection()).not.toBeNull());
@@ -777,7 +777,7 @@ describe('Connect to AI', () => {
     expect(connectSection()!.querySelectorAll('a, .connect-cmd')).toHaveLength(0);
   });
 
-  it('Copy → clipboard berisi perintah persis dan tombol menjadi "Copied"', async () => {
+  it('Copy → the clipboard holds the exact command and the button becomes "Copied"', async () => {
     connectDaemon();
     const { user } = renderUi(<Connections />);
     await waitFor(() => expect(connectSection()).not.toBeNull());
@@ -792,7 +792,7 @@ describe('Connect to AI', () => {
 });
 
 describe('Personal access tokens', () => {
-  it('gateway tidak ada (404) → bagian tidak dirender, satu GET saja', async () => {
+  it('no gateway (404) → the section is not rendered, one GET only', async () => {
     connectDaemon();
     renderUi(<Connections />);
     await waitFor(() => expect(connectSection()).not.toBeNull());
@@ -802,7 +802,7 @@ describe('Personal access tokens', () => {
     expect(tokenCalls()).toHaveLength(1);
   });
 
-  it('daftar token: nama, created/expires, last used atau "Never used", tombol Revoke', async () => {
+  it('token list: name, created/expires, last used or "Never used", Revoke button', async () => {
     connectDaemon().on('GET', '/gateway/tokens', () => ({ tokens: TOKENS }));
     renderUi(<Connections />);
     await waitFor(() => expect(patSection()).not.toBeNull());
@@ -813,7 +813,7 @@ describe('Personal access tokens', () => {
     expect(rows.map((r) => r.querySelector('button')!.textContent)).toEqual(['Revoke', 'Revoke']);
   });
 
-  it('buat token: nama kosong menonaktifkan Create; POST {name, expiresInDays}; token tampil sekali + Copy; daftar dimuat ulang', async () => {
+  it('create token: empty name disables Create; POST {name, expiresInDays}; token shown once + Copy; list reloads', async () => {
     const created = { id: 'tok-3', token: 'lkr_pat_secret_value', expiresAt: '2027-01-30T00:00:00.000Z' };
     let list = [TOKENS[0]!];
     const d = connectDaemon();
@@ -851,7 +851,7 @@ describe('Personal access tokens', () => {
     expect(patSection()!.textContent).not.toContain(created.token);
   });
 
-  it('buat token gagal → alert errorText, tanpa token', async () => {
+  it('failed token creation → errorText alert, no token', async () => {
     const d = connectDaemon();
     d.on('GET', '/gateway/tokens', () => ({ tokens: [] }));
     d.on('POST', '/gateway/tokens', () => {
@@ -865,7 +865,7 @@ describe('Personal access tokens', () => {
     expect(patSection()!.querySelector('.pat-created')).toBeNull();
   });
 
-  it('Revoke → DELETE /gateway/tokens/:id dan baris hilang; gagal → alert, baris tetap', async () => {
+  it('Revoke → DELETE /gateway/tokens/:id and the row goes; failure → alert, row stays', async () => {
     const d = connectDaemon();
     d.on('GET', '/gateway/tokens', () => ({ tokens: TOKENS }));
     d.on('DELETE', /^\/gateway\/tokens\/([^/]+)$/, (_req, m) => {

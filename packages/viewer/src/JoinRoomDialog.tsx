@@ -1,8 +1,8 @@
-// Dialog "Join room" (spec-collab-cloud story 5, disederhanakan di spec-cloud-share-polish): satu kolom — tempel link
-// undangan (web `app.lakar.dev/r/…#t=…`, link lama `…/app/#/join?…`, `lakar://join?…`) atau token polos (server
-// default `sync.lakar.dev`). Server dan token diambil otomatis dari link; nama peserta = akun cloud yang sign-in
-// (diisi lakard), judul room = nama file dari link. `POST /viewer/rooms/join` → dokumen `room-*` langsung dibuka.
-// Dibuka lewat hash `#/join` (query `?server=&token=&name=` dari deep link mengisi awal) atau tombol Join di Dashboard.
+// "Join room" dialog (spec-collab-cloud story 5, simplified in spec-cloud-share-polish): one column — paste an
+// invite link (web `app.lakar.dev/r/…#t=…`, old link `…/app/#/join?…`, `lakar://join?…`) or a bare token (server
+// default `sync.lakar.dev`). Server and token are taken from the link automatically; participant name = the signed-in cloud account
+// (filled by lakard), room title = file name from the link. `POST /viewer/rooms/join` → the `room-*` document opens at once.
+// Opened through the `#/join` hash (query `?server=&token=&name=` from a deep link prefills) or the Join button on the Dashboard.
 import { useState, type FormEvent } from 'react';
 import { ApiError, api } from './api';
 import { CONNECTIONS_HASH, docHash, teamHash } from './files';
@@ -13,7 +13,7 @@ import { keepPendingInvite } from './pendingInvite';
 import { inviteRoleText, useTeamInvite } from './Teams';
 import { refreshTeams, teamErrorText } from './teamList';
 
-/** Nilai awal kolom dari prefill deep link/hash: link web bila server-nya hosted, selain itu deep link. */
+/** Initial field value from the deep link/hash prefill: web link when the server is hosted, otherwise a deep link. */
 function initialLink(server: string, token: string, title?: string): string {
   if (!server || !token) return token;
   return webJoinLink(server, token, title) ?? appDeepLink(server, token, title);
@@ -35,7 +35,7 @@ export function JoinRoomDialog({
 }: {
   initialServer?: string;
   initialToken?: string;
-  /** Nama file dari deep link (`&name=`). */
+  /** File name from the deep link (`&name=`). */
   initialTitle?: string;
   onClose: () => void;
 }) {
@@ -46,7 +46,7 @@ export function JoinRoomDialog({
   const invite = parseJoinInput(link);
   const title = invite?.name ?? initialTitle;
   const invalid = link.trim().length > 0 && !invite;
-  // Undangan tim (spec-teams): nama tim dan peran ditampilkan dulu, baru bisa diterima.
+  // Team invite (spec-teams): team name and role are shown first, then it can be accepted.
   const teamToken = invite ? teamTokenOf(invite) : undefined;
   const team = useTeamInvite(invite?.server, teamToken);
   const canSubmit = !submitting && invite !== undefined && (teamToken === undefined || team?.phase === 'ready');
@@ -150,7 +150,7 @@ export function JoinRoomDialog({
               type="button"
               className="btn btn-primary"
               onClick={() => {
-                // Undangan dibuka lagi otomatis sesudah sign-in.
+                // The invite reopens automatically after sign-in.
                 keepPendingInvite({ ...invite, ...(title ? { name: title } : {}) });
                 location.hash = CONNECTIONS_HASH;
               }}

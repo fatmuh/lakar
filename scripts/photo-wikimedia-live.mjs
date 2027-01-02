@@ -1,11 +1,11 @@
-// Verifikasi live penyedia foto Wikimedia Commons (orkestrator, bukan tes CI): lakard di 127.0.0.1:7466 (atau LAKAR_URL).
-//   /opt/node-26/bin/node scripts/photo-wikimedia-live.mjs [dir-output] [--suffix <teks>] [--delay <ms>]
-// Menjalankan ≥ 20 kueri stok umum berbahasa Inggris secara serial lewat POST /photos/search (preview true). Per kueri
-// mencetak provider, jumlah hasil, latensi, dan lisensi 3 teratas, lalu menyimpan thumbnail pertama ke dir output
-// (default: <tmpdir>/lakar-wikimedia-live). Sukses = provider 'wikimedia' dan ≥ 3 hasil. Keluar non-zero bila
-// sukses < 80 %. `--suffix` ditambahkan ke setiap kueri untuk menghindari cache hasil cari daemon (24 jam).
-// `--delay` = jeda antar kueri (default 4000 ms): API Wikimedia membatasi laju per klien (HTTP 429 + Retry-After setelah
-// ±10 pencarian beruntun, terukur 2026-11-18); skrip menghormati batas itu, bukan mengakalinya. Latensi diukur per kueri.
+// Live check of the Wikimedia Commons photo provider (for the orchestrator, not a CI test): lakard at 127.0.0.1:7466 (or LAKAR_URL).
+//   /opt/node-26/bin/node scripts/photo-wikimedia-live.mjs [output-dir] [--suffix <text>] [--delay <ms>]
+// Runs ≥ 20 common English stock queries one after another through POST /photos/search (preview true). For each query it
+// prints the provider, number of results, latency, and the top 3 licenses, then saves the first thumbnail to the output dir
+// (default: <tmpdir>/lakar-wikimedia-live). Success = provider 'wikimedia' and ≥ 3 results. Exits non-zero when
+// success < 80 %. `--suffix` is added to every query to avoid the daemon's search result cache (24 hours).
+// `--delay` = pause between queries (default 4000 ms): the Wikimedia API rate-limits per client (HTTP 429 + Retry-After after
+// ±10 searches in a row, measured 2026-11-18); this script respects that limit, it does not work around it. Latency is per query.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -60,7 +60,7 @@ async function post(path, body, session) {
 }
 
 const status = (await (await fetch(`${BASE}/status`)).json()).data;
-console.log(`info   lakard ${status.version} di ${BASE}, foto ${JSON.stringify(status.photos)}, output ${outDir}`);
+console.log(`info   lakard ${status.version} at ${BASE}, photos ${JSON.stringify(status.photos)}, output ${outDir}`);
 const sid = (await post('/sessions', { client: 'photo-wikimedia-live' })).data.sessionId;
 
 const ext = (mime) => (mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : mime === 'image/gif' ? 'gif' : 'jpg');
@@ -75,7 +75,7 @@ for (const [i, base] of QUERIES.entries()) {
   const ms = Math.round(performance.now() - t0);
   times.push(ms);
   if (!j.ok) {
-    console.log(`GAGAL  ${JSON.stringify(query)}: ${j.error.code} ${j.error.message} · ${ms} ms`);
+    console.log(`FAIL   ${JSON.stringify(query)}: ${j.error.code} ${j.error.message} · ${ms} ms`);
     continue;
   }
   const d = j.data;
@@ -90,13 +90,13 @@ for (const [i, base] of QUERIES.entries()) {
     saved = ` · ${file}`;
   }
   console.log(
-    `${success ? 'LULUS ' : 'GAGAL '} ${JSON.stringify(query)}: ${d.provider}${d.fallbackReason ? ` (${d.fallbackReason})` : ''}, ${d.results.length} hasil, ${ms} ms · ${lic}${saved}`,
+    `${success ? 'PASS  ' : 'FAIL  '} ${JSON.stringify(query)}: ${d.provider}${d.fallbackReason ? ` (${d.fallbackReason})` : ''}, ${d.results.length} results, ${ms} ms · ${lic}${saved}`,
   );
 }
 
 const sorted = [...times].sort((a, b) => a - b);
 const pct = (p) => sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)];
 const rate = ok / QUERIES.length;
-console.log(`latensi p50 ${pct(50)} ms, p95 ${pct(95)} ms`);
-console.log(`HASIL: sukses ${ok}/${QUERIES.length} (${(rate * 100).toFixed(0)} %, ambang ${MIN_SUCCESS * 100} %)`);
+console.log(`latency p50 ${pct(50)} ms, p95 ${pct(95)} ms`);
+console.log(`RESULT: ${ok}/${QUERIES.length} succeeded (${(rate * 100).toFixed(0)} %, threshold ${MIN_SUCCESS * 100} %)`);
 process.exit(rate >= MIN_SUCCESS ? 0 : 1);

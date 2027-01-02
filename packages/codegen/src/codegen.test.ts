@@ -1,7 +1,7 @@
-// Tes unit @lakar/codegen (matriks spec kode-2): murni, tanpa IO. Golden korpus + typecheck ada di tests/codegen.test.ts.
+// @lakar/codegen unit tests (kode-2 spec matrix): pure, no IO. The golden corpus + typecheck are in tests/codegen.test.ts.
 import { describe, expect, it } from 'vitest';
 import { SCHEMA_VERSION, type IconGlyph, type LakarDocument } from '@lakar/schema';
-import { buildTree, declToTailwind, generateCode, iconRefs, tailwindThemeCss, tokensCss, type CodeElement } from './index.js';
+import { declDiff, buildTree, declToTailwind, generateCode, iconRefs, tailwindThemeCss, tokensCss, type CodeElement } from './index.js';
 import { camelName, pascalName } from './names.js';
 
 type AnyNode = Record<string, unknown>;
@@ -27,7 +27,7 @@ function doc(children: AnyNode[], extra: AnyNode = {}, board: AnyNode = {}): Lak
 
 const file = (r: { files: { path: string; contents: string }[] }, path: string) => r.files.find((f) => f.path === path)!.contents;
 
-/** Elemen pohon berdasarkan id node. */
+/** Tree elements by node id. */
 function find(e: CodeElement, id: string): CodeElement | undefined {
   if (e.nodeId === id && !e.svgChild) return e;
   for (const c of e.children) {
@@ -42,10 +42,10 @@ const declsOf = (d: LakarDocument, id: string, nodeId = BOARD) => new Map(find(b
 const frame = (id: string, extra: AnyNode = {}, children: AnyNode[] = []): AnyNode => ({ type: 'frame', id, name: id, children, ...extra });
 const text = (id: string, content: string, extra: AnyNode = {}): AnyNode => ({ type: 'text', id, name: id, content, size: 16, ...extra });
 
-describe('generateCode: berkas dan target', () => {
+describe('generateCode: files and targets', () => {
   const d = doc([frame('Frame001', { name: 'Hero Card', layout: 'column', gap: 8, padding: 16, fills: [{ type: 'solid', color: { $token: 'colors.bg' } }] }, [text('Text0001', 'Hello')])]);
 
-  it('react-css: TSX + modul CSS + tokens.css; kelas frame dari css.ts', () => {
+  it('react-css: TSX + CSS module + tokens.css; frame classes from css.ts', () => {
     const r = generateCode(d, { nodeId: BOARD, target: 'react-css' });
     expect(r.files.map((f) => f.path)).toEqual(['LandingHero.tsx', 'LandingHero.module.css', 'tokens.css']);
     const tsx = file(r, 'LandingHero.tsx');
@@ -58,7 +58,7 @@ describe('generateCode: berkas dan target', () => {
     expect(r.warnings).toEqual([]);
   });
 
-  it('react-tailwind: kelas utilitas/arbitrer, theme.css, tanpa modul CSS', () => {
+  it('react-tailwind: utility/arbitrary classes, theme.css, no CSS module', () => {
     const r = generateCode(d, { nodeId: BOARD, target: 'react-tailwind' });
     expect(r.files.map((f) => f.path)).toEqual(['LandingHero.tsx', 'tokens.css', 'theme.css']);
     const tsx = file(r, 'LandingHero.tsx');
@@ -66,7 +66,7 @@ describe('generateCode: berkas dan target', () => {
     expect(tsx).not.toContain('styles.');
   });
 
-  it('componentName dan nodeId frame: akar diperlakukan sebagai anak flow kolom, absolute diabaikan', () => {
+  it('componentName and a frame nodeId: the root is treated as a column flow child, absolute is ignored', () => {
     const d2 = doc([frame('Frame001', { name: 'Card', position: 'absolute', x: 10, y: 20, width: 100, height: 50 })]);
     const r = generateCode(d2, { nodeId: 'Frame001', target: 'react-css', componentName: 'my card' });
     expect(r.files[0]!.path).toBe('MyCard.tsx');
@@ -76,7 +76,7 @@ describe('generateCode: berkas dan target', () => {
     expect(m.get('flex')).toBe('0 0 50px');
   });
 
-  it('assetBase diteruskan ke fill image di kedua target', () => {
+  it('assetBase is passed to image fills in both targets', () => {
     const sha = 'a'.repeat(64);
     const d2 = doc([frame('Img00001', { name: 'Photo', width: 10, height: 10, fills: [{ type: 'image', assetId: sha, fit: 'cover' }] })]);
     const css = generateCode(d2, { nodeId: BOARD, target: 'react-css', assetBase: './img/' });
@@ -85,14 +85,14 @@ describe('generateCode: berkas dan target', () => {
     expect(file(tw, 'LandingHero.tsx')).toContain(`style={{ background: "url(\\"./img/${sha}\\") center / cover no-repeat" }}`);
   });
 
-  it('Tailwind: nilai berkutip tunggal/`&` → prop style, bukan kelas arbitrer', () => {
+  it('Tailwind: values with single quotes/`&` → style prop, not an arbitrary class', () => {
     const d2 = doc([text('Text0001', 'Hi', { family: "O'Reilly Sans" })]);
     const tsx = file(generateCode(d2, { nodeId: BOARD, target: 'react-tailwind' }), 'LandingHero.tsx');
     expect(tsx).toContain(`style={{ fontFamily: "\\"O'Reilly Sans\\"" }}`);
     expect(tsx).not.toContain('[font-family:');
   });
 
-  it('Tailwind: nilai berisi backtick atau `$` → prop style (aman di template String.raw)', () => {
+  it('Tailwind: values containing a backtick or `$` → style prop (safe in a String.raw template)', () => {
     for (const family of ['Cash$Sans', 'Tick`Sans']) {
       const d2 = doc([text('Text0001', 'Hi', { family })]);
       for (const components of [false, true]) {
@@ -103,26 +103,26 @@ describe('generateCode: berkas dan target', () => {
     }
   });
 
-  it('peringatan token tingkat dokumen tanpa nodeId', () => {
+  it('document-level token warnings have no nodeId', () => {
     const d2 = doc([]);
     (d2.tokens as Record<string, unknown>)['colors-bg'] = { type: 'color', value: '#000000' };
     const [w] = generateCode(d2, { nodeId: BOARD, target: 'react-css' }).warnings;
     expect(w).toEqual({ code: 'token-var-collision', message: expect.stringContaining('--colors-bg') });
   });
 
-  it('deterministik: dua panggilan → byte identik', () => {
+  it('deterministic: two calls → identical bytes', () => {
     for (const target of ['react-css', 'react-tailwind'] as const) {
       expect(generateCode(d, { nodeId: BOARD, target })).toEqual(generateCode(d, { nodeId: BOARD, target }));
     }
   });
 
-  it('node tidak ada → NOT_FOUND', () => {
+  it('missing node → NOT_FOUND', () => {
     expect(() => generateCode(d, { nodeId: 'Nope0000', target: 'react-css' })).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
   });
 });
 
-describe('generateCode: tata letak sama dengan render (css.ts)', () => {
-  it('anak fill di row → flex 1 1 0px + min-width 0', () => {
+describe('generateCode: layout matches render (css.ts)', () => {
+  it('fill child in a row → flex 1 1 0px + min-width 0', () => {
     const d = doc([frame('Row00001', { layout: 'row', width: 300 }, [frame('Fill0001', { width: 'fill', height: 40 })])]);
     const m = declsOf(d, 'Fill0001');
     expect(m.get('flex')).toBe('1 1 0px');
@@ -130,22 +130,22 @@ describe('generateCode: tata letak sama dengan render (css.ts)', () => {
     expect(m.get('height')).toBe('40px');
   });
 
-  it("board height:'hug' (v8) → height auto (tinggi mengikuti isi); board bertinggi angka tetap px", () => {
-    const hug = doc([text('Text0001', 'Halo')], {}, { height: 'hug' });
+  it("board height:'hug' (v8) → height auto (height follows content); a board with numeric height stays px", () => {
+    const hug = doc([text('Text0001', 'Hello')], {}, { height: 'hug' });
     expect(declsOf(hug, BOARD).get('height')).toBe('auto');
     expect(declsOf(hug, BOARD).get('width')).toBe('400px');
-    expect(declsOf(doc([text('Text0001', 'Halo')]), BOARD).get('height')).toBe('300px');
+    expect(declsOf(doc([text('Text0001', 'Hello')]), BOARD).get('height')).toBe('300px');
     const css = file(generateCode(hug, { nodeId: BOARD, target: 'react-css' }), 'LandingHero.module.css');
     expect(css).toContain('height: auto;');
     expect(generateCode(hug, { nodeId: BOARD, target: 'react-tailwind' }).files[0]!.contents).toContain('h-[auto]');
   });
 
-  it("anak langsung board hug ber-height:'fill' = hug (flex 0 0 auto, sama dengan render); di board fixed tetap fill", () => {
-    const kids = () => [frame('Halaman', { layout: 'column', width: 'fill', height: 'fill' }, [frame('Seksi001', { height: 40 })])];
-    const inHug = declsOf(doc(kids(), {}, { height: 'hug' }), 'Halaman');
+  it("a direct child of a hug board with height:'fill' = hug (flex 0 0 auto, same as render); in a fixed board it stays fill", () => {
+    const kids = () => [frame('Wrapper', { layout: 'column', width: 'fill', height: 'fill' }, [frame('Block001', { height: 40 })])];
+    const inHug = declsOf(doc(kids(), {}, { height: 'hug' }), 'Wrapper');
     expect(inHug.get('flex')).toBe('0 0 auto');
     expect(inHug.has('min-height')).toBe(false);
-    expect(declsOf(doc(kids()), 'Halaman').get('flex')).toBe('1 1 0px');
+    expect(declsOf(doc(kids()), 'Wrapper').get('flex')).toBe('1 1 0px');
   });
 
   it('absolute hug → left/top + max-content', () => {
@@ -154,7 +154,7 @@ describe('generateCode: tata letak sama dengan render (css.ts)', () => {
     expect([...m]).toEqual(expect.arrayContaining([['position', 'absolute'], ['left', '10px'], ['top', '20px'], ['flex', '0 0 auto'], ['width', 'max-content'], ['height', 'max-content']]));
   });
 
-  it('frame wrap:true (v9) → flex-wrap: wrap di CSS dan kelas flex-wrap di Tailwind; gap sumbu silang ikut', () => {
+  it('frame wrap:true (v9) → flex-wrap: wrap in CSS and the flex-wrap class in Tailwind; the cross-axis gap follows', () => {
     const d = doc([frame('Wrap0001', { layout: 'row', wrap: true, columnGap: 8, rowGap: 12 }, [frame('Chip0001', { width: 80, height: 28 })])]);
     const m = declsOf(d, 'Wrap0001');
     expect(m.get('flex-wrap')).toBe('wrap');
@@ -167,12 +167,12 @@ describe('generateCode: tata letak sama dengan render (css.ts)', () => {
     expect(tsx).toContain('flex-wrap');
     expect(tsx).toContain('gap-y-[12px]');
     expect(tsx).toContain('gap-x-[8px]');
-    // Tanpa wrap / layout lain: tidak ada deklarasi flex-wrap.
+    // Without wrap / other layouts: no flex-wrap declaration.
     expect(declsOf(doc([frame('Nowrap01', { layout: 'row' })]), 'Nowrap01').has('flex-wrap')).toBe(false);
     expect(declsOf(doc([frame('WrapGrid', { layout: 'grid', wrap: true })]), 'WrapGrid').has('flex-wrap')).toBe(false);
   });
 
-  it('gap negatif → margin anak flow ke-2 dst., parent tanpa gap', () => {
+  it('negative gap → margin on the 2nd and later flow children, parent without gap', () => {
     const d = doc([frame('Row00001', { layout: 'row', gap: -4 }, [frame('A0000001'), frame('B0000001'), frame('C0000001')])]);
     expect(declsOf(d, 'Row00001').has('gap')).toBe(false);
     expect(declsOf(d, 'A0000001').get('margin')).toBe('0');
@@ -180,7 +180,7 @@ describe('generateCode: tata letak sama dengan render (css.ts)', () => {
     expect(declsOf(d, 'C0000001').get('margin')).toBe('0 0 0 -4px');
   });
 
-  it('teks dengan karakter khusus JSX dan baris baru → ekspresi string literal, white-space pre', () => {
+  it('text with JSX special characters and newlines → string literal expression, white-space pre', () => {
     const d = doc([text('Text0001', 'a {b} <c>\nline 2')]);
     const tsx = file(generateCode(d, { nodeId: BOARD, target: 'react-css' }), 'LandingHero.tsx');
     expect(tsx).toContain('{"a {b} <c>\\nline 2"}');
@@ -189,8 +189,8 @@ describe('generateCode: tata letak sama dengan render (css.ts)', () => {
   });
 });
 
-describe('generateCode: stroke, bentuk, ikon', () => {
-  it('stroke inside → ::after dengan border tiap sisi', () => {
+describe('generateCode: strokes, shapes, icons', () => {
+  it('inside stroke → ::after with a border per side', () => {
     const d = doc([{ type: 'rect', id: 'Rect0001', name: 'Panel', width: 50, height: 50, radius: 8, stroke: { color: '#111111', width: 2, align: 'inside' } }]);
     const css = file(generateCode(d, { nodeId: BOARD, target: 'react-css' }), 'LandingHero.module.css');
     expect(css).toContain(".panel::after {\n  content: '';\n  position: absolute;\n  inset: 0;");
@@ -200,7 +200,7 @@ describe('generateCode: stroke, bentuk, ikon', () => {
     expect(tsx).toContain('after:[border-top:2px_solid_#111111]');
   });
 
-  it('stroke token center → setengah lebar calc() di luar (box-shadow) dan dalam (::after)', () => {
+  it('center token stroke → half width with calc() outside (box-shadow) and inside (::after)', () => {
     const d = doc([{ type: 'rect', id: 'Rect0001', name: 'Panel', width: 50, height: 50, stroke: { color: '#111111', width: { $token: 'stroke.w' }, align: 'center' } }]);
     const tree = buildTree(d, { nodeId: BOARD }, []);
     const e = find(tree.root, 'Rect0001')!;
@@ -208,7 +208,7 @@ describe('generateCode: stroke, bentuk, ikon', () => {
     expect(new Map(e.after).get('border-top')).toBe('calc(var(--stroke-w) / 2) solid #111111');
   });
 
-  it('path → lapisan fill ber-mask (url di style pada Tailwind) + svg stroke dengan id deterministik', () => {
+  it('path → masked fill layer (url in style for Tailwind) + svg stroke with a deterministic id', () => {
     const d = doc([
       { type: 'path', id: 'Path0001', name: 'Logo', d: 'M0 0 L10 10', viewBox: [0, 0, 10, 10], fills: [{ type: 'solid', color: '#FF0000' }], stroke: { color: '#000000', width: 1, align: 'inside' } },
     ]);
@@ -219,7 +219,7 @@ describe('generateCode: stroke, bentuk, ikon', () => {
     expect(tsx).toContain('vectorEffect="non-scaling-stroke"');
   });
 
-  it('ikon dengan glyph → svg; tanpa glyph → kotak kosong + warning', () => {
+  it('icon with a glyph → svg; without a glyph → empty box + warning', () => {
     const icon = { type: 'icon', id: 'Icon0001', name: 'Star', lib: 'lucide', icon: 'star', size: 20, color: { $token: 'colors.text' } };
     const d = doc([icon]);
     const glyph: IconGlyph = { lib: 'lucide', icon: 'star', kind: 'stroke', viewBox: [0, 0, 24, 24], nodes: [['path', { d: 'M1 1', stroke: 'currentColor' }]] } as unknown as IconGlyph;
@@ -233,7 +233,7 @@ describe('generateCode: stroke, bentuk, ikon', () => {
     expect(without.warnings).toEqual([expect.objectContaining({ code: 'icon-glyph-missing', nodeId: 'Icon0001' })]);
   });
 
-  it('fill mesh dilewati + warning; lapisan lain tetap', () => {
+  it('mesh fill skipped + warning; other layers stay', () => {
     const d = doc([
       frame('Mesh0001', {
         width: 10,
@@ -250,8 +250,8 @@ describe('generateCode: stroke, bentuk, ikon', () => {
   });
 });
 
-describe('generateCode: instance dan mode', () => {
-  it('components:false: instance di-inline lewat expandInstances, override diterapkan', () => {
+describe('generateCode: instances and modes', () => {
+  it('components:false: instances are inlined through expandInstances, overrides applied', () => {
     const master = frame('Mast0001', { name: 'Button', component: { props: [], slots: [] } }, [text('Labl0001', 'Click')]);
     const inst = { type: 'instance', id: 'Inst0001', name: 'Buy', componentId: 'Mast0001', overrides: { Labl0001: { content: 'Buy now' } } };
     const d = doc([master, inst]);
@@ -261,7 +261,7 @@ describe('generateCode: instance dan mode', () => {
     expect(declsOf(d, 'Inst0001/Labl0001').get('font-size')).toBe('16px');
   });
 
-  it('themeMode non-default → data-theme di akar; tokens.css punya :root dan [data-theme]', () => {
+  it('non-default themeMode → data-theme on the root; tokens.css has :root and [data-theme]', () => {
     const d = doc([], {}, { themeMode: 'dark' });
     const r = generateCode(d, { nodeId: BOARD, target: 'react-css' });
     expect(file(r, 'LandingHero.tsx')).toContain('<div className={styles.landingHero} data-theme="dark" />');
@@ -273,8 +273,8 @@ describe('generateCode: instance dan mode', () => {
   });
 });
 
-describe('tokensCss dan tailwindThemeCss', () => {
-  it('nilai per tipe dan mode default = mode pertama', () => {
+describe('tokensCss and tailwindThemeCss', () => {
+  it('value per type and default mode = first mode', () => {
     const css = tokensCss({
       tokenModes: ['dark', 'light'],
       tokens: {
@@ -288,7 +288,7 @@ describe('tokensCss dan tailwindThemeCss', () => {
     expect(tokensCss({})).toBe(':root {}\n');
   });
 
-  it('tema Tailwind: namespace per tipe, bentrok atau sama dengan variabel token (siklik) → nama penuh', () => {
+  it('Tailwind theme: namespace per type, clashing with or equal to the token variable (cyclic) → full name', () => {
     const css = tailwindThemeCss({
       tokens: {
         'colors.primary': { type: 'color', value: '#000000' },
@@ -303,14 +303,14 @@ describe('tokensCss dan tailwindThemeCss', () => {
     );
   });
 
-  it('variabel CSS bentrok → warning token-var-collision', () => {
+  it('CSS variable clash → warning token-var-collision', () => {
     const d = doc([]);
     (d.tokens as Record<string, unknown>)['colors-bg'] = { type: 'color', value: '#000000' };
     expect(generateCode(d, { nodeId: BOARD, target: 'react-css' }).warnings).toEqual([expect.objectContaining({ code: 'token-var-collision' })]);
   });
 });
 
-describe('declToTailwind dan nama', () => {
+describe('declToTailwind and names', () => {
   it.each([
     ['display', 'flex', 'flex'],
     ['width', '120px', 'w-[120px]'],
@@ -353,7 +353,7 @@ describe('breakpoint v19: media query react-css', () => {
     return d;
   };
 
-  it('react-css inline: aturan max-width wider→narrower, override cascade ikut di narrow, teks membuat warning', () => {
+  it('react-css inline: max-width rules wider→narrower, cascading overrides carry into narrow, text produces a warning', () => {
     const r = generateCode(responsiveDoc(), { nodeId: BOARD, target: 'react-css', components: false });
     const css = file(r, 'LandingHero.module.css');
     expect(css).toContain('@media (max-width: 768px)');
@@ -365,7 +365,7 @@ describe('breakpoint v19: media query react-css', () => {
     expect(r.warnings).toContainEqual(expect.objectContaining({ code: 'breakpoint-text-override', nodeId: 'Bp390001/Text0001' }));
   });
 
-  it('iconRefs menyertakan ikon yang hanya muncul lewat override breakpoint', () => {
+  it('iconRefs includes icons that only appear through breakpoint overrides', () => {
     const d = doc([{ type: 'icon', id: 'Icon0001', name: 'Star', lib: 'lucide', icon: 'star', size: 20 }]);
     d.pages[0]!.children.push({ type: 'board', id: 'Bp390001', name: 'Phone', x: 500, y: 0, width: 390, height: 300, screen: 'landing', children: [], breakpoint: { baseId: BOARD, overrides: { Icon0001: { icon: 'heart' } } } } as never);
     expect(iconRefs(d, { nodeId: BOARD, components: false })).toEqual([
@@ -378,7 +378,7 @@ describe('breakpoint v19: media query react-css', () => {
     ]);
   });
 
-  it('tanpa perubahan deklarasi tidak ada media kosong; target tailwind/komponen mendapat warning parsial jujur', () => {
+  it('without declaration changes there is no empty media query; the tailwind/component targets get an honest partial warning', () => {
     const plain = doc(baseChildren);
     plain.pages[0]!.children.push({ type: 'board', id: 'Bp390001', name: 'Phone', x: 500, y: 0, width: 390, height: 300, screen: 'landing', children: [], breakpoint: { baseId: BOARD } } as never);
     const cssOut = file(generateCode(plain, { nodeId: BOARD, target: 'react-css', components: false }), 'LandingHero.module.css');
@@ -389,5 +389,13 @@ describe('breakpoint v19: media query react-css', () => {
     const comps = generateCode(responsiveDoc(), { nodeId: BOARD, target: 'react-css' });
     expect(file(comps, 'LandingHero.module.css')).toContain('@media (max-width: 390px)');
     expect(comps.warnings).toContainEqual(expect.objectContaining({ code: 'breakpoint-text-override', nodeId: 'Bp390001/Text0001' }));
+  });
+});
+
+describe('breakpoints', () => {
+  it('a new gradient on text keeps its clipping, because the shorthand resets it', () => {
+    const paint = (background: string) => [['background', background], ['-webkit-background-clip', 'text'], ['background-clip', 'text'], ['color', 'transparent']] as [string, string][];
+    expect(declDiff(paint('red'), paint('blue'))).toEqual(paint('blue').slice(0, 3));
+    expect(declDiff(paint('red'), paint('red'))).toEqual([]);
   });
 });

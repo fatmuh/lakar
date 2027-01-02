@@ -1,7 +1,11 @@
 /// <reference lib="dom" />
-// Kompilasi model animasi bertipe (v17) menjadi CSS murni. Nilai keyframes tidak pernah berupa CSS mentah;
-// properti individual translate/rotate/scale dipakai agar transform statis Lakar tetap utuh.
-import type { AnyNode, KeyframeStep, KeyframesDef, LayerAnimation } from '@lakar/schema';
+// Compiles the typed animation model (v17) into pure CSS. Keyframe values are never raw CSS;
+// the individual translate/rotate/scale properties are used so Lakar's static transform stays intact.
+import type { AnyNode, KeyframeProps, KeyframeStep, KeyframesDef, LayerAnimation } from '@lakar/schema';
+import { frameLayout, type CssDecl, type ParentLayout } from './css.js';
+import { contextFree, freeDecls, motionNeeds, MOTION_PARTS, NodeMotion, originCss, PART_ATTR, type CssStep, type MotionNeeds, type MotionPart } from './animation-css.js';
+import { matrix16, sampleProp } from './animation-values.js';
+import type { MotionSpec } from './motion-driver.js';
 
 export type AnimationCompileMode = 'canvas' | 'present' | 'static' | 'measure';
 export type PresetDef = { steps: readonly KeyframeStep[]; durationMs?: number; perspective?: number };
@@ -18,42 +22,73 @@ export type ResolvedAnimation = {
   trigger: NonNullable<LayerAnimation['trigger']>;
   posterTimeMs?: number;
   perspective?: number;
+  // --- v26 ---
+  composition: 'replace' | 'add';
+  /** Hover with a CSS transition to the last step and back; never an entry in `animation-name`. */
+  revert: boolean;
+  /** Hover source: the n-th ancestor (0 = the layer itself). */
+  hoverUp: number;
+  scroll?: { source: 'view' | 'page'; range: readonly [number, number]; smoothMs: number };
+  pointer?: { axis: 'x' | 'y'; area: 'self' | 'board'; smoothMs: number };
+  origin?: NonNullable<LayerAnimation['origin']>;
 };
 
+/** Scroll and pointer animations have no clock: they are paused animations of this length, positioned by progress. */
+export const PROGRESS_DURATION_MS = 1000;
+/** Progress shown when nothing drives the animation (editing, PNG, no script). */
+const REST_PROGRESS = { scroll: 1, pointer: 0.5 } as const;
+const isProgress = (a: Pick<ResolvedAnimation, 'trigger'>): a is { trigger: 'scroll' | 'pointer' } => a.trigger === 'scroll' || a.trigger === 'pointer';
+
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-const ident = (s: string) => {
+const hash = (s: string) => {
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
-  return `lk-${s.replace(/[^A-Za-z0-9_-]/g, '-')}-${h.toString(36)}`;
+  return h.toString(36);
 };
+const ident = (s: string) => `lk-${s.replace(/[^A-Za-z0-9_-]/g, '-')}-${hash(s)}`;
 const cssName = (keyframesName: string) => {
   const raw = keyframesName.startsWith('preset-') ? `lakar-${keyframesName}` : `lakar-kf-${keyframesName}`;
   return raw.replace(/[^A-Za-z0-9_-]/g, '-');
 };
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 
-/** Satukan definisi custom/preset dengan default v17. Keyframes custom menang atas nama yang sama. */
+/** Merge custom/preset definitions with the v17 defaults. Custom keyframes win over the same name. */
 export function resolveAnimation(a: LayerAnimation, keyframes: Readonly<Record<string, KeyframesDef>> | undefined, presets: PresetTable): ResolvedAnimation | undefined {
   const preset = a.presetId ? presets[a.presetId] : undefined;
   const custom = a.keyframesRef ? keyframes?.[a.keyframesRef] : undefined;
   const def = custom ?? preset;
   if (!def || !def.steps.length) return undefined;
+  const trigger = a.trigger ?? 'load';
+  const progress = trigger === 'scroll' || trigger === 'pointer';
+  const scroll = a.scroll ?? {};
+  const source = scroll.source ?? 'view';
   return {
     keyframesName: a.keyframesRef ?? `preset-${a.presetId}`,
     steps: def.steps,
-    durationMs: a.durationMs ?? preset?.durationMs ?? 600,
-    delayMs: a.delayMs ?? 0,
-    easing: a.easing ?? 'easeOut',
-    iterations: a.iterations ?? 1,
+    durationMs: progress ? PROGRESS_DURATION_MS : (a.durationMs ?? preset?.durationMs ?? 600),
+    delayMs: progress ? 0 : (a.delayMs ?? 0),
+    // Progress follows the hand that drives it, so it stays even unless an easing is asked for.
+    easing: a.easing ?? (progress ? 'linear' : 'easeOut'),
+    iterations: progress ? 1 : (a.iterations ?? 1),
     direction: a.direction ?? 'normal',
-    fillMode: a.fillMode ?? 'both',
-    trigger: a.trigger ?? 'load',
+    fillMode: progress ? 'both' : (a.fillMode ?? 'both'),
+    trigger,
     ...(a.posterTimeMs !== undefined ? { posterTimeMs: a.posterTimeMs } : {}),
     ...(a.perspective !== undefined ? { perspective: a.perspective } : finite(preset?.perspective) ? { perspective: preset.perspective } : {}),
+    composition: a.composition ?? 'replace',
+    revert: trigger === 'hover' && a.revert === true,
+    hoverUp: trigger === 'hover' ? (a.hoverUp ?? 0) : 0,
+    ...(trigger === 'scroll' ? { scroll: { source, range: scroll.range ?? (source === 'page' ? DEFAULT_PAGE_RANGE : DEFAULT_VIEW_RANGE), smoothMs: scroll.smoothMs ?? 0 } } : {}),
+    ...(trigger === 'pointer' && a.pointer ? { pointer: { axis: a.pointer.axis, area: a.pointer.area ?? 'self', smoothMs: a.pointer.smoothMs ?? 0 } } : {}),
+    ...(a.origin ? { origin: a.origin } : {}),
   };
 }
 
-/** Waktu poster: eksplisit > akhir animasi finite > akhir loop pertama infinite. */
+/** Whole trip across the screen / the first screenful of a page. */
+export const DEFAULT_VIEW_RANGE: readonly [number, number] = [0, 1];
+export const DEFAULT_PAGE_RANGE: readonly [number, number] = [0, 800];
+
+/** Poster time: explicit > end of the finite animations > end of the first infinite loop. */
 export function animationPosterTime(a: Pick<ResolvedAnimation, 'delayMs' | 'durationMs' | 'iterations' | 'posterTimeMs'>): number {
   if (finite(a.posterTimeMs)) return a.posterTimeMs;
   const n = a.iterations === 'infinite' ? 1 : Math.max(1, a.iterations);
@@ -77,152 +112,302 @@ function easingCss(e: ResolvedAnimation['easing']): string {
   return `steps(${e.steps}${e.position ? `,jump-${e.position}` : ''})`;
 }
 
-function rotateCss(v: number | { x: number; y: number; z: number; angle: number }): string {
-  return typeof v === 'number' ? `${v}deg` : `${v.x} ${v.y} ${v.z} ${v.angle}deg`;
-}
-function stepPropsCss(props: KeyframeStep['props']): string[] {
-  const out: string[] = [];
-  if (finite(props.opacity)) out.push(`opacity:${props.opacity}`);
-  if (props.translate !== undefined) out.push(`translate:${props.translate[0]}px ${props.translate[1]}px`);
-  if (props.rotate !== undefined) out.push(`rotate:${rotateCss(props.rotate)}`);
-  if (props.scale !== undefined) {
-    const v = Array.isArray(props.scale) ? props.scale : [props.scale, props.scale];
-    out.push(`scale:${v[0]} ${v[1]}`);
-  }
-  return out;
-}
-
-const walk = function* (n: AnyNode): Generator<AnyNode> {
-  yield n;
-  for (const c of ('children' in n ? n.children : []) ?? []) yield* walk(c as AnyNode);
-};
-
 export type AnimationCompileOptions = {
   keyframes?: Readonly<Record<string, KeyframesDef>> | undefined;
   presets: PresetTable;
   mode: AnimationCompileMode;
-  /** Seek global mode static; tanpa nilai ini tiap animasi memakai posterTime-nya sendiri. */
+  /** Global seek for static mode; without it every animation uses its own posterTime. */
   timeMs?: number;
-  /** Editor mem-pause trigger prototype; Present menjalankannya. */
+  /** The editor pauses prototype triggers; Present runs them. */
   prototype?: boolean;
+  /** Code export: the inner part of a box stroke is `::after`, not an element. */
+  strokeAfter?: boolean;
+  /** Code export: also write native scroll timelines for scroll animations that do not need smoothing. */
+  scrollTimelines?: boolean;
+  /**
+   * With `prefers-reduced-motion`, hold every timed animation on its poster pose instead of its first frame. Always on
+   * for boards that use v26 motion; released documents keep their exact CSS unless the caller asks.
+   */
+  posterWhenReduced?: boolean;
 };
 
 export type AnimationIndexEntry = { nodeId: string; animation: ResolvedAnimation; hash: string; order: number };
+export type AnimationWarning = { nodeId: string; message: string };
 export type CompiledAnimations = {
   css: string;
   entries: AnimationIndexEntry[];
   nodes: Readonly<Record<string, readonly ResolvedAnimation[]>>;
+  /** Animations that were dropped or changed because the layer cannot show them. */
+  warnings: AnimationWarning[];
 };
 
-/** Kompilasi satu board. Mode `measure` sengaja kosong agar geometri check/layout tetap geometri dasar. */
+type Visit = { node: AnyNode; layout: ParentLayout; scrollY: number; ancestors: readonly string[] };
+function* visit(n: AnyNode, layout: ParentLayout = 'none', scrollY = 0, ancestors: readonly string[] = []): Generator<Visit> {
+  yield { node: n, layout, scrollY, ancestors };
+  const children = ('children' in n ? n.children : []) ?? [];
+  if (!children.length) return;
+  const own: ParentLayout = n.type === 'board' ? 'column' : frameLayout(n as never);
+  const y = (n as { scrollY?: unknown }).scrollY;
+  for (const c of children) yield* visit(c as AnyNode, own, finite(y) ? y : 0, [n.id, ...ancestors]);
+}
+
+/** Whether an animation list needs anything released documents could not express. */
+const isV26 = (list: readonly ResolvedAnimation[]): boolean =>
+  list.some((a) => a.revert || a.hoverUp > 0 || isProgress(a) || a.composition === 'add' || a.origin !== undefined || !contextFree(a.steps) || a.steps.some((s) => s.easing !== undefined));
+
+const sameId = (id: string) => `[data-lakar-id="${esc(id)}"]`;
+const important = (decls: readonly CssDecl[]) => decls.map(([p, v]) => `${p}:${v}!important`).join(';');
+const plainDecls = (decls: readonly CssDecl[]) => decls.map(([p, v]) => `${p}:${v}`).join(';');
+
+/** What the renderer and the code export must prepare on `node` (see `MotionNeeds`). */
+export function animationNeeds(node: AnyNode, keyframes: Readonly<Record<string, KeyframesDef>> | undefined, presets: PresetTable): MotionNeeds | undefined {
+  const list = (node.animations ?? []).flatMap((a) => resolveAnimation(a, keyframes, presets) ?? []);
+  return list.length ? motionNeeds(node, list) : undefined;
+}
+
+/** Keyframes offset in percent. Released keyframes keep their exact digits (`0.07 * 100`). */
+const keyframesCss = (name: string, steps: readonly CssStep[]) =>
+  `@keyframes ${name}{${steps.map((s) => `${s.offset * 100}%{${[plainDecls(s.decls), ...(s.easing !== undefined ? [`animation-timing-function:${easingCss(s.easing)}`] : [])].filter(Boolean).join(';')}}`).join('')}}`;
+
+/** Props the animation ends on, when it ends on a keyframe. */
+function finalProps(a: ResolvedAnimation): KeyframeProps | undefined {
+  if (a.iterations === 'infinite' || !Number.isInteger(a.iterations)) return undefined;
+  const last = a.iterations - 1;
+  const back = a.direction === 'reverse' || (a.direction === 'alternate' && last % 2 === 1) || (a.direction === 'alternate-reverse' && last % 2 === 0);
+  return a.steps.find((s) => s.offset === (back ? 0 : 1))?.props;
+}
+
+/** Compile one board. `measure` mode is empty on purpose so check/layout geometry stays the base geometry. */
 export function compileAnimationCss(board: AnyNode, opts: AnimationCompileOptions): CompiledAnimations {
-  if (opts.mode === 'measure') return { css: '', entries: [], nodes: {} };
+  if (opts.mode === 'measure') return { css: '', entries: [], nodes: {}, warnings: [] };
   const nodes: Record<string, ResolvedAnimation[]> = {};
   const entries: AnimationIndexEntry[] = [];
-  const used = new Map<string, readonly KeyframeStep[]>();
-  for (const n of walk(board)) {
+  const warnings: AnimationWarning[] = [];
+  /** Keyframes rule per CSS name, with the document name it came from (rules are sorted by that). */
+  const rules = new Map<string, { from: string; css: string }>();
+  const chunks: string[] = [];
+  const reduced: string[] = [];
+  const timelines: string[] = [];
+  const live = opts.mode === 'canvas' || opts.mode === 'present';
+  let v26 = false;
+
+  for (const { node, layout, scrollY, ancestors } of visit(board)) {
     const list: ResolvedAnimation[] = [];
-    for (const a of n.animations ?? []) {
+    const own: AnimationIndexEntry[] = [];
+    for (const a of node.animations ?? []) {
       const r = resolveAnimation(a, opts.keyframes, opts.presets);
       if (!r) continue;
-      const order = list.length;
-      const hash = `${ident(n.id)}-${order}`;
+      const e = { nodeId: node.id, animation: r, hash: `${ident(node.id)}-${list.length}`, order: list.length };
       list.push(r);
-      entries.push({ nodeId: n.id, animation: r, hash, order });
-      used.set(r.keyframesName, r.steps);
+      own.push(e);
+      entries.push(e);
     }
-    if (list.length) nodes[n.id] = list;
-  }
-  if (!entries.length) return { css: '', entries: [], nodes };
-  const chunks: string[] = [];
-  for (const [name, steps] of [...used.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-    chunks.push(`@keyframes ${cssName(name)}{${steps.map((s: KeyframeStep) => `${s.offset * 100}%{${stepPropsCss(s.props).join(';')}}`).join('')}}`);
-  }
-  const byNode = new Map<string, AnimationIndexEntry[]>();
-  for (const e of entries) byNode.set(e.nodeId, [...(byNode.get(e.nodeId) ?? []), e]);
-  for (const [nodeId, list] of byNode) {
-    const sel = `[data-lakar-id="${esc(nodeId)}"]`;
-    const prop = (f: (a: ResolvedAnimation, e: AnimationIndexEntry) => string) => list.map((e) => f(e.animation, e)).join(',');
-    const delay = (a: ResolvedAnimation) => {
-      const seek = opts.mode === 'static' ? (opts.timeMs ?? animationPosterTime(a)) : 0;
-      return `${opts.mode === 'static' ? a.delayMs - seek : a.delayMs}ms`;
+    if (!list.length) continue;
+    nodes[node.id] = list;
+    const fresh = isV26(list);
+    v26 ||= fresh;
+    const motion = fresh ? new NodeMotion({ node, layout, scrollY, perspective: list.find((a) => a.perspective !== undefined)?.perspective }, list) : undefined;
+    if (motion) for (const message of motion.warnings) warnings.push({ nodeId: node.id, message });
+    const sel = sameId(node.id);
+    const partSel = (part: MotionPart, base = sel): string => {
+      if (part === 'self') return base;
+      if (part === 'stroke' && motion?.kind === 'box') return opts.strokeAfter ? `${base}::after` : `${base}>[${PART_ATTR}="stroke"]`;
+      return part === 'stroke' ? `${base}>svg>[${PART_ATTR}="stroke"]` : `${base}>[${PART_ATTR}="fill"]`;
     };
-    const rules: string[] = [];
-    for (const e of list) rules.push(`--${e.hash}:${playState(e.animation, opts)}`);
-    rules.push(`animation-name:${prop((a) => cssName(a.keyframesName))}`);
-    rules.push(`animation-duration:${prop((a) => `${a.durationMs}ms`)}`);
-    rules.push(`animation-delay:${prop(delay)}`);
-    rules.push(`animation-timing-function:${prop((a) => easingCss(a.easing))}`);
-    rules.push(`animation-iteration-count:${prop((a) => (a.iterations === 'infinite' ? 'infinite' : String(a.iterations)))}`);
-    rules.push(`animation-direction:${prop((a) => a.direction)}`);
-    rules.push(`animation-fill-mode:${prop((a) => a.fillMode)}`);
-    rules.push(`animation-play-state:${list.map((e) => `var(--${e.hash})`).join(',')}`);
-    chunks.push(`${sel}{${rules.join(';')}}`);
-    for (const e of list) {
-      if (e.animation.trigger === 'hover') chunks.push(`${sel}:hover{--${e.hash}:running}`);
-      if (e.animation.trigger === 'inView') chunks.push(`${sel}[data-lakar-inview]{--${e.hash}:running}`);
+    /** Hover source of an entry: its own element, or `<ancestor>:hover <element>`. Past the tree → the topmost one. */
+    const hovered = (a: ResolvedAnimation): string => {
+      const up = a.hoverUp > 0 ? ancestors[Math.min(a.hoverUp, ancestors.length) - 1] : undefined;
+      return up === undefined || up === node.id ? `${sel}:hover` : `${sameId(up)}:hover ${sel}`;
+    };
+
+    const timed = own.filter((e) => !e.animation.revert);
+    const reverts = own.filter((e) => e.animation.revert);
+
+    // Hover states that come back: a rest rule with the transition, and the last step as the hover rule.
+    const setup: CssDecl[] = [...(motion?.setup ?? [])];
+    const origin = list.find((a) => a.origin)?.origin;
+    const transitions: Partial<Record<MotionPart, Map<string, string>>> = {};
+    const rest: Partial<Record<MotionPart, CssDecl[]>> = {};
+    const hover: string[] = [];
+    if (motion) {
+      for (const e of reverts) {
+        const a = e.animation;
+        const last = a.steps.at(-1)!;
+        const first = a.steps[0]!;
+        const state = motion.state(last.props);
+        const base = motion.rest(last.props, last.props.trim && first.offset === 0 && first !== last ? first.props.trim : undefined);
+        for (const part of MOTION_PARTS) {
+          const decls = state[part];
+          if (!decls?.length) continue;
+          const t = (transitions[part] ??= new Map());
+          for (const [p] of decls) t.set(p, `${p} ${a.durationMs}ms ${easingCss(a.easing)} ${a.delayMs}ms`);
+          hover.push(`${partSel(part, hovered(a))}{${important(decls)}}`);
+          // The renderer writes a static filter inline, which beats a plain rule. `!important` would also beat a running
+          // animation, so a layer that animates its filter as well keeps the inline value.
+          const inline = (p: string) => p === 'filter' && !timed.some((t) => motion.keyframes(t.animation)[part]?.some((s) => s.decls.some(([q]) => q === p)));
+          for (const [p, v] of base[part] ?? []) if (motion.needsRest(p, v)) (rest[part] ??= []).push([p, inline(p) ? `${v}!important` : v]);
+        }
+      }
     }
-    if (opts.mode === 'static') chunks.push(`${sel}{animation-play-state:paused}`);
+
+    /** Names of the CSS animations of each timed entry, per part. */
+    const taken = new Set<string>();
+    /** Two animations of one layer never share a name, so the script can tell them apart. Released CSS keeps its names. */
+    const unique = (part: MotionPart, name: string): string => {
+      let out = name;
+      if (motion) for (let i = 2; taken.has(`${part} ${out}`); i++) out = `${name}-n${i}`;
+      taken.add(`${part} ${out}`);
+      return out;
+    };
+    const names = timed.map((e): Partial<Record<MotionPart, string>> => {
+      const a = e.animation;
+      const shared = cssName(a.keyframesName);
+      if (!motion || contextFree(a.steps)) {
+        const name = unique('self', shared);
+        rules.set(name, { from: a.keyframesName, css: keyframesCss(name, a.steps.map((s) => ({ offset: s.offset, easing: s.easing, decls: freeDecls(s.props) }))) });
+        return { self: name };
+      }
+      const out: Partial<Record<MotionPart, string>> = {};
+      for (const [part, steps] of Object.entries(motion.keyframes(a)) as [MotionPart, CssStep[]][]) {
+        // The steps carry values of this node, so nodes share a rule only when the result is the same.
+        const name = unique(part, `${shared}-${hash(JSON.stringify(steps))}`);
+        rules.set(name, { from: a.keyframesName, css: keyframesCss(name, steps) });
+        out[part] = name;
+      }
+      return out;
+    });
+
+    if (timed.length) {
+      const prop = (f: (a: ResolvedAnimation, e: AnimationIndexEntry, i: number) => string) => timed.map((e, i) => f(e.animation, e, i)).join(',');
+      const seek = (a: ResolvedAnimation) => a.delayMs - (opts.timeMs ?? animationPosterTime(a));
+      const delay = (a: ResolvedAnimation) => `${isProgress(a) ? -REST_PROGRESS[a.trigger] * PROGRESS_DURATION_MS : opts.mode === 'static' ? seek(a) : a.delayMs}ms`;
+      const revertProps = new Set(Object.values(transitions).flatMap((m) => [...m.keys()]));
+      // A finished animation that keeps filling holds its property, and a property held by an animation never
+      // transitions. Letting go is invisible when the animation ends on the layer's own values.
+      const fillMode = (a: ResolvedAnimation, i: number) => {
+        if (!revertProps.size || (a.fillMode !== 'both' && a.fillMode !== 'forwards') || opts.mode === 'static' || isProgress(a) || a.trigger === 'hover') return a.fillMode;
+        const end = finalProps(a);
+        if (!end || !motion!.isRest(end) || !names[i]) return a.fillMode;
+        return a.fillMode === 'both' ? 'backwards' : 'none';
+      };
+      const shared: string[] = [];
+      shared.push(`animation-duration:${prop((a) => `${a.durationMs}ms`)}`);
+      shared.push(`animation-delay:${prop(delay)}`);
+      shared.push(`animation-timing-function:${prop((a) => easingCss(a.easing))}`);
+      shared.push(`animation-iteration-count:${prop((a) => (a.iterations === 'infinite' ? 'infinite' : String(a.iterations)))}`);
+      shared.push(`animation-direction:${prop((a) => a.direction)}`);
+      shared.push(`animation-fill-mode:${prop((a, _e, i) => fillMode(a, i))}`);
+      shared.push(`animation-play-state:${timed.map((e) => `var(--${e.hash})`).join(',')}`);
+      if (timed.some((e) => e.animation.composition === 'add')) shared.push(`animation-composition:${prop((a) => a.composition)}`);
+      const parts = MOTION_PARTS.filter((p) => p === 'self' || names.some((n) => n[p]));
+      for (const part of parts) {
+        const head = part === 'self' ? timed.map((e) => `--${e.hash}:${playState(e.animation, opts)}`) : [];
+        // Every part lists every animation (`none` where it has no keyframes), so an index means the same everywhere.
+        chunks.push(`${partSel(part)}{${[...head, `animation-name:${names.map((n) => n[part] ?? 'none').join(',')}`, ...shared].join(';')}}`);
+      }
+      for (const e of timed) {
+        if (e.animation.trigger === 'hover') chunks.push(`${hovered(e.animation)}{--${e.hash}:running}`);
+        if (e.animation.trigger === 'inView') chunks.push(`${sel}[data-lakar-inview]{--${e.hash}:running}`);
+      }
+      if (opts.mode === 'static') for (const part of parts) chunks.push(`${partSel(part)}{animation-play-state:paused}`);
+      if (live) {
+        const poster = (a: ResolvedAnimation) => `${a.delayMs - animationPosterTime(a)}ms`;
+        // A hover animation waits on its first frame and jumps to its poster pose while hovered.
+        const held = prop((a, e) => (isProgress(a) ? delay(a) : a.trigger === 'hover' ? `var(--${e.hash}-at,${delay(a)})` : poster(a)));
+        reduced.push(`${parts.map((p) => partSel(p)).join(',')}{animation-delay:${held}!important}`);
+        for (const e of timed) if (e.animation.trigger === 'hover') reduced.push(`${hovered(e.animation)}{--${e.hash}-at:${poster(e.animation)}}`);
+      }
+      const scrolled = opts.scrollTimelines ? timed.filter((e) => e.animation.scroll && !e.animation.scroll.smoothMs) : [];
+      if (scrolled.length) timelines.push(...scrollTimelineCss(timed, parts.map((p) => partSel(p)), sel));
+    }
+
+    if (motion) {
+      if (origin) setup.push(['transform-origin', `${originCss(origin)}!important`]);
+      for (const part of MOTION_PARTS) {
+        const t = opts.mode === 'static' ? undefined : transitions[part];
+        const decls: CssDecl[] = [...(part === 'self' ? setup : []), ...(rest[part] ?? []), ...(t ? [['transition', [...t.values()].join(',')] as CssDecl] : [])];
+        if (decls.length) chunks.push(`${partSel(part)}{${plainDecls(decls)}}`);
+      }
+      if (opts.mode !== 'static') chunks.push(...hover);
+    }
   }
-  if (opts.mode === 'canvas' || opts.mode === 'present') {
-    chunks.push('@media (prefers-reduced-motion:reduce){[data-lakar-id]{animation-play-state:paused!important}}');
+  if (!entries.length) return { css: '', entries: [], nodes, warnings };
+  const keyframes = [...rules.values()].sort((a, b) => a.from.localeCompare(b.from)).map((r) => r.css);
+  if (timelines.length) chunks.push(`@supports (animation-timeline:view()){@media (prefers-reduced-motion:no-preference){${timelines.join('')}}}`);
+  if (live) {
+    const paused = v26 ? `[data-lakar-id],[${PART_ATTR}],[data-lakar-id]::after` : '[data-lakar-id]';
+    const still = v26 ? `${paused}{transition:none!important}` : '';
+    const poster = v26 || opts.posterWhenReduced ? reduced.join('') : '';
+    chunks.push(`@media (prefers-reduced-motion:reduce){${paused}{animation-play-state:paused!important}${still}${poster}}`);
   }
-  return { css: chunks.join('\n'), entries, nodes };
+  return { css: [...keyframes, ...chunks].join('\n'), entries, nodes, warnings };
 }
+
+/** Native scroll timelines: the same animations, driven by the browser instead of sitting at their rest progress. */
+function scrollTimelineCss(timed: readonly AnimationIndexEntry[], selectors: readonly string[], sel: string): string[] {
+  const view = `--${timed[0]!.hash}-view`;
+  const native = (e: AnimationIndexEntry) => (e.animation.scroll && !e.animation.scroll.smoothMs ? e.animation.scroll : undefined);
+  const each = (f: (s: NonNullable<ResolvedAnimation['scroll']>, a: ResolvedAnimation) => string, other: (a: ResolvedAnimation, e: AnimationIndexEntry) => string) =>
+    timed.map((e) => (native(e) ? f(native(e)!, e.animation) : other(e.animation, e))).join(',');
+  const pos = (s: NonNullable<ResolvedAnimation['scroll']>, v: number) => (s.source === 'page' ? `${v}px` : `cover ${+(v * 100).toFixed(3)}%`);
+  const flip: Record<ResolvedAnimation['direction'], ResolvedAnimation['direction']> = { normal: 'reverse', reverse: 'normal', alternate: 'reverse', 'alternate-reverse': 'normal' };
+  const decls = [
+    `animation-duration:${each(() => 'auto', (a) => `${a.durationMs}ms`)}`,
+    `animation-delay:${each(() => '0ms', (a) => `${isProgress(a) ? -REST_PROGRESS[a.trigger] * PROGRESS_DURATION_MS : a.delayMs}ms`)}`,
+    `animation-direction:${each((s, a) => (s.range[0] > s.range[1] ? flip[a.direction] : a.direction), (a) => a.direction)}`,
+    `animation-play-state:${each(() => 'running', (_a, e) => `var(--${e.hash})`)}`,
+    `animation-timeline:${each((s) => (s.source === 'page' ? 'scroll(root block)' : view), () => 'auto')}`,
+    `animation-range:${each((s) => `${pos(s, Math.min(...s.range))} ${pos(s, Math.max(...s.range))}`, () => 'normal')}`,
+  ];
+  const named = timed.some((e) => native(e)?.source === 'view') ? [`${sel}{view-timeline:${view} block}`] : [];
+  return [...named, `${selectors.join(',')}{${decls.join(';')}}`];
+}
+
+/**
+ * The animations a script has to drive (scroll, pointer, and `inView`), for `startMotion`. `i` is the position in the
+ * compiled `animation-name` list. `native` leaves out scroll animations the exported CSS already runs by itself.
+ */
+export function motionSpecs(board: AnyNode, keyframes: Readonly<Record<string, KeyframesDef>> | undefined, presets: PresetTable, opts: { inView?: boolean; native?: boolean } = {}): MotionSpec[] {
+  const out: MotionSpec[] = [];
+  for (const { node } of visit(board)) {
+    let i = -1;
+    let seen = false;
+    for (const a of node.animations ?? []) {
+      const r = resolveAnimation(a, keyframes, presets);
+      if (!r || r.revert) continue;
+      i++;
+      if (r.scroll) {
+        if (!opts.native || r.scroll.smoothMs) out.push({ id: node.id, i, type: 'scroll', source: r.scroll.source, range: [r.scroll.range[0], r.scroll.range[1]], smooth: r.scroll.smoothMs });
+        else if (r.scroll) out.push({ id: node.id, i, type: 'scroll', source: r.scroll.source, range: [r.scroll.range[0], r.scroll.range[1]], smooth: 0, fallback: true });
+      } else if (r.pointer) out.push({ id: node.id, i, type: 'pointer', axis: r.pointer.axis, area: r.pointer.area, smooth: r.pointer.smoothMs });
+      else if (r.trigger === 'inView' && opts.inView && !seen) {
+        seen = true;
+        out.push({ id: node.id, i, type: 'inView' });
+      }
+    }
+  }
+  return out;
+}
+
+/** Whether a board uses anything that released exports could not express (see `isV26`). */
+export const usesRichMotion = (board: AnyNode, keyframes: Readonly<Record<string, KeyframesDef>> | undefined, presets: PresetTable): boolean => {
+  for (const { node } of visit(board)) if (isV26((node.animations ?? []).flatMap((a) => resolveAnimation(a, keyframes, presets) ?? []))) return true;
+  return false;
+};
 
 function playState(a: ResolvedAnimation, opts: AnimationCompileOptions): string {
   if (opts.mode === 'static') return 'running';
-  if (a.trigger === 'hover' || a.trigger === 'inView') return 'paused';
+  if (a.trigger === 'hover' || a.trigger === 'inView' || isProgress(a)) return 'paused';
   if (a.trigger === 'prototype') return opts.mode === 'present' || opts.prototype ? 'running' : 'paused';
   return 'running';
 }
 
 // ---------------------------------------------------------------------------
-// Evaluasi poster untuk SVG/export terbatas (bukan interpreter CSS lengkap, tetapi memodelkan timing/fill/direction).
+// Poster evaluation for SVG and limited export (not a full CSS interpreter, but it models timing/fill/direction).
 // ---------------------------------------------------------------------------
 
-type Pose = { opacity?: number; translate?: readonly [number, number]; rotate?: number | { x: number; y: number; z: number; angle: number }; scale?: number | readonly [number, number] };
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-
-function cubicBezier(p1: number, p2: number, p3: number, p4: number, x: number): number {
-  // Newton beberapa langkah lalu bisection fallback; cukup untuk easing CSS standar.
-  const cx = 3 * p1, bx = 3 * (p3 - p1) - cx, ax = 1 - cx - bx;
-  const cy = 3 * p2, by = 3 * (p4 - p2) - cy, ay = 1 - cy - by;
-  const fx = (t: number) => ((ax * t + bx) * t + cx) * t;
-  const fy = (t: number) => ((ay * t + by) * t + cy) * t;
-  let t = clamp01(x);
-  for (let i = 0; i < 6; i++) {
-    const err = fx(t) - x;
-    const der = (3 * ax * t + 2 * bx) * t + cx;
-    if (Math.abs(err) < 1e-5 || Math.abs(der) < 1e-5) break;
-    t = clamp01(t - err / der);
-  }
-  let lo = 0, hi = 1;
-  for (let i = 0; i < 24 && Math.abs(fx(t) - x) > 1e-5; i++) {
-    if (fx(t) < x) lo = t; else hi = t;
-    t = (lo + hi) / 2;
-  }
-  return fy(t);
-}
-function easeValue(e: ResolvedAnimation['easing'], t: number): number {
-  t = clamp01(t);
-  if (typeof e === 'object' && 'steps' in e) {
-    const n = Math.max(1, Math.round(e.steps));
-    const jump = e.position ?? 'end';
-    if (jump === 'start') return Math.min(1, (Math.floor(t * n) + 1) / n);
-    return Math.floor(t * n) / n;
-  }
-  const arr: [number, number, number, number] =
-    typeof e === 'object' ? e.cubicBezier :
-    e === 'linear' ? [0, 0, 1, 1] :
-    e === 'easeIn' ? [0.42, 0, 1, 1] :
-    e === 'easeInOut' ? [0.42, 0, 0.58, 1] :
-    e === 'easeInBack' ? [0.36, 0, 0.66, -0.56] :
-    e === 'easeOutBack' ? [0.34, 1.56, 0.64, 1] :
-    e === 'easeInOutBack' ? [0.68, -0.6, 0.32, 1.6] : [0, 0, 0.58, 1];
-  return cubicBezier(arr[0], arr[1], arr[2], arr[3], t);
-}
+/** Values of every keyframed property at one moment; a missing one keeps the layer's own value. */
+export type AnimationPose = { -readonly [K in keyof KeyframeProps]?: KeyframeProps[K] };
 
 function activeTime(a: ResolvedAnimation, timeMs: number): { phase: 'before' | 'active' | 'after'; local: number; iteration: number; total: number } {
   const dur = a.durationMs;
@@ -238,69 +423,112 @@ function activeTime(a: ResolvedAnimation, timeMs: number): { phase: 'before' | '
 function directedProgress(a: ResolvedAnimation, at: { local: number; iteration: number }, exactEnd = false): number {
   let p = exactEnd ? 1 : (at.local % a.durationMs) / a.durationMs;
   if (exactEnd && p === 1) {
-    // Batas akhir CSS mengikuti iterasi terakhir; alternate membalik arahnya.
+    // The CSS end boundary follows the last iteration; alternate reverses its direction.
   }
   const rev = a.direction === 'reverse' || (a.direction === 'alternate' && at.iteration % 2 === 1) || (a.direction === 'alternate-reverse' && at.iteration % 2 === 0);
   return rev ? 1 - p : p;
 }
 
-type PropName = keyof Pose;
-function propAt(steps: readonly KeyframeStep[], prop: PropName, progress: number, ease: number): unknown {
-  const keyed = steps.filter((s: KeyframeStep) => (s.props as Record<string, unknown>)[prop] !== undefined).sort((x: KeyframeStep, y: KeyframeStep) => x.offset - y.offset);
-  if (!keyed.length) return undefined;
-  if (progress < keyed[0]!.offset || progress > keyed[keyed.length - 1]!.offset) return undefined;
-  let prev = keyed[0]!, next = keyed[keyed.length - 1]!;
-  for (let i = 0; i < keyed.length; i++) {
-    if (keyed[i]!.offset <= progress) prev = keyed[i]!;
-    if (keyed[i]!.offset >= progress) { next = keyed[i]!; break; }
+/** Evaluate one animation at the poster time. Undefined means the base pose stays for that property. */
+export function evaluateAnimation(a: ResolvedAnimation, timeMs?: number): AnimationPose {
+  // A hover that comes back is at rest in a still image; a line it draws starts where its first step says.
+  if (a.revert) {
+    const first = a.steps[0]!;
+    return a.steps.length > 1 && first.offset === 0 && first.props.trim ? { trim: first.props.trim } : {};
   }
-  const read = (s: KeyframeStep) => (s.props as Record<string, unknown>)[prop];
-  const a = read(prev), b = read(next);
-  if (a === undefined || b === undefined) return a ?? b;
-  if (prev.offset === next.offset || a === b) return a;
-  const t = easeValue({ cubicBezier: [0, 0, 1, 1] }, 0) * 0 + ease;
-  const mix = <T>(va: T, vb: T): unknown => {
-    if (typeof va === 'number' && typeof vb === 'number') return lerp(va, vb, t);
-    if (Array.isArray(va) && Array.isArray(vb)) return [lerp(Number(va[0]), Number(vb[0]), t), lerp(Number(va[1]), Number(vb[1]), t)];
-    if (typeof va === 'object' && va && typeof vb === 'object' && vb && !Array.isArray(va) && !Array.isArray(vb)) {
-      const x = va as unknown as { x: number; y: number; z: number; angle: number }, y = vb as unknown as typeof x;
-      return { x: lerp(x.x, y.x, t), y: lerp(x.y, y.y, t), z: lerp(x.z, y.z, t), angle: lerp(x.angle, y.angle, t) };
-    }
-    if (prop === 'rotate' && typeof va === 'number' && typeof vb === 'object') return { x: 0, y: 0, z: 1, angle: lerp(va, (vb as { angle: number }).angle, t) };
-    if (prop === 'rotate' && typeof va === 'object' && typeof vb === 'number') return { x: 0, y: 0, z: 1, angle: lerp((va as { angle: number }).angle, vb, t) };
-    if (prop === 'scale' && typeof va === 'number' && Array.isArray(vb)) return [lerp(va, Number(vb[0]), t), lerp(va, Number(vb[1]), t)];
-    if (prop === 'scale' && Array.isArray(va) && typeof vb === 'number') return [lerp(Number(va[0]), vb, t), lerp(Number(va[1]), vb, t)];
-    return t < 0.5 ? va : vb;
-  };
-  return mix(a, b);
-}
-
-/** Evaluasi satu animasi pada waktu poster. Undefined berarti pose dasar tetap dipakai untuk properti itu. */
-export function evaluateAnimation(a: ResolvedAnimation, timeMs?: number): Pose {
-  const t = timeMs ?? animationPosterTime(a);
-  const at = activeTime(a, t);
-  const useBefore = at.phase === 'before' && (a.fillMode === 'backwards' || a.fillMode === 'both');
-  const useAfter = at.phase === 'after' && (a.fillMode === 'forwards' || a.fillMode === 'both');
-  if ((at.phase === 'before' && !useBefore) || (at.phase === 'after' && !useAfter)) return {};
-  const exactEnd = at.phase === 'after';
-  const p = at.phase === 'before' ? 0 : directedProgress(a, at, exactEnd);
-  const ease = easeValue(a.easing, 0.5); // nilai global hanya fallback; easing per segmen lebih menentukan
-  const out: Pose = {};
-  for (const prop of ['opacity', 'translate', 'rotate', 'scale'] as const) {
-    const v = propAt(a.steps, prop, p, ease);
+  let p: number;
+  if (isProgress(a)) {
+    p = REST_PROGRESS[a.trigger];
+    if (a.direction === 'reverse' || a.direction === 'alternate-reverse') p = 1 - p;
+  } else {
+    const at = activeTime(a, timeMs ?? animationPosterTime(a));
+    const useBefore = at.phase === 'before' && (a.fillMode === 'backwards' || a.fillMode === 'both');
+    const useAfter = at.phase === 'after' && (a.fillMode === 'forwards' || a.fillMode === 'both');
+    if ((at.phase === 'before' && !useBefore) || (at.phase === 'after' && !useAfter)) return {};
+    p = at.phase === 'before' ? 0 : directedProgress(a, at, at.phase === 'after');
+  }
+  const out: AnimationPose = {};
+  for (const prop of new Set(a.steps.flatMap((s) => Object.keys(s.props)))) {
+    const v = sampleProp(a.steps, prop, p, a.easing);
     if (v !== undefined) (out as Record<string, unknown>)[prop] = v;
   }
   return out;
 }
 
-/** Pose gabungan beberapa animasi: urutan array menang (cascade CSS). */
-export function evaluateAnimations(list: readonly ResolvedAnimation[], timeMs?: number): Pose {
-  const out: Pose = {};
-  for (const a of list) Object.assign(out, evaluateAnimation(a, timeMs));
+type Turn = { x: number; y: number; z: number; angle: number };
+const turn = (r: number | Turn): Turn => (typeof r === 'number' ? { x: 0, y: 0, z: 1, angle: r } : r);
+/** Two rotations in a row, as one axis and angle (quaternion product). */
+function addTurns(a: number | Turn, b: number | Turn): number | Turn {
+  if (typeof a === 'number' && typeof b === 'number') return a + b;
+  const quat = (r: Turn) => {
+    const l = Math.hypot(r.x, r.y, r.z) || 1, h = (r.angle * Math.PI) / 360;
+    return [Math.cos(h), (r.x / l) * Math.sin(h), (r.y / l) * Math.sin(h), (r.z / l) * Math.sin(h)] as const;
+  };
+  const [w1, x1, y1, z1] = quat(turn(a)), [w2, x2, y2, z2] = quat(turn(b));
+  const w = w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2;
+  const v = [w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2, w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2, w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2] as const;
+  const l = Math.hypot(...v);
+  return l < 1e-9 ? 0 : { x: v[0] / l, y: v[1] / l, z: v[2] / l, angle: (2 * Math.atan2(l, w) * 180) / Math.PI };
+}
+const pair = (v: number | readonly [number, number]): [number, number] => (typeof v === 'number' ? [v, v] : [v[0], v[1]]);
+
+
+/** `a` then `b` as one 4x4 matrix (column-major, as in CSS). */
+function multiply(a: readonly number[], b: readonly number[]): number[] {
+  const [m, n] = [matrix16(a), matrix16(b)];
+  return Array.from({ length: 16 }, (_, i) => [0, 1, 2, 3].reduce((sum, k) => sum + m[k * 4 + (i % 4)]! * n[Math.floor(i / 4) * 4 + k]!, 0));
+}
+/** What the browser shows when a filter function follows the same function: blurs widen, gains multiply. */
+const addFilter: Record<string, (a: number, b: number) => number> = {
+  blur: Math.hypot,
+  brightness: (a, b) => a * b,
+  contrast: (a, b) => a * b,
+  saturate: (a, b) => a * b,
+  grayscale: (a, b) => 1 - (1 - a) * (1 - b),
+  hueRotate: (a, b) => a + b,
+};
+const corners = (r: number | readonly number[]): readonly number[] => (typeof r === 'number' ? [r, r, r, r] : r);
+
+/** The layer's own values that an added animation starts from when nothing below it sets them. */
+export function restPose(n: AnyNode): AnimationPose {
+  const b = n as unknown as Record<string, unknown>;
+  const out: AnimationPose = { opacity: finite(b.opacity) ? b.opacity : 1 };
+  for (const k of ['width', 'height', 'letterSpacing'] as const) if (finite(b[k])) out[k] = b[k];
+  if (finite(b.radius) || (Array.isArray(b.radius) && b.radius.every(finite))) out.radius = b.radius as never;
+  if (Array.isArray(b.shadows)) out.shadows = b.shadows as never;
   return out;
 }
 
-/** Untuk live browser: apakah node punya trigger inView yang perlu observer. */
+/** Combined pose of several animations: array order wins (CSS cascade). `composition: 'add'` adds to what is below it. */
+export function evaluateAnimations(list: readonly ResolvedAnimation[], timeMs?: number, rest: AnimationPose = {}): AnimationPose {
+  const out: AnimationPose = {};
+  for (const a of list) {
+    const pose = evaluateAnimation(a, timeMs);
+    if (a.composition === 'add') {
+      if (pose.translate && out.translate) pose.translate = [out.translate[0] + pose.translate[0], out.translate[1] + pose.translate[1]];
+      if (pose.rotate !== undefined && out.rotate !== undefined) pose.rotate = addTurns(out.rotate, pose.rotate);
+      if (pose.scale !== undefined && out.scale !== undefined) pose.scale = [pair(out.scale)[0] * pair(pose.scale)[0], pair(out.scale)[1] * pair(pose.scale)[1]];
+      if (pose.skew && out.skew) pose.skew = [out.skew[0] + pose.skew[0], out.skew[1] + pose.skew[1]];
+      if (pose.matrix && out.matrix) {
+        const m = multiply(out.matrix, pose.matrix);
+        pose.matrix = (out.matrix.length === 16 || pose.matrix.length === 16 ? m : [m[0]!, m[1]!, m[4]!, m[5]!, m[12]!, m[13]!]) as never;
+      }
+      const under = { ...rest, ...out };
+      if (pose.opacity !== undefined && under.opacity !== undefined) pose.opacity = Math.min(1, Math.max(0, under.opacity + pose.opacity));
+      for (const k of ['width', 'height', 'letterSpacing'] as const) if (pose[k] !== undefined && under[k] !== undefined) pose[k] = under[k]! + pose[k]!;
+      if (pose.radius !== undefined && under.radius !== undefined) pose.radius = corners(under.radius).map((v, i) => v + corners(pose.radius!)[i]!) as never;
+      if (pose.shadows && under.shadows) pose.shadows = [...under.shadows, ...pose.shadows] as never;
+      for (const [k, join] of Object.entries(addFilter)) {
+        const key = k as 'blur';
+        if (pose[key] !== undefined && out[key] !== undefined) pose[key] = join(out[key]!, pose[key]!);
+      }
+    }
+    Object.assign(out, pose);
+  }
+  return out;
+}
+
+/** For the live browser: whether a node has an inView trigger that needs an observer. */
 export function hasInViewAnimations(nodes: Readonly<Record<string, readonly ResolvedAnimation[]>>): boolean {
   return Object.values(nodes).some((list) => list.some((a) => a.trigger === 'inView'));
 }

@@ -8,7 +8,7 @@ const tauri = globalThis as unknown as { __TAURI__?: unknown };
 afterEach(() => void delete tauri.__TAURI__);
 
 describe('CaptureDialog', () => {
-  it('fokus di Download; tautannya zip yang dibundel bersama aplikasi; Done menutup', async () => {
+  it('focus on Download; the link is the zip bundled with the app; Done closes', async () => {
     const onClose = vi.fn();
     const { user } = renderUi(<CaptureDialog onClose={onClose} />);
     const link = screen.getByRole('link', { name: 'Download' });
@@ -19,7 +19,7 @@ describe('CaptureDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('aplikasi desktop: unduhan dibuka di browser sistem', async () => {
+  it('desktop app: the download opens in the system browser', async () => {
     const invoke = vi.fn(async () => undefined);
     tauri.__TAURI__ = { core: { invoke } };
     const { user } = renderUi(<CaptureDialog onClose={vi.fn()} />);

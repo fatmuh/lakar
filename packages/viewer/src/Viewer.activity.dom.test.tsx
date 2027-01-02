@@ -1,5 +1,5 @@
-// Panel Activity di Viewer dengan stream nyata lewat activityHub (spec-canvas-agent-effects): baris yang tiba sesudah
-// panel terbuka masuk dengan `chunk-in`; baris dari snapshot `hello` (buka atau reconnect) tidak dianimasikan.
+// Activity panel in Viewer with a real stream through activityHub (spec-canvas-agent-effects): rows arriving after
+// the panel opened enter with `chunk-in`; rows from the `hello` snapshot (open or reconnect) are not animated.
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { dom, FakeEventSource, nextSeq, renderUi, stream } from './test/dom';
@@ -9,7 +9,7 @@ import { openMenuPanel } from './test/panels';
 
 const session = { id: 's1', client: 'lakar-mcp', agent: 'claude-code', createdAt: new Date().toISOString(), executes: 0 };
 
-/** Call selesai pada dokumen ini; `title` = judul baris (`callTitle`). */
+/** A finished call on this document; `title` = row title (`callTitle`). */
 const call = (callId: string, tool: string, target?: string) => ({
   callId,
   session: 's1',
@@ -34,15 +34,15 @@ async function openViewer() {
   return view;
 }
 
-describe('Viewer — baris Activity', () => {
-  it('panel dibuka kosong: call pertama yang tiba sesudahnya dianimasikan', async () => {
+describe('Viewer — Activity rows', () => {
+  it('panel opened empty: the first call arriving afterwards is animated', async () => {
     await openViewer();
     stream.hello({ sessions: [session] });
     stream.event('call', { call: call('c1', 'read_skill', 'core') });
     expect(row('Load core skill')).toHaveClass('chunk-in');
   });
 
-  it('call di snapshot hello saat dibuka tidak dianimasikan; call baru sesudahnya dianimasikan', async () => {
+  it('calls in the hello snapshot at open are not animated; new calls afterwards are', async () => {
     await openViewer();
     stream.hello({ sessions: [session], recent: [callEvent(call('c1', 'read_skill', 'core'))] });
     expect(row('Load core skill')).not.toHaveClass('chunk-in');
@@ -50,7 +50,7 @@ describe('Viewer — baris Activity', () => {
     expect(row('Inspect Card')).toHaveClass('chunk-in');
   });
 
-  it('reconnect: call yang terlewat selama putus (snapshot hello kedua) tidak dianimasikan', async () => {
+  it('reconnect: calls missed during the disconnect (second hello snapshot) are not animated', async () => {
     await openViewer();
     const c1 = call('c1', 'read_skill', 'core');
     stream.hello({ sessions: [session], recent: [callEvent(c1)] });

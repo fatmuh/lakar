@@ -1,18 +1,18 @@
 # Lakar: writing
 
-## Konten nyata
+## Real content
 
-- Bahasa permintaan (default Indonesia), tanpa logo media karangan. Format `Rp 79.000`, `Rp 48,2 jt`, `12,4%`. Satu sapaan; label periode seragam.
-- Angka tidak bulat (`2.418 kafe`) dan konsisten lintas elemen: total = jumlah baris, hitungan badge/tab = butir tampil, persen = bagian ÷ total, tanggal cocok dengan hari, nilai sama ditulis sama di semua tempat.
-- Nama dan tempat Indonesia wajar dan beragam (Sinta Maharani, Ketut Arsana, Butet Simanjuntak, Fajar Hidayat, Yohana Wenda; Medan, Makassar, Malang, Pontianak), dengan peran/usaha; satu nama < 3× per kartu.
-- Tiap kalimat menyebut objek, angka, atau hasil produk ini; kalimat yang cocok untuk produk lain = generik, tulis ulang.
+- UI copy in the language of the user's request, no invented media logos. Formats follow that locale (English: `$79`, `$48.2K`, `12.4%`, `1,284`). One form of address; uniform period labels.
+- Numbers aren't round (`2,418 cafés`) and agree across elements: total = sum of rows, badge/tab count = items shown, percent = part ÷ total, date matches weekday, the same value is written the same everywhere.
+- Believable, varied names and places for the audience's region (Priya Raman, Marcus Oyelaran, Elena Duarte, Tom Whitfield, Mei Sandoval; Leeds, Austin, Porto, Cork), with a role/business; one name < 3× per card.
+- Every sentence names an object, number or result of this product; a sentence that fits another product is generic, rewrite it.
 
-## Tanda baca
+## Punctuation
 
-Kutip lengkung “…” pada testimoni; spasi tak-putus antara angka dan satuan; en dash dan elipsis: `check` (`LC-30`).
+Curly quotes “…” for testimonials; non-breaking space between number and unit; en dashes and ellipses: `check` (`LC-30`).
 
 ## Slop copy
 
-Pola "bukan X, melainkan Y" dan "X. Y."; kata kebajikan (jujur, tenang, benar-benar, sederhana).
+The patterns "not X, but Y" and "X. Y."; virtue words (honest, calm, truly, simple).
 
-Frasa terlarang (kata utuh): "solusi terbaik", "revolusioner", "tingkatkan produktivitas", "pelajari lebih lanjut", "klik di sini", "lorem ipsum", "judul fitur", "learn more", "click here", "unlock", "seamless", "next-level", "game changer", "empower your".
+Banned phrases (whole words): "learn more", "click here", "unlock", "seamless", "next-level", "game changer", "empower your". `check` (`LC-19`) also flags "lorem ipsum" and the same clichés in Indonesian; avoid their equivalents in any language.

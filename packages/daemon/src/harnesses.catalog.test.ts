@@ -1,6 +1,6 @@
-// Katalog harness spec-agent-install-acp: deteksi per harness lewat fixture config (home palsu), round-trip
-// install → uninstall → revert per harness baru, editor JSONC yang mempertahankan komentar, dan penulis YAML
-// (Goose `extensions.lakar`, file blok Continue). Pola home palsu sama dengan harnesses.test.ts.
+// spec-agent-install-acp harness catalog: detection per harness through config fixtures (fake home), install →
+// uninstall → revert round trip per new harness, comment-preserving JSONC editor, and YAML writer
+// (Goose `extensions.lakar`, Continue block file). Same fake home pattern as harnesses.test.ts.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
@@ -17,7 +17,7 @@ let MCP: { command: string; args: string[]; env: { LAKAR_URL: string } };
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'lakar-harness-catalog-'));
   entry = join(root, 'mcp-entry.js');
-  await writeFile(entry, '// server MCP palsu\n');
+  await writeFile(entry, '// fake MCP server\n');
   MCP = { command: '/fake/node', args: [entry], env: { LAKAR_URL: 'http://127.0.0.1:7466' } };
 });
 afterAll(async () => {
@@ -29,7 +29,7 @@ type Row = { id: string; state: string; configPath: string | null; detected: boo
 async function setup(platform: NodeJS.Platform, env: NodeJS.ProcessEnv = {}) {
   const home = await mkdtemp(join(root, 'home-'));
   const app: FastifyInstance = Fastify();
-  // APPDATA diarahkan ke home palsu supaya path Windows tetap di dalam sandbox tes.
+  // APPDATA points to the fake home so Windows paths stay inside the test sandbox.
   const fullEnv = platform === 'win32' ? { APPDATA: join(home, 'AppData', 'Roaming'), ...env } : env;
   registerHarnessRoutes(app, { host: '127.0.0.1', port: 7466, mcpEntry: entry, nodePath: MCP.command, deps: { home: () => home, env: fullEnv, platform, reveal: () => {} }, log: () => {} });
   const list = async () => ((await app.inject({ method: 'GET', url: '/viewer/connections/harnesses' })).json().data as { harnesses: Row[] }).harnesses;
@@ -38,7 +38,7 @@ async function setup(platform: NodeJS.Platform, env: NodeJS.ProcessEnv = {}) {
   return { app, home, list, row, act };
 }
 
-/** Fixture per harness baru: marker yang membuat harness terdeteksi + path config yang diharapkan (relatif home). */
+/** Fixture per new harness: marker that makes the harness detected + expected config path (relative to home). */
 type Fixture = { id: string; marker: string; config: string; format: string };
 const LINUX: Fixture[] = [
   { id: 'amp', marker: '.config/amp', config: '.config/amp/settings.json', format: 'jsonc' },
@@ -67,7 +67,7 @@ const MAC: Fixture[] = [
   { id: 'zed', marker: '.config/zed', config: '.config/zed/settings.json', format: 'jsonc' },
 ];
 
-/** Bentuk entri `lakar` yang diharapkan per harness (dibaca balik dari file setelah install). */
+/** Expected `lakar` entry shape per harness (read back from the file after install). */
 const readEntry = async (id: string, file: string): Promise<unknown> => {
   const text = await readFile(file, 'utf8');
   if (id === 'goose') return yamlEntryMatches(yamlGetEntry(text, 'extensions', 'lakar') as string[], MCP, 'cmd');
@@ -85,8 +85,8 @@ const expectedEntry = (id: string): unknown => {
   return MCP;
 };
 
-describe('katalog: daftar per platform', () => {
-  it('16 id + other; Claude Desktop disembunyikan di Linux dan POST-nya 400', async () => {
+describe('catalog: list per platform', () => {
+  it('16 id + other; Claude Desktop hidden on Linux and its POST is 400', async () => {
     expect(HARNESS_IDS).toHaveLength(16);
     const linux = await setup('linux');
     const ids = (await linux.list()).map((h) => h.id);
@@ -100,7 +100,7 @@ describe('katalog: daftar per platform', () => {
     await mac.app.close();
   });
 
-  it('id baru tak dikenal tetap 400 SCHEMA_INVALID (kontrak lama)', async () => {
+  it('an unknown new id is still 400 SCHEMA_INVALID (old contract)', async () => {
     const t = await setup('linux');
     const r = await t.act('aider', 'install');
     expect(r.statusCode).toBe(400);
@@ -114,7 +114,7 @@ describe.each([
   ['win32', WIN],
   ['darwin', MAC],
 ] as const)('deteksi + round-trip (%s)', (platform, fixtures) => {
-  it.each(fixtures)('$id: home kosong → not-found; marker → terdeteksi, configExists:false', async (f) => {
+  it.each(fixtures)('$id: empty home → not-found; marker → detected, configExists:false', async (f) => {
     const t = await setup(platform);
     expect(await t.row(f.id)).toMatchObject({ state: 'not-found', detected: false, configPath: join(t.home, f.config), format: f.format });
     await mkdir(join(t.home, f.marker), { recursive: true });
@@ -122,7 +122,7 @@ describe.each([
     await t.app.close();
   });
 
-  it.each(fixtures)('$id: install → installed+matches → uninstall → not-installed → revert memulihkan', async (f) => {
+  it.each(fixtures)('$id: install → installed+matches → uninstall → not-installed → revert restores', async (f) => {
     const t = await setup(platform);
     await mkdir(join(t.home, f.marker), { recursive: true });
     const file = join(t.home, f.config);
@@ -134,42 +134,42 @@ describe.each([
     const un = (await t.act(f.id, 'uninstall')).json().data;
     expect(un).toMatchObject({ id: f.id, state: 'not-installed', backup: `${file}.bak` });
     expect(await t.row(f.id)).toMatchObject({ state: 'not-installed', installed: false });
-    // Undo Remove: .bak dipulihkan → terpasang lagi.
+    // Undo Remove: .bak restored → installed again.
     expect((await t.act(f.id, 'revert')).json().data).toEqual({ id: f.id, restored: true });
     expect(await t.row(f.id)).toMatchObject({ state: 'installed', matches: true });
-    // Undo Install tanpa .bak (file buatan install): file dihapus.
+    // Undo Install without .bak (file created by install): file deleted.
     await t.act(f.id, 'revert');
     expect(existsSync(file)).toBe(false);
     await t.app.close();
   });
 });
 
-describe('JSONC: komentar dan key lain utuh', () => {
-  it('zed settings.json berkomentar + trailing comma: hanya context_servers.lakar disisipkan; uninstall kembali byte-identik', async () => {
+describe('JSONC: comments and other keys intact', () => {
+  it('zed settings.json with comments + trailing comma: only context_servers.lakar inserted; uninstall is byte identical again', async () => {
     const t = await setup('linux');
     const file = join(t.home, '.config', 'zed', 'settings.json');
     await mkdir(dirname(file), { recursive: true });
-    const old = '// Zed settings\n{\n  // tema\n  "theme": "One Dark",\n  "context_servers": {\n    "lain": { "command": "x" },\n  },\n}\n';
+    const old = '// Zed settings\n{\n  // theme\n  "theme": "One Dark",\n  "context_servers": {\n    "other": { "command": "x" },\n  },\n}\n';
     await writeFile(file, old);
     expect((await t.act('zed', 'install')).json().data.state).toBe('installed');
     const now = await readFile(file, 'utf8');
     expect(now).toContain('// Zed settings');
-    expect(now).toContain('// tema');
-    expect(now.startsWith('// Zed settings\n{\n  // tema\n  "theme": "One Dark",\n  "context_servers": {\n    "lain": { "command": "x" },\n    "lakar": {')).toBe(true);
-    expect(parseJsonc(now)).toEqual({ theme: 'One Dark', context_servers: { lain: { command: 'x' }, lakar: { source: 'custom', ...MCP } } });
+    expect(now).toContain('// theme');
+    expect(now.startsWith('// Zed settings\n{\n  // theme\n  "theme": "One Dark",\n  "context_servers": {\n    "other": { "command": "x" },\n    "lakar": {')).toBe(true);
+    expect(parseJsonc(now)).toEqual({ theme: 'One Dark', context_servers: { other: { command: 'x' }, lakar: { source: 'custom', ...MCP } } });
     expect(await readFile(`${file}.bak`, 'utf8')).toBe(old);
     await t.act('zed', 'uninstall');
     expect(await readFile(file, 'utf8')).toBe(old);
     await t.app.close();
   });
 
-  it('reinstall mengganti entri lama (bukan dobel)', () => {
-    const a = jsoncSet('{\n  "mcpServers": {\n    "lakar": { "command": "lama" }\n  }\n}\n', ['mcpServers', 'lakar'], { command: 'baru' });
-    expect(a.ok && parseJsonc(a.out)).toEqual({ mcpServers: { lakar: { command: 'baru' } } });
+  it('reinstall replaces the old entry (no duplicate)', () => {
+    const a = jsoncSet('{\n  "mcpServers": {\n    "lakar": { "command": "old" }\n  }\n}\n', ['mcpServers', 'lakar'], { command: 'new' });
+    expect(a.ok && parseJsonc(a.out)).toEqual({ mcpServers: { lakar: { command: 'new' } } });
     expect(a.ok && a.out.match(/lakar/g)).toHaveLength(1);
   });
 
-  it('objek kosong, file kosong, CRLF, indentasi tab', () => {
+  it('empty object, empty file, CRLF, tab indentation', () => {
     const empty = jsoncSet('{}', ['servers', 'lakar'], { a: 1 });
     expect(empty.ok && parseJsonc(empty.out)).toEqual({ servers: { lakar: { a: 1 } } });
     const fresh = jsoncSet(undefined, ['mcpServers', 'lakar'], { a: 1 });
@@ -180,7 +180,7 @@ describe('JSONC: komentar dan key lain utuh', () => {
     expect(del.ok && parseJsonc(del.out)).toEqual({ x: 1, mcpServers: {} });
   });
 
-  it('mcpServers bukan objek → failed sopan; file utuh tanpa .bak', async () => {
+  it('mcpServers not an object → polite failure; file intact without .bak', async () => {
     const t = await setup('linux');
     const file = join(t.home, '.cursor', 'mcp.json');
     await mkdir(dirname(file), { recursive: true });
@@ -195,16 +195,16 @@ describe('JSONC: komentar dan key lain utuh', () => {
     await t.app.close();
   });
 
-  it('legacy claude-code: mcpServers bukan objek → failed (dulu ditimpa diam-diam)', async () => {
+  it('legacy claude-code: mcpServers not an object → failed (used to be silently overwritten)', async () => {
     const t = await setup('linux');
     const file = join(t.home, '.claude.json');
-    await writeFile(file, '{"mcpServers":"rusak"}');
+    await writeFile(file, '{"mcpServers":"broken"}');
     expect((await t.act('claude-code', 'install')).json().data).toMatchObject({ state: 'failed' });
-    expect(await readFile(file, 'utf8')).toBe('{"mcpServers":"rusak"}');
+    expect(await readFile(file, 'utf8')).toBe('{"mcpServers":"broken"}');
     await t.app.close();
   });
 
-  it('legacy codex: revert tanpa .bak menghapus config.toml buatan install; file dengan section lain dibiarkan', async () => {
+  it('legacy codex: revert without .bak deletes the config.toml created by install; files with other sections are left', async () => {
     const t = await setup('linux');
     await mkdir(join(t.home, '.codex'), { recursive: true });
     const file = join(t.home, '.codex', 'config.toml');
@@ -220,7 +220,7 @@ describe('JSONC: komentar dan key lain utuh', () => {
     await t.app.close();
   });
 
-  it('legacy opencode.jsonc dengan trailing comma kini terbaca', async () => {
+  it('legacy opencode.jsonc with trailing comma is readable now', async () => {
     const t = await setup('linux');
     const dir = join(t.home, '.config', 'opencode');
     await mkdir(dir, { recursive: true });
@@ -233,7 +233,7 @@ describe('JSONC: komentar dan key lain utuh', () => {
 describe('YAML: Goose extensions.lakar', () => {
   const entry = (b: string, u: string) => gooseEntryLines(MCP, b, u);
 
-  it('section lain utuh byte-per-byte; entri ditambah di akhir extensions; reinstall mengganti', () => {
+  it('other sections intact byte for byte; entry added at the end of extensions; reinstall replaces', () => {
     const old = '# goose config\nGOOSE_PROVIDER: anthropic\nextensions:\n  developer:\n    enabled: true\n    type: builtin\n    name: developer\nGOOSE_MODEL: claude\n';
     const a = yamlSetEntry(old, 'extensions', 'lakar', entry);
     expect(a.ok).toBe(true);
@@ -247,7 +247,7 @@ describe('YAML: Goose extensions.lakar', () => {
     expect(del).toEqual({ ok: true, out: old });
   });
 
-  it('tanpa extensions → ditambah di akhir; extensions: {} diubah jadi blok; hapus entri terakhir → extensions: {}', () => {
+  it('no extensions → added at the end; extensions: {} becomes a block; removing the last entry → extensions: {}', () => {
     const a = yamlSetEntry('GOOSE_PROVIDER: openai', 'extensions', 'lakar', entry);
     expect(a.ok && a.out.startsWith('GOOSE_PROVIDER: openai\nextensions:\n  lakar:\n')).toBe(true);
     const b = yamlSetEntry('extensions: {}\nX: 1\n', 'extensions', 'lakar', entry);
@@ -258,14 +258,14 @@ describe('YAML: Goose extensions.lakar', () => {
     expect(yamlDeleteEntry('extensions:\n  dev:\n    a: 1\n', 'extensions', 'lakar')).toBeNull();
   });
 
-  it('bentuk flow berisi / sequence → ok:false (manual); CRLF dipertahankan', () => {
+  it('non-empty flow form / sequence → ok:false (manual); CRLF kept', () => {
     expect(yamlSetEntry('extensions: { dev: { a: 1 } }\n', 'extensions', 'lakar', entry)).toEqual({ ok: false });
     expect(yamlSetEntry('extensions:\n  - dev\n', 'extensions', 'lakar', entry)).toEqual({ ok: false });
     const crlf = yamlSetEntry('extensions:\r\n  dev:\r\n    a: 1\r\n', 'extensions', 'lakar', entry);
     expect(crlf.ok && crlf.out.includes('\n') && !/[^\r]\n/.test(crlf.out)).toBe(true);
   });
 
-  it('path Windows di-quote aman dan terbaca balik', () => {
+  it('Windows paths are quoted safely and read back', () => {
     const win = { command: 'C:\\Program Files\\node.exe', args: ['C:\\Users\\Budi Santoso\\main.js'], env: { LAKAR_URL: 'http://127.0.0.1:7467' } };
     const lines = gooseEntryLines(win, '  ', '  ');
     expect(lines).toContain('    cmd: "C:\\\\Program Files\\\\node.exe"');
@@ -273,7 +273,7 @@ describe('YAML: Goose extensions.lakar', () => {
     expect(yamlEntryMatches(lines, MCP, 'cmd')).toBe(false);
   });
 
-  it('install goose ke config.yaml yang ada: .bak byte-identik, key lain utuh, uninstall kembali utuh', async () => {
+  it('install goose into an existing config.yaml: .bak byte identical, other keys intact, uninstall restores it', async () => {
     const t = await setup('linux');
     const file = join(t.home, '.config', 'goose', 'config.yaml');
     await mkdir(dirname(file), { recursive: true });
@@ -289,7 +289,7 @@ describe('YAML: Goose extensions.lakar', () => {
 });
 
 describe('YAML: Continue file blok', () => {
-  it('blok berisi satu server lakar; config.yaml utama tidak disentuh', async () => {
+  it('block holds one lakar server; the main config.yaml is not touched', async () => {
     const block = continueBlock(MCP);
     expect(block.split('\n').slice(0, 5)).toEqual(['name: Lakar', 'version: 0.0.1', 'schema: v1', 'mcpServers:', '  - name: lakar']);
     expect(continueServers(block)).toMatchObject({ count: 1 });
@@ -303,16 +303,16 @@ describe('YAML: Continue file blok', () => {
     await t.app.close();
   });
 
-  it('file blok berisi server lain → uninstall failed manual', async () => {
+  it('block file holds another server → uninstall fails (manual)', async () => {
     const t = await setup('linux');
     const file = join(t.home, '.continue', 'mcpServers', 'lakar.yaml');
     await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, `${continueBlock(MCP)}  - name: lain\n    command: x\n`);
+    await writeFile(file, `${continueBlock(MCP)}  - name: other\n    command: x\n`);
     expect((await t.act('continue', 'uninstall')).json().data).toMatchObject({ state: 'failed' });
     await t.app.close();
   });
 
-  it('CONTINUE_GLOBAL_DIR menggeser path dan menandai terdeteksi', async () => {
+  it('CONTINUE_GLOBAL_DIR moves the path and marks it detected', async () => {
     const t = await setup('linux', { CONTINUE_GLOBAL_DIR: join(root, 'cont') });
     expect(await t.row('continue')).toMatchObject({ detected: true, configPath: join(root, 'cont', 'mcpServers', 'lakar.yaml') });
     await t.app.close();

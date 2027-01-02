@@ -1,4 +1,5 @@
-// HTTP API lakard (fastify, default 127.0.0.1; cloud mode AD-C3 di cloud.ts). Bentuk respons AD-11: {ok:true,data} | {ok:false,error}.
+// lakard HTTP API (fastify, default 127.0.0.1; cloud mode AD-C3 in cloud.ts). Response shape AD-11: {ok:true,data} | {ok:false,error}.
+import type { SystemFontLookup } from './system-fonts.js';
 import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import { changedNodeIds, touchedRoots, boundsOf, glyphScan } from '@lakar/check';
 import { DocumentLocks, applyOps, createDocument, transact } from '@lakar/core';
@@ -89,13 +90,13 @@ import { registerCodeExportRoutes } from './code-export.js';
 import { ANIMATION_DESCRIPTION, ANIMATION_HINT, AnimationBody, AnimationPresetsBody, KEYFRAMES_DESCRIPTION, KEYFRAMES_HINT, KeyframesBody, animationOps, keyframesOps } from './animation-ops.js';
 import { VIEWER_DIST_DIR, peekDocument, registerViewerRoutes } from './viewer.js';
 
-/** Parser impor CSS variables (@lakar/render) untuk `importCssVariables` di execute (exec tidak bergantung pada render, AD-17). */
+/** CSS variables import parser (@lakar/render) for `importCssVariables` in execute (exec does not depend on render, AD-17). */
 const CSS_VARIABLES = { parse: parseCssVariables };
 const DTCG = { parse: parseDtcgTokens };
 
 const SVG_TAGS = new Set(['path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon']);
 const xmlAttr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-/** Glyph katalog → SVG mandiri (warna netral, terbaca di tema gelap dan terang). */
+/** Catalog glyph → standalone SVG (neutral color, readable on dark and light themes). */
 function glyphSvg(g: IconGlyph): string {
   const paint = g.kind === 'stroke' ? 'fill="none" stroke="#8A8A8A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"' : 'fill="#8A8A8A"';
   const body = g.nodes
@@ -105,10 +106,10 @@ function glyphSvg(g: IconGlyph): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${g.viewBox.join(' ')}" ${paint}>${body}</svg>`;
 }
 
-/** Route statis (modul render, font, aset): `<what> tidak ada`. */
-const fileNotFound = (what: string) => notFound(`${what} tidak ada`, 'periksa path');
+/** Static routes (render modules, fonts, assets): `<what> does not exist`. */
+const fileNotFound = (what: string) => notFound(`${what} does not exist`, 'check the path');
 
-/** assetId fill gambar di subtree `n` (untuk catatan placeholder aset jarak jauh). */
+/** assetId of image fills in subtree `n` (for the remote asset placeholder note). */
 function imageAssetIds(n: unknown, out: Set<string> = new Set()): Set<string> {
   const node = n as { fills?: { type?: string; assetId?: string }[]; children?: unknown[] };
   for (const f of node.fills ?? []) if (f.type === 'image' && typeof f.assetId === 'string') out.add(f.assetId);
@@ -116,17 +117,17 @@ function imageAssetIds(n: unknown, out: Set<string> = new Set()): Set<string> {
   return out;
 }
 
-/** Board pertama di halaman pertama: default screenshot/export tanpa id. */
+/** First board on the first page: default for screenshot/export without an id. */
 const firstBoardId = (doc: { pages: readonly { children: readonly { id: string; type: string }[] }[] }): string | undefined => doc.pages[0]?.children.find((c) => c.type === 'board')?.id;
 
-// Tanpa `.strict()` seperti dulu (kunci lain diabaikan). Tanpa slug = dokumen fokus viewer, atau dokumen baru.
-// `name` hanya divalidasi bila slug tidak ada: dengan slug, kunci lain diabaikan seperti dulu (AD-4).
+// No `.strict()`, as before (other keys are ignored). No slug = the viewer's focused document, or a new document.
+// `name` is only validated when there is no slug: with a slug, other keys are ignored as before (AD-4).
 export const OpenBody = z.union([
   z.object({ slug: z.string() }),
-  z.object({ slug: z.undefined().optional(), name: z.string().max(200, 'name maks 200 karakter').optional() }),
+  z.object({ slug: z.undefined().optional(), name: z.string().max(200, 'name must be at most 200 characters').optional() }),
 ]);
-export const OPEN_HINT = 'kirim {} (dokumen yang terbuka di aplikasi Lakar, atau dokumen baru), {name} (nama dokumen baru bila tidak ada yang terbuka), atau {slug} (file tertentu)';
-/** Nama dokumen baru dari `open_doc` tanpa slug dan tanpa name (sama dengan default New file di viewer). */
+export const OPEN_HINT = 'send {} (the document open in the Lakar app, or a new document), {name} (name for the new document when none is open), or {slug} (a specific file)';
+/** Name of a new document from `open_doc` with no slug and no name (same as the viewer's New file default). */
 export const DEFAULT_DOC_NAME = 'Untitled';
 export const ListDocumentsBody = z.object({}).strict().optional();
 export const ExecuteBody = z
@@ -135,13 +136,13 @@ export const ExecuteBody = z
     description: z.string().optional(),
     editId: z.string().optional(),
     edits: z.array(z.object({ find: z.string().min(1), replace: z.string() }).strict()).optional(),
-    // Story 9.5: pratinjau — transaksi + check dihitung pada salinan, hasil (diff + temuan) dikembalikan tanpa commit.
+    // Story 9.5: preview — transaction + check run on a copy; the result (diff + findings) is returned without a commit.
     dryRun: z.boolean().optional(),
   })
   .strict();
 export const EXECUTE_BODY_HINT =
-  "kirim {code, description} (description 3–8 kata, mis. 'tambah hero landing kopi'), perbaikan {editId, edits:[{find, replace}], description?}, atau pratinjau tanpa commit {code, description, dryRun:true}";
-export const DESCRIPTION_EXAMPLE = "mis. description: 'tambah hero landing kopi'";
+  "send {code, description} (description of 3–8 words, e.g. 'add coffee landing hero'), a repair {editId, edits:[{find, replace}], description?}, or a preview without commit {code, description, dryRun:true}";
+export const DESCRIPTION_EXAMPLE = "e.g. description: 'add coffee landing hero'";
 
 type NodeRef = { id: string; type: string; name?: string; pageId: string; boardId: string };
 export type NodeChanges = {
@@ -153,11 +154,11 @@ export type NodeChanges = {
   counts: { added: number; updated: number; deleted: number; moved: number };
 };
 
-/** Stringify stabil terhadap urutan kunci (replace/buildNode bisa menyusun ulang key dengan nilai sama → phantom updated). */
+/** Stringify that ignores key order (replace/buildNode can reorder keys with the same values → phantom updated). */
 const stableJson = (v: unknown): string =>
   JSON.stringify(v, (_k, x) => (x !== null && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x as Record<string, unknown>).sort().map((k) => [k, (x as Record<string, unknown>)[k]])) : x));
 
-/** Diff struktural dokumen tersimpan (story 9.5, dry-run execute): added/updated/deleted/moved per node dengan halaman+board. */
+/** Structural diff of stored documents (story 9.5, execute dry run): added/updated/deleted/moved per node with page+board. */
 export function nodeChanges(before: LakarDocument, after: LakarDocument): NodeChanges {
   type Ent = { node: AnyNode; pageId: string; boardId: string; parentId: string; index: number };
   const mapOf = (doc: LakarDocument) => {
@@ -191,7 +192,7 @@ export function nodeChanges(before: LakarDocument, after: LakarDocument): NodeCh
   }
   const deleted: NodeRef[] = [];
   for (const [id, { node, pageId, boardId }] of old) if (!now.has(id)) deleted.push(refOf(id, node, pageId, boardId));
-  // Di luar pohon node: kunci top-level selain pages/rev (tokens, comments, name) + susunan/nama halaman.
+  // Outside the node tree: top-level keys besides pages/rev (tokens, comments, name) + page order/names.
   const other: string[] = [];
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => k !== 'pages' && k !== 'rev').sort();
   for (const k of keys) if (stableJson((before as unknown as Record<string, unknown>)[k]) !== stableJson((after as unknown as Record<string, unknown>)[k])) other.push(k);
@@ -201,15 +202,15 @@ export function nodeChanges(before: LakarDocument, after: LakarDocument): NodeCh
 
 export const EMPTY_CHANGES: NodeChanges = { added: [], updated: [], deleted: [], moved: [], other: [], counts: { added: 0, updated: 0, deleted: 0, moved: 0 } };
 
-/** Label riwayat wajib 3–8 kata (AD-7). */
+/** The history label must be 3–8 words (AD-7). */
 export function descriptionProblem(description: string | undefined): string | undefined {
-  if (description === undefined || !description.trim()) return 'description wajib diisi (label riwayat 3–8 kata)';
+  if (description === undefined || !description.trim()) return 'description is required (history label of 3–8 words)';
   const words = description.trim().split(/\s+/).length;
-  if (words < 3 || words > 8) return `description harus 3–8 kata, bukan ${words} kata: ${JSON.stringify(description)}`;
+  if (words < 3 || words > 8) return `description must be 3–8 words, not ${words} words: ${JSON.stringify(description)}`;
   return undefined;
 }
 
-/** Terapkan edit find/replace berurutan; setiap `find` harus muncul tepat sekali di teks saat itu. */
+/** Apply find/replace edits in order; each `find` must occur exactly once in the text at that point. */
 export function applyEdits(code: string, edits: { find: string; replace: string }[]): string {
   let out = code;
   edits.forEach(({ find, replace }, i) => {
@@ -222,12 +223,12 @@ export function applyEdits(code: string, edits: { find: string; replace: string 
     if (count !== 1) {
       throw new LakarError(
         'SCHEMA_INVALID',
-        count === 0 ? `edits[${i}].find tidak ditemukan di snippet: ${JSON.stringify(find)}` : `edits[${i}].find muncul ${count} kali di snippet (harus tepat sekali): ${JSON.stringify(find)}`,
+        count === 0 ? `edits[${i}].find was not found in the snippet: ${JSON.stringify(find)}` : `edits[${i}].find occurs ${count} times in the snippet (must occur exactly once): ${JSON.stringify(find)}`,
         {
           hint:
             count === 0
-              ? 'find harus potongan teks persis dari snippet (termasuk spasi dan tanda kutip), setelah edit sebelumnya diterapkan; editId tetap berlaku'
-              : 'perpanjang find dengan teks di sekitarnya agar unik; editId tetap berlaku',
+              ? 'find must be an exact piece of the snippet (including spaces and quotes), after earlier edits are applied; editId stays valid'
+              : 'extend find with surrounding text so it is unique; editId stays valid',
         },
       );
     }
@@ -239,7 +240,7 @@ const ScreenshotBody = z
   .object({ boardId: z.string().optional(), nodeId: z.string().optional(), scale: z.union([z.literal(1), z.literal(2)]).optional(), time: z.number().finite().min(0).max(600000).optional() })
   .strict()
   .optional();
-const SCREENSHOT_HINT = 'kirim {boardId?} (board; kosong = board pertama) ATAU {nodeId} (potret satu node), bukan keduanya; scale 1 atau 2 (default 1), time ms opsional untuk poster animasi';
+const SCREENSHOT_HINT = 'send {boardId?} (board; empty = first board) OR {nodeId} (capture one node), not both; scale 1 or 2 (default 1), optional time in ms for an animation poster';
 const SessionBody = z.object({ client: z.string().max(64).optional(), version: z.string().max(64).optional(), schemaVersion: z.number().int().optional() }).strict().optional();
 export const InspectBody = z.object({ id: z.string().min(1), depth: z.number().int().min(0).max(INSPECT_DEPTH_MAX).optional() }).strict();
 const ExportBody = z
@@ -254,61 +255,63 @@ const ExportBody = z
   .optional();
 export const BoardsBody = z.object({}).strict().optional();
 export const SkillBody = z.object({ name: z.string().optional() }).strict().optional();
-/** Maks sesi yang ditampilkan di `/status`. */
+/** Maximum sessions shown in `/status`. */
 export const STATUS_SESSIONS_MAX = 10;
 const LayoutCheckBody = z.object({ boardId: z.string().optional() }).strict().optional();
-/** Batas entri `bounds` di respons execute. */
+/** Limit of `bounds` entries in the execute response. */
 const BOUNDS_MAX = 60;
-export const NOT_COMMITTED = 'dokumen tidak di-commit (board tersentuh gagal dirender untuk check)';
+export const NOT_COMMITTED = 'document not committed (a touched board failed to render for the check)';
 export const IconSearchBody = z
   .object({
-    query: z.string().trim().min(1, 'query wajib (string tidak kosong)'),
+    query: z.string().trim().min(1, 'query is required (non-empty string)'),
     lib: z.enum(NODE_ICON_LIBS).optional(),
     limit: z.number().int().min(1).max(ICON_SEARCH_MAX_LIMIT).optional(),
   })
   .strict();
 const PhotoSearchBody = z
   .object({
-    query: z.string().trim().min(1, 'query wajib (string tidak kosong)').max(100, 'query maks 100 karakter'),
+    query: z.string().trim().min(1, 'query is required (non-empty string)').max(100, 'query must be at most 100 characters'),
     orientation: z.enum(['landscape', 'portrait', 'square']).optional(),
     limit: z.number().int().min(1).max(SEARCH_LIMIT_MAX).optional(),
     preview: z.boolean().optional(),
   })
   .strict();
-const PHOTO_SEARCH_HINT = `kirim {query, orientation?, limit?, preview?}, mis. {query:'kamar hotel', orientation:'landscape'}; limit 1–${SEARCH_LIMIT_MAX} (default 6)`;
+const PHOTO_SEARCH_HINT = `send {query, orientation?, limit?, preview?}, e.g. {query:'hotel room', orientation:'landscape'}; limit 1–${SEARCH_LIMIT_MAX} (default 6)`;
 const PhotoImportBody = z
   .object({
-    path: z.string().min(1, 'path wajib tidak kosong'),
-    dataBase64: z.string().min(1, 'dataBase64 wajib tidak kosong'),
+    path: z.string().min(1, 'path must not be empty'),
+    dataBase64: z.string().min(1, 'dataBase64 must not be empty'),
   })
   .partial()
   .strict()
-  .refine((b) => (b.path === undefined) !== (b.dataBase64 === undefined), { message: 'kirim tepat satu: path atau dataBase64' });
-const PHOTO_IMPORT_HINT = `kirim {path} (file lokal di mesin daemon) ATAU {dataBase64} (byte gambar base64) — tepat satu; raster PNG/JPEG/WebP/GIF ≤ ${IMAGE_MAX_BYTES / 1024 / 1024} MB`;
-export const ICON_SEARCH_HINT = "kirim {query, lib?, limit?}, mis. {query:'dumbbell'} atau {query:'github', lib:'simple-icons'}; limit 1–50 (default 10)";
+  .refine((b) => (b.path === undefined) !== (b.dataBase64 === undefined), { message: 'send exactly one: path or dataBase64' });
+const PHOTO_IMPORT_HINT = `send {path} (local file on the daemon's machine) OR {dataBase64} (base64 image bytes) — exactly one; PNG/JPEG/WebP/GIF raster ≤ ${IMAGE_MAX_BYTES / 1024 / 1024} MB`;
+export const ICON_SEARCH_HINT = "send {query, lib?, limit?}, e.g. {query:'dumbbell'} or {query:'github', lib:'simple-icons'}; limit 1–50 (default 10)";
 
 export type BuildOptions = {
   config: DaemonConfig;
   render: RenderPort<ResolvedDocument>;
-  /** Registry font yang disajikan di `/fonts/...` (default: dimuat dari paket Fontsource). */
+  /** Font registry served at `/fonts/...` (default: loaded from the Fontsource packages). */
   fonts?: FontRegistry;
-  /** Katalog ikon (default: lucide-static + simple-icons terpasang). */
+  /** Icon catalog (default: installed lucide-static + simple-icons). */
   icons?: IconCatalogPort<string, IconGlyph>;
-  /** Direktori file skill (default `SKILLS_DIR` @lakar/skills). */
+  /** Skill file directory (default `SKILLS_DIR` from @lakar/skills). */
   skillsDir?: string;
-  /** Layanan foto stok (default: Unsplash → Wikimedia → Openverse dengan key dari `config.unsplashKeyFile`). */
+  /** Stock photo service (default: Unsplash → Wikimedia → Openverse with the key from `config.unsplashKeyFile`). */
   photos?: PhotoService;
-  /** Interval heartbeat SSE `/viewer/events` (default 15 dtk; untuk test). */
+  /** `/viewer/events` SSE heartbeat interval (default 15 s; for tests). */
   activityHeartbeatMs?: number;
-  /** Dependency deteksi/IO route harness (`/viewer/connections/harnesses*`); parsial, untuk tes (home/env palsu). */
+  /** Detection/IO dependencies of the harness routes (`/viewer/connections/harnesses*`); partial, for tests (fake home/env). */
   harnessDeps?: Partial<HarnessDeps>;
-  /** Fetch halaman impor URL (default `fetchPageHtml`; untuk tes, tanpa menyentuh validasi route). */
+  /** Page fetch for URL import (default `fetchPageHtml`; for tests, without touching route validation). */
   pageFetch?: PageFetch;
-  /** Fetch CSS/gambar/font halaman impor; tes menyuntik palsu. */
+  /** CSS/image/font fetch for imported pages; tests inject a fake. */
   resourceFetch?: ResourceFetch;
-  /** Layanan changelog (`GET /viewer/changelog`); default mengambil GitHub Releases dengan cache di `dataDir`. Untuk tes: fetch palsu. */
+  /** Installed replacements for common system fonts (default: this computer's fonts). */
+  systemFonts?: SystemFontLookup;
+  /** Changelog service (`GET /viewer/changelog`); by default reads GitHub Releases with a cache in `dataDir`. For tests: fake fetch. */
   changelog?: ChangelogService;
-  /** Mode `--headless` resmi (spec-collab-cloud story 6): viewer statis `/app/` tidak disajikan; API tetap penuh. */
+  /** Official `--headless` mode (spec-collab-cloud story 6): the static viewer `/app/` is not served; the API stays complete. */
   headless?: boolean;
 };
 
@@ -319,17 +322,17 @@ export type Daemon = {
   fonts: FontRegistry;
   icons: IconCatalogPort<string, IconGlyph>;
   photos: PhotoService;
-  /** Bus event aktivitas viewer (`GET /viewer/events`). */
+  /** Viewer activity event bus (`GET /viewer/events`). */
   activity: ActivityBus;
-  /** Room `@lakar/sync` yang digabung (slug `room-<token6>`; spec-collab-cloud story 5). */
+  /** Joined `@lakar/sync` rooms (slug `room-<token6>`; spec-collab-cloud story 5). */
   rooms: RoomRegistry;
-  /** Session cloud pengguna `dataDir/session.json` (spec-cloud-auth story C). */
+  /** The user's cloud session `dataDir/session.json` (spec-cloud-auth story C). */
   cloudSession: SessionStore;
-  /** Penanda onboarding `dataDir/onboarding.json` (spec-first-run-signin task A). */
+  /** Onboarding marker `dataDir/onboarding.json` (spec-first-run-signin task A). */
   onboarding: OnboardingStore;
-  /** Seleksi canvas efemeral per dokumen (AD-9). */
+  /** Ephemeral canvas selection per document (AD-9). */
   selections: SelectionStore;
-  /** Dokumen yang difokuskan tiap jendela viewer (spec-agent-open-doc). */
+  /** Document focused by each viewer window (spec-agent-open-doc). */
   focus: FocusStore;
   startedAt: string;
 };
@@ -345,43 +348,44 @@ export function buildServer({
   harnessDeps,
   pageFetch,
   resourceFetch,
+  systemFonts,
   changelog,
   headless = false,
 }: BuildOptions): Daemon {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
-  // Cloud mode AD-C3: token workspace = hook onRequest PALING AWAL (+ `GET /healthz` yang selalu ada), lalu gerbang
-  // route khusus desktop bila workspace cloud. Tanpa env cloud keduanya tidak memasang hook.
+  // Cloud mode AD-C3: workspace token = the EARLIEST onRequest hook (+ the always-present `GET /healthz`), then the gate
+  // for desktop-only routes when in a cloud workspace. Without cloud env neither installs a hook.
   registerWorkspaceAuth(app, config.workspaceToken);
   if (config.cloudWorkspace) registerCloudGate(app);
   const startedAt = new Date();
   const store = new DocStore(config.dataDir);
-  /** Session sign-in cloud (spec-cloud-auth story C): `dataDir/session.json`, Bearer di panggilan share. */
+  /** Cloud sign-in session (spec-cloud-auth story C): `dataDir/session.json`, Bearer on share calls. */
   const cloudSession = new SessionStore(config.dataDir);
-  /** Penanda onboarding gate sign-in (spec-first-run-signin task A): `dataDir/onboarding.json`. */
+  /** Sign-in onboarding gate marker (spec-first-run-signin task A): `dataDir/onboarding.json`. */
   const onboarding = new OnboardingStore(config.dataDir);
   const sessions = new Sessions();
   const activity = new ActivityBus();
   const checks = new CheckLedger();
-  /** Tinggi terukur board `height:'hug'` per dokumen (spec-board-hug-height). */
+  /** Measured height of `height:'hug'` boards per document (spec-board-hug-height). */
   const hugs = new HugHeights();
   const docLocks = new DocumentLocks();
-  /** Daemon pemilik tunggal (AD-1): salinan terkini per slug. */
+  /** Single-owner daemon (AD-1): latest copy per slug. */
   const docs = new Map<string, LakarDocument>();
-  /** Seleksi canvas per slug, hanya di memori (AD-9). */
+  /** Canvas selection per slug, in memory only (AD-9). */
   const selections = new SelectionStore();
-  /** Dokumen yang tampil di tiap jendela viewer, hanya di memori. */
+  /** Document shown in each viewer window, in memory only. */
   const focus = new FocusStore();
-  /** Tumpukan undo/redo agen per sesi per dokumen, hanya di memori (spec-agent-undo). */
+  /** Agent undo/redo stack per session per document, in memory only (spec-agent-undo). */
   const agentSteps = new AgentSteps();
 
-  // Room cloud (spec-collab-cloud story 5): dokumen `@lakar/sync` yang digabung dipetakan sebagai slug
-  // `room-<token6>` — replika lokal di memori (tanpa DocStore), tulis sebagai ops ke sequencer room.
-  /** Nama tampilan akun cloud yang sedang sign-in (nama, atau bagian lokal email); undefined bila belum sign-in. */
+  // Cloud rooms (spec-collab-cloud story 5): joined `@lakar/sync` documents are mapped to slug
+  // `room-<token6>` — a local in-memory replica (no DocStore); writes go to the room sequencer as ops.
+  /** Display name of the signed-in cloud account (name, or local part of the email); undefined when not signed in. */
   const accountName = async (): Promise<string | undefined> => {
     const user = (await cloudSession.load().catch(() => undefined))?.user;
     return user ? (user.name ?? user.email.split('@')[0]) : undefined;
   };
-  // Gambar file bersama (spec-room-assets): store lokal disamakan dengan sync server tiap room.
+  // Shared file images (spec-room-assets): the local store is kept in step with each room's sync server.
   const roomAssets: RoomAssets = new RoomAssets({
     dataDir: config.dataDir,
     rooms: () => rooms.entries(),
@@ -389,7 +393,7 @@ export function buildServer({
     photos,
     activity,
   });
-  /** Gambar dokumen: store lokal → foto jarak jauh → sync server room yang merujuknya. */
+  /** Document images: local store → remote photo → sync server of the rooms that reference them. */
   const assetOf = async (hash: string): Promise<{ type: string; body: Buffer; cache: string } | undefined> => {
     for (let n = 0; ; n++) {
       const asset = await readAsset(config.dataDir, hash);
@@ -404,75 +408,75 @@ export function buildServer({
     activity,
     transport: { icons },
     client: VIEWER_CLIENT,
-    // Nama peer default = akun cloud yang sedang sign-in (bukan 'Lakar'), supaya Join tidak perlu kolom nama.
+    // Default peer name = the signed-in cloud account (not 'Lakar'), so Join needs no name field.
     peerName: accountName,
-    // Room yang digabung diingat lintas restart (file yang dipindah ke room tidak boleh hilang dari daftar).
+    // Joined rooms are remembered across restarts (a file moved into a room must not disappear from the list).
     stateFile: join(config.dataDir, 'rooms.json'),
-    // File tim (spec-teams): session akun hanya ke sync server yang dikonfigurasi.
+    // Team files (spec-teams): the account session goes only to the configured sync server.
     teamAuthorization: (server) => teamAuthorization(server, cloudSession, process.env),
     accountId: async () => (await cloudSession.load())?.user.id,
-    // Cek dua arah anti-tabrakan slug: join tidak menempel di atas file lokal (memori/disk/arsip),
-    // dan helper slug files.ts sebaliknya menghindari slug room yang sedang ter-mount.
+    // Two-way slug collision check: join does not mount over a local file (memory/disk/archive),
+    // and the slug helper in files.ts in turn avoids slugs of mounted rooms.
     claimed: (slug) => slugClaimed(docs, store, slug),
     touched: (prev, next) => touchedRoots(resolveDocument(prev), resolveDocument(next)),
-    // Leave melepas sesi yang terpaku ke room itu (seperti delete lokal) dan membuang fokus/seleksinya.
+    // Leave releases sessions pinned to that room (like a local delete) and drops its focus/selection.
     onLeave: (slug) => {
       sessions.retarget(slug, undefined);
       selections.onFileChange({ kind: 'delete', slug });
       focus.onFileChange({ kind: 'delete', slug });
     },
   });
-  // Sign-out, session kedaluwarsa, atau ganti akun: file tim milik akun sebelumnya ditutup di perangkat ini.
+  // Sign-out, expired session, or account switch: the previous account's team files are closed on this device.
   activity.subscribeAll((e) => {
     if (e.type !== 'auth') return;
     const userId = e.auth.signedIn ? e.auth.user?.id : undefined;
     if (e.auth.signedIn && userId === undefined) return;
     rooms.leaveTeams((t) => t.userId !== userId);
   });
-  /** Dokumen lokal ATAU replika room untuk route baca/render (replika boleh dipakai render pool, catatan desain). */
+  /** Local document OR room replica for read/render routes (the replica may be used by the render pool, design note). */
   const docOf = (slug: string): LakarDocument | undefined => rooms.doc(slug) ?? docs.get(slug);
 
   const ok = (reply: FastifyReply, data: unknown) => reply.code(200).send({ ok: true, data });
-  /** Catatan aditif: foto jarak jauh yang tampil sebagai placeholder (cache dingin + jaringan gagal). */
+  /** Additive note: remote photos shown as placeholders (cold cache + network failure). */
   const placeholderNote = (node: unknown): { photos?: { placeholders: string[]; note: string } } => {
     const ids = photos.placeholders(imageAssetIds(node));
     return ids.length
-      ? { photos: { placeholders: ids, note: 'foto jarak jauh belum bisa diambil (jaringan); tampil sebagai bidang warna foto, ulangi screenshot/export nanti' } }
+      ? { photos: { placeholders: ids, note: 'remote photos could not be fetched yet (network); shown as a block of the photo color, repeat screenshot/export later' } }
       : {};
   };
   const fail = (reply: FastifyReply, err: ApiErrorBody, status: number) => reply.code(status).send({ ok: false, error: err });
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof LakarError) {
-      // Sesi tidak dikenal → 401 supaya klien tahu harus membuat sesi baru.
+      // Unknown session → 401 so the client knows to create a new session.
       const status = err instanceof UnknownSessionError ? 401 : STATUS[err.code];
       return fail(reply, err.toBody(), status);
     }
     const e = err as { statusCode?: number; message?: string };
     if (e.statusCode && e.statusCode >= 400 && e.statusCode < 500) {
-      return fail(reply, { code: 'SCHEMA_INVALID', message: e.message ?? 'permintaan tidak valid', hint: 'kirim body JSON sesuai API', retryable: false }, 400);
+      return fail(reply, { code: 'SCHEMA_INVALID', message: e.message ?? 'invalid request', hint: 'send a JSON body that matches the API', retryable: false }, 400);
     }
     req.log.error(err);
     return fail(
       reply,
-      { code: 'EXEC_ERROR', message: `kesalahan internal daemon: ${errorMessage(err)}`, hint: 'coba lagi; periksa log lakard', retryable: true },
+      { code: 'EXEC_ERROR', message: `internal daemon error: ${errorMessage(err)}`, hint: 'try again; check the lakard log', retryable: true },
       500,
     );
   });
 
-  // Stream aktivitas viewer (Viewer B slice 2): hook di luar handler + `GET /viewer/events`. Didaftarkan
-  // sebelum route supaya hook berlaku untuk semua route tool.
+  // Viewer activity stream (Viewer B slice 2): a hook outside the handlers + `GET /viewer/events`. Registered
+  // before the routes so the hook applies to every tool route.
   registerActivityHooks(app, { sessions, bus: activity, focusedSlug: () => focus.current(), onViewerGone: (o) => focus.drop(o), ...(activityHeartbeatMs !== undefined ? { heartbeatMs: activityHeartbeatMs } : {}) });
 
-  /** Port loopback yang benar-benar terikat (0 di config = port acak saat listen); dipakai guard Origin dan callback auth. */
+  /** Actually bound loopback port (0 in config = random port at listen); used by the Origin guard and auth callback. */
   const boundPort = () => {
     const addr = app.server.address();
     return addr && typeof addr === 'object' ? addr.port : config.port;
   };
 
-  // Route tulis `/viewer/*` tanpa sesi: tolak permintaan lintas situs. Browser selalu mengirim `Origin` pada POST/DELETE
-  // (juga `mode:'no-cors'` tanpa preflight); origin selain daemon sendiri → 403. Tanpa Origin (CLI, tes, MCP) tetap boleh.
-  // `LAKAR_PUBLIC_ORIGIN` (AD-C3) diterima persis (skema+host+port) di samping origin loopback.
+  // `/viewer/*` write routes have no session: reject cross-site requests. Browsers always send `Origin` on POST/DELETE
+  // (also `mode:'no-cors'` without preflight); any origin other than the daemon → 403. No Origin (CLI, tests, MCP) is still allowed.
+  // `LAKAR_PUBLIC_ORIGIN` (AD-C3) is accepted exactly (scheme+host+port) besides the loopback origins.
   app.addHook('onRequest', async (req, reply) => {
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || !req.url.startsWith('/viewer/')) return;
     const origin = req.headers.origin;
@@ -486,7 +490,7 @@ export function buildServer({
       host = undefined;
     }
     if (host === `127.0.0.1:${port}` || host === `localhost:${port}`) return;
-    return fail(reply, { code: 'SCHEMA_INVALID', message: `origin ${origin} tidak diizinkan`, hint: `buka viewer dari http://127.0.0.1:${port}/app/`, retryable: false }, 403);
+    return fail(reply, { code: 'SCHEMA_INVALID', message: `origin ${origin} is not allowed`, hint: `open the viewer from http://127.0.0.1:${port}/app/`, retryable: false }, 403);
   });
 
   const parse = <T>(schema: z.ZodType<T>, body: unknown, hint: string): T => {
@@ -500,21 +504,21 @@ export function buildServer({
   const activeDoc = (header: string | string[] | undefined) => {
     const session = sessions.require(header);
     if (!session.activeSlug) {
-      throw new LakarError('NO_ACTIVE_DOC', 'sesi ini belum punya dokumen aktif', { hint: NO_ACTIVE_DOC_HINT });
+      throw new LakarError('NO_ACTIVE_DOC', 'this session has no active document yet', { hint: NO_ACTIVE_DOC_HINT });
     }
     const slug = session.activeSlug;
     return { session, slug };
   };
 
-  const nodeNotFound = (id: string, slug: string) => notFound(`node ${id} tidak ada di dokumen ${slug}`, 'pakai ID dari created[] execute atau list_boards');
+  const nodeNotFound = (id: string, slug: string) => notFound(`node ${id} does not exist in document ${slug}`, 'use an ID from execute created[] or list_boards');
 
-  /** Ikon dokumen lama yang tidak dikenal katalog → ICON_UNKNOWN + 3 saran sebelum render (AD-9). */
-  // Board atau node bebas (v20; dibungkus board semu untuk penelusur ikon).
+  /** An old document icon unknown to the catalog → ICON_UNKNOWN + 3 suggestions before rendering (AD-9). */
+  // Board or free node (v20; wrapped in a pseudo board for the icon walker).
   const assertIcons = (doc: ResolvedDocument, board: ResolvedDocument['pages'][number]['children'][number]) => {
     assertIconRefs(icons, doc, iconRefs(boardLike(board)));
   };
 
-  // Status daemon tanpa sesi (AD-11 `status`): versi, pool render, font, ikon, sesi.
+  // Daemon status without a session (AD-11 `status`): version, render pool, fonts, icons, sessions.
   app.get('/status', async (_req, reply) => {
     const addr = app.server.address();
     const port = addr && typeof addr === 'object' ? addr.port : config.port;
@@ -529,12 +533,12 @@ export function buildServer({
       port,
       dataDir: config.dataDir,
       ...(headless ? { headless: true } : {}),
-      // Cloud mode AD-C3 (aditif): hanya ada bila env-nya diset.
+      // Cloud mode AD-C3 (additive): present only when its env is set.
       ...(config.cloudWorkspace ? { cloud: true } : {}),
       ...(config.mcpPublicUrl !== undefined ? { mcpUrl: config.mcpPublicUrl } : {}),
-      // AD-C6 (aditif): origin publik workspace cloud, dasar link viewer "Open in Lakar" di hasil tool MCP.
+      // AD-C6 (additive): the cloud workspace's public origin, base of the "Open in Lakar" viewer links in MCP tool results.
       ...(config.publicOrigin !== undefined ? { publicOrigin: config.publicOrigin } : {}),
-      // Identitas build (aditif): hanya ada bila LAKAR_BUILD_VERSION/LAKAR_BUILD_COMMIT diset (image cloud).
+      // Build identity (additive): present only when LAKAR_BUILD_VERSION/LAKAR_BUILD_COMMIT is set (cloud image).
       ...(config.build ? { build: config.build } : {}),
       pool: render.status?.() ?? null,
       fonts: { families: fonts.families(), entries: fonts.entries(), missing: [...fonts.missing] },
@@ -553,16 +557,16 @@ export function buildServer({
     });
   });
 
-  // Sesi baru (AD-17). Klien yang mengirim version/schemaVersion yang berbeda → VERSION_MISMATCH.
+  // New session (AD-17). A client that sends a different version/schemaVersion → VERSION_MISMATCH.
   app.post('/sessions', async (req, reply) => {
-    const body = parse(SessionBody, req.body ?? undefined, 'kirim {client?, version?, schemaVersion?}');
+    const body = parse(SessionBody, req.body ?? undefined, 'send {client?, version?, schemaVersion?}');
     const versionDiff = body?.version !== undefined && body.version !== LAKAR_VERSION;
     const schemaDiff = body?.schemaVersion !== undefined && body.schemaVersion !== SCHEMA_VERSION;
     if (versionDiff || schemaDiff) {
-      const who = body?.client ?? 'klien';
+      const who = body?.client ?? 'client';
       throw new LakarError(
         'VERSION_MISMATCH',
-        `versi tidak cocok: lakard ${LAKAR_VERSION} (schema ${SCHEMA_VERSION}), ${who} ${body?.version ?? '?'} (schema ${body?.schemaVersion ?? '?'})`,
+        `version mismatch: lakard ${LAKAR_VERSION} (schema ${SCHEMA_VERSION}), ${who} ${body?.version ?? '?'} (schema ${body?.schemaVersion ?? '?'})`,
         { hint: VERSION_HINT },
       );
     }
@@ -570,18 +574,18 @@ export function buildServer({
       sessionId: sessions.create(body?.client, agentOf(req.headers), modelOf(req.headers)).id,
       version: LAKAR_VERSION,
       schemaVersion: SCHEMA_VERSION,
-      // AD-C6 (aditif): sama dengan `/status`; MCP membacanya di sini supaya link viewer tidak butuh request tambahan.
+      // AD-C6 (additive): same as `/status`; MCP reads it here so viewer links need no extra request.
       ...(config.publicOrigin !== undefined ? { publicOrigin: config.publicOrigin } : {}),
     });
   });
 
-  /** Target respons tulis: dokumen yang benar-benar diubah (pin sesi), supaya agen tahu di mana ia bekerja. */
+  /** Target of a write response: the document actually changed (session pin), so the agent knows where it is working. */
   const targetOf = (slug: string, doc: LakarDocument) => ({ slug, name: slug, boardIds: doc.pages.flatMap((p) => p.children.filter((b) => b.type === 'board').map((b) => b.id)) });
-  /** Aplikasi Lakar tersambung (minimal satu stream `/viewer/events`). */
+  /** The Lakar app is connected (at least one `/viewer/events` stream). */
   const viewerOpen = () => activity.viewerCount > 0;
-  const VIEWER_CLOSED_HINT = 'aplikasi Lakar tidak terbuka: minta pengguna membuka aplikasi Lakar untuk melihat desain secara live';
+  const VIEWER_CLOSED_HINT = 'the Lakar app is not open: ask the user to open the Lakar app to see the design live';
 
-  /** Buka `slug` (muat dari disk, atau buat kosong bila belum ada) di bawah kunci dokumen. */
+  /** Open `slug` (load from disk, or create empty when missing) under the document lock. */
   const openOrCreate = (slug: string) =>
     docLocks.run(slug, async () => {
       let doc = docs.get(slug);
@@ -598,16 +602,16 @@ export function buildServer({
       return { doc, created };
     });
 
-  /** Dokumen baru dari `open_doc` tanpa slug: slug bebas (termasuk arsip) dari `name`, di bawah kunci kelola file. */
+  /** New document from `open_doc` without a slug: a free slug (archive included) from `name`, under the file management lock. */
   const createFresh = (name: string) => {
     const base = slugify(name);
     if (!base || !SLUG_PATTERN.test(base)) {
-      throw new LakarError('SCHEMA_INVALID', `nama ${JSON.stringify(name)} tidak menghasilkan nama file yang valid`, { hint: 'pakai huruf atau angka, mis. "My Landing" → my-landing' });
+      throw new LakarError('SCHEMA_INVALID', `name ${JSON.stringify(name)} does not produce a valid file name`, { hint: 'use letters or digits, e.g. "My Landing" → my-landing' });
     }
     return docLocks.run(FILES_LOCK, async () => {
       const slug = await freeSlugFor(docs, store, base, rooms);
       return docLocks.run(slug, async () => {
-        if (await slugClaimed(docs, store, slug, rooms)) throw new LakarError('CONFLICT', `dokumen ${slug} baru saja dibuat`, { hint: 'coba lagi', retryable: true });
+        if (await slugClaimed(docs, store, slug, rooms)) throw new LakarError('CONFLICT', `document ${slug} was just created`, { hint: 'try again', retryable: true });
         const doc = createDocument();
         await store.dropOrphanHistory(slug);
         await store.write(slug, doc);
@@ -617,9 +621,9 @@ export function buildServer({
     });
   };
 
-  // open_doc: {slug} = perilaku lama (buka atau buat); tanpa slug = dokumen fokus viewer, atau dokumen baru yang
-  // dibuka viewer sebagai tab. Sesi dipaku ke dokumen itu (`activeSlug`) sampai open_doc berikutnya; pindah tab di
-  // viewer tidak memindahkan pin.
+  // open_doc: {slug} = old behaviour (open or create); no slug = the viewer's focused document, or a new document that
+  // the viewer opens as a tab. The session is pinned to that document (`activeSlug`) until the next open_doc; switching tabs
+  // in the viewer does not move the pin.
   app.post('/docs/open', async (req, reply) => {
     const session = sessions.require(req.headers[SESSION_HEADER]);
     const body: { slug?: string; name?: string } = parse(OpenBody, req.body ?? {}, OPEN_HINT);
@@ -627,15 +631,15 @@ export function buildServer({
     if (body.slug !== undefined) {
       const slug = body.slug;
       if (!SLUG_PATTERN.test(slug)) {
-        throw new LakarError('SCHEMA_INVALID', `slug tidak valid: ${JSON.stringify(slug)}`, {
-          hint: `slug harus cocok pola ${SLUG_PATTERN.source} (huruf kecil, angka, tanda hubung; maks 64)`,
+        throw new LakarError('SCHEMA_INVALID', `invalid slug: ${JSON.stringify(slug)}`, {
+          hint: `slug must match the pattern ${SLUG_PATTERN.source} (lowercase letters, digits, hyphens; at most 64)`,
         });
       }
       const roomDoc = rooms.doc(slug);
       result = roomDoc ? { doc: roomDoc, slug, created: false, source: 'slug' } : { ...(await openOrCreate(slug)), slug, source: 'slug' };
     } else {
       const focused = focus.current();
-      // Dokumen fokus bisa hilang dari disk di antara laporan dan open (dihapus dari luar aplikasi): buat baru.
+      // The focused document can vanish from disk between the report and open (deleted outside the app): create a new one.
       const hit = focused !== undefined && (docs.has(focused) || rooms.has(focused) || (await store.exists(focused))) ? focused : undefined;
       const hitRoom = hit !== undefined ? rooms.doc(hit) : undefined;
       if (hitRoom && hit !== undefined) result = { doc: hitRoom, slug: hit, created: false, source: 'viewer' };
@@ -645,11 +649,11 @@ export function buildServer({
     const { doc, slug, created, source } = result;
     setActiveDoc(session, slug);
     const open = viewerOpen();
-    // Dokumen baru dari open_doc tanpa slug: muncul di Dashboard jendela mana pun dan dibuka sebagai tab.
-    // open_doc {slug} tetap tanpa event seperti dulu.
+    // A new document from open_doc without a slug: appears in any window's Dashboard and opens as a tab.
+    // open_doc {slug} still emits no event, as before.
     if (source === 'created') activity.change({ kind: 'create', slug, rev: doc.rev });
     if (source === 'created' && open) {
-      // Hanya jendela yang stream-nya masih terbuka; selain itu jendela mana pun.
+      // Only windows whose stream is still open; otherwise any window.
       const last = focus.lastOrigin();
       const origin = last !== undefined && activity.hasViewer(last) ? last : undefined;
       activity.openTab({ slug, ...(origin ? { origin } : {}) });
@@ -666,10 +670,10 @@ export function buildServer({
     });
   });
 
-  // Tool MCP list_documents: dokumen aktif (bukan arsip) + status terbuka/difokuskan di viewer + pin sesi (`active`).
+  // MCP tool list_documents: active documents (not archived) + open/focused status in the viewer + session pin (`active`).
   app.post('/viewer/documents', async (req, reply) => {
     const session = sessions.require(req.headers[SESSION_HEADER]);
-    parse(ListDocumentsBody, req.body ?? undefined, 'kirim {} (tanpa argumen)');
+    parse(ListDocumentsBody, req.body ?? undefined, 'send {} (no arguments)');
     const focused = focus.current();
     const seen = new Set<string>();
     type Entry = { slug: string; name: string; rev: number; updatedAt: string; open: boolean; focused: boolean; active?: true; title?: string; folder?: string; remote?: true; server?: string; peers?: number };
@@ -691,16 +695,16 @@ export function buildServer({
         const doc = docs.get(slug) ?? (await peekDocument(store, slug));
         if (doc) push(slug, doc, mtimeMs);
       } catch {
-        // file rusak dilewati (sama dengan daftar viewer)
+        // broken files are skipped (same as the viewer list)
       }
     }
-    // Dokumen yang hanya ada di memori (file dihapus dari luar, salinan masih dipakai sesi).
+    // Documents that exist only in memory (file deleted outside, copy still used by a session).
     for (const [slug, doc] of docs) if (!seen.has(slug)) push(slug, doc, Date.now());
-    // Dokumen room yang sedang digabung (spec-collab-cloud story 5; field remote/server/peers additive).
+    // Joined room documents (spec-collab-cloud story 5; fields remote/server/peers are additive).
     for (const r of rooms.list()) {
       documents.push({ slug: r.slug, name: r.name, rev: r.rev, updatedAt: r.updatedAt, open: focus.isOpen(r.slug), focused: r.slug === focused, remote: true, server: r.server, peers: r.peers, ...(r.slug === session.activeSlug ? { active: true as const } : {}) });
     }
-    // `name` tetap slug (kompatibel mundur); nama yang dilihat pengguna ada di `title`. Folder ditulis sebagai nama.
+    // `name` stays the slug (backward compatible); the name users see is in `title`. Folder is written as a name.
     const { folders, membership } = await files.folderState();
     const folderNames = new Map(folders.map((f) => [f.id, f.name]));
     const counts = new Map<string, number>();
@@ -724,31 +728,31 @@ export function buildServer({
 
   app.post('/execute', async (req, reply) => {
     const { session, slug } = activeDoc(req.headers[SESSION_HEADER]);
-    // Dokumen room: snippet → ops lewat DocTransport replika (paritas penuh termasuk editId/dryRun).
+    // Room documents: snippet → ops through the replica's DocTransport (full parity including editId/dryRun).
     const room = rooms.get(slug);
     if (room) return roomCall(room, '/execute', req.body ?? {}, reply, agentOf(req.headers));
     const body = parse(ExecuteBody, req.body, EXECUTE_BODY_HINT);
     if (body.code !== undefined && body.editId !== undefined) {
-      throw new LakarError('SCHEMA_INVALID', 'kirim code ATAU editId, bukan keduanya', {
-        hint: 'snippet baru → {code, description}; perbaikan snippet gagal → {editId, edits:[{find, replace}]}',
+      throw new LakarError('SCHEMA_INVALID', 'send code OR editId, not both', {
+        hint: 'new snippet → {code, description}; repair of a failed snippet → {editId, edits:[{find, replace}]}',
       });
     }
     if (body.code === undefined && body.editId === undefined) {
-      throw new LakarError('SCHEMA_INVALID', 'code atau editId wajib', { hint: EXECUTE_BODY_HINT });
+      throw new LakarError('SCHEMA_INVALID', 'code or editId is required', { hint: EXECUTE_BODY_HINT });
     }
     if (body.edits !== undefined && body.editId === undefined) {
-      throw new LakarError('SCHEMA_INVALID', 'edits hanya berlaku bersama editId', { hint: 'kirim {editId, edits:[{find, replace}]} dengan editId dari error execute sebelumnya' });
+      throw new LakarError('SCHEMA_INVALID', 'edits only applies together with editId', { hint: 'send {editId, edits:[{find, replace}]} with the editId from an earlier execute error' });
     }
 
-    // 1. Resolusi kode.
+    // 1. Resolve the code.
     let code: string;
     let description: string | undefined;
     if (body.editId !== undefined) {
       const prev = recallFailed(session, body.editId);
       if (!prev) {
         throw notFound(
-          `editId ${body.editId} tidak dikenal di sesi ini`,
-          'editId hanya berlaku di sesi yang sama dan hilang saat daemon restart; kirim ulang snippet lengkap: execute({code, description})',
+          `editId ${body.editId} is unknown in this session`,
+          'editId only works in the same session and is lost when the daemon restarts; resend the full snippet: execute({code, description})',
         );
       }
       code = applyEdits(prev.code, body.edits ?? []);
@@ -758,23 +762,23 @@ export function buildServer({
       description = body.description;
     }
 
-    // Gagal setelah kode diketahui: simpan snippet, beri editId agar bisa diperbaiki tanpa mengirim ulang.
+    // Failure after the code is known: keep the snippet and give it an editId so it can be repaired without resending.
     const failWith = (err: LakarError, rev: number, extraHint?: string): LakarError => {
       const editId = rememberFailed(session, { code, description });
       logExecute(session, { at: new Date().toISOString(), description: description ?? '', ok: false, code: err.code, rev });
-      const repair = `perbaiki tanpa mengirim ulang kode: execute({editId:'${editId}', edits:[{find:'<potongan lama persis>', replace:'<pengganti>'}]})`;
+      const repair = `repair without resending the code: execute({editId:'${editId}', edits:[{find:'<exact old piece>', replace:'<replacement>'}]})`;
       const hint = [err.hint, extraHint ?? repair].filter(Boolean).join('; ');
       return new LakarError(err.code, err.message, { hint, retryable: err.retryable, editId });
     };
 
-    // 2. Validasi description.
+    // 2. Validate description.
     const problem = descriptionProblem(description);
     if (problem) {
-      throw failWith(new LakarError('SCHEMA_INVALID', problem, { hint: DESCRIPTION_EXAMPLE }), docs.get(slug)!.rev, 'kirim ulang tanpa kode: execute({editId, description})');
+      throw failWith(new LakarError('SCHEMA_INVALID', problem, { hint: DESCRIPTION_EXAMPLE }), docs.get(slug)!.rev, 'resend without the code: execute({editId, description})');
     }
     const label = description!.trim();
 
-    // 3. Pre-impor foto literal `photo('<ref>')` (AD-7/AD-10): jaringan hanya di sini, di luar kunci dokumen.
+    // 3. Pre-import literal `photo('<ref>')` photos (AD-7/AD-10): network only here, outside the document lock.
     const refs = photoRefsInCode(code);
     if (refs.length) {
       try {
@@ -785,18 +789,18 @@ export function buildServer({
       }
     }
 
-    // 4. Transaksi + snippet → commit → simpan → keep.
+    // 4. Transaction + snippet → commit → save → keep.
     const data = await docLocks.run(slug, async () => {
-      // Rename/archive/delete yang antre lebih dulu di kunci ini bisa melepas slug dari sesi: sama dengan cek awal.
+      // A rename/archive/delete queued earlier on this lock can release the slug from the session: same as the first check.
       const doc = docs.get(slug);
-      if (!doc) throw new LakarError('NO_ACTIVE_DOC', 'sesi ini belum punya dokumen aktif', { hint: NO_ACTIVE_DOC_HINT });
-      // Halaman aktif sesi (story 9.2): target add(null)/children(null)/place; halaman terhapus → NOT_FOUND + dibersihkan.
+      if (!doc) throw new LakarError('NO_ACTIVE_DOC', 'this session has no active document yet', { hint: NO_ACTIVE_DOC_HINT });
+      // The session's active page (story 9.2): target of add(null)/children(null)/place; deleted page → NOT_FOUND + cleared.
       const activePageId = doc.pages[activePageIndex(session, doc)]!.id;
-      // Board `height:'hug'`: tinggi terukur rev ini untuk `place`/`measuredHeight` (render hanya bila belum tercatat).
+      // `height:'hug'` boards: the height measured at this rev for `place`/`measuredHeight` (render only if not yet recorded).
       const boardHeights = await hugs.ensure(render, resolveDocument(doc));
       let committed;
       try {
-        // AD-4: error tak tertangkap di snippet → lempar di dalam body → rollback penuh oleh `transact`.
+        // AD-4: uncaught error in the snippet → throw inside the body → full rollback by `transact`.
         committed = await transact(doc, { sessionId: session.id, description: label }, async (tx) => {
           const run = await runSnippet(code, tx, { timeoutMs: config.execTimeoutMs, memoryBytes: config.execMemoryBytes, keep: session.keep, icons, photos, cssVariables: CSS_VARIABLES, dtcg: DTCG, boardHeights, activePageId });
           if (!run.ok) throw run.error;
@@ -810,10 +814,10 @@ export function buildServer({
       const ignoredStyles = ignoredStylesAfter(committed.doc, committed.updates);
       let result = { docId: doc.id, rev: doc.rev, created: committed.created };
       let checked: { check: unknown; bounds: unknown; boundsTruncated?: number; checkMs: number; summary: ReturnType<typeof summarizeFindings> } | undefined;
-      // Tanpa op sukses (snippet baca-saja): tidak ada revisi baru, file dan riwayat tidak disentuh, tanpa check.
+      // No successful op (read-only snippet): no new revision, file and history untouched, no check.
       if (committed.entry !== null) {
-        // AD-8: render board tersentuh pada salinan kerja + check sekali, LALU commit. Temuan tidak
-        // menolak commit; error render (dokumen tidak bisa dirender) → rollback (belum ditulis).
+        // AD-8: render touched boards on the working copy + check once, THEN commit. Findings do not
+        // block the commit; a render error (document cannot be rendered) → rollback (nothing written yet).
         const t0 = performance.now();
         const before = resolveDocument(doc);
         const after = resolveDocument(committed.doc);
@@ -830,7 +834,7 @@ export function buildServer({
         }
         const ids = [...touched, ...committed.created.map((c) => c.id), ...changedNodeIds(before, after, touched)];
         const { bounds, truncated } = boundsOf(ran.measures, ids, BOUNDS_MAX);
-        // AD-8: execute memuat error dan warning; temuan info (nama layer, jumlah konvensi) hanya di layout_check.
+        // AD-8: execute carries errors and warnings; info findings (layer names, convention counts) only in layout_check.
         const findings = ran.findings.filter((f) => f.level !== 'info');
         const summary = summarizeFindings(findings);
         checked = {
@@ -841,19 +845,19 @@ export function buildServer({
           summary,
         };
         if (body.dryRun !== true) {
-          // Klien dan harness sesi ikut dicatat (opsional) supaya History dan "Last agent" Dashboard tetap terbaca
-          // setelah restart.
+          // Session client and harness are recorded too (optional) so History and the Dashboard's "Last agent" stay readable
+          // after a restart.
           await store.commit(slug, committed.doc, { ...committed.entry, ...authorOf(session) });
           docs.set(slug, committed.doc);
-          // Hook tulis agen tunggal: langkah undo (spec-agent-undo) + dasar visual_diff (spec-agent-visual-diff).
+          // Single agent write hook: undo step (spec-agent-undo) + visual_diff baseline (spec-agent-visual-diff).
           agentSteps.onAgentWrite(session, committed.doc.id, doc.rev, committed.doc.rev, committed.inverse, label);
           checks.record(committed.doc.id, doc.rev, committed.doc.rev, ran.boards);
           hugs.record(after, ran.measures, doc.rev);
           result = { docId: committed.doc.id, rev: committed.doc.rev, created: committed.created };
         }
       }
-      // dryRun (story 9.5): transaksi dan check sudah dihitung pada salinan; diff dikembalikan tanpa commit,
-      // tanpa riwayat/snapshot, tanpa langkah undo, dan tanpa menulis session.keep.
+      // dryRun (story 9.5): transaction and check already ran on a copy; the diff is returned without a commit,
+      // without history/snapshot, without an undo step, and without writing session.keep.
       if (body.dryRun === true) {
         return {
           docId: doc.id,
@@ -896,11 +900,11 @@ export function buildServer({
   });
 
   app.post('/viewer/animation-presets', async (req, reply) => {
-    parse(AnimationPresetsBody, req.body ?? {}, 'kirim {} (tanpa argumen)');
+    parse(AnimationPresetsBody, req.body ?? {}, 'send {} (no arguments)');
     return ok(reply, { presets: Object.values(ANIMATION_PRESETS) });
   });
 
-  /** Commit ops animasi murni pada dokumen aktif (lokal atau room), lalu pancarkan event edit seperti route ops. */
+  /** Commit pure animation ops on the active document (local or room), then emit an edit event like the ops route. */
   const commitViewerOps = async (session: { id: string }, slug: string, ops: import('@lakar/schema').DocOp[], description: string) => {
     const room = rooms.get(slug);
     if (room) {
@@ -909,7 +913,7 @@ export function buildServer({
     }
     const data = await docLocks.run(slug, async () => {
       const current = docOf(slug) ?? (await store.read(slug));
-      if (!current) throw notFound(`dokumen ${slug} tidak ada`, 'pakai slug dari GET /viewer/docs');
+      if (!current) throw notFound(`document ${slug} does not exist`, 'use a slug from GET /viewer/docs');
       const committed = await transact(current, { sessionId: session.id, description }, (tx) => applyOps(tx, ops));
       const entry = committed.entry!;
       await store.commit(slug, committed.doc, { ...entry, ...authorOf(session as never) });
@@ -946,11 +950,11 @@ export function buildServer({
     const { slug } = activeDoc(req.headers[SESSION_HEADER]);
     const body = parse(ScreenshotBody, req.body ?? undefined, SCREENSHOT_HINT);
     if (body?.boardId !== undefined && body.nodeId !== undefined) {
-      throw new LakarError('SCHEMA_INVALID', 'kirim boardId ATAU nodeId, bukan keduanya', { hint: SCREENSHOT_HINT });
+      throw new LakarError('SCHEMA_INVALID', 'send boardId OR nodeId, not both', { hint: SCREENSHOT_HINT });
     }
-    // AD-6/AD-16: render hanya menerima dokumen ter-resolve; token diselesaikan di daemon.
+    // AD-6/AD-16: render only accepts a resolved document; tokens are resolved in the daemon.
     const doc = resolveDocument(docOf(slug)!);
-    // scale 2 = zoom review (piksel 2× bounds); default 1 = perilaku lama.
+    // scale 2 = review zoom (pixels 2× bounds); default 1 = old behaviour.
     const scaleOpt = { ...(body?.scale === 2 ? { scale: 2 as const } : {}), ...(body?.time !== undefined ? { time: body.time } : {}) };
     if (body?.nodeId !== undefined) {
       const hit = locateNode(doc, body.nodeId);
@@ -964,24 +968,24 @@ export function buildServer({
     const board = boardId ? findBoard(doc, boardId) : undefined;
     if (!boardId || !board) {
       throw boardId
-        ? notFound(`board ${boardId} tidak ada di dokumen ${slug}`, 'pakai ID board dari created[] execute')
-        : notFound(`dokumen ${slug} belum punya board`, 'buat board dulu lewat execute: add(null,{type:"board",...})');
+        ? notFound(`board ${boardId} does not exist in document ${slug}`, 'use a board ID from execute created[]')
+        : notFound(`document ${slug} has no board yet`, 'create a board first with execute: add(null,{type:"board",...})');
     }
-    // AD-9: ikon yang tidak dikenal katalog (mis. dokumen lama di disk) → ICON_UNKNOWN + 3 saran sebelum render.
+    // AD-9: an icon unknown to the catalog (e.g. an old document on disk) → ICON_UNKNOWN + 3 suggestions before rendering.
     assertIcons(doc, board);
     const png = await render.screenshot(doc, board.id, scaleOpt);
-    // Board hug: tinggi = hasil render (PNG skala 1 = px CSS).
+    // Hug board: height = render result (scale 1 PNG = CSS px).
     const dims = body?.scale === 2 || typeof board.height !== 'number' ? readPngSize(png) : { width: board.width, height: board.height };
     return ok(reply, { boardId: board.id, ...dims, mimeType: 'image/png', png: Buffer.from(png).toString('base64'), ...placeholderNote(board) });
   });
 
-  // Daftar board dokumen aktif (AD-11 `list_boards`).
+  // Board list of the active document (AD-11 `list_boards`).
   app.post('/boards', async (req, reply) => {
     const { slug } = activeDoc(req.headers[SESSION_HEADER]);
-    parse(BoardsBody, req.body ?? undefined, 'kirim {} (tanpa argumen)');
+    parse(BoardsBody, req.body ?? undefined, 'send {} (no arguments)');
     const stored = docOf(slug)!;
     const resolved = resolveDocument(stored);
-    // Board hug: `height` = tinggi terukur (angka, seperti board fixed) + `heightMode:'hug'`; gagal render → 0.
+    // Hug board: `height` = measured height (a number, like a fixed board) + `heightMode:'hug'`; render failure → 0.
     const heights = await hugs.ensure(render, resolved);
     const boards = resolved.pages.flatMap((p) =>
       pageBoards(p).map((b) => ({
@@ -995,7 +999,7 @@ export function buildServer({
         height: HugHeights.heightOf(b, heights) ?? 0,
         ...(b.height === 'hug' ? { heightMode: 'hug' as const } : {}),
         ...(b.expectedSize ? { expectedSize: b.expectedSize } : {}),
-        // v19 aditif: provenance breakpoint untuk agen/viewer (map override ikut apa adanya).
+        // v19 additive: breakpoint provenance for the agent/viewer (the override map is passed through as is).
         ...(b.breakpoint ? { breakpoint: b.breakpoint } : {}),
         wip: b.name.startsWith(WIP_PREFIX),
         childCount: b.children.length,
@@ -1004,33 +1008,33 @@ export function buildServer({
     return ok(reply, { docId: stored.id, slug, rev: stored.rev, boards, ...freeNodesField(resolved) });
   });
 
-  // Inspect node/board (AD-11): properti tersimpan (token apa adanya) + bounds terukur + anak sampai depth.
+  // Inspect node/board (AD-11): stored properties (tokens as is) + measured bounds + children down to depth.
   app.post('/inspect', async (req, reply) => {
     const { slug } = activeDoc(req.headers[SESSION_HEADER]);
-    const body = parse(InspectBody, req.body, `kirim {id, depth?} (depth 0–${INSPECT_DEPTH_MAX}, default ${INSPECT_DEPTH_DEFAULT})`);
+    const body = parse(InspectBody, req.body, `send {id, depth?} (depth 0–${INSPECT_DEPTH_MAX}, default ${INSPECT_DEPTH_DEFAULT})`);
     const stored = docOf(slug)!;
     const resolved = resolveDocument(stored);
     const hit = locateNode(stored, body.id);
-    // Akar halaman: board, atau node bebas (v20; dirender sendiri, dibungkus board semu untuk penelusur glyph).
+    // Page root: a board, or a free node (v20; rendered on its own, wrapped in a pseudo board for the glyph walker).
     const rRoot = hit ? resolved.pages.flatMap((p) => p.children).find((r) => r.id === hit.board.id) : undefined;
     const rBoard = rRoot ? boardLike(rRoot) : undefined;
     if (!hit || !rBoard) throw nodeNotFound(body.id, slug);
     assertIcons(resolved, rBoard);
-    // allowGlyphs (AD-8): teks dengan emoji/glyph ikon tetap terukur; temuannya milik layout_check.
+    // allowGlyphs (AD-8): text with emoji/icon glyphs is still measured; that finding belongs to layout_check.
     const measure = await render.measure(resolved, rBoard.id, { allowGlyphs: glyphScan(rBoard).allowGlyphs });
     hugs.record(resolved, new Map([[rBoard.id, measure]]));
     const fit = inspectFit(hit.node, boundsMap(rBoard.id, measure), body.depth ?? INSPECT_DEPTH_DEFAULT, undefined, openCommentCounts(stored));
     return ok(reply, { docId: stored.id, rev: stored.rev, boardId: rBoard.id, node: fit.node, ...(fit.truncated ? { truncated: true, depth: fit.depth } : {}) });
   });
 
-  // Export PNG ke disk (AD-11 `export`): `<dataDir>/exports/<slug>/<id>-r<rev>@<scale>x.png`, tulis atomik.
+  // Export PNG to disk (AD-11 `export`): `<dataDir>/exports/<slug>/<id>-r<rev>@<scale>x.png`, written atomically.
   app.post('/export', async (req, reply) => {
     const { slug } = activeDoc(req.headers[SESSION_HEADER]);
-    const body = parse(ExportBody, req.body ?? undefined, 'kirim {id?, scale?}: id board/node (default board pertama), scale 1 atau 2 (default 1), time ms opsional untuk poster animasi');
+    const body = parse(ExportBody, req.body ?? undefined, 'send {id?, scale?}: board/node id (default first board), scale 1 or 2 (default 1), optional time in ms for an animation poster');
     const stored = docOf(slug)!;
     const doc = resolveDocument(stored);
     const id = body?.id ?? firstBoardId(doc);
-    if (!id) throw notFound(`dokumen ${slug} belum punya board`, 'buat board dulu lewat execute');
+    if (!id) throw notFound(`document ${slug} has no board yet`, 'create a board first with execute');
     const hit = locateNode(doc, id);
     if (!hit) throw nodeNotFound(id, slug);
     assertIcons(doc, hit.board);
@@ -1041,7 +1045,7 @@ export function buildServer({
       (body?.type === 'image' && (body?.format === 'mp4' || body?.format === 'webm')) ||
       (!wantsVideo && (body?.durationSeconds !== undefined || body?.fps !== undefined));
     if (badVideoCombination) {
-      throw new LakarError('SCHEMA_INVALID', 'kombinasi type/format video tidak valid', { hint: 'gambar: format png tanpa durationSeconds/fps; video: type video atau format mp4/webm' });
+      throw new LakarError('SCHEMA_INVALID', 'invalid video type/format combination', { hint: 'image: format png without durationSeconds/fps; video: type video or format mp4/webm' });
     }
     const nodeOpts = hit.node.id !== hit.board.id ? { nodeId: hit.node.id } : {};
     let data: Uint8Array;
@@ -1050,7 +1054,7 @@ export function buildServer({
     let ext = 'png';
     let videoMeta: Record<string, number | string> = {};
     if (wantsVideo) {
-      if (!render.video) throw new LakarError('EXPORT_FAILED', 'renderer tidak mendukung export video', { hint: 'gunakan daemon dengan renderer Chromium WebCodecs', retryable: false });
+      if (!render.video) throw new LakarError('EXPORT_FAILED', 'renderer does not support video export', { hint: 'use a daemon with the Chromium WebCodecs renderer', retryable: false });
       const settings = videoSettings({ format: body?.format === 'webm' ? 'webm' : 'mp4', durationSeconds: body?.durationSeconds, fps: body?.fps });
       const video = await render.video(doc, hit.board.id, { scale, ...nodeOpts, format: settings.format, durationSeconds: body?.durationSeconds, fps: body?.fps });
       data = video.data;
@@ -1072,18 +1076,18 @@ export function buildServer({
       await rename(tmp, path);
     } catch (e) {
       await rm(tmp, { force: true }).catch(() => {});
-      throw new LakarError('EXPORT_FAILED', `gagal menulis ${path}: ${errorMessage(e)}`, {
-        hint: `periksa izin dan ruang disk ${join(config.dataDir, 'exports')}; coba lagi`,
+      throw new LakarError('EXPORT_FAILED', `failed to write ${path}: ${errorMessage(e)}`, {
+        hint: `check permissions and disk space of ${join(config.dataDir, 'exports')}; try again`,
         retryable: true,
       });
     }
     return ok(reply, { path, id, name: hit.node.name, rev: stored.rev, scale, width, height, bytes: data.byteLength, ...videoMeta, ...placeholderNote(hit.node) });
   });
 
-  // Skill (AD-11 `read_skill`): tanpa name → daftar; nama di luar daftar / file belum ada → NOT_FOUND.
+  // Skills (AD-11 `read_skill`): no name → list; a name outside the list / missing file → NOT_FOUND.
   app.post('/skills/read', async (req, reply) => {
     sessions.require(req.headers[SESSION_HEADER]);
-    const body = parse(SkillBody, req.body ?? undefined, `kirim {name?}; name salah satu: ${SKILL_NAMES.join(', ')}`);
+    const body = parse(SkillBody, req.body ?? undefined, `send {name?}; name is one of: ${SKILL_NAMES.join(', ')}`);
     const skills = listSkills(skillsDir);
     if (body?.name === undefined) return ok(reply, { skills });
     const content = await readSkill(body.name, skillsDir);
@@ -1091,25 +1095,25 @@ export function buildServer({
       const available = skills.filter((x) => x.available).map((x) => x.name);
       const retired = Object.hasOwn(RETIRED_SKILLS, body.name) ? `: ${RETIRED_SKILLS[body.name]}` : '';
       throw notFound(
-        `skill ${JSON.stringify(body.name)} tidak ada${retired}`,
-        `skill dikenal: ${SKILL_NAMES.join(', ')}; tersedia: ${available.length ? available.join(', ') : '-'}`,
+        `skill ${JSON.stringify(body.name)} does not exist${retired}`,
+        `known skills: ${SKILL_NAMES.join(', ')}; available: ${available.length ? available.join(', ') : '-'}`,
       );
     }
     return ok(reply, { name: body.name, content });
   });
 
-  // Check penuh (AD-8) pada board dokumen aktif, termasuk temuan info. Dokumen immutable: dibaca tanpa kunci.
+  // Full check (AD-8) on the boards of the active document, including info findings. Documents are immutable: read without a lock.
   app.post('/layout-check', async (req, reply) => {
     const { slug } = activeDoc(req.headers[SESSION_HEADER]);
-    const body = parse(LayoutCheckBody, req.body ?? undefined, 'kirim {boardId?} (tanpa boardId = semua board dokumen aktif)');
+    const body = parse(LayoutCheckBody, req.body ?? undefined, 'send {boardId?} (no boardId = all boards of the active document)');
     const stored = docOf(slug)!;
     const doc = resolveDocument(stored);
     let boardIds: string[];
     if (body?.boardId !== undefined) {
       if (!findBoard(doc, body.boardId)) {
         throw notFound(
-          `board ${body.boardId} tidak ada di dokumen ${slug}`,
-          'pakai ID board dari created[] execute, atau panggil layout_check tanpa boardId untuk semua board',
+          `board ${body.boardId} does not exist in document ${slug}`,
+          'use a board ID from execute created[], or call layout_check without boardId for all boards',
         );
       }
       boardIds = [body.boardId];
@@ -1121,16 +1125,16 @@ export function buildServer({
     return ok(reply, { docId: stored.id, rev: stored.rev, boards: ran.boards, summary: summarizeFindings(ran.findings), findings: ran.findings });
   });
 
-  // Pencarian ikon (AD-9): tanpa dokumen aktif, sesi wajib seperti endpoint lain.
+  // Icon search (AD-9): no active document, a session is required like other endpoints.
   app.post('/icons/search', async (req, reply) => {
     const session = sessions.require(req.headers[SESSION_HEADER]);
     const body = parse(IconSearchBody, req.body, ICON_SEARCH_HINT);
-    // Ikon milik dokumen aktif (bila ada) didahulukan dari katalog.
+    // Icons of the active document (if any) come before the catalog.
     const results = searchIcons(icons, session.activeSlug ? docOf(session.activeSlug) : undefined, body);
     return ok(reply, { query: body.query, results });
   });
 
-  // Pencarian foto stok: kandidat beratribusi + thumbnail pratinjau (base64). Pakai lewat photo('<ref>') di execute.
+  // Stock photo search: attributed candidates + preview thumbnails (base64). Use via photo('<ref>') in execute.
   app.post('/photos/search', async (req, reply) => {
     sessions.require(req.headers[SESSION_HEADER]);
     const body = parse(PhotoSearchBody, req.body, PHOTO_SEARCH_HINT);
@@ -1143,7 +1147,7 @@ export function buildServer({
     return ok(reply, res);
   });
 
-  // Impor gambar agen (spec-mcp-import-image): {path|dataBase64} raster → store aset → assetId untuk fill {type:'image'}.
+  // Agent image import (spec-mcp-import-image): {path|dataBase64} raster → asset store → assetId for an {type:'image'} fill.
   app.post('/photos/import', async (req, reply) => {
     sessions.require(req.headers[SESSION_HEADER]);
     const body = parse(PhotoImportBody, req.body, PHOTO_IMPORT_HINT);
@@ -1156,16 +1160,16 @@ export function buildServer({
       bytes = Buffer.from(body.dataBase64!, 'base64');
     }
     if (bytes.byteLength > IMAGE_MAX_BYTES) {
-      throw new LakarError('SCHEMA_INVALID', `gambar ${bytes.byteLength} byte melebihi batas ${IMAGE_MAX_BYTES}`, { hint: PHOTO_IMPORT_HINT });
+      throw new LakarError('SCHEMA_INVALID', `image of ${bytes.byteLength} bytes exceeds the limit of ${IMAGE_MAX_BYTES}`, { hint: PHOTO_IMPORT_HINT });
     }
     const { sha, mime } = await writeAsset(config.dataDir, bytes).catch(() => {
-      throw new LakarError('SCHEMA_INVALID', 'bukan gambar raster PNG/JPEG/WebP/GIF', { hint: 'hanya byte raster yang bisa jadi fill image; periksa isi file/data' });
+      throw new LakarError('SCHEMA_INVALID', 'not a PNG/JPEG/WebP/GIF raster image', { hint: 'only raster bytes can become an image fill; check the file/data content' });
     });
     const size = imageSize(bytes);
     return ok(reply, { assetId: sha, mime, bytes: bytes.byteLength, ...(size ? { width: size.width, height: size.height } : {}) });
   });
 
-  // Halaman render untuk Chromium (dimuat oleh adaptor ChromiumRenderer).
+  // Render page for Chromium (loaded by the ChromiumRenderer adapter).
   app.get('/render/page', async (_req, reply) =>
     reply.type('text/html; charset=utf-8').header('content-security-policy', RENDER_PAGE_CSP).send(RENDER_PAGE_HTML),
   );
@@ -1177,19 +1181,19 @@ export function buildServer({
   });
   app.get<{ Params: { file: string } }>('/render/:file', async (req, reply) => {
     const js = await readRenderModule(req.params.file);
-    if (js === undefined) throw fileNotFound(`modul render ${req.params.file}`);
+    if (js === undefined) throw fileNotFound(`render module ${req.params.file}`);
     return reply.type('text/javascript; charset=utf-8').send(js);
   });
-  // Font lokal (AD-10): hanya file woff2 milik registry; path lain → 404.
+  // Local fonts (AD-10): only woff2 files from the registry; other paths → 404.
   app.get<{ Params: { pkg: string; file: string } }>('/fonts/:pkg/:file', async (req, reply) => {
     const path = fonts.filePath(req.params.pkg, req.params.file);
     if (!path) throw fileNotFound(`font ${req.params.pkg}/${req.params.file}`);
     return reply.type('font/woff2').header('cache-control', 'public, max-age=31536000, immutable').send(await readFile(path));
   });
 
-  // Viewer baca-saja (Viewer B slice 1): `/viewer/*` dan `/app/*`. Route lama tidak berubah.
+  // Read-only viewer (Viewer B slice 1): `/viewer/*` and `/app/*`. Old routes are unchanged.
   registerViewerRoutes(app, { docs, store, sessions, checks, distDir: config.viewerDir ?? VIEWER_DIST_DIR, serveStatic: !headless, ...(config.cloudWorkspace ? {} : { appFramePort: () => boundPort() }), rooms });
-  // Opsi share bersama: route share dan revoke-on-delete file memakai kredensial/session cloud yang sama.
+  // Shared share options: the share route and revoke-on-delete of files use the same cloud credential/session.
   const shareOpts: ShareRoutesOptions = { docs, store, render, icons, roomDoc: (slug) => rooms.doc(slug), isTeamFile: (slug) => rooms.get(slug)?.team !== undefined, session: cloudSession, activity };
   const files = registerFileRoutes(app, {
     docs,
@@ -1209,15 +1213,15 @@ export function buildServer({
   registerPageRoutes(app, { docs, store, docLocks, activity, rooms });
   registerAgentPageRoutes(app, { docs, store, docLocks, activeDoc, rooms });
   registerCommentRoutes(app, { docs, store, docLocks, sessions, activeDoc, rooms });
-  // Komentar dari aplikasi (story 9.4): penulis pengguna + event `change` untuk jendela lain.
+  // Comments from the app (story 9.4): user author + `change` event for other windows.
   registerViewerCommentRoutes(app, { docs, store, docLocks, activity, rooms, userName: accountName });
   registerAnalyzeRoutes(app, { docs, activeDoc, rooms });
-  // Persepsi baca-saja (spec-perceptual-parity): computed-styles, find-nodes, tokens.
+  // Read-only perception (spec-perceptual-parity): computed-styles, find-nodes, tokens.
   registerPerceptionRoutes(app, { docs, activeDoc, rooms, render, assertIcons, hugs });
   registerOpsRoutes(app, { docs, store, docLocks, activity, icons, rooms });
   registerRoomRoutes(app, { rooms });
   registerFixCheckRoutes(app, { docs, store, docLocks, sessions, render, hugs, checks, agentSteps, icons, rooms });
-  // Paste HTML (story 4): render terisolasi lewat renderer Chromium bila ada (renderer palsu tes → RENDER_FAILED).
+  // Paste HTML (story 4): isolated render through the Chromium renderer when present (fake test renderer → RENDER_FAILED).
   const snapshotter = typeof (render as Partial<HtmlSnapshotter>).snapshotHtml === 'function' ? (render as unknown as HtmlSnapshotter) : undefined;
   registerPasteRoutes(app, {
     docs,
@@ -1228,10 +1232,11 @@ export function buildServer({
     rooms,
     ...(snapshotter ? { html: snapshotter, measure: (doc, boardId, allowGlyphs) => render.measure(doc, boardId, { allowGlyphs }) } : {}),
     fonts: (family) => fonts.entry(family),
+    ...(systemFonts ? { systemFonts } : {}),
     dataDir: config.dataDir,
     agentSteps,
   });
-  // write_html agen: parser inline-style murni (tanpa Chromium) → op core.
+  // Agent write_html: pure inline-style parser (no Chromium) → core ops.
   registerWriteHtmlRoutes(app, {
     docs,
     store,
@@ -1242,7 +1247,7 @@ export function buildServer({
     dataDir: config.dataDir,
     agentSteps,
   });
-  // Prototype kode di canvas (spec-code-prototype): tulis lewat op core, potret di browser terisolasi.
+  // Code prototypes on the canvas (spec-code-prototype): written via core ops, captured in an isolated browser.
   registerCustomIconRoutes(app, { docs, store, docLocks, sessions, rooms, agentSteps });
   registerCodePrototypeRoutes(app, {
     docs,
@@ -1254,9 +1259,9 @@ export function buildServer({
     ...(typeof (render as Partial<PrototypeShooter>).shootPrototype === 'function' ? { shooter: render as unknown as PrototypeShooter } : {}),
     asset: assetOf,
   });
-  // Aplikasi berjalan di canvas (spec-app-preview): halaman wadah iframe + pemeriksaan alamat.
+  // Running apps on the canvas (spec-app-preview): iframe wrapper page + address check.
   registerAppPreviewRoutes(app, { port: boundPort });
-  // Impor halaman dari URL (epic adopsi open-pencil story 8): fetch anti-SSRF + snapshotter yang sama dengan paste.
+  // Page import from URL (open-pencil adoption epic story 8): anti-SSRF fetch + the same snapshotter as paste.
   registerUrlImportRoutes(app, {
     docs,
     store,
@@ -1270,23 +1275,24 @@ export function buildServer({
     agentSteps,
     ...(snapshotter ? { measure: (doc, boardId, allowGlyphs) => render.measure(doc, boardId, { allowGlyphs }) } : {}),
     ...(typeof (render as Partial<PageCapturer>).capturePage === 'function' ? { capturer: render as unknown as PageCapturer } : {}),
-    // Dibangun bersama viewer (`packages/viewer/scripts/build-extension.mjs`).
+    // Built together with the viewer (`packages/viewer/scripts/build-extension.mjs`).
     reader: () => readFile(join(config.viewerDir ?? VIEWER_DIST_DIR, 'page-capture.js'), 'utf8').catch(() => undefined),
     ...(pageFetch ? { page: pageFetch } : {}),
     ...(resourceFetch ? { resource: resourceFetch } : {}),
+    ...(systemFonts ? { systemFonts } : {}),
   });
   registerAgentUndoRoutes(app, { docs, store, docLocks, sessions, steps: agentSteps, icons, rooms });
   registerSelectionRoutes(app, { docs, store, sessions, selections, focus, activity, render, assertIcons, rooms });
   registerRenderDepsRoutes(app, { fonts, icons });
   registerExportRoutes(app, { docs, store, render, icons, rooms, exportDeadlineMs: config.exportDeadlineMs });
-  // Sign-in cloud (spec-cloud-auth story C): `/viewer/auth/*` — session.json dipakai panggilan cloud share.
+  // Cloud sign-in (spec-cloud-auth story C): `/viewer/auth/*` — session.json is used by share cloud calls.
   registerAuthRoutes(app, { store: cloudSession, onboarding, activity, port: boundPort });
-  // Share-link snapshot v1 (spec-collab-cloud story 1): upload doc + PNG per board ke @lakar/api.
+  // Share-link snapshot v1 (spec-collab-cloud story 1): upload doc + a PNG per board to @lakar/api.
   registerShareRoutes(app, shareOpts);
-  // Share kolaborasi live (tombol Share): file lokal → room @lakar/sync, link undangan edit/view.
-  // Share memindahkan file ke room: salinan lokal diarsipkan (bisa dipulihkan dari Archive) supaya daftar tidak dobel.
+  // Live collaboration share (Share button): local file → @lakar/sync room, edit/view invite links.
+  // Share moves the file into the room: the local copy is archived (can be restored from Archive) so the list has no duplicate.
   registerRoomShareRoutes(app, { docs, store, rooms, session: cloudSession, activity, dataDir: config.dataDir, onShared: files.moveToRoom });
-  // Tim (spec-teams): proxy API tim sync server, buka file tim, pindahkan file lokal ke tim.
+  // Teams (spec-teams): proxy of the sync server's team API, open team files, move local files to a team.
   registerTeamRoutes(app, { docs, store, rooms, session: cloudSession, activity, onShared: files.moveToRoom });
   registerVisualDiffRoutes(app, { docs, store, render, activeDoc, assertIcons, rooms });
   registerCodeExportRoutes(app, { docs, sessions, icons, rooms, bundle: { dataDir: config.dataDir, fonts } });
@@ -1296,9 +1302,9 @@ export function buildServer({
     ...(config.mcpEntry ? { mcpEntry: config.mcpEntry } : {}),
     ...(config.mcpNode ? { mcpNode: config.mcpNode } : {}),
   });
-  // Settings → Changelog (spec-changelog-screen): riwayat rilis GitHub per kanal, salinan terakhir di dataDir.
+  // Settings → Changelog (spec-changelog-screen): GitHub release history per channel, last copy in dataDir.
   registerChangelogRoutes(app, { service: changelog ?? new ChangelogService({ dataDir: config.dataDir }) });
-  // Connections → "Install in an agent" (story 8.11): deteksi + pasang entri MCP `lakar` ke config harness.
+  // Connections → "Install in an agent" (story 8.11): detect + install the `lakar` MCP entry in harness configs.
   registerHarnessRoutes(app, {
     host: connectHost(config.host),
     port: config.port,
@@ -1307,12 +1313,12 @@ export function buildServer({
     ...(harnessDeps ? { deps: harnessDeps } : {}),
   });
 
-  // Pratinjau ikon untuk pemilih Icon… di viewer (aplikasi 4): glyph katalog sebagai SVG statis. Pencarian tetap lewat
-  // `/icons/search`; route ini hanya menggambar hasilnya. Tag di luar daftar putih dilewati.
+  // Icon previews for the Icon… picker in the viewer (app 4): catalog glyphs as static SVG. Search still goes through
+  // `/icons/search`; this route only draws the results. Tags outside the allowlist are skipped.
   app.get<{ Params: { lib: string; icon: string } }>('/viewer/icons/:lib/:icon', async (req, reply) => {
     const { lib, icon } = req.params;
     const glyph = (ICON_LIBS as readonly string[]).includes(lib) ? (icons.glyph(lib as (typeof ICON_LIBS)[number], icon) as IconGlyph | undefined) : undefined;
-    if (!glyph) throw fileNotFound(`ikon ${lib}/${icon}`);
+    if (!glyph) throw fileNotFound(`icon ${lib}/${icon}`);
     return reply
       .type('image/svg+xml; charset=utf-8')
       .header('cache-control', 'public, max-age=86400')
@@ -1320,16 +1326,16 @@ export function buildServer({
       .send(glyphSvg(glyph));
   });
 
-  // Aset gambar (story 8): `<dataDir>/assets/<sha256>`, hanya raster dari magic bytes; lainnya → 404.
-  // Aset jarak jauh (Unsplash): meta tanpa byte di `assets/`, disajikan dari cache render daemon (hotlink resmi saat
-  // miss); cache dingin + jaringan gagal → placeholder berwarna foto (`no-store`, dicatat untuk respons screenshot/export).
+  // Image assets (story 8): `<dataDir>/assets/<sha256>`, only rasters by magic bytes; others → 404.
+  // Remote assets (Unsplash): meta without bytes in `assets/`, served from the daemon render cache (official hotlink on
+  // miss); cold cache + network failure → placeholder in the photo's color (`no-store`, noted in screenshot/export responses).
   app.get<{ Params: { hash: string } }>('/assets/:hash', async (req, reply) => {
     const asset = await assetOf(req.params.hash);
-    if (!asset) throw fileNotFound(`aset ${req.params.hash}`);
-    return reply.type(asset.type).header('cache-control', asset.cache).send(asset.body);
+    if (!asset) throw fileNotFound(`asset ${req.params.hash}`);
+    return reply.type(asset.type).header('cache-control', asset.cache).header('x-content-type-options', 'nosniff').send(asset.body);
   });
 
-  // Gabung ulang room yang diingat (latar belakang; server tak terjangkau tidak menahan start).
+  // Rejoin remembered rooms (in the background; an unreachable server does not hold up start).
   void rooms.restore();
   return { app, store, sessions, fonts, icons, photos, activity, rooms, cloudSession, onboarding, selections, focus, startedAt: startedAt.toISOString() };
 }

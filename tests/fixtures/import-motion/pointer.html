@@ -1,0 +1,11 @@
+<!doctype html><html><head><title>Pointer motion</title><style>
+*{box-sizing:border-box}body{margin:0;font:16px/24px sans-serif;background:#fff;color:#111;height:900px}
+.box{width:160px;height:100px;background:#1d4ed8;position:absolute}
+#tilt{left:500px;top:300px;width:300px;height:200px;background:#db2777}
+</style></head><body><div class="box" id="follow" style="left:100px;top:100px"></div><div class="box" id="side" style="left:900px;top:100px"></div><div id="tilt" class="box"></div>
+<script>
+const $=(id)=>document.getElementById(id);let tx=0,ty=0,x=0,y=0;
+addEventListener('mousemove',(e)=>{tx=(e.clientX/innerWidth-.5)*60;ty=(e.clientY/innerHeight-.5)*40;$('side').style.transform=`translateX(${(e.clientX/innerWidth-.5)*-80}px)`});
+(function step(){x+=(tx-x)*.15;y+=(ty-y)*.15;if(Math.abs(tx-x)<.02)x=tx;if(Math.abs(ty-y)<.02)y=ty;$('follow').style.transform=`translate(${x}px, ${y}px)`;requestAnimationFrame(step)})();
+const t=$('tilt');t.addEventListener('mousemove',(e)=>{const r={w:300,h:200};const px=(e.clientX-500)/r.w-.5,py=(e.clientY-300)/r.h-.5;t.style.transform=`perspective(800px) rotateX(${-py*20}deg) rotateY(${px*20}deg)`});t.addEventListener('mouseleave',()=>{t.style.transform='perspective(800px) rotateX(0deg) rotateY(0deg)'});
+</script></body></html>

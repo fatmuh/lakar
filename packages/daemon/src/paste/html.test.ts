@@ -1,4 +1,4 @@
-// Importer paste HTML murni (story 4): snapshot sintetis → node Lakar + laporan. Integrasi Chromium dan uji piksel ada di
+// Pure HTML paste importer (story 4): synthetic snapshot → Lakar nodes + report. Chromium integration and pixel tests are in
 // `paste-html.test.ts`.
 import { describe, expect, it } from 'vitest';
 import { LakarDocument, SCHEMA_VERSION } from '@lakar/schema';
@@ -76,7 +76,7 @@ const txt = (tag: string, box: SnapBox, content: string, style: SnapStyle = {}, 
 const snap = (children: SnapNode[], extra: Partial<HtmlSnapshot> = {}): HtmlSnapshot => ({ width: 800, body: el('body', [0, 0, 800, 600], {}, children), scripts: 0, requests: [], truncated: false, ...extra });
 const run = (s: HtmlSnapshot, name?: string) => importHtml(s, { fonts: FONTS, ...(name ? { name } : {}) });
 
-/** Hasil impor lolos skema dokumen (sebagai anak board) lewat op paste. */
+/** The imported result passes the document schema (as a board child) through the paste ops. */
 function validates(node: ImportedNode): void {
   const toStored = (n: ImportedNode, i: number[]): Record<string, unknown> => {
     const { children, ...rest } = n;
@@ -90,8 +90,8 @@ function validates(node: ImportedNode): void {
   expect(r.success, JSON.stringify(r.error?.issues?.slice(0, 3))).toBe(true);
 }
 
-describe('importHtml: struktur', () => {
-  it('flex row → layout row, gap, justify, align; teks satu baris hug; tag semantik', () => {
+describe('importHtml: structure', () => {
+  it('flex row → layout row, gap, justify, align; single-line text hugs; semantic tags', () => {
     const nav = el(
       'nav',
       [0, 0, 800, 56],
@@ -108,7 +108,7 @@ describe('importHtml: struktur', () => {
     validates(r.node);
   });
 
-  it('grid: track tertulis repeat/minmax → track bertipe, penempatan anak; track tak terurai → px terpakai + laporan', () => {
+  it('grid: declared repeat/minmax tracks → typed tracks, child placement; unparsable tracks → used px + report', () => {
     const cell = (x: number, extra: SnapStyle = {}) => el('div', [x, 0, 100, 50], { 'background-color': 'rgb(255, 0, 0)', ...extra });
     const grid = (spec: string, computed: string) =>
       el('section', [0, 0, 420, 50], { display: 'grid', 'column-gap': '10px', 'grid-template-columns': computed }, [cell(0), cell(110, { 'grid-column-start': 'span 2', 'grid-column-end': 'auto' })], { spec: { 'grid-template-columns': spec } });
@@ -121,7 +121,7 @@ describe('importHtml: struktur', () => {
     expect(used.report.dropped).toEqual([{ kind: 'value', name: 'grid-template-columns', count: 1 }]);
   });
 
-  it('blok bertumpuk rata kiri, jarak seragam → kolom dengan padding/gap dari kotak; teks meregang fill', () => {
+  it('left-aligned stacked blocks, even spacing → a column with padding/gap from the boxes; text stretches to fill', () => {
     const card = el('div', [0, 0, 300, 120], { 'padding-left': '16px', 'padding-right': '16px', 'padding-top': '16px', 'padding-bottom': '16px' }, [
       txt('h2', [16, 16, 268, 30], 'Title', { 'font-size': '24px', 'font-weight': '700', 'line-height': '30px' }),
       txt('p', [16, 58, 268, 40], 'Body copy that wraps', { 'line-height': '20px' }, 2),
@@ -133,7 +133,7 @@ describe('importHtml: struktur', () => {
     validates(r.node);
   });
 
-  it('jarak tidak seragam / margin anak flex / wrap-reverse → layout none dengan posisi tetap, dilaporkan', () => {
+  it('uneven spacing / flex child margin / wrap-reverse → layout none with fixed positions, reported', () => {
     const kids = () => [el('div', [0, 0, 50, 20], { 'background-color': 'rgb(1, 2, 3)' }), el('div', [0, 30, 50, 20], { 'background-color': 'rgb(1, 2, 3)' }), el('div', [0, 70, 50, 20], { 'background-color': 'rgb(1, 2, 3)' })];
     const r = run(snap([el('div', [0, 0, 200, 90], {}, kids())]));
     expect(r.node.layout).toBeUndefined();
@@ -143,16 +143,16 @@ describe('importHtml: struktur', () => {
     validates(r.node);
     const m = run(snap([el('div', [0, 0, 200, 20], { display: 'flex' }, [el('i', [150, 0, 50, 20], { 'margin-left': '150px', 'background-color': 'rgb(1, 2, 3)' })])]));
     expect(m.report.dropped).toEqual([{ kind: 'layout', name: 'margins', count: 1 }]);
-    // `wrap-reverse` di luar skema v9: tetap gagal dan dilaporkan seperti semula.
+    // `wrap-reverse` is outside the v9 schema: it still fails and is reported as before.
     const w = run(snap([el('div', [0, 0, 200, 20], { display: 'flex', 'flex-wrap': 'wrap-reverse' }, [el('i', [0, 0, 50, 20], { 'background-color': 'rgb(1, 2, 3)' })])]));
     expect(w.report.dropped).toEqual([{ kind: 'layout', name: 'flex-wrap', count: 1 }]);
-    // `align-content` non-default saat wrap: distribusi antarbaris tak terwakili → gagal dan dilaporkan.
+    // Non-default `align-content` with wrap: the line distribution cannot be represented → fails and is reported.
     const ac = run(snap([el('div', [0, 0, 200, 56], { display: 'flex', 'flex-wrap': 'wrap', 'align-content': 'space-between' }, [el('i', [0, 0, 50, 20], { 'background-color': 'rgb(1, 2, 3)' })])]));
     expect(ac.node.layout).toBeUndefined();
     expect(ac.report.dropped).toEqual([{ kind: 'layout', name: 'align-content', count: 1 }]);
   });
 
-  it('flex-wrap: wrap (v9) → frame wrap:true; gap sumbu silang → rowGap (row) / columnGap (column)', () => {
+  it('flex-wrap: wrap (v9) → frame wrap:true; cross-axis gap → rowGap (row) / columnGap (column)', () => {
     const chip = (x: number, y: number) => el('div', [x, y, 60, 24], { 'background-color': 'rgb(1, 2, 3)' });
     const w = run(snap([el('div', [0, 0, 200, 56], { display: 'flex', 'flex-wrap': 'wrap', 'column-gap': '8px', 'row-gap': '16px' }, [chip(0, 0), chip(68, 0), chip(0, 40)])]));
     expect(w.node).toMatchObject({ layout: 'row', wrap: true, gap: 8, rowGap: 16 });
@@ -162,12 +162,12 @@ describe('importHtml: struktur', () => {
     expect(col.node).toMatchObject({ layout: 'column', wrap: true, gap: 8, columnGap: 16 });
     expect(col.report.dropped).toEqual([]);
     validates(col.node);
-    // nowrap + gap sumbu silang tetap diimpor (properti valid juga tanpa wrap).
+    // nowrap + cross-axis gap is still imported (the property is valid without wrap too).
     const nw = run(snap([el('div', [0, 0, 200, 24], { display: 'flex', 'row-gap': '16px' }, [chip(0, 0)])]));
     expect(nw.node).toMatchObject({ layout: 'row', rowGap: 16 });
     expect(nw.node.wrap).toBeUndefined();
     validates(nw.node);
-    // `align-content` stretch/normal = distribusi default → lolos; nowrap: `align-content` no-op CSS, diabaikan.
+    // `align-content` stretch/normal = the default distribution → passes; nowrap: `align-content` is a CSS no-op, ignored.
     for (const v of ['normal', 'stretch']) {
       const ok = run(snap([el('div', [0, 0, 200, 56], { display: 'flex', 'flex-wrap': 'wrap', 'align-content': v }, [chip(0, 0), chip(68, 0), chip(0, 40)])]));
       expect(ok.node).toMatchObject({ layout: 'row', wrap: true });
@@ -181,7 +181,30 @@ describe('importHtml: struktur', () => {
     validates(nwac.node);
   });
 
-  it('anak absolute di atas anak flow, x/y relatif parent; flex-grow → fill; align-self start → hug', () => {
+  it('what may grow keeps its size where nothing is left to fill: broken rows, columns without a height, plain blocks, and boxes held back by their maximum', () => {
+    const box = (b: SnapBox, style: SnapStyle = {}, extra: Partial<SnapElement> = {}) => el('div', b, { 'flex-grow': '1', 'background-color': 'rgb(1, 1, 1)', ...style }, [], extra);
+    const row = (children: SnapNode[]) => run(snap([el('div', [0, 0, 620, 420], { display: 'flex', 'flex-wrap': 'wrap', 'column-gap': '20px', 'row-gap': '20px' }, children)])).node.children!;
+    // Cards over two lines: as plain `fill` all three would share one line. The minimum leaves room for wider letters.
+    const cards = [box([0, 0, 400, 200]), box([420, 0, 200, 200]), box([0, 220, 620, 200])];
+    expect(row(cards).map((c) => [c.width, c.minWidth])).toEqual([['fill', 360], ['fill', 180], ['fill', 558]]);
+    // Captures are measured afterwards and get the exact widths.
+    const captured = importHtml(snap([el('div', [0, 0, 620, 420], { display: 'flex', 'flex-wrap': 'wrap', 'column-gap': '20px', 'row-gap': '20px' }, cards)]), { fonts: () => undefined, capture: true }).node;
+    expect(captured.children!.map((c) => c.width)).toEqual([400, 200, 620]);
+    // Two columns of text that fill a row which may break: a hair more would send the second one down.
+    const half = (x: number) => txt('p', [x, 0, 310, 48], 'Words over two lines', {}, 2, { spec: { width: '50%' } });
+    expect(row([half(0), half(310)]).map((c) => c.width)).toEqual([310, 310]);
+    expect(row([box([0, 0, 400, 420]), box([420, 0, 200, 420])]).map((c) => c.width)).toEqual(['fill', 'fill']);
+    const column = (spec: SnapStyle) => run(snap([el('div', [0, 0, 300, 700], { display: 'flex', 'flex-direction': 'column' }, [box([0, 0, 300, 600]), box([0, 600, 300, 100], { 'flex-grow': '0' })], { spec })])).node.children![0]!;
+    expect(column({ height: 'auto' })).toMatchObject({ height: 'fill', minHeight: 600 });
+    expect(column({ height: '700px' }).minHeight).toBeUndefined();
+    const block = run(snap([el('div', [0, 0, 300, 140], {}, [box([0, 0, 300, 60]), box([0, 80, 300, 60])])])).node;
+    expect(block.children!.map((c) => c.height)).not.toContain('fill');
+    const centred = run(snap([el('div', [0, 0, 800, 100], { display: 'flex', 'flex-direction': 'column', 'align-items': 'center' }, [box([100, 0, 600, 100], { 'flex-grow': '0', 'max-width': '600px' }, { spec: { width: '100%' } })])])).node;
+    expect(centred.children![0]).toMatchObject({ width: 600 });
+    for (const n of [block, centred]) validates(n);
+  });
+
+  it('absolute children over flow children, x/y relative to the parent; flex-grow → fill; align-self start → hug', () => {
     const r = run(
       snap([
         el('div', [10, 10, 300, 100], { display: 'flex', 'flex-direction': 'column', position: 'relative' }, [
@@ -198,7 +221,7 @@ describe('importHtml: struktur', () => {
     validates(r.node);
   });
 
-  it('body dengan beberapa anak → frame "HTML"; body teks saja → node teks; tanpa isi → HtmlImportError', () => {
+  it('body with several children → frame "HTML"; text-only body → text node; no content → HtmlImportError', () => {
     const two = run(snap([txt('p', [0, 0, 800, 20], 'A'), txt('p', [0, 20, 800, 20], 'B')]));
     expect(two.node).toMatchObject({ type: 'frame', name: 'HTML', layout: 'column', width: 800 });
     const text: HtmlSnapshot = { ...snap([]), body: { ...el('body', [0, 0, 800, 40]), text: { content: 'Copied sentence from a page', lines: 2, mixed: ['strong'] } } };
@@ -209,8 +232,8 @@ describe('importHtml: struktur', () => {
   });
 });
 
-describe('importHtml: gaya dan laporan', () => {
-  it('font: famili tak terpasang → Inter + laporan; famili terdaftar dipakai; bobot dibulatkan ke yang tersedia', () => {
+describe('importHtml: style and report', () => {
+  it('font: a family that is not installed → Inter + report; a registered family is used; weight rounds to an available one', () => {
     const r = run(snap([el('div', [0, 0, 200, 40], { display: 'flex' }, [txt('b', [0, 0, 80, 20], 'Brand', { 'font-family': 'Satoshi, sans-serif', 'font-weight': '650' }), txt('code', [80, 0, 80, 20], 'x()', { 'font-family': '"JetBrains Mono", monospace', 'font-weight': '500' })])]));
     const [a, b] = r.node.children!;
     expect(a!.family).toBeUndefined();
@@ -220,7 +243,7 @@ describe('importHtml: gaya dan laporan', () => {
     expect(r.report.dropped).toEqual([{ kind: 'font', name: 'Satoshi', count: 1 }]);
   });
 
-  it('paint: border sisi tertentu → stroke inside sides + padding; radius persen; bayangan inset; gradien di atas warna', () => {
+  it('paint: border on some sides → inside stroke with sides + padding; percent radius; inset shadow; gradient over color', () => {
     const r = run(
       snap([
         el('div', [0, 0, 100, 50], {
@@ -251,7 +274,7 @@ describe('importHtml: gaya dan laporan', () => {
     validates(r.node);
   });
 
-  it('tanpa padanan → property; nilai tak didukung → value; skrip, handler, permintaan, pseudo-elemen dilaporkan', () => {
+  it('no equivalent → property; unsupported value → value; scripts, handlers, requests, pseudo-elements are reported', () => {
     const r = run(
       snap(
         [
@@ -277,7 +300,7 @@ describe('importHtml: gaya dan laporan', () => {
     ].map((d) => ({ count: 1, ...d })));
   });
 
-  it('<img> data raster → rect + fill image + aset tertunda; <img> luar → rect kosong; <input> → rect + laporan', () => {
+  it('<img> with raster data → rect + image fill + pending asset; external <img> → empty rect; <input> → rect + report', () => {
     const png = solidPng(4, 4, [10, 20, 30]);
     const src = `data:image/png;base64,${png.toString('base64')}`;
     const r = run(
@@ -299,7 +322,7 @@ describe('importHtml: gaya dan laporan', () => {
     validates(r.node);
   });
 
-  it('<svg> inline → importer SVG (frame path) seukuran tampil; SVG rusak → rect + laporan elemen', () => {
+  it('inline <svg> → SVG importer (path frame) at display size; broken SVG → rect + element report', () => {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" color="rgb(56, 189, 248)"><path d="M0 0H24V24Z" fill="rgb(56, 189, 248)" stroke="none" stroke-width="1"/><circle cx="12" cy="12" r="3" fill="rgb(0, 0, 0)" stroke="none" stroke-width="1"/></svg>';
     const r = run(snap([el('div', [0, 0, 100, 32], { display: 'flex' }, [el('svg', [0, 0, 32, 32], {}, [], { svg }), el('svg', [40, 0, 10, 10], {}, [], { svg: '<svg/>' })])]));
     const [a, b] = r.node.children!;
@@ -311,7 +334,7 @@ describe('importHtml: gaya dan laporan', () => {
     validates(r.node);
   });
 
-  it('triage: snapshot terpotong dilaporkan; font-size 0 → 16 + laporan; p berkotak → tag di teks; penempatan grid di luar batas → posisi tetap; akar body tanpa tinggi tetap', () => {
+  it('triage: a truncated snapshot is reported; font-size 0 → 16 + report; boxed p → tag on the text; grid placement out of bounds → fixed positions; body root has no fixed height', () => {
     const cut = run(snap([txt('p', [0, 0, 100, 20], 'x')], { truncated: true }));
     expect(cut.report.dropped).toEqual([{ kind: 'element', name: 'elements beyond the import limit', count: 1 }]);
     const zero = run(snap([txt('span', [0, 0, 100, 20], 'x', { 'font-size': '0px' })]));
@@ -331,7 +354,7 @@ describe('importHtml: gaya dan laporan', () => {
     expect({ width: b.width, height: b.height }).toEqual({ width: 800, height: 600 });
   });
 
-  it('pasteOps bersarang: ref paste-N untuk kontainer dalam, daun tanpa ref', () => {
+  it('nested pasteOps: ref paste-N for inner containers, leaves without ref', () => {
     const r = run(snap([el('div', [0, 0, 200, 50], { display: 'flex' }, [el('div', [0, 0, 100, 50], { display: 'flex' }, [txt('span', [0, 0, 50, 20], 'a')]), txt('span', [100, 0, 50, 20], 'b')])]));
     const ops = pasteOps(r.node, { id: 'Board001', type: 'board', width: 800, height: 600 });
     expect(ops.map((o) => [(o as { parentId: string }).parentId, (o as { ref?: string }).ref])).toEqual([

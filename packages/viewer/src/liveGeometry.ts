@@ -1,30 +1,30 @@
 /// <reference lib="dom" />
-// Geometri board live (editor-canvas story 4): kotak tiap node diukur dari elemen `[data-lakar-id]` di shadow root
-// board (liveBoard.ts) lalu dipetakan ke pohon `GeoNode` (gesture.ts) dalam koordinat halaman. Struktur pohon,
-// x/y tersimpan, dan aturan flow/absolute diambil dari board dokumen ter-resolve (sama dengan render layout.ts).
+// Live board geometry (editor-canvas story 4): each node's box is measured from its `[data-lakar-id]` element in the board's
+// shadow root (liveBoard.ts) then mapped to a `GeoNode` tree (gesture.ts) in page coordinates. Tree structure,
+// stored x/y, and flow/absolute rules come from the resolved document board (same as render layout.ts).
 import { NODE_ATTR } from '@lakar/render';
 import type { BoardNode, ChildNode } from '@lakar/schema';
 import type { GeoNode } from './gesture.js';
 
-/** Elemen node `id` di shadow root board live `host`. */
+/** Element of node `id` in the shadow root of live board `host`. */
 export function liveElement(host: HTMLElement, id: string): HTMLElement | undefined {
   return host.shadowRoot?.querySelector<HTMLElement>(`[${NODE_ATTR}="${CSS.escape(id)}"]`) ?? undefined;
 }
 
 /**
- * Ukuran node `id` di board live `boardId` dalam koordinat desain (panel Design story 5: W/H hug/fill dan Fixed dari
- * ukuran terukur). Host `[data-live-board]` berukuran natural dan diskalakan `transform`, jadi skala = lebar layar host
- * ÷ `offsetWidth`. ID node/board alfanumerik (skema), sehingga aman dipakai langsung di selektor atribut.
+ * Size of node `id` on live board `boardId` in design coordinates (Design panel story 5: W/H hug/fill and Fixed from
+ * measured size). The `[data-live-board]` host has its natural size and is scaled by `transform`, so scale = host screen width
+ * ÷ `offsetWidth`. Node/board ids are alphanumeric (schema), so safe to use directly in attribute selectors.
  */
 export function measureLiveSize(root: ParentNode, boardId: string, id: string): { w: number; h: number } | undefined {
   const host = root.querySelector<HTMLElement>(`[data-live-board="${boardId}"]`);
   const el = host?.shadowRoot?.querySelector(`[${NODE_ATTR}="${id}"]`);
   if (!host || !el) return undefined;
   const round = (n: number) => Math.round(n * 100) / 100;
-  // Elemen HTML: ukuran layout tanpa transform (rotasi node dan skala kamera tidak menggelembungkan kotak).
+  // HTML element: layout size without transforms (node rotation and camera scale do not inflate the box).
   const box = el as Partial<HTMLElement>;
   if (typeof box.offsetWidth === 'number' && typeof box.offsetHeight === 'number') return { w: round(box.offsetWidth), h: round(box.offsetHeight) };
-  // Elemen SVG (tanpa offsetWidth): kotak layar dibagi skala host.
+  // SVG element (no offsetWidth): screen box divided by the host scale.
   const hr = host.getBoundingClientRect();
   const k = host.offsetWidth > 0 && hr.width > 0 ? hr.width / host.offsetWidth : 1;
   const r = el.getBoundingClientRect();
@@ -32,15 +32,15 @@ export function measureLiveSize(root: ParentNode, boardId: string, id: string): 
 }
 
 /**
- * Geometri halaman (editor-canvas story 6): board terukur apa adanya, board yang belum ter-mount menjadi stub tanpa
- * anak dengan kotak dari dokumen, supaya aksi board (urutan z, align, pilih semua) tetap tahu posisinya.
+ * Page geometry (editor-canvas story 6): measured boards as is, boards not yet mounted become childless stubs
+ * with the box from the document, so board actions (z order, align, select all) still know their position.
  */
 export function pageGeometry(boards: readonly { id: string; name: string; x: number; y: number; width: number; height: number; free?: string | undefined }[], measured: (id: string) => GeoNode | undefined): GeoNode[] {
   return boards.map(
     (b) =>
       measured(b.id) ?? {
         id: b.id,
-        // Node bebas (v20) belum ter-mount: stub bertipe node-nya (bukan board) supaya aksi tidak memperlakukannya board.
+        // A free node (v20) not yet mounted: a stub of its node type (not a board) so actions do not treat it as a board.
         type: b.free ?? 'board',
         name: b.name,
         box: { x: b.x, y: b.y, w: b.width, h: b.height },
@@ -54,12 +54,12 @@ export function pageGeometry(boards: readonly { id: string; name: string; x: num
   );
 }
 
-/** Penanda ukuran `fill` tersimpan (untuk dibekukan saat node keluar ke kanvas). */
+/** Marker of a stored `fill` size (to freeze it when the node moves out to the canvas). */
 const fillOf = (n: { width?: unknown; height?: unknown }) => (n.width === 'fill' || n.height === 'fill' ? { w: n.width === 'fill', h: n.height === 'fill' } : undefined);
 
 /**
- * Pohon geometri node bebas (v20) `node` di posisi halaman `at` dari DOM live `host` (pembungkus `mountRootNode`):
- * skala = lebar layar host ÷ `offsetWidth`; kotak relatif pojok host. Belum ter-mount → undefined.
+ * Geometry tree of free node (v20) `node` at page position `at` from the live DOM `host` (the `mountRootNode` wrapper):
+ * scale = host screen width ÷ `offsetWidth`; box relative to the host corner. Not mounted → undefined.
  */
 export function measureRoot(host: HTMLElement, node: ChildNode, at: { x: number; y: number }, kinds?: ReadonlyMap<string, 'master' | 'instance'>): GeoNode | undefined {
   const els = new Map<string, Element>();
@@ -79,7 +79,7 @@ export function measureRoot(host: HTMLElement, node: ChildNode, at: { x: number;
   return { ...g, absolute: true, x: at.x, y: at.y };
 }
 
-/** Node anak (atau akar node bebas, `parentId` undefined) → GeoNode dari elemen terukur `els`. */
+/** Child node (or free node root, `parentId` undefined) → GeoNode from measured elements `els`. */
 function geoChild(
   els: ReadonlyMap<string, Element>,
   boxOf: (el: Element) => { x: number; y: number; w: number; h: number },
@@ -111,9 +111,12 @@ function geoChild(
   if (st.locked === true) g.locked = true;
   if (st.flipX === true) g.flipX = true;
   if (st.flipY === true) g.flipY = true;
+  if ((n as { transform?: unknown }).transform !== undefined && el instanceof HTMLElement && el.offsetWidth > 0 && el.offsetHeight > 0 && g.box.w > 0 && g.box.h > 0) {
+    g.scale = { x: g.box.w / el.offsetWidth, y: g.box.h / el.offsetHeight };
+  }
   const rot = (n as { rotation?: unknown }).rotation;
   if (typeof rot === 'number' && rot) g.rotation = rot;
-  // Master/instance dari dokumen tersimpan (epic komponen story 4): akar instance hasil ekspansi bertipe node master.
+  // Master/instance from the stored document (component epic story 4): an expanded instance root has the master node's type.
   const kind = kinds?.get(n.id);
   if (kind) g.component = kind;
   if (n.type === 'frame')
@@ -125,8 +128,8 @@ function geoChild(
 }
 
 /**
- * Pohon geometri board `board` (posisi halaman `at`) dari DOM live di `host`. Skala = lebar layar elemen board /
- * lebar board. Node tanpa elemen (belum di-mount) dilewati bersama turunannya. Board belum di-mount → undefined.
+ * Geometry tree of board `board` (page position `at`) from the live DOM in `host`. Scale = board element screen width /
+ * board width. Nodes without an element (not mounted) are skipped with their descendants. Board not mounted → undefined.
  */
 export function measureBoard(host: HTMLElement, board: BoardNode, at: { x: number; y: number }, kinds?: ReadonlyMap<string, 'master' | 'instance'>): GeoNode | undefined {
   const els = new Map<string, Element>();
@@ -147,7 +150,7 @@ export function measureBoard(host: HTMLElement, board: BoardNode, at: { x: numbe
     id: board.id,
     type: 'board',
     name: board.name,
-    // Tinggi dari DOM: board `height:'hug'` tidak punya angka tersimpan (board fixed: sama dengan tingginya).
+    // Height from the DOM: a `height:'hug'` board has no stored number (fixed board: same as its height).
     box: { x: at.x, y: at.y, w: board.width, h: typeof board.height === 'number' ? board.height : br.height / k },
     parentId: undefined,
     absolute: true,

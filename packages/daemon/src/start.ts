@@ -1,3 +1,4 @@
+import type { SystemFontLookup } from './system-fonts.js';
 import { IconCatalog } from '@lakar/icons';
 import type { IconCatalogPort } from '@lakar/ports';
 import type { IconGlyph } from '@lakar/schema';
@@ -13,7 +14,7 @@ import type { PageFetch, ResourceFetch } from './url-fetch.js';
 export type RunningDaemon = Daemon & {
   url: string;
   renderer: ChromiumRenderer;
-  /** Warm-up pool render (selesai/gagal; tidak pernah menolak). Listen tidak menunggu ini. */
+  /** Render pool warm-up (done/failed; never rejects). Listen does not wait for it. */
   warmed: Promise<void>;
   close(): Promise<void>;
 };
@@ -22,23 +23,25 @@ export type StartOptions = {
   fonts?: FontRegistry;
   icons?: IconCatalogPort<string, IconGlyph>;
   skillsDir?: string;
-  /** Layanan foto stok (default: key dari `config.unsplashKeyFile`; tes menginjeksi jaringan palsu). */
+  /** Stock photo service (default: key from `config.unsplashKeyFile`; tests inject a fake network). */
   photos?: PhotoService;
-  /** Hook tes pool render (crash/macet deterministik). */
+  /** Render pool test hook (deterministic crash/hang). */
   onLease?: (page: Page) => Promise<void> | void;
-  /** Mode `--headless` resmi: viewer statis `/app/` tidak disajikan; `/status` menandai `headless:true`. */
+  /** Official `--headless` mode: the static `/app/` viewer is not served; `/status` marks `headless:true`. */
   headless?: boolean;
-  /** Fetch halaman dan berkas situs untuk impor URL; tes menyuntik palsu. */
+  /** Fetch of site pages and files for URL import; tests inject a fake. */
   pageFetch?: PageFetch;
   resourceFetch?: ResourceFetch;
+  /** Installed replacements for common system fonts (default: this computer's fonts). */
+  systemFonts?: SystemFontLookup;
 };
 
 /**
- * Rakit + listen di `config.host` (default 127.0.0.1; non-loopback hanya bersama token workspace, AD-14 diubah AD-C3),
- * lalu panaskan pool render di latar (AD-18). Port 0 = port acak (tes).
+ * Assemble + listen on `config.host` (default 127.0.0.1; non-loopback only together with a workspace token, AD-14 amended by AD-C3),
+ * then warm up the render pool in the background (AD-18). Port 0 = random port (tests).
  */
 export async function startDaemon(config: DaemonConfig, opts: StartOptions = {}): Promise<RunningDaemon> {
-  // Config yang dirakit langsung (tanpa loadConfig) tetap melewati penjaga bind yang sama.
+  // A config built directly (without loadConfig) still goes through the same bind guard.
   assertBindAllowed(config);
   let url = '';
   const fonts = opts.fonts ?? FontRegistry.load();
@@ -49,10 +52,11 @@ export async function startDaemon(config: DaemonConfig, opts: StartOptions = {})
     timeoutMs: config.renderTimeoutMs,
     pages: config.renderPages,
     ...(config.browserChannel ? { browserChannel: config.browserChannel } : {}),
+    ...(config.importScripts ? { importScripts: config.importScripts } : {}),
     fonts,
     icons,
     ...(opts.onLease ? { onLease: opts.onLease } : {}),
-    // Token workspace: halaman render memuat /render/*, /fonts/*, /assets/* dari daemon ini, jadi butuh Bearer.
+    // Workspace token: the render page loads /render/*, /fonts/*, /assets/* from this daemon, so it needs Bearer.
     ...(config.workspaceToken !== undefined ? { authToken: config.workspaceToken } : {}),
   });
   const photos = opts.photos ?? new PhotoService({ dataDir: config.dataDir, keyFile: config.pexelsKeyFile, unsplashKeyFile: config.unsplashKeyFile, unsplashAppName: config.unsplashAppName });
@@ -66,13 +70,14 @@ export async function startDaemon(config: DaemonConfig, opts: StartOptions = {})
     ...(opts.headless ? { headless: true } : {}),
     ...(opts.pageFetch ? { pageFetch: opts.pageFetch } : {}),
     ...(opts.resourceFetch ? { resourceFetch: opts.resourceFetch } : {}),
+    ...(opts.systemFonts ? { systemFonts: opts.systemFonts } : {}),
   });
   await daemon.app.listen({ host: config.host, port: config.port });
   const addr = daemon.app.server.address();
-  if (!addr || typeof addr === 'string') throw new Error('alamat listen tidak diketahui');
-  // Bind wildcard → URL internal 127.0.0.1 (host-resolver render hanya mengecualikan 127.0.0.1/localhost).
+  if (!addr || typeof addr === 'string') throw new Error('unknown listen address');
+  // Wildcard bind → internal URL 127.0.0.1 (the render host resolver only excludes 127.0.0.1/localhost).
   url = `http://${connectHost(config.host)}:${addr.port}`;
-  // Warm-up tidak memblokir listen; gagal → status pool lastError, permintaan → RENDER_FAILED retryable.
+  // Warm-up does not block listen; failure → pool status lastError, requests → retryable RENDER_FAILED.
   const warmed = renderer.warm();
   return {
     ...daemon,

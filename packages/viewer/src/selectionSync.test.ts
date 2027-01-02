@@ -10,7 +10,7 @@ function harness(fail = false) {
   const timers = new Map<number, () => void>();
   let next = 0;
   const r = new SelectionReporter(
-    'kopi',
+    'coffee',
     async (slug, addresses) => {
       sent.push({ slug, addresses });
       if (fail) throw new Error('offline');
@@ -33,17 +33,17 @@ function harness(fail = false) {
 }
 
 describe('SelectionReporter', () => {
-  it('debounce: perubahan beruntun = satu kirim dengan seleksi terakhir', () => {
+  it('debounce: rapid changes = one send with the last selection', () => {
     const h = harness();
     h.r.update([A]);
     h.r.update([A, B]);
     expect(h.timers.size).toBe(1);
     expect(h.sent).toEqual([]);
     h.flush();
-    expect(h.sent).toEqual([{ slug: 'kopi', addresses: [A, B] }]);
+    expect(h.sent).toEqual([{ slug: 'coffee', addresses: [A, B] }]);
   });
 
-  it('seleksi sama dengan yang terakhir terkirim tidak dikirim ulang; kosong awal tidak dikirim', () => {
+  it('a selection equal to the last sent one is not resent; an initial empty one is not sent', () => {
     const h = harness();
     h.r.update([]);
     h.flush();
@@ -59,7 +59,7 @@ describe('SelectionReporter', () => {
     expect(h.sent.map((s) => s.addresses)).toEqual([[A], []]);
   });
 
-  it('resend mengirim seleksi terkini segera (tanpa debounce); kosong tidak dikirim', () => {
+  it('resend sends the current selection at once (no debounce); empty is not sent', () => {
     const h = harness();
     h.r.resend();
     expect(h.sent).toEqual([]);
@@ -69,7 +69,7 @@ describe('SelectionReporter', () => {
     expect(h.sent.map((s) => s.addresses)).toEqual([[A], [A]]);
   });
 
-  it('dispose: jadwal batal; seleksi terkirim tidak kosong → kirim []; sesudahnya diam', () => {
+  it('dispose: schedule cancelled; sent selection not empty → send []; silent afterwards', () => {
     const h = harness();
     h.r.update([A]);
     h.flush();
@@ -86,7 +86,7 @@ describe('SelectionReporter', () => {
     expect(quiet.sent).toEqual([]);
   });
 
-  it('gagal kirim diabaikan (tanpa unhandled rejection) dan seleksi yang sama boleh dikirim lagi', async () => {
+  it('a failed send is ignored (no unhandled rejection) and the same selection may be sent again', async () => {
     const h = harness(true);
     h.r.update([A]);
     h.flush();
@@ -97,12 +97,12 @@ describe('SelectionReporter', () => {
     expect(h.sent).toHaveLength(2);
   });
 
-  it('attachSelectionReporter: seleksi awal + update terkirim, reconnect → kirim ulang, dispose → [] dan lepas listener', () => {
+  it('attachSelectionReporter: initial selection + updates sent, reconnect → resend, dispose → [] and listener removed', () => {
     const sent: string[][] = [];
     const timers: (() => void)[] = [];
     const listeners = new Set<{ onReconnect?: () => void }>();
     const a = attachSelectionReporter(
-      'kopi',
+      'coffee',
       [A],
       async (_slug, addresses) => {
         sent.push(addresses);
@@ -126,7 +126,7 @@ describe('SelectionReporter', () => {
     expect(listeners.size).toBe(0);
   });
 
-  it('reportable: buang bentuk tidak sah dan duplikat, maks SELECTION_MAX', () => {
+  it('reportable: drop invalid shapes and duplicates, at most SELECTION_MAX', () => {
     expect(reportable([A, 'page-1', A, `${A}/${B}`, ''])).toEqual([A, `${A}/${B}`]);
     const many = Array.from({ length: SELECTION_MAX + 5 }, (_, i) => `N${String(i).padStart(7, '0')}`);
     expect(reportable(many)).toHaveLength(SELECTION_MAX);

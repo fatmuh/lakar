@@ -1,6 +1,6 @@
-// Forest hasil translator → op core untuk `write_html`. Semua penulisan tetap `add/duplicate/move/remove` biasa;
-// tidak ada bentuk node khusus HTML. Pembukti urutan replace: clone diduplikasi dan dipindah keluar target SEBELUM
-// target dihapus, sehingga clone dari subtree target sendiri tetap selamat dalam satu transaksi atomik.
+// Translator forest → core ops for `write_html`. All writes remain ordinary `add/duplicate/move/remove`;
+// there is no HTML-specific node shape. Replace ordering proof: clones are duplicated and moved out of the target BEFORE
+// the target is removed, so clones from the target's own subtree survive in one atomic transaction.
 import { OPS_MAX, type AnyNode, type BoardNode, type DocOp, type FrameNode, type LakarDocument, type Page } from '@lakar/schema';
 import { WriteHtmlError, type WriteNode } from './types.js';
 
@@ -23,7 +23,7 @@ function findIn(list: readonly AnyNode[], page: Page, parent: BoardNode | FrameN
   return undefined;
 }
 
-/** Cari node tersimpan biasa (bukan isi slot instance) beserta parent/index. */
+/** Find an ordinary stored node (not instance slot content) with its parent/index. */
 export function findNode(doc: LakarDocument, id: string): Found | undefined {
   for (const page of doc.pages) {
     const hit = findIn(page.children, page, null, id);
@@ -35,34 +35,34 @@ export function findNode(doc: LakarDocument, id: string): Found | undefined {
 export type ResolveTargetOptions = { targetId?: string; mode: 'children' | 'replace'; activePageId?: string };
 
 /**
- * Target tulis: dokumen aktif implisit; `targetId` boleh ID dokumen (halaman aktif), halaman, board/frame
- * (children), atau node anak non-board (replace). Isi instance tidak didukung v1.
+ * Write target: the active document is implicit; `targetId` may be a document ID (active page), page, board/frame
+ * (children), or non-board child node (replace). Instance contents are not supported in v1.
  */
 export function resolveWriteTarget(doc: LakarDocument, opts: ResolveTargetOptions): WriteHtmlTarget {
   const page = doc.pages.find((p) => p.id === opts.activePageId) ?? doc.pages[0]!;
   if (opts.targetId === undefined || opts.targetId === doc.id) {
-    if (opts.mode === 'replace') throw new WriteHtmlError('mode replace membutuhkan targetId node yang akan diganti');
+    if (opts.mode === 'replace') throw new WriteHtmlError('replace mode needs the targetId of the node to replace');
     return { kind: 'page', page };
   }
   const byPage = doc.pages.find((p) => p.id === opts.targetId);
   if (byPage) {
-    if (opts.mode === 'replace') throw new WriteHtmlError('halaman tidak bisa di-replace; target replace harus node anak');
+    if (opts.mode === 'replace') throw new WriteHtmlError('a page cannot be replaced; the replace target must be a child node');
     return { kind: 'page', page: byPage };
   }
   const hit = findNode(doc, opts.targetId);
-  if (!hit) throw new WriteHtmlError(`target ${opts.targetId} tidak ada di dokumen aktif`);
+  if (!hit) throw new WriteHtmlError(`target ${opts.targetId} does not exist in the active document`);
   if (opts.mode === 'children') {
     if (hit.node.type !== 'board' && hit.node.type !== 'frame') {
-      throw new WriteHtmlError(`target children ${opts.targetId} bertipe ${hit.node.type}; harus halaman, board, atau frame`);
+      throw new WriteHtmlError(`children target ${opts.targetId} is a ${hit.node.type}; it must be a page, board, or frame`);
     }
     return { kind: 'container', parent: hit.node as BoardNode | FrameNode };
   }
-  if (hit.node.type === 'board') throw new WriteHtmlError('board tidak bisa di-replace oleh write_html');
-  if (!hit.parent) throw new WriteHtmlError('node target tidak punya parent biasa yang bisa ditulis');
+  if (hit.node.type === 'board') throw new WriteHtmlError('write_html cannot replace a board');
+  if (!hit.parent) throw new WriteHtmlError('the target node has no writable ordinary parent');
   return { kind: 'replace', node: hit.node, parent: hit.parent, index: hit.index };
 }
 
-/** Semua node-id clone di forest (pre-order). */
+/** All clone node ids in the forest (pre-order). */
 export function cloneIds(roots: readonly WriteNode[]): string[] {
   const out: string[] = [];
   const walk = (n: WriteNode) => {
@@ -105,8 +105,8 @@ function rootFixedSize(roots: readonly WriteNode[]): { width?: number; height?: 
 }
 
 /**
- * Bangun op. Setiap node/clone mendapat ref `w<n>` supaya respons `createdNodes` dapat memetakan input → ID nyata.
- * Urutan children: node normal/commit append dan clone dipindah ke parent tujuan dalam urutan pre-order input.
+ * Build ops. Every node/clone gets a `w<n>` ref so the `createdNodes` response can map input → real ID.
+ * Children order: normal nodes/commit append and clones are moved to their destination parent in input pre-order.
  */
 export function buildWriteHtmlOps(roots: readonly WriteNode[], target: WriteHtmlTarget, boardInput: WriteBoardInput = {}): { ops: DocOp[]; roots: CreatedShape[]; board?: CreatedShape } {
   const ops: DocOp[] = [];
@@ -123,7 +123,7 @@ export function buildWriteHtmlOps(roots: readonly WriteNode[], target: WriteHtml
   const emitCloneInitial = (s: CreatedShape, temporaryParent: string | null) => {
     if (s.write.kind !== 'clone') return;
     ops.push({ op: 'duplicate', id: s.write.sourceId, ...(Object.keys(s.write.patch).length ? { patch: s.write.patch } : {}), ref: s.ref });
-    // Pada replace, salinan lahir di dalam subtree yang akan dihapus bila sumber ada di sana. Segera keluarkan.
+    // On replace, a copy is born inside the subtree about to be removed if its source is there. Move it out right away.
     ops.push({ op: 'move', id: `@${s.ref}`, parentId: temporaryParent });
   };
   const emitNode = (s: CreatedShape, parentId: string) => {
@@ -162,7 +162,7 @@ export function buildWriteHtmlOps(roots: readonly WriteNode[], target: WriteHtml
   }
 
   if (target.kind === 'replace') {
-    // Clone dulu → pindahkan sementara ke parent luar target → baru hapus target (lihat komentar modul).
+    // Clone first → move temporarily to a parent outside the target → then remove the target (see module comment).
     const pre = (s: CreatedShape) => {
       if (s.write.kind === 'clone') emitCloneInitial(s, target.parent.id);
       else s.children.forEach(pre);
@@ -170,10 +170,10 @@ export function buildWriteHtmlOps(roots: readonly WriteNode[], target: WriteHtml
     shapes.forEach(pre);
     ops.push({ op: 'remove', id: target.node.id });
     for (const s of shapes) emitNode(s, contentParent);
-    // Taruh semua root pengganti pada indeks target lama, berurutan.
+    // Put all replacement roots at the old target index, in order.
     shapes.forEach((s, i) => ops.push({ op: 'move', id: `@${s.ref}`, parentId: contentParent, index: target.index + i }));
   } else {
-    // Tanpa penghapusan, clone aman diduplikasi saat ditemui lalu langsung dipindah ke tujuannya.
+    // Without removal, clones are safely duplicated when met and moved straight to their destination.
     const emitFresh = (s: CreatedShape, parentId: string) => {
       if (s.write.kind === 'clone') {
         ops.push({ op: 'duplicate', id: s.write.sourceId, ...(Object.keys(s.write.patch).length ? { patch: s.write.patch } : {}), ref: s.ref });
@@ -186,13 +186,13 @@ export function buildWriteHtmlOps(roots: readonly WriteNode[], target: WriteHtml
     for (const s of shapes) emitFresh(s, contentParent);
   }
 
-  if (ops.length > OPS_MAX) throw new WriteHtmlError(`HTML menghasilkan ${ops.length} op; maksimum ${OPS_MAX} op per write_html`);
+  if (ops.length > OPS_MAX) throw new WriteHtmlError(`HTML produces ${ops.length} ops; at most ${OPS_MAX} ops per write_html`);
   return { ops, roots: shapes, ...(boardShape ? { board: boardShape } : {}) };
 }
 
 export type CreatedNodeTree = { id: string; type: string; name: string; children?: CreatedNodeTree[] };
 
-/** Materialisasi peta refs commit menjadi pohon input→ID untuk respons. */
+/** Materialise the commit refs map into an input→ID tree for the response. */
 export function createdTree(shapes: readonly CreatedShape[], refs: Record<string, string>, lookup: (id: string) => { type: string; name: string } | undefined): CreatedNodeTree[] {
   const one = (s: CreatedShape): CreatedNodeTree => {
     const id = refs[s.ref]!;

@@ -1,6 +1,6 @@
-// Dialog "Capture from your browser" (spec-browser-capture): unduh dan pasang ekstensi Lakar Capture, lalu cara
-// memakainya. Ekstensi dibundel bersama viewer (`scripts/build-extension.mjs` → `lakar-capture.zip`), jadi versinya
-// selalu cocok dengan aplikasi ini. Chromium melarang halaman membuka `chrome://`, maka alamatnya hanya bisa disalin.
+// "Capture from your browser" dialog (spec-browser-capture): download and install the Lakar Capture extension, then how
+// to use it. The extension is bundled with the viewer (`scripts/build-extension.mjs` → `lakar-capture.zip`), so its version
+// always matches this app. Chromium forbids pages from opening `chrome://`, so the address can only be copied.
 import art from '../extension/art.svg?raw';
 import { CopyButton } from './copy';
 import { isDesktop, openExternal } from './desktop';
@@ -19,13 +19,13 @@ const Keys = ({ keys }: { keys: string[] }) => (
     ))}
   </span>
 );
-/** Di luar `/app/*`: di web client alamatnya menjadi app.<domain>/app/…, berulang. */
+/** Outside `/app/*`: in the web client the address would become app.<domain>/app/…, repeated. */
 export const captureZipUrl = (): string => new URL('/viewer/lakar-capture.zip', location.origin).href;
 
 export function CaptureDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal label="Capture from your browser" onClose={onClose} className="capture-dialog">
-      {/* Gambar statis dari repo ini, sama dengan halaman ekstensi. */}
+      {/* A static picture from this repo, the same as on the extension page. */}
       <div className="capture-art" dangerouslySetInnerHTML={{ __html: art }} />
       <div className="modal-text">
         <h2>Capture from your browser</h2>
@@ -42,7 +42,7 @@ export function CaptureDialog({ onClose }: { onClose: () => void }) {
               download="lakar-capture.zip"
               data-autofocus
               onClick={(e) => {
-                // Jendela desktop tidak bisa menyimpan unduhan: browser sistem yang mengunduh.
+                // The desktop window cannot save downloads: the system browser does the download.
                 if (!isDesktop()) return;
                 e.preventDefault();
                 void openExternal(captureZipUrl());

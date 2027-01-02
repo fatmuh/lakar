@@ -1,5 +1,5 @@
-// Tool export_code (epic kode story 5): POST /viewer/export-code (sesi). Kesalahan matriks, bentuk respons, dan
-// kesamaan dengan generateCode + glyph katalog (viewer memakai jalur yang sama; uji ujung ke ujung di tests/code-export.test.ts).
+// export_code tool (code epic story 5): POST /viewer/export-code (session). Error matrix, response shape, and
+// equality with generateCode + catalog glyphs (the viewer uses the same path; end-to-end test in tests/code-export.test.ts).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -23,7 +23,7 @@ async function setup() {
   const dir = await mkdtemp(join(root, 'data-'));
   const daemon = buildServer({ config: { ...baseConfig, port: 7466, dataDir: dir }, render: fakeRender });
   const inject = (url: string, payload: unknown, headers: Record<string, string> = {}) => daemon.app.inject({ method: 'POST', url, payload: payload as object, headers });
-  const created = await inject('/viewer/docs', { name: 'Kode', board: { preset: 'mobile' } });
+  const created = await inject('/viewer/docs', { name: 'Code', board: { preset: 'mobile' } });
   const slug = created.json().data.slug as string;
   const docGet = async () => (await daemon.app.inject({ method: 'GET', url: `/viewer/docs/${slug}` })).json().data.doc;
   const board = (await docGet()).pages[0].children[0].id as string;
@@ -44,7 +44,7 @@ async function setup() {
 }
 
 describe('POST /viewer/export-code (export_code)', () => {
-  it('tanpa dokumen aktif → NO_ACTIVE_DOC; sesi tidak dikenal → 401', async () => {
+  it('no active document → NO_ACTIVE_DOC; unknown session → 401', async () => {
     const t = await setup();
     const r = await t.call({});
     expect(r.statusCode).toBe(409);
@@ -52,7 +52,7 @@ describe('POST /viewer/export-code (export_code)', () => {
     expect((await t.call({}, 'nope')).statusCode).toBe(401);
   });
 
-  it('board pertama default; respons {docId, slug, rev, id, name, target, files, warnings}; sama dengan generateCode + glyph katalog', async () => {
+  it('first board by default; response {docId, slug, rev, id, name, target, files, warnings}; equals generateCode + catalog glyphs', async () => {
     const t = await setup();
     expect((await t.inject('/docs/open', { slug: t.slug }, { 'x-lakar-session': t.sid })).statusCode).toBe(200);
     const r = await t.call({});
@@ -64,13 +64,13 @@ describe('POST /viewer/export-code (export_code)', () => {
     const expected = generateCode(doc, { ...opts, icons: exportGlyphs(doc, opts, t.daemon.icons) });
     expect(data.files.map((f: { path: string; contents: string }) => ({ path: f.path, contents: f.contents }))).toEqual(expected.files);
     expect(data.files.every((f: { contents: string; bytes: number }) => f.bytes === Buffer.byteLength(f.contents))).toBe(true);
-    // Glyph dari katalog → SVG tanpa warning.
+    // Catalog glyph → SVG without warnings.
     expect(data.files[0].contents).toContain('<svg');
     expect(data.warnings).toEqual([]);
     expect(data.files.find((f: { path: string }) => f.path === 'tokens.css').contents).toContain('--colors-brand: #0E7490;');
   });
 
-  it('opsi diteruskan: id node, react-css, tokens:false, typescript:false', async () => {
+  it('options are passed on: node id, react-css, tokens:false, typescript:false', async () => {
     const t = await setup();
     await t.inject('/docs/open', { slug: t.slug }, { 'x-lakar-session': t.sid });
     const r = await t.call({ id: t.hero, target: 'react-css', tokens: false, typescript: false, components: false });
@@ -79,7 +79,7 @@ describe('POST /viewer/export-code (export_code)', () => {
     expect(r.json().data.files.map((f: { path: string }) => f.path)).toEqual(['Hero.jsx', 'Hero.module.css']);
   });
 
-  it('exportGlyphs: ikon yang tidak dikenal katalog dilewati → codegen menulis icon-glyph-missing', async () => {
+  it('exportGlyphs: icons unknown to the catalog are skipped → codegen writes icon-glyph-missing', async () => {
     const t = await setup();
     const doc = await t.docGet();
     const opts = { nodeId: t.board, target: 'react-css' as const };
@@ -89,7 +89,7 @@ describe('POST /viewer/export-code (export_code)', () => {
     expect(exportGlyphs(doc, opts, t.daemon.icons).map((g) => `${g.lib}/${g.icon}`)).toEqual(['lucide/star']);
   });
 
-  it("target 'dtcg': satu berkas tokens.json W3C DTCG (tanpa id/board), isi = dtcgTokensJson", async () => {
+  it("target 'dtcg': one W3C DTCG tokens.json file (no id/board), contents = dtcgTokensJson", async () => {
     const t = await setup();
     await t.inject('/docs/open', { slug: t.slug }, { 'x-lakar-session': t.sid });
     const r = await t.call({ target: 'dtcg' });
@@ -103,7 +103,7 @@ describe('POST /viewer/export-code (export_code)', () => {
     expect(data.warnings).toEqual([]);
   });
 
-  it("target 'flutter': widget Dart + lakar_tokens.dart sama dengan generateCode; typescript diabaikan", async () => {
+  it("target 'flutter': Dart widgets + lakar_tokens.dart equal generateCode; typescript ignored", async () => {
     const t = await setup();
     await t.inject('/docs/open', { slug: t.slug }, { 'x-lakar-session': t.sid });
     const r = await t.call({ target: 'flutter' });
@@ -123,7 +123,7 @@ describe('POST /viewer/export-code (export_code)', () => {
     expect(ts.json().data.files).toEqual(data.files);
   });
 
-  it('target tak dikenal / kunci asing → SCHEMA_INVALID; id asing → NOT_FOUND', async () => {
+  it('unknown target / foreign key → SCHEMA_INVALID; foreign id → NOT_FOUND', async () => {
     const t = await setup();
     await t.inject('/docs/open', { slug: t.slug }, { 'x-lakar-session': t.sid });
     const bad = await t.call({ target: 'vue' });
@@ -133,10 +133,10 @@ describe('POST /viewer/export-code (export_code)', () => {
     expect((await t.call({ scale: 2 })).json().error.code).toBe('SCHEMA_INVALID');
     const gone = await t.call({ id: 'Nope0000' });
     expect(gone.statusCode).toBe(404);
-    expect(gone.json().error.message).toContain('node Nope0000 tidak ada');
+    expect(gone.json().error.message).toContain('node Nope0000 does not exist');
   });
 
-  it('alamat komposit (isi instance) → 200 sama dengan generateCode; komposit asing → 404 NOT_FOUND', async () => {
+  it('composite address (instance content) → 200 equals generateCode; foreign composite → 404 NOT_FOUND', async () => {
     const t = await setup();
     const r0 = await t.inject(`/viewer/docs/${t.slug}/ops`, {
       ops: [
@@ -158,7 +158,7 @@ describe('POST /viewer/export-code (export_code)', () => {
     expect(gone.json().error.code).toBe('NOT_FOUND');
   });
 
-  it('guard Origin: lintas origin → 403; tanpa Origin (klien MCP) diterima', async () => {
+  it('Origin guard: cross-origin → 403; no Origin (MCP client) accepted', async () => {
     const t = await setup();
     await t.inject('/docs/open', { slug: t.slug }, { 'x-lakar-session': t.sid });
     const cross = await t.inject('/viewer/export-code', {}, { 'x-lakar-session': t.sid, origin: 'http://evil.example' });
@@ -166,7 +166,7 @@ describe('POST /viewer/export-code (export_code)', () => {
     expect((await t.call({})).statusCode).toBe(200);
   });
 
-  it('tercatat di Activity sebagai export_code dengan target id', async () => {
+  it('shows in Activity as export_code with the target id', async () => {
     const t = await setup();
     await t.inject('/docs/open', { slug: t.slug }, { 'x-lakar-session': t.sid });
     await t.call({ id: t.hero });
@@ -179,7 +179,7 @@ describe('POST /viewer/export-code (export_code)', () => {
 describe('POST /viewer/export-svg (export_svg)', () => {
   const callSvg = (t: Awaited<ReturnType<typeof setup>>, body: unknown, s = t.sid) => t.inject('/viewer/export-svg', body, { 'x-lakar-session': s });
 
-  it('tanpa dokumen aktif → NO_ACTIVE_DOC; sesi tidak dikenal → 401; kunci asing → SCHEMA_INVALID', async () => {
+  it('no active document → NO_ACTIVE_DOC; unknown session → 401; foreign key → SCHEMA_INVALID', async () => {
     const t = await setup();
     const r = await callSvg(t, {});
     expect(r.statusCode).toBe(409);
@@ -189,7 +189,7 @@ describe('POST /viewer/export-svg (export_svg)', () => {
     expect((await callSvg(t, { foo: 1 })).statusCode).toBe(400);
   });
 
-  it('board default → 200 SVG; anak non-vektor dilaporkan di dropped ("<nodeId>.<prop>")', async () => {
+  it('default board → 200 SVG; non-vector children reported in dropped ("<nodeId>.<prop>")', async () => {
     const t = await setup();
     await t.inject('/docs/open', { slug: t.slug }, { 'x-lakar-session': t.sid });
     const r = await callSvg(t, {});
@@ -198,16 +198,16 @@ describe('POST /viewer/export-svg (export_svg)', () => {
     expect(data).toMatchObject({ slug: t.slug, id: t.board, type: 'board' });
     expect(data.svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
     expect(data.bytes).toBe(Buffer.byteLength(data.svg, 'utf8'));
-    // Hero = frame (lolos), ikon Star di dalamnya tidak punya padanan → dropped.
+    // Hero = frame (passes), the Star icon inside has no equivalent → dropped.
     expect(data.dropped).toContain(`${t.star}.type`);
   });
 
-  it('path node → SVG utuh berisi <path d>; text → EXPORT_FAILED; id asing → NOT_FOUND', async () => {
+  it('path node → whole SVG with <path d>; text → EXPORT_FAILED; unknown id → NOT_FOUND', async () => {
     const t = await setup();
     const ops = await t.inject(`/viewer/docs/${t.slug}/ops`, {
       ops: [
         { op: 'add', parentId: t.board, node: { type: 'path', name: 'V', position: 'absolute', x: 0, y: 0, width: 24, height: 24, d: 'M0 0h24v24z', viewBox: [0, 0, 24, 24], fills: [{ type: 'solid', color: '#000000' }] }, ref: 'v' },
-        { op: 'add', parentId: t.board, node: { type: 'text', name: 'T', content: 'halo', size: 16 }, ref: 'tx' },
+        { op: 'add', parentId: t.board, node: { type: 'text', name: 'T', content: 'hello', size: 16 }, ref: 'tx' },
       ],
     });
     expect(ops.statusCode, ops.body).toBe(200);
@@ -223,7 +223,7 @@ describe('POST /viewer/export-svg (export_svg)', () => {
     expect((await callSvg(t, { id: 'Zzzzzzzz' })).json().error.code).toBe('NOT_FOUND');
   });
 
-  it('root instance (alamat di dokumen ter-resolve) → 200 sebagai frame; tercatat export_svg di Activity', async () => {
+  it('root instance (address in the resolved document) → 200 as a frame; export_svg recorded in Activity', async () => {
     const t = await setup();
     const r0 = await t.inject(`/viewer/docs/${t.slug}/ops`, {
       ops: [

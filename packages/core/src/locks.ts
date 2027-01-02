@@ -1,7 +1,7 @@
-// Kunci async per dokumen (AD-4): satu kunci dipegang dari awal snippet sampai commit/rollback.
-// Murni (Promise saja), tanpa IO.
+// Per-document async lock (AD-4): one lock is held from the start of a snippet until commit/rollback.
+// Pure (Promises only), no IO.
 
-/** Antrian FIFO per kunci. Kunci berbeda tidak saling menunggu; kunci dilepas juga saat `fn` melempar. */
+/** FIFO queue per key. Different keys do not wait for each other; the lock is also released when `fn` throws. */
 export class DocumentLocks {
   readonly #tails = new Map<string, Promise<void>>();
 
@@ -16,12 +16,12 @@ export class DocumentLocks {
       return await fn();
     } finally {
       release();
-      // Bersihkan entri bila tidak ada yang mengantre di belakang kita (peta tidak tumbuh tanpa batas).
+      // Drop the entry when nobody queued behind us (the map does not grow without bound).
       if (this.#tails.get(key) === tail) this.#tails.delete(key);
     }
   }
 
-  /** Jumlah kunci yang sedang dipegang atau diantre. */
+  /** Number of keys being held or queued. */
   get size(): number {
     return this.#tails.size;
   }

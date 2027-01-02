@@ -1,8 +1,8 @@
-// Settings → Connections di workspace cloud (AD-C8, spec-connect-to-ai): "Connect to AI" menggantikan
-// "Install in an agent" — link install satu klik (Claude, VS Code, Grok Build) dan perintah CLI (Claude Code + plugin,
-// Codex) untuk URL MCP remote dari `/status` `mcpUrl`. "Personal access tokens" bicara ke gateway
-// `/gateway/tokens` (AD-C5) dan tidak dirender bila route itu tidak ada atau gagal. Token mentah hanya hidup di
-// state komponen sampai "Done"; tidak disimpan persisten dan tidak di-log.
+// Settings → Connections in a cloud workspace (AD-C8, spec-connect-to-ai): "Connect to AI" replaces
+// "Install in an agent" — one-click install links (Claude, VS Code, Grok Build) and CLI commands (Claude Code + plugin,
+// Codex) for the remote MCP URL from `/status` `mcpUrl`. "Personal access tokens" talks to the
+// `/gateway/tokens` gateway (AD-C5) and is not rendered when that route is missing or fails. The raw token only lives in
+// component state until "Done"; not stored persistently and not logged.
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, errorText, type GatewayToken } from './api';
 import { useRetry } from './hooks';
@@ -12,7 +12,7 @@ import { connectClients, type ConnectClient } from './connectLinks';
 import { Icon } from './icons';
 import { Select } from './Select';
 
-/** Baris klien: tile logo, nama + keterangan, aksi (link) di kanan, perintah di bawah. */
+/** Client row: logo tile, name + description, action (link) on the right, command below. */
 function ClientRow({ id, logo, title, sub, action, children }: { id: string; logo: string; title: string; sub: ReactNode; action?: ReactNode; children?: ReactNode }) {
   return (
     <div className="conn-install connect-client" data-client={id}>
@@ -29,7 +29,7 @@ function ClientRow({ id, logo, title, sub, action, children }: { id: string; log
   );
 }
 
-/** Perintah klien (+ blok plugin bila ada); `undefined` bila klien tidak punya perintah. */
+/** Client command (+ plugin block if any); `undefined` when the client has no command. */
 function clientCommands(c: ConnectClient): ReactNode {
   if (c.commands.length === 0 && !c.more) return undefined;
   return (
@@ -49,7 +49,7 @@ function clientCommands(c: ConnectClient): ReactNode {
   );
 }
 
-/** "Connect to AI": lima klien untuk `mcpUrl` (`connectClients()`); tanpa `mcpUrl` hanya catatan. */
+/** "Connect to AI": five clients for `mcpUrl` (`connectClients()`); without `mcpUrl` only a note. */
 export function ConnectToAI({ mcpUrl }: { mcpUrl: string | undefined }) {
   return (
     <section className="conn-section connect-ai">
@@ -79,7 +79,7 @@ export function ConnectToAI({ mcpUrl }: { mcpUrl: string | undefined }) {
   );
 }
 
-/** Masa berlaku PAT (hari); maksimum 1 tahun (AD-C5). */
+/** PAT lifetime (days); at most 1 year (AD-C5). */
 const EXPIRY_OPTIONS = [
   { value: '30', label: '30 days' },
   { value: '90', label: '90 days' },
@@ -93,11 +93,11 @@ const shortDate = (iso: string): string => {
 };
 
 /**
- * "Personal access tokens": daftar, buat (token tampil sekali), cabut. Satu `GET /gateway/tokens` per mount;
- * gagal apa pun (404 sebelum gateway ada, offline) → bagian tidak dirender sama sekali.
+ * "Personal access tokens": list, create (token shown once), revoke. One `GET /gateway/tokens` per mount;
+ * any failure (404 before the gateway exists, offline) → the section is not rendered at all.
  */
 export function PersonalTokens() {
-  // undefined = belum dimuat; null = gateway tidak ada/gagal → sembunyikan.
+  // undefined = not loaded yet; null = gateway missing/failed → hide.
   const [tokens, setTokens] = useState<GatewayToken[] | null | undefined>(undefined);
   const [name, setName] = useState('');
   const [expiry, setExpiry] = useState<Expiry>('90');
@@ -105,8 +105,8 @@ export function PersonalTokens() {
   const [error, setError] = useState<string | undefined>(undefined);
   const [created, setCreated] = useState<{ name: string; token: string; expiresAt: string } | undefined>(undefined);
 
-  // Muat ulang sesudah create/Retry: gagal di sini tidak menyembunyikan bagian yang sudah tampil; Retry viewer
-  // memulihkan bagian yang tersembunyi karena gagal sementara saat mount.
+  // Reload after create/Retry: a failure here does not hide a section already shown; the viewer Retry
+  // restores a section hidden by a temporary failure at mount.
   const reload = useCallback(
     () =>
       api.gatewayTokens().then(
@@ -131,7 +131,7 @@ export function PersonalTokens() {
       const res = await api.createGatewayToken(n, Number(expiry));
       setCreated({ name: n, token: res.token, expiresAt: res.expiresAt });
       setName('');
-      // Ditunggu sebelum `busy` dilepas supaya tidak tumpang tindih dengan Revoke (daftar lama menimpa yang baru).
+      // Awaited before `busy` is released so it does not overlap Revoke (an old list overwriting the new one).
       await reload();
     } catch (e) {
       setError(errorText(e));

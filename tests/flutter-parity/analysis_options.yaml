@@ -1,4 +1,4 @@
-# Analisis keluaran codegen flutter: aturan bawaan analyzer (error + warning) tanpa paket lint tambahan.
+# Analysis of the flutter codegen output: the analyzer's built-in rules (error + warning), no extra lint package.
 analyzer:
   language:
     strict-casts: true

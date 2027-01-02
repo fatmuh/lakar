@@ -1,12 +1,12 @@
-// Penyedia foto palsu untuk tes (bukan bagian dist paket mana pun): satu server HTTP lokal yang meniru
-// api.unsplash.com, images.unsplash.com, api.pexels.com, commons.wikimedia.org, api.openverse.org, images.pexels.com, thumb/upload.wikimedia.org, dan
-// live.staticflickr.com berdasarkan header Host. SafeNet tes memakai transport http ke server ini + resolver palsu; validasi URL/allowlist/IP tetap asli.
+// Fake photo provider for tests (not part of any package dist): one local HTTP server that mimics
+// api.unsplash.com, images.unsplash.com, api.pexels.com, commons.wikimedia.org, api.openverse.org, images.pexels.com, thumb/upload.wikimedia.org, and
+// live.staticflickr.com based on the Host header. The test SafeNet uses an http transport to this server + a fake resolver; URL/allowlist/IP validation stays real.
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { crc32, deflateSync } from 'node:zlib';
 import type { SafeNetOptions } from '../../packages/daemon/src/photos/net.ts';
 import { isBlockedIp } from '../../packages/daemon/src/photos/net.ts';
 
-/** PNG RGB 8-bit `w`×`h` satu warna. */
+/** RGB 8-bit PNG of `w`×`h` in one color. */
 export function solidPng(w: number, h: number, rgb: [number, number, number]): Buffer {
   const chunk = (type: string, data: Buffer) => {
     const len = Buffer.alloc(4);
@@ -26,17 +26,17 @@ export function solidPng(w: number, h: number, rgb: [number, number, number]): B
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-/** Warna foto uji utama (pexels:2014422). */
+/** Color of the main test photo (pexels:2014422). */
 export const PHOTO_RGB: [number, number, number] = [0x2e, 0x7d, 0x32];
 export const PHOTO_PNG = solidPng(64, 48, PHOTO_RGB);
 export const THUMB_PNG = solidPng(8, 6, PHOTO_RGB);
 export const WIKI_PNG = solidPng(40, 30, [0x15, 0x65, 0xc0]);
-/** Warna foto Unsplash uji (juga `color` API = warna placeholder). */
+/** Color of the test Unsplash photo (also the API `color` = placeholder color). */
 export const UNSPLASH_RGB: [number, number, number] = [0xc0, 0x39, 0x2b];
 export const UNSPLASH_COLOR = '#C0392B';
 export const UNSPLASH_PNG = solidPng(48, 64, UNSPLASH_RGB);
 
-/** ID Unsplash palsu: tiga foto biasa (satu ber-`_`) + satu premium (Unsplash+, harus dibuang). */
+/** Fake Unsplash IDs: three ordinary photos (one with `_`) + one premium (Unsplash+, must be dropped). */
 export const UNSPLASH = { a: 'Kq3wLm8xT0a', b: 'Zp9_rT2uVb1', c: 'Ab-cD3fGh45', premium: 'PrEm1umXyZ0' } as const;
 const IXID = 'M3wxMjM0NTZ8MHwxfHNlYXJjaHwxfHxjaGVm';
 
@@ -62,7 +62,7 @@ const OV_EVIL = 'aaaaaaaa-0000-4000-8000-000000000003';
 const OV_HUGE = 'aaaaaaaa-0000-4000-8000-000000000004';
 const OV_NC = 'aaaaaaaa-0000-4000-8000-000000000005';
 
-/** ID Pexels khusus (by-id) yang memicu kasus unduhan buruk. */
+/** Special Pexels IDs (by-id) that trigger bad download cases. */
 export const PEXELS_CASE = { redirectEvil: '900001', html: '900002', huge: '900003', redirectOk: '900004' } as const;
 
 const pexelsPhoto = (id: string, file = `pexels-photo-${id}.jpeg`) => ({
@@ -73,7 +73,7 @@ const pexelsPhoto = (id: string, file = `pexels-photo-${id}.jpeg`) => ({
   photographer: 'Rina Wijaya',
   photographer_url: 'https://www.pexels.com/@rina',
   avg_color: '#2E7D32',
-  alt: 'Kamar hotel dengan tempat tidur putih',
+  alt: 'Hotel room with a white bed',
   src: { original: `https://images.pexels.com/photos/${id}/${file}`, tiny: `https://images.pexels.com/photos/${id}/${file}?auto=compress&cs=tinysrgb&dpr=1&fit=crop&h=200&w=280` },
 });
 
@@ -103,7 +103,7 @@ const OV_RESULTS = [
 ];
 
 // ---------------------------------------------------------------------------
-// Wikimedia Commons palsu: setiap baris matriks (kandidat baik, buruk, ranking, keragaman, orientation, URL impor).
+// Fake Wikimedia Commons: every matrix row (good and bad candidates, ranking, diversity, orientation, URL import).
 // ---------------------------------------------------------------------------
 
 type WikiSpec = {
@@ -119,7 +119,7 @@ type WikiSpec = {
   artist?: string;
   categories?: string;
   nonFree?: boolean;
-  /** Thumbnail tanpa segmen `/330px-` (turunan URL impor gagal). */
+  /** Thumbnail without a `/330px-` segment (deriving the import URL fails). */
   oddThumb?: boolean;
 };
 
@@ -127,16 +127,16 @@ const MIB = 1024 * 1024;
 const wikiFile = (title: string) => title.replace(/^File:/, '').replace(/ /g, '_');
 const UTM = '?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=';
 
-/** ID halaman Wikimedia palsu per kasus. */
+/** Fake Wikimedia page IDs per case. */
 export const WIKI = {
-  bySa: 1001, // relevansi 1, CC BY-SA, 4000 lebar → impor turunan 3840px
-  cc0: 1002, // CC0, 3000 lebar, 2 MiB → impor thumbnail 1920px
-  featured: 1003, // Featured pictures → naik
-  bw: 1004, // hitam-putih → turun
+  bySa: 1001, // relevance 1, CC BY-SA, 4000 wide → import a derived 3840px
+  cc0: 1002, // CC0, 3000 wide, 2 MiB → import the 1920px thumbnail
+  featured: 1003, // Featured pictures → up
+  bw: 1004, // black and white → down
   spam1: 1005,
   spam2: 1006,
-  spam3: 1007, // pembuat sama ketiga → dibuang (maks 2 per pembuat)
-  png: 1008, // PNG 20 MiB → impor turunan 1920px
+  spam3: 1007, // same creator a third time → dropped (max 2 per creator)
+  png: 1008, // 20 MiB PNG → the 1920px derivative is imported
   portrait: 1009,
   square: 1010,
   svg: 2001,
@@ -219,17 +219,17 @@ export type WikiMode = Mode | 'maxlag' | 'empty';
 export type FakeProviders = {
   port: number;
   requests: FakeRequest[];
-  /** Mode api.pexels.com / commons.wikimedia.org / api.openverse.org: ok, hang, atau status HTTP (+ maxlag/empty Wikimedia). */
+  /** api.pexels.com / commons.wikimedia.org / api.openverse.org mode: ok, hang, or HTTP status (+ maxlag/empty for Wikimedia). */
   mode: { pexels: Mode; wikimedia: WikiMode; openverse: Mode | 'empty'; unsplash: Mode; unsplashImages: Mode };
-  /** Kueri (huruf kecil) yang dijawab kosong oleh api.unsplash.com `/search/photos`. */
+  /** Queries (lowercase) answered empty by api.unsplash.com `/search/photos`. */
   unsplashEmpty: Set<string>;
-  /** Nilai header `X-Ratelimit-Remaining` api.unsplash.com (undefined = tanpa header). */
+  /** Value of the api.unsplash.com `X-Ratelimit-Remaining` header (undefined = no header). */
   unsplashRemaining: { value: number | undefined };
-  /** Konkurensi maksimum permintaan API commons.wikimedia.org yang teramati (reset manual). */
+  /** Maximum observed concurrency of commons.wikimedia.org API requests (manual reset). */
   wikiConcurrency: { now: number; max: number };
-  /** Alamat per host untuk resolver palsu (default 127.0.0.1). */
+  /** Address per host for the fake resolver (default 127.0.0.1). */
   ipFor: Map<string, string>;
-  /** Opsi SafeNet tes: transport http ke server ini; loopback diizinkan khusus tes, IP lain tetap difilter asli. */
+  /** Test SafeNet options: http transport to this server; loopback allowed only for tests, other IPs still filtered for real. */
   netOptions(): SafeNetOptions;
   close(): Promise<void>;
 };
@@ -261,9 +261,9 @@ export async function startFakeProviders(): Promise<FakeProviders> {
       wikiConcurrency.max = Math.max(wikiConcurrency.max, wikiConcurrency.now);
       res.on('close', () => wikiConcurrency.now--);
       if (mode.wikimedia === 'hang') return;
-      // Jeda kecil agar permintaan paralel (bila ada) benar-benar tumpang tindih.
+      // A small delay so parallel requests (if any) really overlap.
       setTimeout(() => {
-        if (typeof mode.wikimedia === 'number') return json(res, mode.wikimedia, { error: 'palsu' });
+        if (typeof mode.wikimedia === 'number') return json(res, mode.wikimedia, { error: 'fake' });
         if (mode.wikimedia === 'maxlag') {
           res.writeHead(200, { 'content-type': 'application/json', 'retry-after': '5' });
           return res.end(JSON.stringify({ error: { code: 'maxlag', info: 'Waiting for a database server: 6 seconds lagged.' } }));
@@ -278,13 +278,13 @@ export async function startFakeProviders(): Promise<FakeProviders> {
           if (mode.wikimedia === 'empty') return json(res, 200, { batchcomplete: true });
           return json(res, 200, { batchcomplete: true, query: { pages: WIKI_PAGES } });
         }
-        return json(res, 200, { error: { code: 'badvalue', info: 'palsu' } });
+        return json(res, 200, { error: { code: 'badvalue', info: 'fake' } });
       }, 25);
       return;
     }
     if (host === 'api.unsplash.com') {
       if (mode.unsplash === 'hang') return;
-      if (typeof mode.unsplash === 'number') return json(res, mode.unsplash, { errors: ['palsu'] });
+      if (typeof mode.unsplash === 'number') return json(res, mode.unsplash, { errors: ['fake'] });
       const headers: Record<string, string> = { 'content-type': 'application/json' };
       if (unsplashRemaining.value !== undefined) headers['x-ratelimit-remaining'] = String(unsplashRemaining.value);
       const send = (status: number, body: unknown) => {
@@ -310,8 +310,8 @@ export async function startFakeProviders(): Promise<FakeProviders> {
       return res.end(u.searchParams.get('w') === '200' ? THUMB_PNG : UNSPLASH_PNG);
     }
     const apiMode = host === 'api.pexels.com' ? mode.pexels : host === 'api.openverse.org' && !u.pathname.endsWith('/thumb/') ? mode.openverse : 'ok';
-    if (apiMode === 'hang') return; // tidak pernah menjawab
-    if (typeof apiMode === 'number') return json(res, apiMode, { error: 'palsu' });
+    if (apiMode === 'hang') return; // never answers
+    if (typeof apiMode === 'number') return json(res, apiMode, { error: 'fake' });
     if (host === 'api.pexels.com') {
       if (u.pathname === '/v1/search') {
         const n = Number(u.searchParams.get('per_page') ?? 6);
@@ -330,7 +330,7 @@ export async function startFakeProviders(): Promise<FakeProviders> {
     if (host === 'api.openverse.org') {
       if (u.pathname === '/v1/images/') return json(res, 200, apiMode === 'empty' ? { result_count: 0, results: [] } : { result_count: OV_RESULTS.length, results: OV_RESULTS });
       const thumb = /^\/v1\/images\/([0-9a-f-]+)\/thumb\/$/.exec(u.pathname);
-      // Seperti Openverse asli (negosiasi konten DRF): Accept tanpa `*/*` (mis. hanya `image/*`) → 406.
+      // Like the real Openverse (DRF content negotiation): Accept without `*/*` (e.g. only `image/*`) → 406.
       if (thumb) return (req.headers.accept ?? '*/*').includes('*/*') ? png(res, THUMB_PNG) : json(res, 406, { detail: 'Could not satisfy the request Accept header.' });
       const m = /^\/v1\/images\/([0-9a-f-]+)\/$/.exec(u.pathname);
       const hit = m && OV_RESULTS.find((r) => r.id === m[1]);
@@ -351,10 +351,10 @@ export async function startFakeProviders(): Promise<FakeProviders> {
       }
       if (path.includes('html')) {
         res.writeHead(200, { 'content-type': 'image/jpeg' });
-        return res.end('<!doctype html><html><body>bukan gambar</body></html>');
+        return res.end('<!doctype html><html><body>not an image</body></html>');
       }
       if (path.includes('huge')) {
-        // Tanpa content-length (chunked): batas byte harus ditegakkan saat streaming.
+        // Without content-length (chunked): the byte limit must be enforced while streaming.
         res.writeHead(200, { 'content-type': 'image/png' });
         res.write(PHOTO_PNG.subarray(0, 16));
         const block = Buffer.alloc(1024 * 1024, 7);

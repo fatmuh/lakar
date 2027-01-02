@@ -1,27 +1,27 @@
-// Halaman Chromium terisolasi untuk importer paste HTML (AD-15, epic paste-vektor story 4).
-// - Context baru per paste: JavaScript halaman mati (`javaScriptEnabled:false`), DPR 1, viewport `width`×800.
-// - Jaringan: `context.route('**/*')` hanya melayani dokumen (sekali) dan font Lakar dari origin internal
-//   `http://paste.lakar.invalid`; permintaan lain dibatalkan dan dicatat untuk laporan. Data URI tidak lewat jaringan.
-// - Snapshot: skrip MILIK DAEMON (`SNAPSHOT_FN`, dijalankan lewat `page.evaluate`, bukan skrip halaman) membaca pohon
-//   DOM, kotak, computed style, dan nilai tertulis beberapa properti dari CSSOM, lalu mengembalikan JSON biasa.
-// HTML pengguna tidak disimpan di mana pun; snapshot dibuang setelah dipetakan (`html.ts`).
+// Isolated Chromium page for the HTML paste importer (AD-15, epic paste-vektor story 4).
+// - A new context per paste: page JavaScript off (`javaScriptEnabled:false`), DPR 1, viewport `width`×800.
+// - Network: `context.route('**/*')` serves only the document (once) and Lakar fonts from the internal origin
+//   `http://paste.lakar.invalid`; other requests are cancelled and recorded for the report. Data URIs do not use the network.
+// - Snapshot: a script OWNED BY THE DAEMON (`SNAPSHOT_FN`, run through `page.evaluate`, not a page script) reads the DOM
+//   tree, boxes, computed styles and the written values of some properties from the CSSOM, then returns plain JSON.
+// The user's HTML is not stored anywhere; the snapshot is discarded once it is mapped (`html.ts`).
 import type { Browser, Route } from 'playwright-core';
 import { SNAPSHOT_DEPTH_MAX, SNAPSHOT_ELEMENTS_MAX, SNAPSHOT_FN, SPEC_PROPS, STYLE_PROPS, type BlockedRequest, type HtmlSnapshot, type SnapElement } from '@lakar/codegen/html-snapshot';
 import type { FontRegistry } from '../fonts.js';
 
-/** Origin internal halaman paste (tidak pernah ter-resolve; dilayani `route.fulfill`). */
+/** Internal origin of the paste page (never resolved; served by `route.fulfill`). */
 export const PASTE_ORIGIN = 'http://paste.lakar.invalid';
-/** Tinggi viewport halaman paste. */
+/** Viewport height of the paste page. */
 export const PASTE_VIEWPORT_HEIGHT = 800;
-/** CSP dokumen paste yang dirakit daemon: script selalu mati, resource hanya font internal dan image data. */
+/** CSP of the paste document the daemon builds: scripts always off, resources only internal fonts and data images. */
 export const PASTE_RENDER_CSP =
   "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'self' data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'";
 
-// Skrip, properti, dan bentuk snapshot tinggal di @lakar/codegen/html-snapshot: ekstensi browser memakainya juga
+// The script, properties and snapshot shape live in @lakar/codegen/html-snapshot: the browser extension uses them too
 // (spec-browser-capture).
 export * from '@lakar/codegen/html-snapshot';
 
-/** Prefix dokumen: charset, @font-face semua face terdaftar (dilayani origin internal), reset body, font default. */
+/** Document prefix: charset, @font-face for every registered face (served by the internal origin), body reset, default font. */
 export function pastePrefix(fonts: FontRegistry): string {
   const faces: string[] = [];
   for (const family of fonts.families()) {
@@ -42,9 +42,9 @@ export function pastePrefix(fonts: FontRegistry): string {
 export type SnapshotOptions = { width: number; fonts: FontRegistry; timeoutMs?: number; screenshot?: boolean };
 
 /**
- * Render `html` di context terisolasi `browser` dan kembalikan snapshot (+ PNG elemen akar bila `screenshot`, untuk
- * uji piksel). Context selalu ditutup; lewat `timeoutMs` context ditutup paksa supaya evaluate yang macet tidak terus
- * berjalan sesudah sewa pool habis. URL font absolut (origin internal) supaya `<base href>` HTML tidak mengalihkannya.
+ * Render `html` in an isolated context of `browser` and return a snapshot (+ a PNG of the root element when `screenshot`,
+ * for pixel tests). The context is always closed; past `timeoutMs` it is closed by force so a stuck evaluate does not keep
+ * running after the pool lease is over. Font URLs are absolute (internal origin) so an HTML `<base href>` cannot redirect them.
  */
 export async function snapshotHtml(browser: Browser, html: string, opts: SnapshotOptions): Promise<HtmlSnapshot & { png?: Buffer }> {
   const width = Math.max(1, Math.round(opts.width));
@@ -76,14 +76,14 @@ export async function snapshotHtml(browser: Browser, html: string, opts: Snapsho
       return route.abort('blockedbyclient');
     });
     const page = await context.newPage();
-    // CSP dapat menolak resource sebelum network route dipanggil; requestfailed tetap melaporkan URL+jenisnya.
+    // CSP can reject a resource before the network route is called; requestfailed still reports its URL and type.
     page.on('requestfailed', (req) => recordRequest(req.resourceType(), req.url()));
     await page.goto(`${PASTE_ORIGIN}/`, { waitUntil: 'load' });
     await page.evaluate('document.fonts.ready.then(() => true)');
     const snap = (await page.evaluate(
       `(${SNAPSHOT_FN})(${JSON.stringify({ styleProps: STYLE_PROPS, specProps: SPEC_PROPS, maxElements: SNAPSHOT_ELEMENTS_MAX, maxDepth: SNAPSHOT_DEPTH_MAX })})`,
     )) as { body?: SnapElement; scripts: number; truncated: boolean };
-    // Body tak terlihat (mis. `body{display:none}`): snapshot kosong → importer melapor SCHEMA_INVALID, bukan galat render.
+    // Invisible body (e.g. `body{display:none}`): empty snapshot → the importer reports SCHEMA_INVALID, not a render error.
     snap.body ??= { k: 'el', tag: 'body', box: [0, 0, width, 0], style: {}, spec: {}, children: [] };
     let png: Buffer | undefined;
     if (opts.screenshot) {

@@ -1,7 +1,7 @@
-// Node bebas di halaman (v20, paritas Figma): shape di luar board dirender tanpa label/latar board, bisa dipilih,
-// digeser (update x/y halaman), dimasukkan ke board (move + x/y ruang board), dan anak board yang dilepas di kanvas
-// kosong keluar menjadi node bebas. Tool sisip di kanvas kosong menyisip node bebas. jsdom tanpa layout → kotak node
-// terukur degenerate di pojok kiri atasnya, jadi node dipilih dengan menekan tepat di titik itu.
+// Free nodes on the page (v20, Figma parity): shapes outside boards render without board label/background, can be selected,
+// moved (update page x/y), dropped into a board (move + board space x/y), and board children released on empty
+// canvas come out as free nodes. Insert tools on empty canvas insert free nodes. jsdom has no layout → the measured node
+// box is degenerate at its top left corner, so a node is selected by pressing exactly at that point.
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -15,7 +15,7 @@ type Props = ComponentProps<typeof Canvas>;
 const FREE = 'Free0001';
 const B2 = 'Board002';
 
-/** Hero (0,0 400×300), Beta (440,0 400×300), dan node bebas frame 80×40 di halaman (900, 0). */
+/** Hero (0,0 400×300), Beta (440,0 400×300), and an 80×40 free frame node on the page (900, 0). */
 const docFree = (rev = 1): LakarDocument => {
   const doc = makeDoc(rev);
   const kids = doc.pages[0]!.children as unknown[];
@@ -42,14 +42,14 @@ const down = (x: number, y: number) => fireEvent.pointerDown(section(), { client
 const move = (x: number, y: number) => fireEvent.pointerMove(section(), { clientX: x, clientY: y, buttons: 1, pointerId: 1, pointerType: 'mouse' });
 const up = (x: number, y: number) => fireEvent.pointerUp(section(), { clientX: x, clientY: y, button: 0, pointerId: 1, pointerType: 'mouse' });
 
-describe('Canvas — node bebas di halaman (v20)', () => {
-  it('dirender tanpa label/latar board, di-mount live, dan ukurannya dilaporkan lewat onRootSize', async () => {
+describe('Canvas — free nodes on the page (v20)', () => {
+  it('rendered without board label/background, mounted live, and its size reported through onRootSize', async () => {
     const onRootSize = vi.fn();
     renderUi(<Canvas {...baseProps({ onRootSize })} />);
     const item = document.querySelector<HTMLElement>(`[data-free-root="${FREE}"]`);
     expect(item).not.toBeNull();
     expect(item!.classList.contains('free-root')).toBe(true);
-    // Bukan board: tanpa label dan bukan target sisip (`data-board`).
+    // Not a board: no label and not an insert target (`data-board`).
     expect(document.querySelector(`[data-board-label="${FREE}"]`)).toBeNull();
     expect(document.querySelector(`[data-board="${FREE}"]`)).toBeNull();
     await mountedIn(FREE, FREE);
@@ -57,7 +57,7 @@ describe('Canvas — node bebas di halaman (v20)', () => {
     await waitFor(() => expect(onRootSize).toHaveBeenCalledWith(FREE, expect.any(Number), expect.any(Number)));
   });
 
-  it('klik node bebas memilihnya sendiri (layer teratas, bukan board)', async () => {
+  it('clicking a free node selects itself (top layer, not a board)', async () => {
     const onSelect = vi.fn();
     renderUi(<Canvas {...baseProps({ editable: true, onSelect })} />);
     await mountedIn(FREE, FREE);
@@ -67,7 +67,7 @@ describe('Canvas — node bebas di halaman (v20)', () => {
     expect(onSelect.mock.calls.at(-1)![0]).toBe(FREE);
   });
 
-  it('geser node bebas di kanvas kosong → update x/y koordinat halaman', async () => {
+  it('moving a free node on empty canvas → update x/y in page coordinates', async () => {
     const onCommit = vi.fn(async () => 2);
     renderUi(<Canvas {...baseProps({ editable: true, selection: [FREE], onCommit })} />);
     await mountedIn(FREE, FREE);
@@ -78,7 +78,7 @@ describe('Canvas — node bebas di halaman (v20)', () => {
     await waitFor(() => expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: FREE, patch: { x: 950, y: 30 } }], 'Move Loose'));
   });
 
-  it('node bebas diseret ke board → move ke board + x/y di ruang board', async () => {
+  it('a free node dragged into a board → move into the board + x/y in board space', async () => {
     const onCommit = vi.fn(async () => 2);
     renderUi(<Canvas {...baseProps({ editable: true, selection: [FREE], onCommit })} />);
     await mountedIn(FREE, FREE);
@@ -98,7 +98,7 @@ describe('Canvas — node bebas di halaman (v20)', () => {
     );
   });
 
-  it('Alt+drag node bebas: sesudah salinan ter-mount, asli kembali ke posisinya (bisa dipilih) dan ghost hilang', async () => {
+  it('Alt+drag a free node: after the copy mounts, the original returns to its place (selectable) and the ghost is gone', async () => {
     const onCommit = vi.fn(async () => 2);
     const onCommitDuplicate = vi.fn(async () => 2);
     const view = renderUi(<Canvas {...baseProps({ editable: true, selection: [FREE], onCommit, onCommitDuplicate })} />);
@@ -110,9 +110,9 @@ describe('Canvas — node bebas di halaman (v20)', () => {
     await waitFor(() => expect(document.querySelector('.edit-dup-ghost')).not.toBeNull());
     fireEvent.pointerUp(section(), { clientX: 1000, clientY: 0, button: 0, pointerId: 1, pointerType: 'mouse', altKey: true });
     await waitFor(() => expect(onCommitDuplicate).toHaveBeenCalledWith([{ op: 'duplicate', id: FREE, patch: { x: 1000, y: 0 }, ref: 'dup0' }], 'Duplicate Loose'));
-    // Menunggu dokumen rev 2: asli masih tampil di posisi salinan (pratinjau tertahan).
+    // Waiting for the rev 2 document: the original still shows at the copy's position (held preview).
     expect(item().style.left).toBe('1000px');
-    // Rev 2 berisi salinan Copy0001 di x=1000; asli tidak berubah sehingga tidak di-mount ulang.
+    // Rev 2 holds copy Copy0001 at x=1000; the original is unchanged so it is not remounted.
     const doc2 = docFree(2);
     (doc2.pages[0]!.children as unknown[]).push({ type: 'frame', id: 'Copy0001', name: 'Loose', position: 'absolute', x: 1000, y: 0, width: 80, height: 40, children: [] });
     const items2 = [...ITEMS, { id: 'Copy0001', name: 'Loose', x: 1000, y: 0, width: 80, height: 40, free: 'frame' }];
@@ -122,14 +122,14 @@ describe('Canvas — node bebas di halaman (v20)', () => {
     expect(document.querySelector('.edit-dup-ghost')).toBeNull();
   });
 
-  it('anak board dilepas di kanvas kosong → keluar jadi node bebas (move ke halaman + x/y halaman)', async () => {
+  it('a board child released on empty canvas → comes out as a free node (move to the page + page x/y)', async () => {
     const onCommit = vi.fn(async () => 2);
     renderUi(<Canvas {...baseProps({ editable: true, selection: [CARD], onCommit })} />);
     await mountedIn(BOARD, CARD);
     down(0, 0);
     move(200, 200);
     move(300, 420);
-    // Kanvas kosong: tanpa kontainer tujuan untuk disorot.
+    // Empty canvas: no target container to highlight.
     expect(document.querySelector('.edit-drop-target')).toBeNull();
     up(300, 420);
     await waitFor(() =>
@@ -143,7 +143,7 @@ describe('Canvas — node bebas di halaman (v20)', () => {
     );
   });
 
-  it('tool sisip di kanvas kosong: drag dan klik menyisip (bukan diabaikan) tanpa board', async () => {
+  it('insert tools on empty canvas: drag and click insert (not ignored) without a board', async () => {
     const onInsert = vi.fn();
     const t = renderUi(<Canvas {...baseProps({ editable: true, onInsert })} />);
     await t.user.click(screen.getByRole('button', { name: 'Rectangle (R)' }));
@@ -158,8 +158,8 @@ describe('Canvas — node bebas di halaman (v20)', () => {
   });
 });
 
-describe('Canvas — Alt+drag anak auto layout (duplikat, bukan pindah)', () => {
-  /** Hero berisi auto layout Row (LA, LB). */
+describe('Canvas — Alt+drag an auto layout child (duplicate, not move)', () => {
+  /** Hero holds the auto layout Row (LA, LB). */
   const docRow = (): LakarDocument => {
     const doc = makeDoc(1);
     const hero = (doc.pages[0]!.children as unknown as { children: unknown[] }[])[0]!;
@@ -169,7 +169,7 @@ describe('Canvas — Alt+drag anak auto layout (duplikat, bukan pindah)', () => 
   };
   const rowProps = (over: Partial<Props>) => baseProps({ doc: docRow(), boards: [ITEMS[0]!], ...over });
 
-  it('Alt saat lepas → op duplicate + salinan dipindah ke tujuan; asli tidak diredupkan selama Alt', async () => {
+  it('Alt on release → duplicate op + the copy moved to the target; the original is not dimmed while Alt is held', async () => {
     const onCommit = vi.fn(async () => 2);
     const onCommitDuplicate = vi.fn(async () => 2);
     renderUi(<Canvas {...rowProps({ editable: true, selection: ['LB000001'], onCommit, onCommitDuplicate })} />);
@@ -189,7 +189,7 @@ describe('Canvas — Alt+drag anak auto layout (duplikat, bukan pindah)', () => 
     expect(onCommit).not.toHaveBeenCalled();
   });
 
-  it('tanpa Alt saat lepas → tetap pindah biasa (onCommit), bukan duplikat', async () => {
+  it('without Alt on release → still an ordinary move (onCommit), not a duplicate', async () => {
     const onCommit = vi.fn(async () => 2);
     const onCommitDuplicate = vi.fn(async () => 2);
     renderUi(<Canvas {...rowProps({ editable: true, selection: ['LB000001'], onCommit, onCommitDuplicate })} />);
@@ -207,8 +207,8 @@ describe('Canvas — Alt+drag anak auto layout (duplikat, bukan pindah)', () => 
   });
 });
 
-describe('Canvas — Ctrl+klik (paritas Figma: layer terdalam)', () => {
-  it('Ctrl+klik kiri (macOS memicu contextmenu) tidak membuka menu konteks; klik kanan tetap membuka', async () => {
+describe('Canvas — Ctrl+click (Figma parity: deepest layer)', () => {
+  it('Ctrl+left click (macOS fires contextmenu) does not open the context menu; right click still does', async () => {
     const onContextMenu = vi.fn();
     renderUi(<Canvas {...baseProps({ editable: true, onCommit: vi.fn(async () => 2), onContextMenu })} />);
     await mountedIn(BOARD, CARD);
@@ -220,8 +220,8 @@ describe('Canvas — Ctrl+klik (paritas Figma: layer terdalam)', () => {
   });
 });
 
-describe('Canvas — resize dari sepanjang sisi seleksi (paritas Figma)', () => {
-  it('seleksi editable punya zona tepi n/e/s/w ber-data-handle; tekan tepi kanan + geser = resize (bukan geser posisi)', async () => {
+describe('Canvas — resize from anywhere along the selection sides (Figma parity)', () => {
+  it('an editable selection has n/e/s/w edge zones with data-handle; press the right edge + drag = resize (not a move)', async () => {
     const onCommit = vi.fn(async () => 2);
     renderUi(<Canvas {...baseProps({ editable: true, selection: [CARD], onCommit })} />);
     await mountedIn(BOARD, CARD);

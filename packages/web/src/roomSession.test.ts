@@ -1,5 +1,5 @@
-// RoomSession (web client) melawan sequencer sync tiruan in-memory yang mengikuti protocol.ts @lakar/sync:
-// welcome, ops ber-baseRev (selisih → rejected), seed+at dibroadcast, resync → welcome baru, close 4001.
+// RoomSession (web client) against an in-memory fake sync sequencer following protocol.ts of @lakar/sync:
+// welcome, ops with baseRev (mismatch → rejected), seed+at broadcast, resync → new welcome, close 4001.
 import { afterEach, describe, expect, it } from 'vitest';
 import { createDocument } from '@lakar/core';
 import { LakarError, type DocOp, type LakarDocument } from '@lakar/schema';
@@ -20,9 +20,9 @@ class FakeServer {
   seq = 0;
   readonly clients = new Map<FakeSocket, RoomPeer>();
   received: Record<string, unknown>[] = [];
-  /** Tolak token ini dengan close 4001. */
+  /** Reject this token with close 4001. */
   badTokens = new Set<string>();
-  /** Tahan ack berikutnya (untuk balapan). */
+  /** Hold the next ack (for races). */
   access: 'edit' | 'view' = 'edit';
 
   accept(s: FakeSocket) {
@@ -70,7 +70,7 @@ class FakeServer {
     }
   }
 
-  /** Simulasi commit peer lain yang tidak terlihat klien (broadcast terlewat → gap rev). */
+  /** Simulate another peer's commit the client does not see (missed broadcast → rev gap). */
   async commitSilently(ops: DocOp[]) {
     const out = await applySeeded(this.doc, ops, 'silent', new Date(0).toISOString(), 'server', 'x');
     this.doc = out.doc;
@@ -127,14 +127,14 @@ afterEach(() => {
 const addBoard = (name: string): DocOp[] => [{ op: 'add', parentId: null, node: { type: 'board', name, x: 0, y: 0, width: 400, height: 300, screen: 'landing' } }];
 
 describe('RoomSession', () => {
-  it('normalizeRoomServer: http(s)→ws(s), tanpa path/kredensial', () => {
+  it('normalizeRoomServer: http(s)→ws(s), no path/credentials', () => {
     expect(normalizeRoomServer('https://sync.lakar.dev')).toBe('wss://sync.lakar.dev');
     expect(normalizeRoomServer('http://127.0.0.1:7575/')).toBe('ws://127.0.0.1:7575');
     expect(() => normalizeRoomServer('https://sync.lakar.dev/x')).toThrow();
     expect(() => normalizeRoomServer('ftp://x')).toThrow();
   });
 
-  it('welcome → replika + peer + akses; nama tamu ikut di URL join', async () => {
+  it('welcome → replica + peers + access; guest name goes in the join URL', async () => {
     server = new FakeServer();
     const s = open('Alex Doe');
     await s.waitReady();
@@ -143,7 +143,7 @@ describe('RoomSession', () => {
     expect(s.peerList.map((p) => p.name)).toEqual(['Alex Doe']);
   });
 
-  it('commit → ack: replika maju, inverse + created dikembalikan; peer lain menerima ops dengan ID yang sama', async () => {
+  it('commit → ack: replica advances, inverse + created returned; another peer receives ops with the same IDs', async () => {
     server = new FakeServer();
     const pageId = server.doc.pages[0]!.id;
     const a = open('A');
@@ -153,13 +153,13 @@ describe('RoomSession', () => {
     const r = await a.commitOps(ops, 'Add board');
     expect(r.doc.rev).toBe(1);
     expect(r.inverse.length).toBeGreaterThan(0);
-    await until(() => b.replica?.rev === 1, 'b menerima ops');
-    // Kontrak deterministik: ID mint sama di kedua replika dan di server.
+    await until(() => b.replica?.rev === 1, 'b receives ops');
+    // Deterministic contract: minted IDs are the same in both replicas and on the server.
     expect(JSON.stringify(b.replica)).toBe(JSON.stringify(a.replica));
     expect(JSON.stringify(a.replica)).toBe(JSON.stringify(server.doc));
   });
 
-  it('baseRev basi → rejected → resync → payload DIBANGUN ULANG pada replika segar (sekali)', async () => {
+  it('stale baseRev → rejected → resync → payload REBUILT on a fresh replica (once)', async () => {
     server = new FakeServer();
     const pageId = server.doc.pages[0]!.id;
     const a = open();
@@ -176,7 +176,7 @@ describe('RoomSession', () => {
     expect(server.received.filter((m) => m.type === 'resync')).toHaveLength(1);
   });
 
-  it('gap rev pada broadcast → resync (bukan apply di atas state basi)', async () => {
+  it('rev gap on broadcast → resync (no apply on stale state)', async () => {
     server = new FakeServer();
     const pageId = server.doc.pages[0]!.id;
     const a = open('A');
@@ -184,12 +184,12 @@ describe('RoomSession', () => {
     await Promise.all([a.waitReady(), b.waitReady()]);
     await server.commitSilently(addBoard('Missed'));
     await a.commitOps([{ op: 'renamePage', id: pageId, name: 'X' } as DocOp], 'r').catch(() => undefined);
-    // a: rejected → resync → kirim ulang; b melihat ops rev 3 padahal replikanya rev 0 → resync.
+    // a: rejected → resync → resend; b sees ops rev 3 while its replica is at rev 0 → resync.
     await until(() => b.replica?.rev === server.rev, 'b resync');
     expect(JSON.stringify(b.replica)).toBe(JSON.stringify(server.doc));
   });
 
-  it('build null → selesai tanpa rev baru dan tanpa kirim', async () => {
+  it('build null → finishes without a new rev and without sending', async () => {
     server = new FakeServer();
     const a = open();
     await a.waitReady();
@@ -198,7 +198,7 @@ describe('RoomSession', () => {
     expect(server.received.filter((m) => m.type === 'ops')).toHaveLength(0);
   });
 
-  it('opError → LakarError dengan kode server; view-only ditolak FORBIDDEN', async () => {
+  it('opError → LakarError with the server code; view-only rejected FORBIDDEN', async () => {
     server = new FakeServer();
     server.access = 'view';
     const a = open();
@@ -207,7 +207,7 @@ describe('RoomSession', () => {
     await expect(a.commitOps([{ op: 'renamePage', id: 'nope', name: 'x' } as DocOp], 'r')).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
-  it('presence: diteruskan ke peer lain lewat hook onPresence', async () => {
+  it('presence: forwarded to other peers through the onPresence hook', async () => {
     server = new FakeServer();
     const got: [string, unknown][] = [];
     const a = open('A');
@@ -217,13 +217,13 @@ describe('RoomSession', () => {
     a.sendPresence({ cursor: { x: 1, y: 2 }, selection: [] });
     await until(() => got.length === 1, 'presence');
     expect(got[0]![1]).toEqual({ cursor: { x: 1, y: 2 }, selection: [] });
-    // Presence raksasa tidak dikirim.
+    // Oversized presence is not sent.
     a.sendPresence({ blob: 'x'.repeat(20_000) });
     await flush();
     expect(server.received.filter((m) => m.type === 'presence')).toHaveLength(1);
   });
 
-  it('token ditolak (close 4001) → fatal FORBIDDEN, waitReady reject, tanpa reconnect', async () => {
+  it('token rejected (close 4001) → fatal FORBIDDEN, waitReady rejects, no reconnect', async () => {
     server = new FakeServer();
     server.badTokens.add('dead');
     const fatals: string[] = [];
@@ -234,20 +234,20 @@ describe('RoomSession', () => {
     await expect(s.commitOps(addBoard('x'), 'x')).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
-  it('koneksi putus → commit di udara gagal retryable, lalu reconnect + welcome baru', async () => {
+  it('connection lost → in-flight commit fails retryable, then reconnect + new welcome', async () => {
     server = new FakeServer();
     const a = open();
     await a.waitReady();
     const sock = [...server.clients.keys()][0]!;
     sock.serverClose(1006);
-    await until(() => !a.connected, 'putus');
+    await until(() => !a.connected, 'disconnected');
     await expect(a.commitOps(addBoard('x'), 'x')).rejects.toMatchObject({ code: 'EXEC_ERROR', retryable: true });
-    await until(() => a.connected, 'tersambung lagi');
+    await until(() => a.connected, 'reconnected');
   });
 });
 
 describe('parseServerMessage', () => {
-  it('menolak bentuk rusak dan menyanitasi nama peer', () => {
+  it('rejects broken shapes and sanitizes peer names', () => {
     expect(parseServerMessage('not json')).toBeUndefined();
     expect(parseServerMessage(JSON.stringify({ type: 'welcome', peerId: 'p', rev: -1, doc: {}, peers: [] }))).toBeUndefined();
     expect(parseServerMessage(JSON.stringify({ type: 'nope' }))).toBeUndefined();
@@ -256,7 +256,7 @@ describe('parseServerMessage', () => {
   });
 });
 
-it('roomAssetBase: gambar room diambil dari sync server lewat http(s)', () => {
+it('roomAssetBase: room images are fetched from the sync server over http(s)', () => {
   expect(roomAssetBase('wss://sync.example.com', 'tok_1')).toBe('https://sync.example.com/api/rooms/tok_1/assets/');
   expect(roomAssetBase('ws://127.0.0.1:7575', 'a/b')).toBe('http://127.0.0.1:7575/api/rooms/a%2Fb/assets/');
 });

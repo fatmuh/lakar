@@ -1,4 +1,4 @@
-/* Tata letak dan komponen viewer mengikuti design/lakar-ui.pen bagian 00–03. Warna hanya lewat token. */
+/* Viewer layout and components follow design/lakar-ui.pen sections 00–03. Colors only through tokens. */
 *,
 *::before,
 *::after {
@@ -38,7 +38,7 @@ code {
   font-family: var(--font-mono);
 }
 
-/* ---- Kerangka ---- */
+/* ---- Skeleton ---- */
 .app {
   display: flex;
   flex-direction: column;
@@ -62,7 +62,7 @@ code {
   height: 28px;
   color: var(--text-secondary);
 }
-/* macOS (desktop): traffic lights native di kiri (titleBarStyle Overlay). */
+/* macOS (desktop): native traffic lights on the left (titleBarStyle Overlay). */
 .titlebar.mac {
   padding-left: 78px;
 }
@@ -72,7 +72,7 @@ code {
   gap: 6px;
   min-width: 0;
   flex: 0 1 auto;
-  /* Banyak tab: gulir horizontal tanpa scrollbar terlihat. */
+  /* Many tabs: horizontal scroll without a visible scrollbar. */
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -99,7 +99,7 @@ code {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
-/* Area kosong title bar: drag region jendela desktop (data-tauri-drag-region). */
+/* Empty title bar area: desktop window drag region (data-tauri-drag-region). */
 .titlebar-spacer {
   flex: 1 0 24px;
   align-self: stretch;
@@ -169,7 +169,7 @@ code {
   position: relative;
 }
 
-/* ---- Tombol umum ---- */
+/* ---- Common buttons ---- */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -199,8 +199,8 @@ code {
   padding: 0 10px;
   font-size: 12px;
 }
-/* Komponen desain "Button" (primary/secondary): 34px, 14/500, jarak ikon 6, secondary tanpa isi (hanya garis).
-   Dibatasi ke Dashboard, dialog, dan dropdown Search; tombol di atas kanvas Viewer tetap berlatar surface. */
+/* "Button" design component (primary/secondary): 34px, 14/500, icon gap 6, secondary without fill (line only).
+   Limited to the Dashboard, dialogs and the Search dropdown; buttons over the Viewer canvas keep the surface background. */
 .dashboard .btn,
 .modal .btn,
 .search-pop .btn {
@@ -284,7 +284,7 @@ code {
   font-size: 12px;
 }
 
-/* ---- Banner update (desain Section 11 `vQY8e` ready / `mOkHY` updated; pola Offline Banner) ---- */
+/* ---- Update banner (design Section 11 `vQY8e` ready / `mOkHY` updated; Offline Banner pattern) ---- */
 .update-banner {
   display: flex;
   align-items: center;
@@ -321,7 +321,7 @@ code {
   font-size: 12px;
 }
 
-/* Catatan rilis di Settings → Updates (section "What's new in x.y"). */
+/* Release notes in Settings → Updates (section "What's new in x.y"). */
 .update-notes {
   padding: 14px 16px;
   border: 1px solid var(--border);
@@ -332,8 +332,8 @@ code {
   white-space: pre-wrap;
 }
 
-/* Settings → Updates — "Update channel" (spec-update-channel): segmented lebar konten + baris catatan
- * di bawahnya (help/warn/info/error), pola baris conn-render tapi tanpa kartu. */
+/* Settings → Updates — "Update channel" (spec-update-channel): content-width segmented control + a note line
+ * below it (help/warn/info/error), the conn-render row pattern but without a card. */
 .update-channel {
   display: flex;
   flex-direction: column;
@@ -366,7 +366,7 @@ code {
   color: var(--danger);
 }
 
-/* Tautan "View full changelog →" di Settings → Updates (spec-changelog-screen). */
+/* "View full changelog →" link in Settings → Updates (spec-changelog-screen). */
 .update-changelog-link {
   display: inline-block;
   margin-top: 10px;
@@ -379,8 +379,8 @@ code {
 }
 
 /* ---- Settings → Changelog (spec-changelog-screen; design/changelog.pen board ay0Rc "spec") ----
- * Toolbar pin saat .main di-scroll (sentinel + IntersectionObserver → .pinned). Rail 20 + gap 14, header 22,
- * header → kartu 10, bawah grup 28 (terlipat 18). Badge 68×20. Semua warna lewat token (gelap + terang). */
+ * The toolbar pins when .main is scrolled (sentinel + IntersectionObserver → .pinned). Rail 20 + gap 14, header 22,
+ * header → card 10, group bottom 28 (folded 18). Badge 68×20. All colors through tokens (dark + light). */
 .changelog {
   display: flex;
   flex-direction: column;
@@ -391,8 +391,8 @@ code {
 }
 .cl-toolbar {
   position: sticky;
-  /* Chromium menyempitkan area sticky sebesar padding scroller (.main padding-top 44 / 32 / 20) — offset
-     negatif agar toolbar pin rapat di tepi atas, bukan menyisakan celah tempat isi terlihat. */
+  /* Chromium narrows the sticky area by the scroller padding (.main padding-top 44 / 32 / 20) — a negative
+     offset so the pinned toolbar sits flush at the top, not leaving a gap where content shows. */
   top: -44px;
   z-index: 3;
   margin-top: -12px;
@@ -457,7 +457,7 @@ code {
   color: var(--warning);
 }
 
-/* Kartu status (reuse state updater) dan baris info kanal. */
+/* Status card (reuses the updater state) and channel info line. */
 .cl-status {
   display: flex;
   align-items: center;
@@ -528,7 +528,7 @@ code {
   font-weight: 500;
 }
 
-/* Banner offline: salinan tersimpan ditampilkan (token warning-soft). */
+/* Offline banner: the stored copy is shown (warning-soft token). */
 .cl-offline {
   display: flex;
   align-items: flex-start;
@@ -556,7 +556,7 @@ code {
   font-size: 12px;
 }
 
-/* Daftar rilis + rail timeline. */
+/* Release list + timeline rail. */
 .cl-list {
   margin-top: 20px;
 }
@@ -799,7 +799,7 @@ code {
   font-size: 12px;
 }
 
-/* State: kosong / error (inline, bukan dialog) dan skeleton (shimmer bersama, diam saat reduced motion). */
+/* State: empty / error (inline, not a dialog) and skeleton (shared shimmer, still under reduced motion). */
 .cl-empty {
   display: flex;
   flex-direction: column;
@@ -894,7 +894,7 @@ code {
     top: -20px;
   }
 }
-/* Konten sempit (< ~600px): tanggal pindah ke baris sendiri di bawah versi. */
+/* Narrow content (< ~600px): the date moves to its own line under the version. */
 @container settings-main (max-width: 720px) {
   .cl-head {
     flex-wrap: wrap;
@@ -989,7 +989,7 @@ code {
   padding: 48px 20px;
   font-size: 12px;
 }
-/* Komponen desain "Empty State": 420 lebar, padding 40/24, jarak 12, lingkaran ikon 56, judul 16/600, deskripsi 300. */
+/* "Empty State" design component: 420 wide, padding 40/24, gap 12, 56 icon circle, 16/600 title, 300 description. */
 .empty-state {
   gap: 12px;
   padding: 40px 24px;
@@ -1010,7 +1010,7 @@ code {
 .empty-state .empty-action .btn {
   margin-top: 0;
 }
-/* Archive kosong / offline / error: di tengah area isi, sedikit di atas tengah (desain: padding bawah 120). */
+/* Empty archive / offline / error: in the middle of the content area, slightly above centre (design: bottom padding 120). */
 .empty-state.centered {
   margin-top: max(0px, calc((100vh - 44px - 118px - 273px - 120px) / 2 - 44px));
 }
@@ -1130,7 +1130,7 @@ code {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
-/* Desain "Connect Card": 16 padding, jarak 6, judul 14/600 + tombol lipat, tombol penuh 34px berlatar sidebar. */
+/* "Connect Card" design: padding 16, gap 6, 14/600 title + fold button, full 34px button with sidebar background. */
 .connect-card {
   display: flex;
   flex-direction: column;
@@ -1215,7 +1215,7 @@ code {
   line-height: 34px;
   letter-spacing: -0.4px;
 }
-/* Top bar Dashboard tablet/mobile (desain "Top Bar"): hanya ≤768px. */
+/* Dashboard top bar tablet/mobile ("Top Bar" design): ≤768px only. */
 .dash-topbar {
   display: none;
 }
@@ -1246,7 +1246,7 @@ code {
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 24px;
 }
-/* Desain "File Card": garis tepi selalu ada, hover = garis text-muted (latar tetap surface). */
+/* "File Card" design: the border is always there, hover = text-muted border (background stays surface). */
 .card {
   position: relative;
   display: flex;
@@ -1294,7 +1294,7 @@ code {
 .card-subtitle {
   line-height: 16px;
 }
-/* Judul kartu/baris = pemegang fokus (tautan/tombol); cincin fokus digambar di kartu/baris. */
+/* Card/row title = focus holder (link/button); the focus ring is drawn on the card/row. */
 .file-link {
   min-width: 0;
   color: var(--text-primary);
@@ -1317,7 +1317,7 @@ code {
 .folder-link:focus-visible {
   outline: none;
 }
-/* Thumbnail besar: inset 4px di dalam kartu (desain padding [0,4,4,4]), sudut 4, board di tengah tanpa terpotong. */
+/* Large thumbnail: 4px inset inside the card (design padding [0,4,4,4]), radius 4, board centred without cropping. */
 .thumb {
   display: flex;
   align-items: center;
@@ -1357,7 +1357,7 @@ code {
 .thumb-icon {
   color: var(--text-muted);
 }
-/* Skeleton kartu (desain "Dashboard — Loading"): garis 130×10 dan 90×8, thumbnail shimmer penuh. */
+/* Card skeleton ("Dashboard — Loading" design): 130×10 and 90×8 bars, full shimmer thumbnail. */
 .skeleton-line {
   display: block;
   width: 90px;
@@ -1392,7 +1392,7 @@ code {
   flex-direction: column;
   gap: 6px;
 }
-/* Desain "List Row": Name 360 · Edited 160 · Created 160 · Last agent 200 · Checks (sisa) · "…"; baris 82 (thumb 120×66). */
+/* "List Row" design: Name 360 · Edited 160 · Created 160 · Last agent 200 · Checks (rest) · "…"; row 82 (thumb 120×66). */
 .list-head,
 .list-row {
   display: grid;
@@ -1453,7 +1453,7 @@ code {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Kolom Last agent dan Checks (aplikasi 11, desain `List Row`): avatar 24 + nama gap 10; titik 7 + label 13px. */
+/* Last agent and Checks columns (app 11, `List Row` design): 24 avatar + name gap 10; 7 dot + 13px label. */
 .list-agent,
 .list-check {
   display: flex;
@@ -1508,7 +1508,7 @@ code {
 .list-unknown {
   color: var(--text-muted);
 }
-/* Desktop sempit (769–1100px, sidebar masih tampil): Created disembunyikan agar kolom Name tetap terbaca. */
+/* Narrow desktop (769–1100px, sidebar still shown): Created is hidden so the Name column stays readable. */
 @media (min-width: 769px) and (max-width: 1100px) {
   .list-head,
   .list-row {
@@ -1522,7 +1522,7 @@ code {
 .live-badge {
   flex: none;
 }
-/* Recents pertama kali (desain "Recents — Empty"): empty state + "How it works" tiga langkah. */
+/* First-time Recents (design "Recents — Empty"): empty state + "How it works" in three steps. */
 .first-run {
   display: flex;
   flex-direction: column;
@@ -1582,7 +1582,7 @@ code {
   font-size: 12px;
   font-weight: 600;
 }
-/* Halaman Files: bar urut (desain "Filter Bar" → "Sort"). */
+/* Files page: sort bar ("Filter Bar" → "Sort" design). */
 .filter-bar {
   display: flex;
   align-items: center;
@@ -1609,7 +1609,7 @@ code {
   flex: none;
   width: 15px;
 }
-/* Subjudul baris list hanya di mobile (aplikasi 9). */
+/* List row subtitle only on mobile (app 9). */
 .list-sub {
   display: none;
 }
@@ -1617,7 +1617,7 @@ code {
   display: none;
 }
 
-/* ---- Kelola file (desain 02: New File, Context Menu, Delete Confirm, Archive) ---- */
+/* ---- File management (design 02: New File, Context Menu, Delete Confirm, Archive) ---- */
 .btn:disabled {
   opacity: 0.5;
   cursor: default;
@@ -1649,7 +1649,7 @@ code {
 .list-row.menu-open {
   background: var(--surface-hover);
 }
-/* Desain "File Card/hover" → "More": 28×28, latar surface-hover. */
+/* "File Card/hover" → "More" design: 28×28, surface-hover background. */
 .more-btn {
   flex: none;
   width: 28px;
@@ -1707,7 +1707,7 @@ code {
   inset: 0;
   z-index: 40;
 }
-/* Desain "Context Menu": 232 lebar, padding 5, jarak 1, sudut 9, bayangan 0 12 32. */
+/* "Context Menu" design: 232 wide, padding 5, gap 1, radius 9, shadow 0 12 32. */
 .menu {
   position: fixed;
   display: flex;
@@ -1780,7 +1780,7 @@ code {
 .modal.small {
   width: 420px;
 }
-/* Panel shortcut keyboard (Ctrl/⌘+Shift+?): grid dua kolom kelompok, kbd bergaya tombol. */
+/* Keyboard shortcuts panel (Ctrl/⌘+Shift+?): two-column grid of groups, button-style kbd. */
 .modal.shortcuts {
   width: 640px;
 }
@@ -1827,7 +1827,7 @@ code {
   flex-direction: column;
   gap: 20px;
 }
-/* Desain "Delete Dialog": jarak 16, ikon 40×40 sudut 10, tombol dengan padding atas 8. */
+/* "Delete Dialog" design: gap 16, 40×40 icon radius 10, buttons with 8 top padding. */
 .modal.confirm {
   gap: 16px;
 }
@@ -1907,7 +1907,7 @@ code {
 .new-file .presets {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
-/* Desain "Board Options": kotak 83px, padding 12, jarak 6; aktif = garis + latar accent-soft, ikon accent. */
+/* "Board Options" design: 83px box, padding 12, gap 6; active = border + accent-soft background, accent icon. */
 .preset {
   display: flex;
   flex-direction: column;
@@ -1969,7 +1969,7 @@ code {
   gap: 8px;
   padding-top: 4px;
 }
-/* Langkah progres dialog Import from URL (desain section 11). */
+/* Progress steps of the Import from URL dialog (design section 11). */
 .import-steps {
   display: flex;
   align-items: center;
@@ -1987,8 +1987,8 @@ code {
 .field-hint .link-btn {
   font-size: inherit;
 }
-/* Dialog "Capture from your browser" (spec-browser-capture): gambar, langkah pemasangan dengan aksi di kanan, lalu
-   tiga langkah pemakaian berdampingan. `--art-*` dipakai `extension/art.svg`. */
+/* "Capture from your browser" dialog (spec-browser-capture): image, install steps with actions on the right, then
+   three usage steps side by side. `--art-*` is used by `extension/art.svg`. */
 .modal.capture-dialog {
   --art-surface: var(--surface);
   --art-line: color-mix(in srgb, var(--text-primary) 18%, var(--surface));
@@ -2141,7 +2141,7 @@ code {
 .layers-panel .panel-tabs {
   border-bottom: 0;
 }
-/* Badge jumlah di tab panel (mis. Comments, desain "Panel Tab" › Badge). */
+/* Count badge on panel tabs (e.g. Comments, "Panel Tab" › Badge design). */
 .panel-tab .tab-badge {
   display: inline-grid;
   place-items: center;
@@ -2225,7 +2225,7 @@ button.panel-tab:hover {
 .page-row.dragging {
   opacity: 0.5;
 }
-/* Garis penanda posisi jatuh saat mengurutkan halaman. */
+/* Drop position marker line while reordering pages. */
 .page-row.drop-before::before,
 .page-row.drop-after::after {
   content: '';
@@ -2280,7 +2280,7 @@ button.panel-tab:hover {
   color: var(--text-primary);
   font-weight: 500;
 }
-/* Drag baris Layers (paritas Figma): garis sisip di atas/bawah baris, atau sorot kontainer tujuan. */
+/* Layers row drag (Figma parity): insert line above/below the row, or highlight of the target container. */
 .layer-row.drop-before {
   box-shadow: inset 0 2px 0 var(--accent);
 }
@@ -2319,7 +2319,7 @@ button.panel-tab:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Rename inline di pohon Layers (Ctrl/⌘+R, paritas Figma): input menggantikan label di tempat. */
+/* Inline rename in the Layers tree (Ctrl/⌘+R, Figma parity): the input replaces the label in place. */
 .layer-rename {
   flex: 1;
   min-width: 0;
@@ -2394,7 +2394,7 @@ button.panel-tab:hover {
 .board .skeleton {
   border-radius: 0;
 }
-/* ---- Prototype kode (spec-code-prototype): bar judul + kontrol di atas halaman yang bisa dimainkan. ---- */
+/* ---- Code prototype (spec-code-prototype): title bar + controls above a playable page. ---- */
 .code-proto {
   position: absolute;
 }
@@ -2482,7 +2482,7 @@ button.panel-tab:hover {
   border-radius: 6px;
   color: var(--text-secondary);
 }
-/* Area sentuh diperluas ke atas dan bawah tanpa menimpa tombol sebelahnya. */
+/* Touch area extended up and down without overlapping the neighbouring buttons. */
 .code-proto-tools button::after {
   content: '';
   position: absolute;
@@ -2551,7 +2551,7 @@ button.panel-tab:hover {
   position: absolute;
   inset: -8px;
 }
-/* Aplikasi berjalan (spec-app-preview): isi bingkai selama aplikasinya belum tampil. */
+/* Running app (spec-app-preview): frame content while the app is not showing yet. */
 .app-state {
   position: absolute;
   inset: 0;
@@ -2615,7 +2615,7 @@ button.panel-tab:hover {
 .code-proto-tools button:disabled {
   opacity: 0.4;
 }
-/* Error halaman (spec-prototype-polish): baris di bawah prototype. */
+/* Page error (spec-prototype-polish): a line under the prototype. */
 .code-proto-error {
   position: absolute;
   top: calc(100% + 8px);
@@ -2680,7 +2680,7 @@ button.panel-tab:hover {
     background: color-mix(in srgb, var(--text-primary) 8%, transparent);
   }
 }
-/* Kode baru dari agen: halaman terbuka dari atas mengikuti garis build (gerak yang sama dengan `.agent-build`). */
+/* New code from an agent: the page opens from the top following the build line (same motion as `.agent-build`). */
 .code-proto-line {
   position: absolute;
   inset: 0;
@@ -2731,7 +2731,7 @@ button.panel-tab:hover {
     opacity: 1;
   }
 }
-/* Board DOM hidup (story 3): ukuran natural, diskalakan kamera; isi di shadow root (lepas dari gaya aplikasi). */
+/* Live DOM board (story 3): natural size, scaled by the camera; content in a shadow root (isolated from app styles). */
 .board-live {
   position: absolute;
   top: 0;
@@ -2742,6 +2742,24 @@ button.panel-tab:hover {
 }
 .canvas:not(.hand) .board:hover {
   outline: 1px solid var(--accent);
+}
+/* A board being played takes the pointer itself: hover, click, and scroll reach its content. */
+.canvas .board.playing,
+.canvas:not(.hand) .board.playing:hover {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+}
+.board.playing .board-live {
+  pointer-events: auto;
+  user-select: text;
+}
+.board-play-tools {
+  position: absolute;
+  transform: translate(-100%, -100%);
+}
+.board-play-tools.playing .play {
+  background: var(--accent);
+  color: #ffffff;
 }
 .board.selected {
   outline: 1px solid var(--accent);
@@ -2762,7 +2780,7 @@ button.panel-tab:hover {
 .board-error svg {
   color: #dc2626;
 }
-/* Seleksi (desain bagian 05 "Selection"): garis 1.5px accent, 8 handle 7px putih bergaris 1.5px, badge ukuran. */
+/* Selection (design section 05 "Selection"): 1.5px accent line, 8 white 7px handles with 1.5px border, size badge. */
 .selection {
   position: absolute;
   outline: 1.5px solid var(--accent);
@@ -2808,8 +2826,8 @@ button.panel-tab:hover {
 .handle.se {
   top: 100%;
 }
-/* Overlay editor (story 4): hover/anggota multi-seleksi 1px, marquee, slot asal + target + bar drop reorder,
-   smart guide + label jarak + hint ukur (desain bagian 11). */
+/* Editor overlay (story 4): 1px hover/multi-selection members, marquee, reorder origin slot + target + drop bar,
+   smart guides + distance labels + measure hint (design section 11). */
 .edit-hover,
 .edit-member,
 .edit-marquee,
@@ -2831,15 +2849,15 @@ button.panel-tab:hover {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   outline: 1px solid var(--accent);
 }
-/* Desain "Text Edit Box" (UHOWY): garis 1.5px accent di luar kotak teks yang diedit inline. */
+/* "Text Edit Box" design (UHOWY): 1.5px accent line outside the inline-edited text box. */
 .edit-text-box {
   position: absolute;
   box-sizing: border-box;
   border: 1.5px solid var(--accent);
   pointer-events: none;
 }
-/* Komponen (epic komponen story 4, desain bagian 08): seleksi master/instance ungu, Component Tag, outline instance
-   saat isinya terpilih (putus-putus 4/3), dan breadcrumb "Esc to exit instance" di kiri atas kanvas. */
+/* Components (components epic story 4, design section 08): purple master/instance selection, Component Tag, instance outline
+   when its content is selected (4/3 dashes), and the "Esc to exit instance" breadcrumb at the canvas top left. */
 .selection.component {
   outline-color: var(--component);
 }
@@ -2935,28 +2953,28 @@ button.panel-tab:hover {
 .layer-row.selected .type-icon.component {
   color: var(--component);
 }
-/* Master hilang (spec-layer-type-icons): diamond putus-putus tetap --danger, juga di baris terpilih. */
+/* Missing master (spec-layer-type-icons): the dashed diamond stays --danger, also on a selected row. */
 .layer-row .type-icon.missing,
 .layer-row.selected .type-icon.missing {
   color: var(--danger);
 }
-/* Baris section virtual (board.section): pengelompokan visual, gaya sejajar baris board. */
+/* Virtual section row (board.section): visual grouping, styled level with board rows. */
 .layer-row.section {
   color: var(--text-primary);
   font-weight: 500;
 }
-/* Chip tag semantik frame/text (v7): `<nav>` mono di ujung baris; tak mengubah ikon. */
+/* Semantic tag chip of frame/text (v7): mono `<nav>` at the end of the row; does not change the icon. */
 .layer-tag {
   margin-left: auto;
   flex: none;
   font: 10px var(--font-mono);
   color: var(--text-muted);
 }
-/* Saat chip tag ada, titik agen menempel di kanannya (margin auto ganda dihindari). */
+/* With a tag chip, the agent dot sits to its right (avoids a double auto margin). */
 .layer-tag + .layer-agent-dot {
   margin-left: 6px;
 }
-/* Assets (desain C2xbUQ): pencarian, LOCAL COMPONENTS, kartu komponen (thumb 40×32, nama, meta, tombol +), hint. */
+/* Assets (design C2xbUQ): search, LOCAL COMPONENTS, component cards (40×32 thumb, name, meta, + button), hint. */
 .assets-components {
   display: flex;
   flex-direction: column;
@@ -3081,7 +3099,7 @@ button.panel-tab:hover {
   flex: none;
   margin-top: 1px;
 }
-/* Panel Design: header komponen, grup Instance (chip master, Detach, ringkasan override), Override Marker. */
+/* Design panel: component header, Instance group (master chip, Detach, override summary), Override Marker. */
 .type-badge.component {
   background: var(--component-soft);
   color: var(--component);
@@ -3246,7 +3264,7 @@ button.panel-tab:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
-/* Props dan slot komponen (story 5, desain C2xbUQ grup Component + Prop Row zbNXr, xTIr4 Properties/Slot Box). */
+/* Component props and slots (story 5, design C2xbUQ Component group + Prop Row zbNXr, xTIr4 Properties/Slot Box). */
 .menu-heading {
   padding: 4px 10px 2px;
   color: var(--text-muted);
@@ -3591,8 +3609,8 @@ button.panel-tab:hover {
   opacity: 0.4;
   cursor: default;
 }
-/* Menu konteks editor (QvMyG) dan submenu Align/Distribute (S2WUHS). */
-/* Menu layer lebih tinggi dari jendela kecil: digulir, bukan terpotong. */
+/* Editor context menu (QvMyG) and Align/Distribute submenu (S2WUHS). */
+/* The layer menu is taller than a small window: scrolled, not cut off. */
 .edit-menu {
   max-height: calc(100vh - 16px);
   box-sizing: border-box;
@@ -3615,9 +3633,9 @@ button.panel-tab:hover {
 .edit-submenu {
   z-index: 1;
 }
-/* Panel Design sebagai query container (desain E5 "shrink, don't scroll" di bawah 280px):
-   - ikon distribute pindah ke menu "···",
-   - baris tujuan/timing video & Code bertumpuk vertikal. */
+/* Design panel as a query container (design E5 "shrink, don't scroll" below 280px):
+   - distribute icons move to the "···" menu,
+   - video & Code target/timing rows stack vertically. */
 .design-panel {
   container-type: inline-size;
 }
@@ -3635,8 +3653,8 @@ button.panel-tab:hover {
     gap: 4px;
   }
 }
-/* E6 read-only: grup seksi Design diredupkan (interaksi sudah dimatikan per kontrol); header seleksi,
-   catatan read-only, Code/Export/Theme yang tetap bisa dipakai tidak ikut redup. */
+/* E6 read-only: Design section groups are dimmed (interaction is already off per control); the selection header,
+   read-only note, and the still usable Code/Export/Theme are not dimmed. */
 .design-panel.readonly .dp-group:not(.code-section) {
   opacity: 0.6;
 }
@@ -3703,13 +3721,13 @@ button.panel-tab:hover {
   box-shadow: 0 14px 28px #00000059;
   pointer-events: none;
 }
-/* Salinan asli di posisi awal selama Alt+drag (duplikat ala Figma): tampil seperti node biasa, tanpa bayangan. */
+/* Copy of the original at the start position during Alt+drag (Figma-style duplicate): looks like a normal node, no shadow. */
 .edit-drag-preview.edit-dup-ghost {
   opacity: 1;
   box-shadow: none;
 }
-/* Smart guide dan label jarak (desain bagian 11, komponen Smart Guide `xUDJD` + Distance Label `CVzUp`): warna
-   `danger` supaya tidak tertukar dengan seleksi `accent` dan agen `agent`. */
+/* Smart guide and distance label (design section 11, Smart Guide `xUDJD` + Distance Label `CVzUp` components):
+   `danger` color so they are not confused with the `accent` selection and the `agent` color. */
 .snap-guide {
   background: var(--danger);
 }
@@ -3722,7 +3740,7 @@ button.panel-tab:hover {
   white-space: nowrap;
   transform: translate(-50%, -50%);
 }
-/* Pill petunjuk Alt+hover "Measuring to <nama> · Alt" (tooltip pola "Undo"). */
+/* Alt+hover hint pill "Measuring to <name> · Alt" ("Undo" tooltip pattern). */
 .measure-hint {
   padding: 2px 6px;
   border-radius: 4px;
@@ -3805,7 +3823,7 @@ button.panel-tab:hover {
   margin: 0 2px;
   background: var(--border);
 }
-/* Indikator zoom = tombol yang membuka menu zoom (desain "Zoom menu" pSUKZ): latar surface-hover + chevron. */
+/* Zoom indicator = button opening the zoom menu ("Zoom menu" design pSUKZ): surface-hover background + chevron. */
 .zoom-level {
   display: flex;
   align-items: center;
@@ -3851,13 +3869,13 @@ button.panel-tab:hover {
   background: var(--success);
 }
 
-/* ---- Export (desain `Viewer — Desktop — Export`) ---- */
-/* Tombol kanan atas kanvas: aksi tambahan (Theme) lalu Export. */
+/* ---- Export (design `Viewer — Desktop — Export`) ---- */
+/* Canvas top right buttons: extra action (Theme), then Export. */
 .canvas-actions {
   position: absolute;
   top: 16px;
   right: 16px;
-  /* Di atas panel Theme (z 6): popover Export tidak tertutup panel. */
+  /* Above the Theme panel (z 6): the Export popover is not covered by the panel. */
   z-index: 7;
   display: flex;
   align-items: flex-start;
@@ -3897,7 +3915,7 @@ button.panel-tab:hover {
 .export-popover .field-label {
   font-weight: 500;
 }
-/* Komponen select "Input": Export popover dan Settings → Updates ("Download updates"). */
+/* "Input" select component: Export popover and Settings → Updates ("Download updates"). */
 .input.select {
   width: 100%;
   font-size: 13px;
@@ -3954,7 +3972,7 @@ button.panel-tab:hover {
   color: var(--danger);
 }
 
-/* ---- Panel kanan ---- */
+/* ---- Right panel ---- */
 .panel-body {
   flex: 1;
   min-height: 0;
@@ -4028,14 +4046,14 @@ button.panel-tab:hover {
   font-size: 11px;
 }
 
-/* Panel Design (editor-canvas story 5): komponen Section 00 DESIGN PANEL dan grup bagian 05 Editor. */
+/* Design panel (editor-canvas story 5): Section 00 DESIGN PANEL components and section 05 Editor groups. */
 .design-panel .selection-header {
   padding: 10px 14px;
 }
 .design-panel .selection-info {
   flex: 1;
 }
-/* Bagian panel (spec-design-panel-figma): padding [8,12,12,12], gap baris 6, header 28px, judul 11px/600. */
+/* Panel section (spec-design-panel-figma): padding [8,12,12,12], row gap 6, 28px header, 11px/600 title. */
 .dp-group {
   display: flex;
   flex-direction: column;
@@ -4058,7 +4076,7 @@ button.panel-tab:hover {
   font-weight: 600;
   color: var(--text-primary);
 }
-/* Ringkasan redup opsional di header (mis. "3 tokens"). */
+/* Optional dimmed summary in the header (e.g. "3 tokens"). */
 .dp-group-summary {
   color: var(--text-muted);
   font-size: 11px;
@@ -4083,7 +4101,7 @@ button.panel-tab:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
-/* Gap kolom dalam baris 8px (spec-design-panel-figma). */
+/* 8px column gap inside a row (spec-design-panel-figma). */
 .dp-row {
   display: flex;
   align-items: center;
@@ -4112,7 +4130,7 @@ button.panel-tab:hover {
   color: var(--text-secondary);
   font-size: 11px;
 }
-/* Kolom field di samping grid alignment 3×3 (Gap, Row gap, Justify). */
+/* Field column beside the 3×3 alignment grid (Gap, Row gap, Justify). */
 .dp-col {
   display: flex;
   flex-direction: column;
@@ -4120,11 +4138,11 @@ button.panel-tab:hover {
   flex: 1 1 0;
   min-width: 0;
 }
-/* Baris "grid 3×3 + kolom field" di Auto layout. */
+/* "3×3 grid + field column" row in Auto layout. */
 .dp-auto-grid {
   align-items: stretch;
 }
-/* Grid 2×2 di dalam baris (padding Independent T/R/B/L, sudut radius — desain E4); toggle 28×28 di ujung baris. */
+/* 2×2 grid inside a row (Independent padding T/R/B/L, corner radius — design E4); 28×28 toggle at the end of the row. */
 .dp-pad4,
 .dp-corners {
   display: grid;
@@ -4189,7 +4207,7 @@ button.panel-tab:hover {
   color: var(--text-secondary);
   pointer-events: none;
 }
-/* Petunjuk nilai di dalam select efek (desain E3: "8"/"24" sebelum chevron). */
+/* Value hint inside the effect select (design E3: "8"/"24" before the chevron). */
 .dp-select-hint {
   flex: none;
   margin-right: 14px;
@@ -4217,7 +4235,7 @@ button.panel-tab:hover {
 .dp-token.static {
   cursor: default;
 }
-/* Token Field (desain 07 zjtyn): swatch/ikon jenis, pill token, nilai mode aktif, Detach saat hover; open = garis accent. */
+/* Token Field (design 07 zjtyn): swatch/kind icon, token pill, active mode value, Detach on hover; open = accent border. */
 .dp-tokenfield {
   display: flex;
   align-items: center;
@@ -4337,7 +4355,7 @@ button.panel-tab:hover {
   opacity: 0 !important;
   pointer-events: none;
 }
-/* Di kolom angka/select tombol token menumpang di ujung kanan (teks rata kiri), bukan memakan lebar input. */
+/* In number/select fields the token button overlays the right end (text left aligned), not taking input width. */
 .dp-field > .dp-token-btn {
   position: absolute;
   right: 3px;
@@ -4359,7 +4377,7 @@ button.panel-tab:hover {
   height: 20px;
   margin-right: -2px;
 }
-/* Chip mode sizing di ujung field W/H (spec-design-panel-figma: "1440 · Fill ▾"). */
+/* Sizing mode chip at the end of the W/H field (spec-design-panel-figma: "1440 · Fill ▾"). */
 .dp-chip {
   flex: none;
   display: inline-flex;
@@ -4383,20 +4401,20 @@ button.panel-tab:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
-/* Bila field punya chip, tombol token ikut flow setelah chip (tidak menumpang di atasnya). */
+/* When the field has a chip, the token button flows after the chip (not on top of it). */
 .dp-field:has(> .dp-chip) > .dp-token-btn {
   position: static;
   margin: 0 -4px 0 -2px;
   background: transparent;
 }
-/* Petunjuk redup di ujung field (mis. "wrap only" pada Row gap). */
+/* Dimmed hint at the end of the field (e.g. "wrap only" on Row gap). */
 .dp-field-hint {
   flex: none;
   color: var(--text-muted);
   font-size: 10px;
   white-space: nowrap;
 }
-/* Token Picker (desain 07 ISYSp): 300 lebar, --modal, radius 10, bayangan 0 16 40. */
+/* Token Picker (design 07 ISYSp): 300 wide, --modal, radius 10, shadow 0 16 40. */
 .token-picker {
   position: fixed;
   display: flex;
@@ -4602,7 +4620,7 @@ button.panel-tab:hover {
 .dp-seg-item.active:disabled {
   opacity: 0.7;
 }
-/* Baris paint (spec-design-panel-figma): gap 4px; grip muncul saat hover; opacity kotak sendiri 52px. */
+/* Paint row (spec-design-panel-figma): 4px gap; grip appears on hover; opacity has its own 52px box. */
 .dp-paint {
   display: flex;
   align-items: center;
@@ -4651,7 +4669,7 @@ button.panel-tab:hover {
 .dp-paint-op .dp-inline {
   font-family: var(--font-mono);
 }
-/* Kotak opacity terpisah di kanan (nilai % sendiri). */
+/* Separate opacity box on the right (its own % value). */
 .dp-paint-op {
   flex: none;
   display: flex;
@@ -4701,7 +4719,7 @@ button.panel-tab:hover {
   box-shadow: inset 0 0 0 1px var(--border);
   background-color: transparent;
 }
-/* Swatch bergaris untuk nilai paint campur (desain E2 "Mixed fills") — kelas pada <i> di dalam .dp-swatch. */
+/* Striped swatch for a mixed paint value (design E2 "Mixed fills") — class on the <i> inside .dp-swatch. */
 .dp-swatch i.dp-swatch-mixed {
   background: repeating-linear-gradient(45deg, var(--border) 0 3px, transparent 3px 6px);
 }
@@ -4736,7 +4754,7 @@ button.panel-tab:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
-/* State aktif toggle (wrap, stretch, independent padding/corners, settings terbuka): aksen lembut sesuai desain. */
+/* Active toggle state (wrap, stretch, independent padding/corners, settings open): soft accent per the design. */
 .dp-icon-btn.active {
   background: var(--accent-soft);
   color: var(--accent);
@@ -4745,17 +4763,17 @@ button.panel-tab:hover {
   cursor: default;
   opacity: 0.5;
 }
-/* Baris Align & distribute di atas seksi Position (spec-design-panel-figma). */
+/* Align & distribute row above the Position section (spec-design-panel-figma). */
 .dp-align-bar {
   display: flex;
   align-items: center;
   gap: 2px;
 }
-/* Tombol "···" pembungkus ikon distribute; tersembunyi selama lebar cukup (desain E5). */
+/* "···" button wrapping the distribute icons; hidden while wide enough (design E5). */
 .dp-align-more {
   display: none;
 }
-/* Grid 3×3 pemilih align×justify di Auto layout (76×76, desain). */
+/* 3×3 grid picking align×justify in Auto layout (76×76, design). */
 .dp-agrid {
   flex: none;
   display: grid;
@@ -4798,7 +4816,7 @@ button.panel-tab:hover {
   cursor: default;
   opacity: 0.45;
 }
-/* Daftar Effects: tiap baris = settings + select jenis + minus (spec-design-panel-figma). */
+/* Effects list: each row = settings + kind select + minus (spec-design-panel-figma). */
 .dp-fx {
   display: flex;
   flex-direction: column;
@@ -4813,7 +4831,49 @@ button.panel-tab:hover {
   flex: 1 1 0;
   min-width: 0;
 }
-/* Editor efek terindentasi di bawah barisnya (seperti .dp-fill-editor). */
+.dp-fx-row > .dp-grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
+/* Amount of a filter, same box as a number field. */
+.dp-fx-value.dp-inline {
+  flex: 0 0 64px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: var(--input);
+}
+.dp-fx-value.dp-inline:focus {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.dp-labeled {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dp-labeled > .dp-paint {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.dp-tag {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 10px;
+  line-height: 14px;
+  cursor: help;
+}
+.paint-place {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.color-picker .paint-place {
+  margin: 0 12px;
+}
+/* Effect editor indented under its row (like .dp-fill-editor). */
 .dp-fx-edit {
   display: flex;
   flex-direction: column;
@@ -4822,7 +4882,7 @@ button.panel-tab:hover {
   padding-left: 10px;
   border-left: 1px solid var(--border);
 }
-/* Blok advanced stroke (cap/join/dash/miter) — hanya vektor, di balik tombol settings (desain E3). */
+/* Advanced stroke block (cap/join/dash/miter) — vectors only, behind the settings button (design E3). */
 .dp-stroke-adv {
   display: flex;
   flex-direction: column;
@@ -4857,7 +4917,7 @@ button.panel-tab:hover {
   padding-left: 10px;
   border-left: 1px solid var(--border);
 }
-/* ---- Settings → Connections (desain e7hIme) ---- */
+/* ---- Settings → Connections (design e7hIme) ---- */
 .connect-actions {
   display: flex;
   align-items: center;
@@ -4897,7 +4957,7 @@ button.panel-tab:hover {
   font-size: 13px;
   font-weight: 600;
 }
-/* Desain "Agents Card": baris 62px, ikon harness 32 sudut 8 berwarna, status Live (warna agen) / Idle. */
+/* "Agents Card" design: 62px rows, 32 harness icon with radius 8 in color, Live (agent color) / Idle status. */
 .conn-agents {
   overflow: hidden;
 }
@@ -5071,7 +5131,7 @@ button.panel-tab:hover {
 .conn-code-card[aria-busy='true'] {
   padding: 16px;
 }
-/* Pemilih harness dialog Manual setup (katalog 17 entri tidak muat sebagai tab). */
+/* Harness picker of the Manual setup dialog (a 17 entry catalog does not fit as tabs). */
 .conn-harness-pick {
   padding: 12px 16px 0;
 }
@@ -5118,7 +5178,7 @@ button.panel-tab:hover {
 .connect-clients {
   overflow: hidden;
 }
-/* Spesifisitas dinaikkan: blok ini ada sebelum aturan dasar `.conn-install` di bawah. */
+/* Specificity raised: this block comes before the base `.conn-install` rule below. */
 .conn-install.connect-client {
   align-items: flex-start;
 }
@@ -5254,7 +5314,7 @@ button.panel-tab:hover {
   color: var(--text-muted);
   font-size: 12px;
 }
-/* ---- Install in an agent (desain section 11, story 8.11): baris harness + 5 state ---- */
+/* ---- Install in an agent (design section 11, story 8.11): harness rows + 5 states ---- */
 .conn-section-head {
   display: flex;
   align-items: center;
@@ -5267,7 +5327,7 @@ button.panel-tab:hover {
 .conn-section-head .btn {
   flex: none;
 }
-/* Kartu daftar (board pe7T3): klip sudut r10; viewport scroll + footer Other tersemat di luar scroll. */
+/* List card (board pe7T3): r10 corner clip; scroll viewport + Other footer pinned outside the scroll. */
 .conn-installs {
   overflow: hidden;
 }
@@ -5306,7 +5366,7 @@ button.panel-tab:hover {
 :root:not([data-theme='dark']) .conn-install-scroll::-webkit-scrollbar-thumb:hover {
   background-color: #0000004d;
 }
-/* Fade tepi 24px: hanya ke arah yang masih bisa discroll; fade atas di bawah header grup sticky (28px). */
+/* 24px edge fade: only toward the direction that can still scroll; top fade under the sticky group header (28px). */
 .conn-fade {
   position: absolute;
   left: 0;
@@ -5390,7 +5450,7 @@ button.panel-tab:hover {
   height: 20px;
   object-fit: contain;
 }
-/* Mark monokrom: varian gelap (#F2F2F2) di tema gelap, varian terang (#171717) selain itu. */
+/* Monochrome mark: dark variant (#F2F2F2) in the dark theme, light variant (#171717) otherwise. */
 .conn-logo.on-dark,
 :root[data-theme='dark'] .conn-logo.on-light {
   display: none;
@@ -5423,7 +5483,7 @@ button.panel-tab:hover {
 .conn-install-sub.danger {
   color: var(--danger);
 }
-/* Path satu baris dengan elipsis tengah: direktori terpotong, nama file selalu utuh. */
+/* One-line path with middle ellipsis: the directory is cut, the file name is always whole. */
 .conn-path {
   display: flex;
   min-width: 0;
@@ -5509,8 +5569,8 @@ button.panel-tab:hover {
   content: none;
 }
 
-/* ---- Lakar Cloud (spec-cloud-auth story D): kartu sign-in di Settings → Connections.
-   Mengikuti konvensi conn-card: kepala `conn-daemon` + body terpisah garis atas. ---- */
+/* ---- Lakar Cloud (spec-cloud-auth story D): sign-in card in Settings → Connections.
+   Follows the conn-card convention: `conn-daemon` head + body separated by a top line. ---- */
 .cloud-head {
   padding: 14px 16px;
 }
@@ -5521,7 +5581,7 @@ button.panel-tab:hover {
   padding: 14px 16px;
   border-top: 1px solid var(--border);
 }
-/* Pesan "not configured" — baris info seperti conn-render, tanpa latar error. */
+/* "Not configured" message — an info line like conn-render, without an error background. */
 .cloud-empty {
   display: flex;
   align-items: flex-start;
@@ -5537,7 +5597,7 @@ button.panel-tab:hover {
   margin-top: 1px;
   color: var(--accent);
 }
-/* Baris akun signed-in: avatar inisial + nama/email + Sign out. */
+/* Signed-in account row: initials avatar + name/email + Sign out. */
 .cloud-user {
   display: flex;
   align-items: center;
@@ -5578,12 +5638,12 @@ button.panel-tab:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Sign out workspace cloud = form POST gateway (CloudAccount.tsx): form ikut sebagai item flex baris akun. */
+/* Cloud workspace sign out = gateway POST form (CloudAccount.tsx): the form is a flex item of the account row too. */
 .cloud-signout {
   flex: none;
   margin: 0;
 }
-/* Section Account Settings → General (workspace cloud): baris akun tanpa garis/padding kartu Connections. */
+/* Account section in Settings → General (cloud workspace): the account row without the Connections card lines/padding. */
 .cloud-user.settings-account {
   padding: 0;
   border-top: 0;
@@ -5593,7 +5653,7 @@ button.panel-tab:hover {
   flex-direction: column;
   gap: 8px;
 }
-/* Tombol provider OAuth selebar kartu (satu per baris). */
+/* OAuth provider buttons as wide as the card (one per line). */
 .cloud-providers {
   display: flex;
   flex-direction: column;
@@ -5602,7 +5662,7 @@ button.panel-tab:hover {
 .cloud-btn {
   width: 100%;
 }
-/* Form magic link: input fleksibel + tombol primary. */
+/* Magic link form: flexible input + primary button. */
 .cloud-email {
   display: flex;
   gap: 8px;
@@ -5620,7 +5680,7 @@ button.panel-tab:hover {
   font-size: 12px;
   line-height: 1.45;
 }
-/* CTA sign-in di dialog Share (story D): blok aksi di bawah teks modal. */
+/* Sign-in CTA in the Share dialog (story D): action block under the modal text. */
 .share-signin {
   display: flex;
   flex-direction: column;
@@ -5636,7 +5696,7 @@ button.panel-tab:hover {
   font-size: 13px;
 }
 
-/* Dialog Confirm Install: file tujuan + badge "Adds N lines" + pratinjau + catatan backup/restart. */
+/* Confirm Install dialog: target file + "Adds N lines" badge + preview + backup/restart note. */
 .conn-confirm-file {
   display: flex;
   align-items: center;
@@ -5665,13 +5725,13 @@ button.panel-tab:hover {
 .modal .conn-code {
   max-height: 240px;
 }
-/* Setup Card lama dipakai apa adanya di dalam dialog Manual setup — tanpa bingkai kartu ganda. */
+/* The old Setup Card used as is inside the Manual setup dialog — without a double card frame. */
 .modal.manual-setup .conn-code-card {
   border: 0;
   border-radius: 0;
 }
 
-/* ---- Settings → General · About / build info (desain "Settings · About": daftar kunci-nilai polos, tanpa kartu) ---- */
+/* ---- Settings → General · About / build info (design "Settings · About": plain key-value list, no card) ---- */
 .about-row {
   display: flex;
   align-items: center;
@@ -5724,10 +5784,10 @@ button.panel-tab:hover {
   color: var(--text-muted);
 }
 
-/* ---- Sidebar yang bisa dilipat (spec-viewer-collapsible-panels, desain 03 "… collapsed" + 04 "Panel toggles") ---- */
-/* Panel melayang (`*-float`) selama dilipat dan selama slide masuk; kolom grid-nya 0 sehingga kanvas di-resize sekali
-   per toggle, bukan per frame. Gerak hanya `transform` (tabel motion WHm4A): expand 240ms, collapse 200ms,
-   cubic-bezier(.32,.72,0,1). Transisi CSS berbalik dari posisinya bila di-toggle lagi di tengah gerak. */
+/* ---- Collapsible sidebars (spec-viewer-collapsible-panels, design 03 "… collapsed" + 04 "Panel toggles") ---- */
+/* Floating panel (`*-float`) while collapsed and during slide-in; its grid column is 0 so the canvas is resized once
+   per toggle, not per frame. Motion is `transform` only (motion table WHm4A): expand 240ms, collapse 200ms,
+   cubic-bezier(.32,.72,0,1). CSS transitions reverse from their position when toggled again mid motion. */
 .panel-toggle {
   display: grid;
   place-items: center;
@@ -5829,7 +5889,7 @@ button.panel-tab:hover {
     width: 300px;
   }
 }
-/* Shortcut keyboard dan reduced motion: instan. */
+/* Keyboard shortcuts and reduced motion: instant. */
 .viewer.panels-instant > .layers-panel,
 .viewer.panels-instant > .side-panel {
   transition: none !important;
@@ -5844,7 +5904,7 @@ button.panel-tab:hover {
     transform: none;
   }
 }
-/* Tablet: kiri = laci (tombol "Layers"); mobile: panel kanan = bottom sheet. */
+/* Tablet: left = drawer ("Layers" button); mobile: right panel = bottom sheet. */
 @media (max-width: 1100px) {
   .panel-toggle.left {
     display: none;
@@ -5857,16 +5917,16 @@ button.panel-tab:hover {
   }
 }
 
-/* ---- Responsif ---- */
-/* Viewer tablet/mobile (aplikasi 9, desain bagian 03 "Viewer — Tablet/Mobile — …"). Di desktop (>1100px) elemen
-   tambahan ini tidak tampil, jadi tata letak tiga kolom tidak berubah. */
+/* ---- Responsive ---- */
+/* Viewer tablet/mobile (app 9, design section 03 "Viewer — Tablet/Mobile — …"). On desktop (>1100px) these extra
+   elements do not show, so the three column layout is unchanged. */
 .viewer-topbar,
 .layers-toggle,
 .layers-scrim,
 .sheet-grabber {
   display: none;
 }
-/* Tablet: kanvas + panel kanan 300px; Layers/Pages jadi laci di atas kanvas lewat tombol "Layers". */
+/* Tablet: canvas + 300px right panel; Layers/Pages become a drawer over the canvas through the "Layers" button. */
 @media (max-width: 1100px) {
   .viewer {
     position: relative;
@@ -5932,7 +5992,7 @@ button.panel-tab:hover {
   .layers-toggle-chevron {
     color: var(--text-secondary);
   }
-  /* Banner versi tidak menabrak tombol Layers (kiri) dan Export (kanan). */
+  /* The version banner does not collide with the Layers (left) and Export (right) buttons. */
   .viewer .version-banner {
     max-width: calc(100% - 256px);
   }
@@ -5943,10 +6003,10 @@ button.panel-tab:hover {
     }
   }
 }
-/* Mobile: top bar viewer, kanvas penuh, panel kanan jadi bottom sheet (BottomSheet.tsx). */
-/* Tinggi sheet (54px, 356px, celah 8px di bawah top bar 56px) dan query 767.98px harus sama dengan sheet.ts / MOBILE_QUERY. */
+/* Mobile: viewer top bar, full canvas, right panel becomes a bottom sheet (BottomSheet.tsx). */
+/* Sheet heights (54px, 356px, 8px gap under the 56px top bar) and the 767.98px query must match sheet.ts / MOBILE_QUERY. */
 @media (max-width: 767.98px) {
-  /* TitleBar aplikasi disembunyikan di Viewer hanya di browser (tanpa kontrol jendela desktop). */
+  /* The app TitleBar is hidden in the Viewer only in the browser (no desktop window controls). */
   .app:has(> .body > .viewer) > .titlebar:not(.mac):not(:has(.window-controls)) {
     display: none;
   }
@@ -6060,11 +6120,11 @@ button.panel-tab:hover {
     flex: none;
     height: 26px;
   }
-  /* History hanya di strip saat aktif; dibuka dari tombol History di top bar. */
+  /* History is only in the strip while active; opened from the History button in the top bar. */
   .side-panel .panel-tab.tab-history:not(.active) {
     display: none;
   }
-  /* Toolbar kanvas dan toast duduk di atas sheet (`--sheet-h` ditulis BottomSheet). Zoom lewat pinch. */
+  /* Canvas toolbar and toast sit above the sheet (`--sheet-h` is written by BottomSheet). Zoom by pinch. */
   .viewer .view-controls {
     bottom: calc(var(--sheet-h, 54px) + 12px);
   }
@@ -6095,7 +6155,7 @@ button.panel-tab:hover {
     max-width: 85%;
     z-index: 20;
     transform: translateX(-100%);
-    /* Laci tertutup tidak bisa difokus (Tab tidak masuk ke tautan di luar layar). */
+    /* A closed drawer cannot be focused (Tab does not reach off-screen links). */
     visibility: hidden;
     transition:
       transform 160ms ease-out,
@@ -6113,8 +6173,8 @@ button.panel-tab:hover {
     z-index: 10;
     background: var(--scrim);
   }
-  /* Tablet (desain "Tablet — Grid/List", 768): top bar 60px (menu, profil, Search 200px) di atas isi. Di browser
-     top bar ini menggantikan title bar; di aplikasi desktop title bar (kontrol jendela) tetap, tanpa tombol menu. */
+  /* Tablet ("Tablet — Grid/List" design, 768): 60px top bar (menu, profile, 200px Search) above the content. In a browser
+     this top bar replaces the title bar; in the desktop app the title bar (window controls) stays, without the menu button. */
   .app:has(> .body > .dashboard) > .titlebar:not(.mac):not(:has(.window-controls)) {
     display: none;
   }
@@ -6187,7 +6247,7 @@ button.panel-tab:hover {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;
   }
-  /* List tablet (desain "Tablet — List"): Name · Edited · Last agent (Created dan Checks disembunyikan). */
+  /* Tablet list ("Tablet — List" design): Name · Edited · Last agent (Created and Checks hidden). */
   .list-head,
   .list-row {
     grid-template-columns: minmax(0, 344fr) minmax(0, 170fr) minmax(0, 190fr) 28px;
@@ -6219,10 +6279,10 @@ button.panel-tab:hover {
     flex-wrap: wrap;
   }
 }
-/* Dashboard mobile (desain "Mobile — List/Grid — …", 375): "+" ikon 34×34, list tanpa header, baris 74px dengan
-   thumbnail 104×58 dan dua baris teks. Tablet 768 tetap memakai aturan di atas. */
+/* Mobile Dashboard ("Mobile — List/Grid — …" design, 375): 34×34 "+" icon, list without header, 74px rows with a
+   104×58 thumbnail and two lines of text. Tablet 768 keeps the rules above. */
 @media (max-width: 767.98px) {
-  /* Mobile (desain "Mobile — Grid/List", 375): top bar 56px dengan tombol search ikon, isi padding 20/16. */
+  /* Mobile ("Mobile — Grid/List" design, 375): 56px top bar with a search icon button, content padding 20/16. */
   .dash-topbar {
     height: 56px;
     gap: 4px;
@@ -6288,7 +6348,7 @@ button.panel-tab:hover {
   .sort-chevron {
     display: none;
   }
-  /* Folder mobile: satu baris 180px yang digulir horizontal. */
+  /* Mobile folders: one 180px row scrolled horizontally. */
   .folder-grid {
     display: flex;
     gap: 10px;
@@ -6346,7 +6406,7 @@ button.panel-tab:hover {
   }
 }
 
-/* ---- Activity (Viewer — Desktop — Activity; komponen Tool Call Row) ---- */
+/* ---- Activity (Viewer — Desktop — Activity; Tool Call Row component) ---- */
 .spin {
   animation: spin 0.9s linear infinite;
 }
@@ -6589,8 +6649,8 @@ button.panel-tab:hover {
   transform: translateX(14px);
 }
 
-/* ---- Kehadiran agen di canvas (aplikasi 5, desain bagian 04 "Agent presence & motion") ----
-   Agent Outline (board), Agent Node Outline (node lokasi / Just changed), Agent Cursor. Tidak menangkap pointer. */
+/* ---- Agent presence on the canvas (app 5, design section 04 "Agent presence & motion") ----
+   Agent Outline (board), Agent Node Outline (node in question / Just changed), Agent Cursor. Does not capture the pointer. */
 .agent-layer {
   position: absolute;
   inset: 0;
@@ -6609,8 +6669,8 @@ button.panel-tab:hover {
 .agent-build.codex {
   --who: var(--codex);
 }
-/* Agent Outline: putus-putus 1px (seleksi pengguna solid 1.5px + handle, warnanya sama); terang saat bekerja,
-   idle → 0.45. Gerak dibawa garis scan, bukan denyut. */
+/* Agent Outline: 1px dashed (user selection is 1.5px solid + handles, same color); lit while working,
+   idle → 0.45. The scan line carries the motion, not a pulse. */
 .agent-outline {
   position: absolute;
   overflow: hidden;
@@ -6622,7 +6682,7 @@ button.panel-tab:hover {
 .agent-outline.working {
   opacity: 1;
 }
-/* Agent Node Outline: node lokasi saat working; radius 8 (4 untuk node rendah, dari inline style). */
+/* Agent Node Outline: the node in question while working; radius 8 (4 for short nodes, from the inline style). */
 .agent-node-outline {
   position: absolute;
   overflow: hidden;
@@ -6631,8 +6691,8 @@ button.panel-tab:hover {
   background: color-mix(in srgb, var(--who) 4%, transparent);
 }
 /*
- * Sorotan perubahan agen: outline node berubah solid 1px, lalu pudar 1.5 dtk ease-out; node baru fade + naik 8px
- * (180ms, stagger 40ms dari inline delay) lalu pudar.
+ * Agent change highlight: the node outline turns 1px solid, then fades over 1.5 s ease-out; new nodes fade + rise 8px
+ * (180ms, 40ms stagger from the inline delay), then fade.
  */
 .agent-node-outline.changed {
   overflow: visible;
@@ -6664,7 +6724,7 @@ button.panel-tab:hover {
     transform: translateY(0);
   }
 }
-/* Agent Cursor: ujung pointer di (0,0) = tengah target; posisi dari transform (luncur di JS). */
+/* Agent Cursor: pointer tip at (0,0) = target centre; position from transform (glide in JS). */
 .agent-cursor {
   position: absolute;
   left: 0;
@@ -6682,7 +6742,7 @@ button.panel-tab:hover {
   stroke-linejoin: round;
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35));
 }
-/* ---- State agen pada baris Layers (Layer Row/agent, node baru, node berubah) ---- */
+/* ---- Agent states on Layers rows (Layer Row/agent, new node, changed node) ---- */
 .layer-row.agent,
 .layer-row.created,
 .layer-row.changed {
@@ -6698,7 +6758,7 @@ button.panel-tab:hover {
 .layer-row.agent .type-icon {
   color: var(--who);
 }
-/* Baris terpilih yang sedang dikerjakan agen: tampilan seleksi tetap, titik agen tetap. */
+/* A selected row being worked on by an agent: the selection look stays, the agent dot stays. */
 .layer-row.selected.agent {
   background: var(--accent-soft);
   color: var(--text-primary);
@@ -6730,7 +6790,7 @@ button.panel-tab:hover {
 .layer-row.changed .layer-agent-dot {
   animation: agent-fade-out 3s ease-in both;
 }
-/* Slide-in 4px + fade 160ms, latar agen memudar dalam 3 dtk. */
+/* 4px slide-in + 160ms fade, the agent background fades over 3 s. */
 @keyframes layer-created {
   0% {
     opacity: 0;
@@ -6756,7 +6816,7 @@ button.panel-tab:hover {
     opacity: 0;
   }
 }
-/* Varian reduced motion: tampil lalu hilang tanpa transisi. */
+/* Reduced motion variant: appears then disappears without transitions. */
 @keyframes agent-hide {
   from {
     opacity: 1;
@@ -6902,7 +6962,7 @@ button.panel-tab:hover {
   overflow-wrap: anywhere;
 }
 
-/* Pratinjau versi, Compare, Restore (aplikasi 3) */
+/* Version preview, Compare, Restore (app 3) */
 .history-select {
   display: flex;
   flex-direction: column;
@@ -7045,7 +7105,7 @@ button.panel-tab:hover {
 .version-banner .btn.ghost:hover {
   background: var(--surface-hover);
 }
-/* Kanvas sempit: banner melebar penuh dan teks boleh turun baris. */
+/* Narrow canvas: the banner spans full width and text may wrap. */
 @container (max-width: 600px) {
   .version-banner {
     left: 16px;
@@ -7064,7 +7124,7 @@ button.panel-tab:hover {
   .layer-row.agent .layer-agent-dot::after {
     animation: none;
   }
-  /* Tanpa fade/rise/slide: sorotan kanvas tampil diam 1.5 dtk lalu hilang sekaligus (story 3); titik Layers 3 dtk. */
+  /* No fade/rise/slide: the canvas highlight shows still for 1.5 s then disappears at once (story 3); Layers dot 3 s. */
   .agent-node-outline.changed,
   .agent-node-outline.changed.created {
     animation: agent-hide 1.5s step-end both;
@@ -7081,7 +7141,7 @@ button.panel-tab:hover {
   }
 }
 
-/* ---- Layer manual (aplikasi 4): menu "+", pemilih ikon, toast ---- */
+/* ---- Manual layers (app 4): "+" menu, icon picker, toast ---- */
 .section-header {
   display: flex;
   align-items: center;
@@ -7371,7 +7431,7 @@ input.icon-manage-name:focus {
   color: var(--text-primary);
 }
 
-/* ---- Search dropdown (desain 02 "Dashboard — Search" / "Search No Results") ---- */
+/* ---- Search dropdown (design 02 "Dashboard — Search" / "Search No Results") ---- */
 .search input::-webkit-search-cancel-button {
   display: none;
 }
@@ -7480,7 +7540,7 @@ input.icon-manage-name:focus {
   max-width: 100%;
 }
 
-/* ---- Settings (desain 02 "Settings — Dark/Light", tablet, mobile) ---- */
+/* ---- Settings (design 02 "Settings — Dark/Light", tablet, mobile) ---- */
 .main-header + .settings-body {
   margin-top: -12px;
 }
@@ -7578,7 +7638,7 @@ input.icon-manage-name:focus {
   border: 5px solid var(--accent);
   background: #fff;
 }
-/* Pratinjau menggambar tema tertentu, bukan tema aktif: warnanya tetap (nilai bg/sidebar/surface dari tokens.css). */
+/* The preview draws a specific theme, not the active one: its colors are fixed (bg/sidebar/surface values from tokens.css). */
 .theme-preview {
   display: flex;
   gap: 6px;
@@ -7642,8 +7702,8 @@ input.icon-manage-name:focus {
 .settings-unavailable {
   color: var(--text-muted);
 }
-/* Lebar isi, bukan lebar jendela: sidebar 300px memakan ruang di desktop sempit. Isi ≤ 720px (termasuk ≤768px
-   jendela, desain "Settings — Tablet") → sub-nav jadi tab horizontal; ≤ 900px → bagian bertumpuk (intro di atas isi). */
+/* Content width, not window width: the 300px sidebar takes space on a narrow desktop. Content ≤ 720px (including a ≤768px
+   window, "Settings — Tablet" design) → sub-nav becomes horizontal tabs; ≤ 900px → sections stack (intro above content). */
 .main.settings-main {
   container: settings-main / inline-size;
 }
@@ -7681,7 +7741,7 @@ input.icon-manage-name:focus {
   }
 }
 
-/* ---- Folder (aplikasi 10; desain 02 "Files — Light/Dark", komponen Folder Item) ---- */
+/* ---- Folders (app 10; design 02 "Files — Light/Dark", Folder Item component) ---- */
 .main .section-label {
   padding: 0;
   margin: 0 0 24px;
@@ -7752,7 +7812,7 @@ input.icon-manage-name:focus {
   color: var(--text-secondary);
   font-size: 12px;
 }
-/* Desain "Folder Item": ikon "…" selalu terlihat (beda dengan kartu file yang muncul saat hover). */
+/* "Folder Item" design: the "…" icon is always visible (unlike file cards where it appears on hover). */
 .folder-item .more-btn {
   flex: none;
   opacity: 1;
@@ -7860,8 +7920,8 @@ input.icon-manage-name:focus {
 }
 
 
-/* ---- Paritas desain Viewer (bagian 03/04): header file, Assets, Waiting, marker temuan, offline, rollback ---- */
-/* `.section-label` global milik halaman Files (folder) memakai margin dan ukuran lain: dikembalikan di viewer. */
+/* ---- Viewer design parity (sections 03/04): file header, Assets, Waiting, finding markers, offline, rollback ---- */
+/* The global `.section-label` belongs to the Files page (folders) and uses other margins and size: reset in the viewer. */
 .viewer .section-label {
   margin: 0;
   padding: 4px 8px 6px;
@@ -7897,7 +7957,7 @@ input.icon-manage-name:focus {
   place-items: center;
   width: 20px;
   height: 20px;
-  /* Margin negatif: tinggi baris tetap 16px seperti desain (header 59px). */
+  /* Negative margin: the row stays 16px tall as designed (59px header). */
   margin: -2px -4px -2px 0;
   border-radius: 5px;
   color: var(--text-secondary);
@@ -7935,7 +7995,7 @@ input.icon-manage-name:focus {
   max-width: 45%;
 }
 
-/* Offline (desain "Viewer — Desktop — Offline"): board diredupkan, pill "Last synced …" di tengah atas. */
+/* Offline ("Viewer — Desktop — Offline" design): boards dimmed, "Last synced …" pill at the top centre. */
 .canvas.stale .board,
 .canvas.stale .board-label,
 .canvas.stale .selection {
@@ -7965,7 +8025,7 @@ input.icon-manage-name:focus {
   color: var(--text-secondary);
 }
 
-/* Toast rollback (desain "Rollback Toast"): di atas kanvas kanan, garis merah. */
+/* Rollback toast ("Rollback Toast" design): over the right canvas, red border. */
 .rollback-toast {
   position: absolute;
   top: 60px;
@@ -8016,12 +8076,12 @@ input.icon-manage-name:focus {
   flex: none;
   color: var(--text-muted);
 }
-/* Sesi Live yang terbuka tanpa chevron (desain); sesi Idle memakai chevron kanan. */
+/* An open Live session without a chevron (design); Idle sessions use a right chevron. */
 .session-card.open .session-chevron {
   visibility: hidden;
 }
 
-/* History: entri yang dipratinjau berlatar biru penuh (desain "Entry … (selected)"). */
+/* History: the previewed entry has a solid blue background ("Entry … (selected)" design). */
 .history-entry.previewing {
   margin: 0 -8px;
   padding: 0 8px;
@@ -8036,12 +8096,12 @@ input.icon-manage-name:focus {
   font-size: 14px;
 }
 
-/* Chip Follow (desain "Viewer — Mobile": "Following agent"): hanya di mobile, menggantikan bar Follow. */
+/* Follow chip ("Viewer — Mobile" design: "Following agent"): mobile only, replaces the Follow bar. */
 .follow-chip {
   display: none;
 }
-/* ---- Agen di canvas (epic agen-di-canvas story 3, desain bagian 06 I4n2yl) ---- */
-/* Selection Share Badge (w6sUHr): canvas kiri atas dan versi ringkas "Shared" di header Layers. */
+/* ---- Agent on the canvas (agent-on-canvas epic story 3, design section 06 I4n2yl) ---- */
+/* Selection Share Badge (w6sUHr): canvas top left and the compact "Shared" version in the Layers header. */
 .section-header-left {
   display: inline-flex;
   align-items: center;
@@ -8067,7 +8127,7 @@ input.icon-manage-name:focus {
 .share-badge.compact {
   padding: 2px 8px 2px 6px;
 }
-/* Posisi desain RGOYW: kiri 16, atas 66 (di bawah baris tombol Export). */
+/* Design position RGOYW: left 16, top 66 (under the Export button row). */
 .canvas-share-badge {
   position: absolute;
   top: 66px;
@@ -8082,7 +8142,7 @@ input.icon-manage-name:focus {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Change Highlight Tag (u43MYm): "Just changed · Agen" menggantikan label board, "Added · nama" di node baru. */
+/* Change Highlight Tag (u43MYm): "Just changed · Agent" replaces the board label, "Added · name" on new nodes. */
 .change-tag {
   --who: var(--agent);
   position: absolute;
@@ -8111,7 +8171,7 @@ input.icon-manage-name:focus {
   left: 4px;
   top: 4px;
 }
-/* Pasted Tag (desain rkIyP): "Pasted · nama" di bawah node hasil paste HTML selama Paste Report terbuka. */
+/* Pasted Tag (design rkIyP): "Pasted · name" under a node from an HTML paste while the Paste Report is open. */
 .change-tag.pasted-tag {
   --who: var(--accent);
   z-index: 2;
@@ -8141,7 +8201,7 @@ input.icon-manage-name:focus {
     opacity: 1;
   }
 }
-/* Agent Commit Row (b53rG): commit agen terbaru di atas daftar call sesi. */
+/* Agent Commit Row (b53rG): the latest agent commit above the session's call list. */
 .agent-commit {
   --who: var(--agent);
   --who-soft: var(--agent-soft);
@@ -8188,7 +8248,7 @@ input.icon-manage-name:focus {
     transform: translateY(-6px);
   }
 }
-/* Baris konteks sesi (RIpNN "Context"): agen membaca seleksi pengguna. */
+/* Session context line (RIpNN "Context"): the agent reads the user's selection. */
 .session-context {
   display: flex;
   align-items: center;
@@ -8210,7 +8270,7 @@ input.icon-manage-name:focus {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Toast "Undo skipped" (r69qO): di bawah kanvas, naik 8px 200ms. */
+/* "Undo skipped" toast (r69qO): at the bottom of the canvas, rises 8px over 200ms. */
 .undo-skipped {
   position: absolute;
   left: 50%;
@@ -8269,7 +8329,7 @@ input.icon-manage-name:focus {
 .undo-skipped-actions .link-btn.accent {
   color: var(--accent);
 }
-/* Paste SVG (G0vf1/nE6dL): Toast r69qO dengan ikon success; Details = Paste Report w2am0. */
+/* Paste SVG (G0vf1/nE6dL): r69qO toast with a success icon; Details = Paste Report w2am0. */
 .undo-skipped-icon.paste-icon {
   background: color-mix(in srgb, var(--success) 15%, transparent);
   color: var(--success);
@@ -8314,6 +8374,22 @@ input.icon-manage-name:focus {
 }
 .paste-report-label svg {
   color: var(--warning);
+}
+.paste-report-notes summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.paste-report-notes summary::-webkit-details-marker {
+  display: none;
+}
+.paste-report-notes[open] summary svg {
+  transform: rotate(90deg);
 }
 .paste-report-item {
   display: flex;
@@ -8405,14 +8481,14 @@ input.icon-manage-name:focus {
   .follow-chip.on svg {
     color: var(--accent);
   }
-  /* Toolbar naik di atas chip Follow bila keduanya tampil. */
+  /* The toolbar moves above the Follow chip when both show. */
   .viewer .canvas:has(.follow-chip) .view-controls {
     bottom: calc(var(--sheet-h, 54px) + 60px);
   }
   .viewer .follow-bar {
     display: none;
   }
-  /* Desain mobile: tanpa tombol Layers (laci dibuka dari nama file) dan tanpa Export. */
+  /* Mobile design: no Layers button (drawer opens from the file name) and no Export. */
   .viewer .layers-toggle,
   .viewer .export {
     display: none;
@@ -8425,7 +8501,7 @@ input.icon-manage-name:focus {
     left: 16px;
     right: 16px;
   }
-  /* History mobile (desain "Viewer — Mobile — History"): daftar ringkas, judul di atas, pemisah antar entri. */
+  /* Mobile History ("Viewer — Mobile — History" design): compact list, title on top, dividers between entries. */
   .viewer .history-line,
   .viewer .history-agent {
     display: none;
@@ -8455,14 +8531,14 @@ input.icon-manage-name:focus {
   .main .section-label {
     margin-bottom: 20px;
   }
-  /* Sesudah aturan dasar .folder-grid di atas (urutan cascade). */
+  /* After the base .folder-grid rule above (cascade order). */
   .folder-grid {
     gap: 10px;
     margin-bottom: 20px;
   }
 }
 
-/* ---- Seksi Theme di tab Design (spec-viewer-merged-design-tab, desain viewer-panel-redesign) ---- */
+/* ---- Theme section in the Design tab (spec-viewer-merged-design-tab, viewer-panel-redesign design) ---- */
 .theme-spacer {
   flex: 1;
 }
@@ -8670,7 +8746,7 @@ input.icon-manage-name:focus {
   justify-content: flex-end;
   gap: 8px;
 }
-/* Grup Theme mode di panel Design (desain tuEOt/mjY37). */
+/* Theme mode group in the Design panel (design tuEOt/mjY37). */
 .dp-group-icon {
   color: var(--text-secondary);
 }
@@ -8679,7 +8755,7 @@ input.icon-manage-name:focus {
   color: var(--text-muted);
 }
 
-/* Ekspor kode dan token ↔ CSS (epic kode story 5, desain 09 Code: lK7Y5/u7OIu Export code, w6iQk Copy tokens,
+/* Code export and token ↔ CSS (code epic story 5, design 09 Code: lK7Y5/u7OIu Export code, w6iQk Copy tokens,
    wvCMu Import CSS variables). */
 .modal.code-dialog,
 .modal.css-import-dialog {
@@ -8998,7 +9074,7 @@ input.icon-manage-name:focus {
   overflow: auto;
 }
 
-/* Popover Copy tokens (desain w6iQk): di bawah tombol header panel Theme. */
+/* Copy tokens popover (design w6iQk): under the Theme panel header button. */
 .theme-header {
   position: relative;
 }
@@ -9088,7 +9164,7 @@ input.icon-manage-name:focus {
   background: var(--surface-hover);
 }
 
-/* Dialog Import CSS variables (desain wvCMu). */
+/* Import CSS variables dialog (design wvCMu). */
 .css-import-source {
   flex: none;
   display: flex;
@@ -9288,8 +9364,8 @@ input.icon-manage-name:focus {
   background: var(--accent);
 }
 
-/* Pen tool dan edit titik path (epic paste-vektor story 5, desain bagian 10 DHXJM/J7AmQi; Vector Anchor JZqLc,
-   Bezier Handle NVyza). Overlay SVG dalam koordinat layar kanvas; hit-test di pathTools.tsx (pointer-events mati). */
+/* Pen tool and path point editing (vector paste epic story 5, design section 10 DHXJM/J7AmQi; Vector Anchor JZqLc,
+   Bezier Handle NVyza). SVG overlay in canvas screen coordinates; hit-testing in pathTools.tsx (pointer-events off). */
 .path-overlay {
   position: absolute;
   left: 0;
@@ -9364,7 +9440,7 @@ input.icon-manage-name:focus {
 .path-banner {
   position: absolute;
   top: 16px;
-  /* Kiri atas (desain: banner di kiri tombol Theme/Export); kanvas sempit → teks dipotong, bukan menimpa tombol. */
+  /* Top left (design: banner left of the Theme/Export buttons); narrow canvas → text is cut, not covering buttons. */
   left: 16px;
   max-width: calc(100% - 260px);
   z-index: 6;
@@ -9407,16 +9483,16 @@ input.icon-manage-name:focus {
 .path-banner-keys {
   color: var(--text-muted);
 }
-/* Tombol Delete point / Open path (desain Group Point Row Actions): dua kolom sama lebar. */
+/* Delete point / Open path buttons (Group Point Row Actions design): two equal columns. */
 .dp-point-actions .btn {
   flex: 1;
   min-width: 0;
   gap: 6px;
 }
 
-/* ---- Efek canvas saat agen bekerja (spec-canvas-agent-effects, desain bagian 04 "Agents at work") ----
-   Warna per sesi agen (agentEffects.ts AGENT_COLORS), label "✦ Generating", board scan, reveal/exit kursor, baris
-   Activity baru. Hanya opacity/transform/filter yang dianimasikan. */
+/* ---- Canvas effects while an agent works (spec-canvas-agent-effects, design section 04 "Agents at work") ----
+   Color per agent session (agentEffects.ts AGENT_COLORS), "✦ Generating" label, board scan, cursor reveal/exit, new
+   Activity rows. Only opacity/transform/filter are animated. */
 .agent-outline.lakar,
 .agent-node-outline.lakar,
 .agent-cursor.lakar,
@@ -9457,8 +9533,8 @@ input.icon-manage-name:focus {
 .agent-generating.pink {
   --who: var(--agent-pink);
 }
-/* Warna sesi di panel Activity, badge Live Dashboard, dan Settings → Connections (spec-agent-identity-history):
-   sama dengan kursor canvas dan Layers. History tetap memakai warna harness (agent/codex). */
+/* Session colors in the Activity panel, Dashboard Live badge and Settings → Connections (spec-agent-identity-history):
+   same as the canvas and Layers cursors. History keeps the harness colors (agent/codex). */
 .harness-icon.lakar,
 .live-badge.lakar,
 .agent-commit.lakar,
@@ -9502,8 +9578,8 @@ input.icon-manage-name:focus {
 .conn-agent-status.live:is(.lakar, .violet, .emerald, .pink) {
   color: var(--who);
 }
-/* Garis scan (spec-agent-scan-build): garis 1px + jejak 96px menyapu atas → bawah, jeda, lalu ulang. Elemen setinggi
-   wilayah dengan garis di tepi bawahnya, jadi cukup `transform`. Lama putaran dari inline style (scanMs). */
+/* Scan line (spec-agent-scan-build): 1px line + 96px trail sweeping top → bottom, a pause, then repeat. An element as tall as
+   the area with the line on its bottom edge, so `transform` is enough. Cycle duration from the inline style (scanMs). */
 .agent-scan,
 .agent-build-line {
   position: absolute;
@@ -9531,7 +9607,7 @@ input.icon-manage-name:focus {
     opacity: 0;
   }
 }
-/* Garis build: sekali turun di wilayah node baru (linear, sama dengan jeda unit di agentFx), lalu pudar. */
+/* Build line: one pass down the new node area (linear, same as the unit delay in agentFx), then fades. */
 .agent-build {
   position: absolute;
   overflow: hidden;
@@ -9551,7 +9627,7 @@ input.icon-manage-name:focus {
     opacity: 0;
   }
 }
-/* Label "✦ Generating · nama" di atas board (menggantikan label board). */
+/* "✦ Generating · name" label above the board (replaces the board label). */
 .agent-generating {
   --who: var(--agent);
   position: absolute;
@@ -9572,8 +9648,8 @@ input.icon-manage-name:focus {
 .board-label.generating {
   visibility: hidden;
 }
-/* Execute pertama sesi (spec-progressive-live-build): label Generating tingkat dokumen, atas tengah canvas.
-   `translate` (bukan transform) supaya animasi masuk agent-generating-in tidak menimpa pemusatan. */
+/* First execute of a session (spec-progressive-live-build): document-level Generating label, canvas top centre.
+   `translate` (not transform) so the agent-generating-in entry animation does not overwrite the centring. */
 .agent-generating.doc-pending {
   left: 50%;
   translate: -50% 0;
@@ -9593,7 +9669,7 @@ input.icon-manage-name:focus {
     transform: translateY(2px);
   }
 }
-/* Kursor: reveal/exit scale 0.5 ↔ 1 + opacity dari ujung pointer, 180ms cubic-bezier(.33,1,.68,1). */
+/* Cursor: reveal/exit scale 0.5 ↔ 1 + opacity from the pointer tip, 180ms cubic-bezier(.33,1,.68,1). */
 .agent-cursor-body {
   transform-origin: 0 0;
   animation: agent-cursor-in 180ms cubic-bezier(0.33, 1, 0.68, 1) both;
@@ -9613,7 +9689,7 @@ input.icon-manage-name:focus {
     transform: scale(0.5);
   }
 }
-/* Baris Activity baru: terminal-chunk-in (Paper) — opacity, blur 2px → 0, naik 4px, 600ms. */
+/* New Activity row: terminal-chunk-in (Paper) — opacity, blur 2px → 0, rise 4px, 600ms. */
 .tool-call.chunk-in {
   animation: terminal-chunk-in 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -9645,15 +9721,15 @@ input.icon-manage-name:focus {
   }
 }
 
-/* ---- Komentar di viewer (epic kolaborasi-agen story 9.4, desain "Viewer — Comments" 02–05) ----
-   Pin avatar di canvas (warna penulis: pengguna hijau `--avatar`, agen warna harness seperti kursor agen),
-   popover thread/draft di atas pin, dan panel Comments di sidebar kiri. */
+/* ---- Comments in the viewer (agent-collaboration epic story 9.4, "Viewer — Comments" design 02–05) ----
+   Avatar pin on the canvas (author color: user green `--avatar`, agents the harness color like the agent cursor),
+   thread/draft popover above the pin, and the Comments panel in the left sidebar. */
 .comment-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
-/* Warna penulis: `authorColor` → kelas user/agent/codex/violet/emerald/pink → token --who. */
+/* Author color: `authorColor` → class user/agent/codex/violet/emerald/pink → --who token. */
 .comment-pin,
 .comment-avatar {
   --who: var(--avatar);
@@ -9678,7 +9754,7 @@ input.icon-manage-name:focus {
 .comment-avatar.pink {
   --who: var(--agent-pink);
 }
-/* Pin komentar (desain 02): lingkaran avatar 24px di titik halaman, huruf awal; resolved = pudar + centang. */
+/* Comment pin (design 02): 24px avatar circle at the page point, initial letter; resolved = faded + check mark. */
 .comment-pin {
   position: absolute;
   z-index: 4;
@@ -9709,12 +9785,12 @@ input.icon-manage-name:focus {
 .comment-pin.resolved.selected {
   opacity: 0.85;
 }
-/* Pin bayangan draft komentar baru: posisi pin kalau pesan dikirim. */
+/* Ghost pin of a new comment draft: where the pin lands if the message is sent. */
 .comment-pin.draft {
   opacity: 0.55;
   pointer-events: none;
 }
-/* Avatar huruf awal (pin, popover, panel); ukuran dari inline style. */
+/* Initial avatar (pin, popover, panel); size from the inline style. */
 .comment-avatar {
   flex: none;
   display: grid;
@@ -9724,7 +9800,7 @@ input.icon-manage-name:focus {
   color: #ffffff;
   font-weight: 600;
 }
-/* Popover komentar di canvas (desain 03/04): kartu 280px di kanan-bawah pin. */
+/* Comment popover on the canvas (design 03/04): 280px card at the bottom right of the pin. */
 .comment-card {
   position: absolute;
   z-index: 7;
@@ -9852,7 +9928,7 @@ input.icon-manage-name:focus {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* Baris input + tombol kirim: input fleksibel, tombol lingkaran aksen. */
+/* Input row + send button: flexible input, round accent button. */
 .comment-input-row {
   display: flex;
   align-items: center;
@@ -9906,7 +9982,7 @@ input.icon-manage-name:focus {
   color: var(--accent);
 }
 
-/* Mailbox "Ask agent to fix" (spec-comment-to-fix): split-button + ghost Copy prompt, status + Stop, chip hasil. */
+/* "Ask agent to fix" mailbox (spec-comment-to-fix): split button + ghost Copy prompt, status + Stop, result chip. */
 .comment-fix-actions {
   display: flex;
   align-items: center;
@@ -10078,7 +10154,7 @@ input.icon-manage-name:focus {
   color: var(--danger);
 }
 
-/* Panel Comments di sidebar kiri (desain 05): chip filter, daftar thread, footer toggle. */
+/* Comments panel in the left sidebar (design 05): filter chips, thread list, toggle footer. */
 .comments-panel {
   display: flex;
   flex-direction: column;
@@ -10197,7 +10273,7 @@ input.icon-manage-name:focus {
   background: var(--surface-hover);
   color: var(--text-secondary);
 }
-/* Kepala grup resolved yang bisa dilipat (filter All). */
+/* Foldable resolved group header (All filter). */
 .comment-resolved-head {
   display: flex;
   align-items: center;
@@ -10215,7 +10291,7 @@ input.icon-manage-name:focus {
 .comment-resolved-head:hover {
   color: var(--text-primary);
 }
-/* Footer: toggle "Show resolved on canvas" (switch umum `.switch`). */
+/* Footer: "Show resolved on canvas" toggle (the common `.switch`). */
 .comments-footer {
   flex: none;
   display: flex;
@@ -10229,7 +10305,7 @@ input.icon-manage-name:focus {
   margin-right: auto;
 }
 
-/* ---- Seksi collapsible di tab Design: Theme + Export (spec-viewer-merged-design-tab) ---- */
+/* ---- Collapsible sections in the Design tab: Theme + Export (spec-viewer-merged-design-tab) ---- */
 .dp-section-head {
   position: relative;
   display: flex;
@@ -10288,7 +10364,7 @@ input.icon-manage-name:focus {
   background: var(--border);
 }
 
-/* Seksi Theme: body, switch mode, grup per jenis token, baris token. */
+/* Theme section: body, mode switch, group per token kind, token rows. */
 .theme-section {
   position: relative;
 }
@@ -10355,8 +10431,8 @@ input.icon-manage-name:focus {
 .theme-type-head .theme-icon-btn {
   margin-left: 8px;
 }
-/* Baris "Board theme" (spec-design-panel-figma): selalu tampil saat seleksi board —
-   label + segmented/select + helper; berlaku ke semua layer board. */
+/* "Board theme" row (spec-design-panel-figma): always shown when a board is selected —
+   label + segmented/select + helper; applies to all layers of the board. */
 .theme-board {
   display: flex;
   flex-direction: column;
@@ -10412,9 +10488,9 @@ input.icon-manage-name:focus {
   width: auto;
 }
 
-/* Seksi Export (spec-design-panel-figma): preset "scale ▾, format ▾, suffix, −" setinggi 28px,
-   kontrol timing video kondisional, tombol Export netral penuh 32px. Desktop tanpa form Folder/Name;
-   browser mempertahankan Name sebagai override basis nama. */
+/* Export section (spec-design-panel-figma): preset "scale ▾, format ▾, suffix, −" 28px tall,
+   conditional video timing controls, full 32px neutral Export button. Desktop without a Folder/Name form;
+   the browser keeps Name as a base name override. */
 .export-section-body {
   display: flex;
   flex-direction: column;
@@ -10457,7 +10533,7 @@ input.icon-manage-name:focus {
   color: var(--text-muted);
   font-size: 11px;
 }
-/* Input Name browser/timing video dengan satuan redup (".png"/"sec"/"fps") di dalam kotak yang sama. */
+/* Browser Name / video timing input with a dimmed unit (".png"/"sec"/"fps") inside the same box. */
 .export-dest-input {
   flex: 1;
   min-width: 0;
@@ -10517,7 +10593,7 @@ input.icon-manage-name:focus {
   border-radius: 6px;
   background: var(--canvas);
 }
-/* Seksi Code (spec-design-panel-figma): satu baris "format ▾ + Export…". */
+/* Code section (spec-design-panel-figma): one "format ▾ + Export…" row. */
 .code-row {
   display: flex;
   align-items: center;
@@ -10530,8 +10606,8 @@ input.icon-manage-name:focus {
   font-size: 12px;
 }
 
-/* Picker preset perangkat saat tool Frame aktif (spec-viewer-device-presets): popover di atas toolbar kanvas,
-   grup vertikal ringkas — klik preset menyisipkan board di kanan board terakhir halaman. */
+/* Device preset picker while the Frame tool is active (spec-viewer-device-presets): popover above the canvas toolbar,
+   compact vertical groups — clicking a preset inserts a board to the right of the last board of the page. */
 .frame-presets {
   position: absolute;
   left: 50%;
@@ -10591,7 +10667,7 @@ input.icon-manage-name:focus {
   white-space: nowrap;
 }
 
-/* Versi bernama di tab History (spec-viewer-named-versions): chip label aksen + input inline. */
+/* Named versions in the History tab (spec-viewer-named-versions): accent label chip + inline input. */
 .history-version {
   display: inline-flex;
   align-items: center;
@@ -10637,7 +10713,7 @@ input.icon-manage-name:focus {
   min-width: 0;
 }
 
-/* Section board (spec-section-groups): bingkai grup + label di belakang board anggota. */
+/* Board section (spec-section-groups): group frame + label behind the member boards. */
 .canvas-section {
   position: absolute;
   border: 1px solid var(--line);
@@ -10671,11 +10747,11 @@ input.icon-manage-name:focus {
 }
 
 /* ---------------------------------------------------------------------------
- * Prototipe (spec-prototype-mode): garis koneksi di kanvas, flag flow, panel
- * Prototype, dan mode Present (`#/p/<slug>`).
+ * Prototype (spec-prototype-mode): connection lines on the canvas, flow flags, Prototype panel,
+ * and Present mode (`#/p/<slug>`).
  * ------------------------------------------------------------------------- */
 
-/* Lapisan SVG garis koneksi: di atas board, di bawah overlay seleksi; tanpa pointer. */
+/* SVG layer of connection lines: above boards, under the selection overlay; no pointer. */
 .connection-layer {
   position: absolute;
   inset: 0;
@@ -10702,7 +10778,7 @@ input.icon-manage-name:focus {
   font: 500 10px var(--font-ui);
   white-space: nowrap;
 }
-/* Bendera flow di atas label board (titik masuk Present). */
+/* Flow flag above the board label (Present entry point). */
 .flow-flag {
   position: absolute;
   display: inline-flex;
@@ -10827,7 +10903,7 @@ input.icon-manage-name:focus {
   cursor: default;
 }
 
-/* Mode Present: layar penuh gelap, board fit di tengah, bilah kontrol bawah. */
+/* Present mode: dark full screen, board fitted in the middle, control bar at the bottom. */
 .present {
   position: fixed;
   inset: 0;
@@ -10913,8 +10989,8 @@ input.icon-manage-name:focus {
   background: rgba(124, 92, 255, 0.12);
   pointer-events: none;
 }
-/* Transisi masuk board (Present). Arah = arah gerak layar baru (konvensi Figma): "slide left" bergerak ke
-   kiri, jadi board masuk dari sisi kanan. */
+/* Board enter transitions (Present). Direction = movement direction of the new screen (Figma convention): "slide left" moves
+   left, so the board enters from the right side. */
 .present-board.enter-dissolve {
   animation: present-dissolve both;
 }
@@ -10961,7 +11037,7 @@ input.icon-manage-name:focus {
   }
 }
 
-/* Badge "Remote" pada kartu file room (story 5): dokumen jarak jauh dari sync server. */
+/* "Remote" badge on a room file card (story 5): a remote document from the sync server. */
 .remote-badge {
   margin-left: 6px;
   padding: 1px 6px;
@@ -10974,8 +11050,8 @@ input.icon-manage-name:focus {
   white-space: nowrap;
 }
 
-/* ---- Peer room @lakar/sync (collab story 5): chip inisial di topbar viewer + kursor berlabel di canvas.
-   Warna per peer (rooms.ts PEER_COLORS) memakai token --who yang sama dengan sesi agen. */
+/* ---- @lakar/sync room peers (collab story 5): initial chips in the viewer top bar + labelled cursors on the canvas.
+   Per-peer colors (rooms.ts PEER_COLORS) use the same --who tokens as agent sessions. */
 .peer-chip,
 .peer-cursor,
 .layer-peer {
@@ -11001,7 +11077,7 @@ input.icon-manage-name:focus {
 .layer-peer.pink {
   --who: var(--agent-pink);
 }
-/* Grup chip di topbar viewer: manusia bulat, agen kotak membulat (desain BXo7d). */
+/* Chip group in the viewer top bar: humans round, agents rounded squares (design BXo7d). */
 .viewer-peer-chips {
   position: relative;
   display: flex;
@@ -11038,7 +11114,7 @@ input.icon-manage-name:focus {
 .peer-chip.offline {
   opacity: 0.45;
 }
-/* Kursor peer di canvas: ujung pointer di (0,0); posisi dari transform (luncur di JS). */
+/* Peer cursor on the canvas: pointer tip at (0,0); position from transform (glide in JS). */
 .peer-layer {
   position: absolute;
   inset: 0;
@@ -11089,7 +11165,7 @@ input.icon-manage-name:focus {
   }
 }
 
-/* ---- Presence ala Figma: seleksi peer, Follow/Spotlight, cursor chat. Warna --who sama dengan chip/kursor. ---- */
+/* ---- Figma-style presence: peer selection, Follow/Spotlight, cursor chat. --who color same as chip/cursor. ---- */
 .peer-selection,
 .peer-selection-tag,
 .peer-follow-frame,
@@ -11123,7 +11199,7 @@ input.icon-manage-name:focus {
 .peer-follow-frame.self {
   --who: var(--accent);
 }
-/* Desktop: chip peer di pojok kanan atas canvas (topbar viewer hanya ada di mobile). */
+/* Desktop: peer chips at the canvas top right (the viewer top bar only exists on mobile). */
 .canvas-actions .viewer-peer-chips {
   height: 32px;
   margin-left: 0;
@@ -11137,7 +11213,7 @@ input.icon-manage-name:focus {
     display: none;
   }
 }
-/* Chip peer = tombol Follow. */
+/* Peer chip = Follow button. */
 button.peer-chip {
   border: 0;
   padding: 0;
@@ -11183,18 +11259,18 @@ button.peer-chip:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-/* Seleksi peer: outline 1.5px warna peer + tag nama di sudut kiri atas (di bawah seleksi kita). */
+/* Peer selection: 1.5px outline in the peer color + name tag at the top left (under our selection). */
 .peer-selection {
   position: absolute;
   pointer-events: none;
   outline: 1.5px solid var(--who);
 }
-/* Node yang sedang diedit peer (lock sync server): outline lebih tebal + rona tipis warna peer. */
+/* Node being edited by a peer (sync server lock): thicker outline + light tint of the peer color. */
 .peer-selection.locked {
   outline-width: 2px;
   background: color-mix(in srgb, var(--who) 8%, transparent);
 }
-/* Deret tag peer di sudut kiri atas node: satu baris, tidak menumpuk saat beberapa peer menandai node yang sama. */
+/* Row of peer tags at the node's top left: one line, not stacked when several peers mark the same node. */
 .peer-selection-tags {
   position: absolute;
   display: flex;
@@ -11218,7 +11294,7 @@ button.peer-chip:focus-visible {
   white-space: nowrap;
   pointer-events: none;
 }
-/* Follow/Spotlight: bingkai warna peer di tepi canvas + pill status di atas tengah. */
+/* Follow/Spotlight: frame in the peer color at the canvas edge + status pill at the top centre. */
 .peer-follow-frame {
   position: absolute;
   inset: 0;
@@ -11257,7 +11333,7 @@ button.peer-chip:focus-visible {
 .peer-follow-pill button:hover {
   background: rgb(255 255 255 / 0.34);
 }
-/* Cursor chat: gelembung peer menggantikan tag nama; input lokal mengikuti kursor kita. */
+/* Cursor chat: the peer bubble replaces the name tag; the local input follows our cursor. */
 .peer-cursor-chat {
   position: absolute;
   left: 12px;
@@ -11585,7 +11661,7 @@ button.peer-chip:focus-visible {
   font-size: 13px;
 }
 
-/* Tombol Share di topbar viewer (plan-share-link-ui): berlabel, aksen seperti mockup. */
+/* Share button in the viewer top bar (plan-share-link-ui): labelled, accent like the mockup. */
 .viewer-topbar-share {
   flex: none;
   display: inline-flex;
@@ -11607,10 +11683,10 @@ button.peer-chip:focus-visible {
   opacity: 0.5;
 }
 
-/* ---- Gate sign-in first-run (spec-first-run-signin task D; desain first-run-signin-v2): layar
-   penuh di area body. Panel terbagi: kolom sign-in kiri + panel kanvas kanan (vinyet + benefit/
-   caption); di bawah 900px panel menumpuk satu kolom dan vinyet disembunyikan. Semua metode
-   sign-in setara visual — aksen hanya di ring fokus field email dan strip status. ---- */
+/* ---- First-run sign-in gate (spec-first-run-signin task D; first-run-signin-v2 design): a full screen
+   in the body area. Split panel: sign-in column on the left + canvas panel on the right (vignette + benefit/
+   caption); below 900px the panel stacks into one column and the vignette is hidden. All sign-in
+   methods are visually equal — accent only on the email field focus ring and status strip. ---- */
 .onboarding {
   flex: 1;
   min-height: 0;
@@ -11649,8 +11725,8 @@ button.peer-chip:focus-visible {
   align-items: center;
   gap: 10px;
 }
-/* Tile brand = treatment app icon (lakar-brand.pen): gradient sky → royal blue,
-   flare halus di atas, edge light; mark putih script "L" (LakarMark). */
+/* Brand tile = app icon treatment (lakar-brand.pen): sky → royal blue gradient,
+   soft flare on top, edge light; white script "L" mark (LakarMark). */
 .onboarding-logo {
   display: grid;
   place-items: center;
@@ -11711,7 +11787,7 @@ button.peer-chip:focus-visible {
   align-items: flex-start;
   gap: 6px;
 }
-/* Alamat tujuan sebagai chip data, bukan prosa. */
+/* Target address as a data chip, not prose. */
 .onboarding-address {
   max-width: 100%;
   padding: 6px 10px;
@@ -11736,7 +11812,7 @@ button.peer-chip:focus-visible {
   flex-direction: column;
   gap: 10px;
 }
-/* Tombol lebar penuh 40px: sekunder terisi (surface-hover + hairline), .primary, atau .ghost. */
+/* 40px full width button: filled secondary (surface-hover + hairline), .primary, or .ghost. */
 .onboarding-btn {
   width: 100%;
   height: 40px;
@@ -11772,7 +11848,7 @@ button.peer-chip:focus-visible {
   flex: 1;
   border-top: 1px solid var(--border);
 }
-/* Magic link: field memuat tombol "Send link" inset; ring aksen hanya saat input difokus. */
+/* Magic link: the field holds an inset "Send link" button; accent ring only while the input is focused. */
 .onboarding-email {
   display: flex;
   flex-direction: column;
@@ -11834,7 +11910,7 @@ button.peer-chip:focus-visible {
 .onboarding-hint.danger {
   color: var(--danger);
 }
-/* S2: strip status beraksen — satu-satunya elemen aksen di state menunggu. */
+/* S2: accented status strip — the only accent element in the waiting state. */
 .onboarding-status {
   display: flex;
   align-items: center;
@@ -11924,7 +12000,7 @@ button.peer-chip:focus-visible {
   font-size: 12px;
   line-height: 1.5;
 }
-/* Panel kanan: kanvas mini + kaki (benefit di S1, caption di state lain). */
+/* Right panel: mini canvas + footer (benefit in S1, caption in other states). */
 .onboarding-pane {
   flex: 1;
   min-width: 0;
@@ -12076,7 +12152,7 @@ button.peer-chip:focus-visible {
   font-size: 12px;
   line-height: 1.5;
 }
-/* Tinggi panel 600px seperti desain hanya bila jendela cukup lega; selain itu ikut isi. */
+/* 600px panel height as designed only when the window is roomy enough; otherwise it follows content. */
 @media (min-width: 900px) and (min-height: 720px) {
   .onboarding-panel {
     min-height: 600px;
@@ -12123,8 +12199,8 @@ button.peer-chip:focus-visible {
   }
 }
 
-/* ---- Account chip di sidebar Dashboard (spec-first-run-signin task E): blok identitas yang
-   menjadi status akun cloud. Seluruh baris <a> ke Connections; state expired pakai titik --warning. ---- */
+/* ---- Account chip in the Dashboard sidebar (spec-first-run-signin task E): the identity block that
+   becomes the cloud account status. The whole row is an <a> to Connections; expired state uses a --warning dot. ---- */
 .account-chip {
   text-decoration: none;
   color: inherit;
@@ -12176,7 +12252,7 @@ button.peer-chip:focus-visible {
   margin-left: auto;
 }
 
-/* ---- spec-design-batch item 1 (desain ui-polish-batch.pen o5ewg): aksi header Theme + state dialog impor ---- */
+/* ---- spec-design-batch item 1 (design ui-polish-batch.pen o5ewg): Theme header actions + import dialog states ---- */
 .theme-header {
   display: flex;
   justify-content: flex-end;
@@ -12205,7 +12281,7 @@ button.peer-chip:focus-visible {
 .theme-header-btn:hover:not(:disabled) {
   background: var(--surface-hover);
 }
-/* Fokus keyboard: cincin 2 px $accent, offset 0. */
+/* Keyboard focus: 2 px $accent ring, offset 0. */
 .theme-header-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 0;
@@ -12216,7 +12292,7 @@ button.peer-chip:focus-visible {
   color: var(--text-muted);
   cursor: default;
 }
-/* Tooltip Import: tampil sesudah 500 ms hover (atau segera saat fokus keyboard). */
+/* Import tooltip: shown after 500 ms of hover (or at once on keyboard focus). */
 .theme-tip {
   position: absolute;
   top: calc(100% + 6px);
@@ -12323,13 +12399,13 @@ button.peer-chip:focus-visible {
 .css-import-stat.muted {
   color: var(--text-muted);
 }
-/* Baris sumber yang dilewati di panel kode berkas: fill $danger-soft, gutter $danger. */
+/* Skipped source lines in the file code panel: $danger-soft fill, $danger gutter. */
 .code-snippet > div.skipped {
   background: var(--danger-soft);
   box-shadow: inset 2px 0 0 var(--danger);
 }
 
-/* ---- spec-design-batch item 2 (desain T1eNQ8 + e1lVR): daftar track grid per sumbu + pita di canvas ---- */
+/* ---- spec-design-batch item 2 (design T1eNQ8 + e1lVR): per-axis grid track list + bands on the canvas ---- */
 .grid-tracks-wrap {
   display: flex;
   flex-direction: column;
@@ -12362,7 +12438,7 @@ button.peer-chip:focus-visible {
   height: 24px;
   width: 24px;
 }
-/* Daftar bergulir sesudah 8 baris (max-height 252) dengan fade 12 px atas/bawah. */
+/* The list scrolls after 8 rows (max-height 252) with a 12 px fade top/bottom. */
 .grid-tracks-list {
   display: flex;
   flex-direction: column;
@@ -12386,7 +12462,7 @@ button.peer-chip:focus-visible {
 .grid-track.hot {
   background: var(--surface-hover);
 }
-/* Metrik baris: h 28 · indeks 14 · pemilih jenis 70 · hapus 18 · jarak dalam 6; baris max minmax menjorok 96. */
+/* Row metrics: h 28 · index 14 · kind picker 70 · delete 18 · inner gap 6; the minmax max row indents 96. */
 .grid-track-main {
   display: flex;
   align-items: center;
@@ -12562,8 +12638,8 @@ button.peer-chip:focus-visible {
   color: #ffffff;
 }
 
-/* ---- spec-design-batch item 3 (desain kT7CL + L9M0S6): aksi entri History + dialog Compare with current ---- */
-/* Aksi entri lama tampil saat di-hover/terfokus (HistoryPanel `hot`); baris pilih fill $accent-soft r 8. */
+/* ---- spec-design-batch item 3 (design kT7CL + L9M0S6): History entry actions + Compare with current dialog ---- */
+/* Old entry actions show on hover/focus (HistoryPanel `hot`); selected row $accent-soft fill r 8. */
 .history-entry.hot .history-select.clickable {
   background: var(--accent-soft);
 }
@@ -12574,7 +12650,7 @@ button.peer-chip:focus-visible {
 .history-actions .btn.ghost:hover:not(:disabled) {
   background: var(--surface-hover);
 }
-/* Dialog 1000 × 680, radius 12; masuk opacity + scale .98 → 1, 160 ms. */
+/* 1000 × 680 dialog, radius 12; enters with opacity + scale .98 → 1, 160 ms. */
 .modal.compare-dialog {
   display: flex;
   flex-direction: column;
@@ -12961,7 +13037,7 @@ button.peer-chip:focus-visible {
   color: var(--text-secondary);
   font-size: 12px;
 }
-/* Reduced motion: dialog dan gambar hanya opacity; shimmer skeleton diam #2F2F2F. */
+/* Reduced motion: dialog and images opacity only; skeleton shimmer still #2F2F2F. */
 @media (prefers-reduced-motion: reduce) {
   .modal.compare-dialog {
     animation-name: compare-fade;
@@ -12972,7 +13048,7 @@ button.peer-chip:focus-visible {
   }
 }
 
-/* Reduced motion: kursor masuk/keluar hanya opacity, 120 ms linear (bukan tanpa animasi); luncur tetap lompat. */
+/* Reduced motion: cursor enter/exit opacity only, 120 ms linear (not without animation); glide still jumps. */
 @keyframes agent-cursor-fade-in {
   from {
     opacity: 0;
@@ -12995,7 +13071,7 @@ button.peer-chip:focus-visible {
   }
 }
 
-/* ---- spec-design-batch item 5 (desain c5NBC): grup CUSTOM strip frame-presets + dialog Custom size ---- */
+/* ---- spec-design-batch item 5 (design c5NBC): CUSTOM group of the frame-presets strip + Custom size dialog ---- */
 .frame-presets-anchor {
   position: absolute;
   left: 50%;
@@ -13016,7 +13092,7 @@ button.peer-chip:focus-visible {
   min-width: 0;
   padding-right: 24px;
 }
-/* × muncul saat baris di-hover/terfokus (hapus tanpa konfirmasi, toast Undo). */
+/* × appears when the row is hovered/focused (delete without confirmation, Undo toast). */
 .frame-preset-remove {
   position: absolute;
   top: 50%;
@@ -13048,7 +13124,7 @@ button.peer-chip:focus-visible {
   gap: 6px;
   color: var(--accent);
 }
-/* Dialog 8 px di atas strip, di tengahnya; masuk opacity + translateY 4 → 0, 150 ms. */
+/* Dialog 8 px above the strip, centred on it; enters with opacity + translateY 4 → 0, 150 ms. */
 .custom-size-dialog {
   position: absolute;
   left: 50%;
@@ -13148,8 +13224,8 @@ button.peer-chip:focus-visible {
   }
 }
 
-/* ---- OTP sign-in (spec-signin-otp-choice): satu input asli tak terlihat di atas enam kotak.
-   Kotak gate 44×52, compact 36×40, gap 8px dan pemisah 3·3. Shake dimatikan oleh reduced-motion. ---- */
+/* ---- OTP sign-in (spec-signin-otp-choice): one invisible real input over six boxes.
+   Gate box 44×52, compact 36×40, gap 8px and a 3·3 separator. Shake turned off by reduced-motion. ---- */
 .otp-input {
   position: relative;
   width: max-content;
@@ -13222,7 +13298,7 @@ button.peer-chip:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .otp-input.error .otp-box { animation: none; }
 }
-/* Text button 28px (label 12px) — aksi sekunder method email. */
+/* 28px text button (12px label) — secondary action of the email method. */
 .text-btn {
   display: inline-flex;
   align-items: center;
@@ -13277,7 +13353,7 @@ button.peer-chip:focus-visible {
 .onboarding-text-link {
   align-self: flex-start;
 }
-/* Consent login web (AD-C10): Cancel + Allow berdampingan sama lebar; App ID (URL CIMD) boleh patah. */
+/* Web login consent (AD-C10): Cancel + Allow side by side with equal width; App ID (CIMD URL) may break. */
 .onboarding-consent-actions {
   display: flex;
   gap: 10px;
@@ -13289,12 +13365,12 @@ button.peer-chip:focus-visible {
 .onboarding-consent-id {
   overflow-wrap: anywhere;
 }
-/* Halaman MCP login web (amandemen AD-C10): URL + tab klien 3×2 (pola .segmented) di atas satu panel.
-   Konten rata atas supaya judul/URL/tab tidak bergeser saat tinggi panel berubah antar tab. */
+/* Web login MCP page (AD-C10 amendment): URL + 3×2 client tabs (.segmented pattern) above one panel.
+   Top aligned content so title/URL/tabs do not shift when the panel height changes between tabs. */
 .onboarding-mcp .onboarding-content {
   justify-content: flex-start;
 }
-/* Kolom sedikit lebih lebar dari gate (420px) supaya label tab ("Claude Code") dan perintah tidak terpotong. */
+/* Column a bit wider than the gate (420px) so tab labels ("Claude Code") and commands are not cut. */
 @media (min-width: 900px) {
   .onboarding-mcp .onboarding-column {
     flex-basis: 460px;
@@ -13365,14 +13441,14 @@ button.peer-chip:focus-visible {
 .onboarding-note-icon.mcp-note-icon {
   color: var(--text-muted);
 }
-/* Layar sempit: grid tab 2×3 supaya label tetap utuh. */
+/* Narrow screen: 2×3 tab grid so labels stay whole. */
 @media (max-width: 480px) {
   .mcp-tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-/* Compact OTP di kartu Connections: expiry duduk di kanan baris kode; aksi dibungkus rapat. */
+/* Compact OTP in the Connections card: expiry sits right of the code row; actions wrap tightly. */
 .cloud-actions {
   display: flex;
   align-items: center;
@@ -13404,8 +13480,8 @@ button.peer-chip:focus-visible {
   justify-content: flex-start;
 }
 
-/* ---- Indikator "agent is working" berbasis mutasi (spec-agent-working-indicator) ----
-   Garis 1px statis (spec-agent-scan-build), hanya di board tanpa outline kehadiran sesi itu; seluruh lapisan induk pointer-events:none. Warna sesi sama dengan kursor agen. */
+/* ---- Mutation based "agent is working" indicator (spec-agent-working-indicator) ----
+   Static 1px line (spec-agent-scan-build), only on boards without that session's presence outline; the whole parent layer is pointer-events:none. Session color same as the agent cursor. */
 .agent-working {
   --who: var(--agent);
 }
@@ -13438,7 +13514,7 @@ button.peer-chip:focus-visible {
   background: color-mix(in srgb, var(--who) 4%, transparent);
 }
 
-/* Seksi Animation inspector (spec-animation-inspector): row ringkas 28px, editor keyframes bersarang ringan. */
+/* Animation inspector section (spec-animation-inspector): compact 28px row, lightly nested keyframes editor. */
 .anim-motion-row {
   display: flex;
 }
@@ -13563,6 +13639,23 @@ button.peer-chip:focus-visible {
 .anim-field {
   width: 100%;
 }
+.anim-trigger {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.anim-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.anim-add-prop {
+  width: 100%;
+  margin-top: 6px;
+}
 .anim-field.anim-mono input {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -13678,7 +13771,7 @@ button.peer-chip:focus-visible {
   font-weight: 500;
 }
 
-/* Node bebas (v20, paritas Figma): shape langsung di kanvas — tanpa latar/bayangan board, tidak di-clip. */
+/* Free node (v20, Figma parity): shape directly on the canvas — no board background/shadow, not clipped. */
 .board.free-root {
   background: transparent;
   box-shadow: none;
@@ -13691,8 +13784,8 @@ button.peer-chip:focus-visible {
   outline: none;
 }
 
-/* Panel preset Frame di sidebar kanan selama tool Frame aktif (paritas Figma): judul "Frame", grup bisa dilipat,
-   baris nama + ukuran selebar panel; dialog Custom size tampil inline di bawah grup Custom. */
+/* Frame preset panel in the right sidebar while the Frame tool is active (Figma parity): "Frame" title, foldable groups,
+   name + size rows as wide as the panel; the Custom size dialog shows inline under the Custom group. */
 .frame-presets-panel {
   padding: 12px 8px;
 }
@@ -13758,7 +13851,7 @@ button.peer-chip:focus-visible {
   box-shadow: none;
 }
 
-/* Zona tarik sepanjang sisi seleksi (paritas Figma): 8 px transparan berpusat di garis; handle tetap di atasnya. */
+/* Drag zone along the selection sides (Figma parity): 8 px transparent centred on the line; handles stay on top. */
 .selection > .edge {
   position: absolute;
   pointer-events: auto;
@@ -13788,7 +13881,7 @@ button.peer-chip:focus-visible {
   right: -4px;
 }
 
-/* Color picker kustom (paritas Figma): popover di kiri sidebar kanan, tidak menutupi kontrol panel. */
+/* Custom color picker (Figma parity): popover left of the right sidebar, not covering panel controls. */
 .dp-swatch.open i {
   box-shadow: 0 0 0 2px var(--accent);
 }
@@ -13976,7 +14069,7 @@ button.peer-chip:focus-visible {
   background: var(--accent-soft);
 }
 
-/* ---- Manajer Variables (paritas Figma "Local variables"): Collections/Groups kiri, tabel per group kanan ---- */
+/* ---- Variables manager (Figma "Local variables" parity): Collections/Groups left, per-group table right ---- */
 .theme-header {
   flex-wrap: wrap;
 }
@@ -14331,8 +14424,8 @@ button.peer-chip:focus-visible {
   border-top: 1px solid var(--border);
 }
 
-/* ---- Panel kanan ringkas (paritas Figma UI3): kontrol 24 px, teks 11 px, jarak baris 6 px, padding seksi 12 px ----
-   Ditaruh di akhir agar menimpa ukuran 28 px lama tanpa mengubah struktur; hanya berlaku di dalam .panel-body. */
+/* ---- Compact right panel (Figma UI3 parity): 24 px controls, 11 px text, 6 px row gap, 12 px section padding ----
+   Placed at the end to override the old 28 px sizes without changing the structure; only applies inside .panel-body. */
 .panel-body {
   font-size: 11px;
 }
@@ -14379,7 +14472,7 @@ button.peer-chip:focus-visible {
 .panel-body .dp-paint-value {
   font-size: 11px;
 }
-/* Figma menampilkan hex/opacity dengan font UI, bukan monospace. */
+/* Figma shows hex/opacity in the UI font, not monospace. */
 .panel-body .dp-paint-value,
 .panel-body .dp-paint-value .dp-inline,
 .panel-body .dp-paint-op,
@@ -14432,7 +14525,7 @@ button.peer-chip:focus-visible {
   padding: 0 6px;
   font-size: 11px;
 }
-/* Dua aksi sekunder Theme berbagi satu baris di bawah "Open variables". */
+/* The two secondary Theme actions share one row under "Open variables". */
 .panel-body .theme-header .theme-header-btn:not(.theme-vars-btn) {
   flex: 1 1 0;
   padding: 0 6px;
@@ -14447,9 +14540,9 @@ button.peer-chip:focus-visible {
   height: 22px;
 }
 
-/* ---- Panel kanan paritas Figma UI3: setiap baris = grid [field | field | ikon 24 px], jarak 8 px, kiri 16 px ----
-   Elemen tunggal melebar dua kolom field (kecuali .dp-half), tombol ikon selalu di kolom ketiga sehingga semua
-   field dan ikon lurus vertikal antar-seksi. Baris dengan banyak kontrol (shadow, stroke) tetap flex. */
+/* ---- Right panel Figma UI3 parity: every row = grid [field | field | 24 px icon], gap 8 px, left 16 px ----
+   A single element spans the two field columns (except .dp-half), icon buttons are always in the third column so all
+   fields and icons line up vertically across sections. Rows with many controls (shadow, stroke) stay flex. */
 .sr-only {
   position: absolute;
   width: 1px;
@@ -14510,7 +14603,7 @@ button.peer-chip:focus-visible {
 .design-panel .dp-corners {
   gap: 8px;
 }
-/* Align: dua kelompok tombol bersambung (Figma), "···" di kolom ikon. */
+/* Align: two groups of joined buttons (Figma), "···" in the icon column. */
 .design-panel .dp-align-bar .dp-align-more {
   display: grid;
 }
@@ -14527,7 +14620,7 @@ button.peer-chip:focus-visible {
   height: 24px;
   border-radius: 0;
 }
-/* Kotak alignment auto layout memenuhi kolom pertama (Figma). */
+/* The auto layout alignment box fills the first column (Figma). */
 .design-panel .dp-auto-grid {
   align-items: start;
 }
@@ -14538,7 +14631,7 @@ button.peer-chip:focus-visible {
 .design-panel .dp-auto-grid .dp-col {
   gap: 8px;
 }
-/* Paint row: pegangan drag di padding kiri (muncul saat hover), opacity dan "−" sejajar kolom ikon. */
+/* Paint row: drag grip in the left padding (appears on hover), opacity and "−" aligned with the icon column. */
 .panel-body .dp-paint {
   position: relative;
   gap: 8px;
@@ -14554,7 +14647,7 @@ button.peer-chip:focus-visible {
 .panel-body .dp-section-toggle {
   padding-left: 12px;
 }
-/* Color picker paritas Figma: tab judul, ikon jenis paint, "On this page". */
+/* Figma-parity color picker: title tabs, paint kind icons, "On this page". */
 .color-picker-tab {
   padding: 3px 8px;
   border-radius: 5px;
@@ -14618,7 +14711,7 @@ button.peer-chip:focus-visible {
 .color-picker .color-picker-doc {
   margin: 0 12px;
 }
-/* Mata/gembok baris Layers (paritas Figma): muncul saat hover; tetap tampil bila layer tersembunyi/terkunci. */
+/* Eye/lock on Layers rows (Figma parity): appear on hover; stay visible when the layer is hidden/locked. */
 .layer-state {
   display: flex;
   gap: 2px;
@@ -14654,7 +14747,7 @@ button.peer-chip:focus-visible {
 .layer-row.is-hidden > .type-icon {
   opacity: 0.45;
 }
-/* Zona putar di luar sudut seleksi (paritas Figma): 14px, menempel ke sudut di sisi luar; kursor panah melengkung. */
+/* Rotate zone outside selection corners (Figma parity): 14px, against the corner on the outside; curved arrow cursor. */
 .selection .rotate-zone {
   position: absolute;
   width: 14px;
@@ -14678,7 +14771,7 @@ button.peer-chip:focus-visible {
   left: -16px;
   top: calc(100% + 2px);
 }
-/* Quick actions (⌘/, paritas Figma): input di atas, daftar hasil berkelompok, item aktif disorot. */
+/* Quick actions (⌘/, Figma parity): input on top, grouped result list, active item highlighted. */
 .modal.quick-actions {
   width: 520px;
   padding: 8px;
@@ -14745,7 +14838,7 @@ button.peer-chip:focus-visible {
   color: var(--text-muted);
 }
 
-/* ---- Daftar peer ("+N"), penanda pengikut, dan titik peer di panel Layers. ---- */
+/* ---- Peer list ("+N"), follower marker, and peer dots in the Layers panel. ---- */
 .peer-list {
   position: absolute;
   top: calc(100% + 6px);
@@ -14844,7 +14937,7 @@ button.peer-chip:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-/* Penanda "Rina is following you" di samping chip. */
+/* "Rina is following you" marker beside the chips. */
 .peer-followers {
   display: inline-flex;
   align-items: center;
@@ -14875,7 +14968,7 @@ button.peer-chip:focus-visible {
     display: inline;
   }
 }
-/* Titik peer di ujung baris Layers: dipilih = titik penuh; diedit (lock) = cincin tebal warna peer. */
+/* Peer dots at the end of a Layers row: selected = solid dot; edited (lock) = thick ring in the peer color. */
 .layer-peers {
   display: inline-flex;
   flex: none;
@@ -14897,8 +14990,8 @@ button.peer-chip:focus-visible {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--who) 35%, transparent);
 }
 
-/* ---- Share kolaborasi live (tombol Share ala Figma, CollabShareDialog) ---- */
-/* Tombol Share desktop: paling kanan grup kanan atas canvas, aksen seperti Figma. */
+/* ---- Live collaboration share (Figma-style Share button, CollabShareDialog) ---- */
+/* Desktop Share button: rightmost of the canvas top right group, accent like Figma. */
 .canvas-share-btn {
   display: inline-flex;
   align-items: center;
@@ -15042,7 +15135,7 @@ button.peer-chip:focus-visible {
   color: var(--text-secondary);
   font-size: 12px;
 }
-/* Peserta lewat link view: badge di samping chip peer. */
+/* View link participant: badge beside the peer chips. */
 .peer-view-only {
   display: inline-flex;
   align-items: center;
@@ -15057,7 +15150,7 @@ button.peer-chip:focus-visible {
   white-space: nowrap;
 }
 
-/* ---- Header file editor ringkas (kiri atas): judul kecil, rename klik dua kali, project di bawahnya. ---- */
+/* ---- Compact editor file header (top left): small title, double-click rename, project below. ---- */
 .layers-panel .file-header {
   padding: 10px 12px 9px;
 }
@@ -15096,7 +15189,7 @@ button.peer-chip:focus-visible {
   flex: none;
   color: var(--text-muted);
 }
-/* Menu judul file (editor): varian ringkas. */
+/* File title menu (editor): compact variant. */
 .menu.compact {
   min-width: 196px;
   padding: 4px;
@@ -15124,7 +15217,7 @@ button.peer-chip:focus-visible {
   margin: 3px 0;
 }
 
-/* ---- Version history (paritas Figma): toolbar Save version, judul versi, deskripsi, dialog judul + deskripsi. ---- */
+/* ---- Version history (Figma parity): Save version toolbar, version title, description, title + description dialog. ---- */
 .history-toolbar {
   display: flex;
   align-items: center;
@@ -15201,7 +15294,7 @@ button.peer-chip:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Panel fokus (Comments/Version history/Activity): tombol × di ujung strip tab. */
+/* Focus panel (Comments/Version history/Activity): × button at the end of the tab strip. */
 .panel-tabs-close {
   margin-left: auto;
   flex: none;
@@ -15216,7 +15309,7 @@ button.peer-chip:focus-visible {
   align-items: center;
 }
 
-/* Dialog Join room satu kolom (spec-cloud-share-polish): status link di bawah input. */
+/* Single column Join room dialog (spec-cloud-share-polish): link status under the input. */
 .join-link-hint {
   display: flex;
   align-items: center;
@@ -15229,9 +15322,9 @@ button.peer-chip:focus-visible {
 }
 
 /* ------------------------------------------------------------------------------------------------
-   Select kustom (Select.tsx) — nilai dari komponen "Select" di lakar-meta/design/lakar-ui.pen.
-   Pemicu: md 32px (dialog/pengaturan), sm 24px (panel Design). `.bare` = pemicu transparan di dalam
-   kotak `.dp-select` yang sudah ada (label + chevron + fokus milik kotak). Menu: portal fixed di <body>.
+   Custom select (Select.tsx) — values from the "Select" component in lakar-meta/design/lakar-ui.pen.
+   Trigger: md 32px (dialog/settings), sm 24px (Design panel). `.bare` = transparent trigger inside an
+   existing `.dp-select` box (label + chevron + focus belong to the box). Menu: fixed portal in <body>.
    ------------------------------------------------------------------------------------------------ */
 .select-trigger {
   display: inline-flex;
@@ -15307,7 +15400,7 @@ button.peer-chip:focus-visible {
     transition: none;
   }
 }
-/* Di dalam kotak .dp-select: kotak yang menggambar latar/fokus/chevron, pemicu hanya mengisi ruang. */
+/* Inside a .dp-select box: the box draws background/focus/chevron, the trigger only fills the space. */
 .select-trigger.bare,
 .select-trigger.bare:hover:not(:disabled),
 .select-trigger.bare:focus-visible,
@@ -15332,7 +15425,7 @@ button.peer-chip:focus-visible {
 .dp-select:has(.select-trigger:hover:not(:disabled)) {
   background: var(--surface-hover);
 }
-/* Pemakaian lama berukuran tetap. */
+/* Old fixed size usage. */
 .select-trigger.grid-track-kind {
   flex: none;
   width: 70px;
@@ -15430,7 +15523,7 @@ button.peer-chip:focus-visible {
   border-top: 1px solid var(--border);
 }
 
-/* ---- Tim (spec-teams): sidebar, halaman tim, anggota + undangan. ---- */
+/* ---- Teams (spec-teams): sidebar, team page, members + invites. ---- */
 .teams-nav {
   padding-top: 0;
 }
@@ -15496,7 +15589,7 @@ button.peer-chip:focus-visible {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-/* Avatar bertumpuk: latar solid supaya huruf di belakangnya tidak tembus. */
+/* Stacked avatars: solid background so letters behind do not show through. */
 .team-people-btn .team-avatar {
   background: color-mix(in srgb, var(--accent) 16%, var(--bg));
   border: 2px solid var(--bg);

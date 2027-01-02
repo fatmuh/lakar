@@ -1,36 +1,36 @@
-// Logika bersama sign-in cloud (spec-first-run-signin task C): keputusan gate first-run, pemetaan
-// error ke copy gate (teknis tetap di `errorText` untuk Connections), deteksi rate limit magic
-// link, inisial avatar, dan store memori "session expired" untuk account chip (E4 — hidup sampai
-// reload/sign-in). Dependensi runtime hanya kelas error (`apiError`, tanpa klien daemon) — aman dites di
-// Node dan aman dimuat bundle login web.
+// Shared cloud sign-in logic (spec-first-run-signin task C): first-run gate decision, mapping
+// errors to gate copy (technical detail stays in `errorText` for Connections), magic link rate limit
+// detection, avatar initials, and an in-memory "session expired" store for the account chip (E4 — lives until
+// reload/sign-in). The only runtime dependency is the error classes (`apiError`, no daemon client) — safe to test in
+// Node and safe to load in the web login bundle.
 import type { AuthStatus, CloudUser } from './api.js';
 import { ApiError, OfflineError } from './apiError.js';
 
-// ---- Keputusan gate ----
+// ---- Gate decision ----
 
-/** Route Dashboard tempat gate boleh tampil saat boot (deep link viewer/present/join tidak pernah). */
+/** Dashboard routes where the gate may show at boot (viewer/present/join deep links never do). */
 export const GATE_BOOT_ROUTES = new Set(['recents', 'files', 'archive', 'team', 'settings', 'connections', 'updates', 'changelog']);
 
 /**
- * Gate tampil hanya bila SEMUA benar (fail-open — tabel "Kapan gate tampil" spec): status terjawab +
- * `configured:true` + `signedIn:false` + boot ke halaman Dashboard + belum "Continue offline" di
- * pemuatan ini + `onboarding.signin` `'pending'` (belum pernah sign-in) ATAU `'completed'` (pernah
- * sign-in lalu logout — penanda permanen, jadi restart app pun kembali ke gate).
+ * The gate shows only when ALL are true (fail-open — spec table "When the gate shows"): status answered +
+ * `configured:true` + `signedIn:false` + boot into a Dashboard page + no "Continue offline" in
+ * this load + `onboarding.signin` `'pending'` (never signed in) OR `'completed'` (signed in
+ * before then signed out — a permanent marker, so restarting the app returns to the gate too).
  */
 export function shouldShowGate(status: AuthStatus | undefined, bootRoute: string, dismissedThisLoad: boolean): boolean {
   if (dismissedThisLoad || status === undefined) return false;
   if (status.configured !== true || status.signedIn !== false) return false;
-  // 'pending' = belum pernah sign-in; 'completed' + signed out = setelah logout (termasuk restart app,
-  // penanda 'completed' permanen di disk) — harus sign-in lagi untuk memakai app. 'skipped' dan field
-  // yang hilang tetap dihormati (back-compat "Continue without an account" dan daemon lama).
+  // 'pending' = never signed in; 'completed' + signed out = after sign-out (including app restart, the
+  // 'completed' marker is permanent on disk) — must sign in again to use the app. 'skipped' and a missing
+  // field are still honored (back-compat "Continue without an account" and old daemons).
   const signin = status.onboarding?.signin;
   if (signin !== 'pending' && signin !== 'completed') return false;
   return GATE_BOOT_ROUTES.has(bootRoute);
 }
 
-// ---- Bus auth lokal (spec-signin-otp-choice): sign-out eksplisit di Connections harus membuka
-// gate saat itu juga. SSE `auth` tetap jalur utama lintas-jendela, tapi di jaringan yang menahan
-// stream (proxy buffering) event tidak sampai — aksi pengguna sendiri tidak boleh bergantung padanya. ----
+// ---- Local auth bus (spec-signin-otp-choice): an explicit sign-out in Connections must open
+// the gate right away. SSE `auth` is still the main cross-window path, but on networks that hold back
+// the stream (proxy buffering) the event does not arrive — the user's own action must not depend on it. ----
 const signOutListeners = new Set<() => void>();
 export function onLocalSignOut(fn: () => void): () => void {
   signOutListeners.add(fn);
@@ -42,11 +42,11 @@ export function emitLocalSignOut(): void {
   for (const fn of signOutListeners) fn();
 }
 
-// ---- Deteksi error ----
+// ---- Error detection ----
 
 /**
- * Rate limit magic link: daemon membawa penanda `HTTP 429` di pesan (triage T5, kode tetap EXPORT_FAILED);
- * endpoint JSON login web (AD-C10) menjawab langsung 429 `RATE_LIMITED`.
+ * Magic link rate limit: the daemon carries an `HTTP 429` marker in the message (triage T5, code stays EXPORT_FAILED);
+ * the web login JSON endpoint (AD-C10) answers 429 `RATE_LIMITED` directly.
  */
 export function isRateLimited(e: unknown): boolean {
   if (!(e instanceof ApiError)) return false;
@@ -54,21 +54,21 @@ export function isRateLimited(e: unknown): boolean {
 }
 
 /**
- * Permintaan authorize login web tidak berlaku lagi (AD-C10): Origin/CSRF/cookie pengikat gagal → 403
- * `FORBIDDEN`; permintaan kedaluwarsa/tak dikenal → 410 `REQUEST_EXPIRED`. Hanya relevan di bundle login.
+ * The web login authorize request is no longer valid (AD-C10): Origin/CSRF/binding cookie failed → 403
+ * `FORBIDDEN`; expired/unknown request → 410 `REQUEST_EXPIRED`. Only relevant in the login bundle.
  */
 export function isRequestInvalid(e: unknown): boolean {
   if (!(e instanceof ApiError)) return false;
   return e.code === 'REQUEST_EXPIRED' || (e.code === 'FORBIDDEN' && e.status === 403) || e.status === 410;
 }
 
-/** Gangguan jaringan ke service cloud (lakard menjawab EXPORT_FAILED "tidak bisa dihubungi/merespons") atau lakard sendiri putus. */
+/** Network trouble to the cloud service (lakard answers EXPORT_FAILED saying it cannot reach it or got no response) or lakard itself is down. */
 export function isNetworkError(e: unknown): boolean {
   if (e instanceof OfflineError) return true;
-  return e instanceof ApiError && /tidak bisa dihubungi|tidak merespons|ECONNREFUSED/i.test(e.message);
+  return e instanceof ApiError && /cannot be reached|did not respond|ECONNREFUSED/i.test(e.message);
 }
 
-// ---- Copy error gate (bahasa Inggris — tabel Copy spec; pesan daemon tidak pernah mentah) ----
+// ---- Gate error copy (English — spec Copy table; daemon messages are never shown raw) ----
 
 export const GATE_ERRORS = {
   popup: 'Allow pop-ups to sign in.',
@@ -81,19 +81,19 @@ export const GATE_ERRORS = {
 } as const;
 
 /**
- * Error sign-in → kalimat copy gate (`GATE_ERRORS`): rate limit → `ratelimit`; jaringan → `network`;
- * SCHEMA_INVALID soal email (magic link menolak alamat) → `email`; sisanya → `generic` (detail asli
- * ke `console.warn`, tidak pernah tampil mentah — gate bukan layar teknis seperti Connections).
+ * Sign-in error → gate copy sentence (`GATE_ERRORS`): rate limit → `ratelimit`; network → `network`;
+ * SCHEMA_INVALID about the email (magic link rejects the address) → `email`; the rest → `generic` (original detail
+ * goes to `console.warn`, never shown raw — the gate is not a technical screen like Connections).
  */
 export function gateErrorText(e: unknown): string {
   if (isRateLimited(e)) return GATE_ERRORS.ratelimit;
   if (isNetworkError(e)) return GATE_ERRORS.network;
   if (e instanceof ApiError && e.code === 'SCHEMA_INVALID' && /email/i.test(e.message)) return GATE_ERRORS.email;
-  if (!(e instanceof ApiError)) console.warn('sign-in gagal:', e);
+  if (!(e instanceof ApiError)) console.warn('sign-in failed:', e);
   return GATE_ERRORS.generic;
 }
 
-/** Varian web (bundle login): permintaan authorize yang tidak berlaku lagi didahulukan, sisanya = copy gate. */
+/** Web variant (login bundle): an authorize request that is no longer valid takes priority, the rest = gate copy. */
 export function webGateErrorText(e: unknown): string {
   if (isRequestInvalid(e)) return GATE_ERRORS.requestInvalid;
   return gateErrorText(e);
@@ -101,7 +101,7 @@ export function webGateErrorText(e: unknown): string {
 
 // ---- Avatar ----
 
-/** Inisial avatar dari nama (2 kata → huruf pertama masing-masing) atau email (2 huruf pertama). */
+/** Avatar initials from the name (2 words → first letter of each) or email (first 2 letters). */
 export function initialsOf(u: CloudUser): string {
   const base = u.name?.trim() || u.email;
   const parts = base.split(/\s+/).filter(Boolean);
@@ -109,14 +109,14 @@ export function initialsOf(u: CloudUser): string {
   return init.toUpperCase();
 }
 
-// ---- Store "session expired" + pengguna terakhir (E4, memori modul — sampai reload) ----
+// ---- "session expired" store + last user (E4, module memory — until reload) ----
 
 export type SessionExpiredState = { expired: boolean; user: CloudUser | undefined };
 
 let expiredFlag = false;
-/** Profil signed-in terakhir yang terlihat jendela ini — avatar chip saat session tiba-tiba expired. */
+/** Last signed-in profile this window saw — chip avatar when the session suddenly expires. */
 let lastUser: CloudUser | undefined;
-/** Snapshot stabil untuk `useSyncExternalStore` — diganti hanya saat isi berubah. */
+/** Stable snapshot for `useSyncExternalStore` — replaced only when the contents change. */
 let snapshot: SessionExpiredState = { expired: false, user: undefined };
 const expiredListeners = new Set<() => void>();
 const expiredNotify = () => {
@@ -134,7 +134,7 @@ export const sessionExpired = {
   getSnapshot(): SessionExpiredState {
     return snapshot;
   },
-  /** Status auth yang terlihat komponen: signed-in dicatat untuk avatar; expired dibersihkan oleh session baru. */
+  /** Auth status seen by components: signed-in is recorded for the avatar; expired is cleared by a new session. */
   noteStatus(s: AuthStatus | undefined): void {
     if (s?.signedIn && s.user) {
       const userChanged = lastUser !== s.user;
@@ -145,14 +145,14 @@ export const sessionExpired = {
       }
     }
   },
-  /** Event `auth` `reason:'expired'` — session dicabut service di tengah jalan (chip + toast). */
+  /** `auth` event `reason:'expired'` — the service revoked the session midway (chip + toast). */
   markExpired(): void {
     if (!expiredFlag) {
       expiredFlag = true;
       expiredNotify();
     }
   },
-  /** Sign-in baru (event signedIn:true) membersihkan state expired. */
+  /** New sign-in (event signedIn:true) clears the expired state. */
   clear(): void {
     if (expiredFlag) {
       expiredFlag = false;
@@ -163,13 +163,13 @@ export const sessionExpired = {
 
 // ---- OTP 6 digit (spec-signin-otp-choice) ----
 
-/** Copy offline berbasis navigator.onLine — metode dinonaktifkan, bukan dihilangkan. */
+/** Offline copy based on navigator.onLine — methods are disabled, not removed. */
 export const OFFLINE_SIGNIN_COPY = 'You’re offline. Connect to the internet to get a sign-in code or link.';
 
 export type OtpIssueKind = 'wrong' | 'locked' | 'expired' | 'rate-limited' | 'network' | 'request-invalid' | 'generic';
 export type OtpIssue = { kind: OtpIssueKind; triesLeft?: number };
 
-/** Klasifikasi error verify OTP yang diteruskan daemon dari cloud (shape error tetap utuh). */
+/** Classify OTP verify errors the daemon forwards from the cloud (error shape kept intact). */
 export function otpIssueOf(e: unknown): OtpIssue {
   if (e instanceof ApiError) {
     if (e.code === 'OTP_INVALID') {
@@ -185,7 +185,7 @@ export function otpIssueOf(e: unknown): OtpIssue {
   return { kind: 'generic' };
 }
 
-/** Copy layar OTP — detail teknis tidak pernah mentah; wrong-code membawa sisa percobaan. */
+/** OTP screen copy — technical detail is never raw; wrong-code carries the remaining tries. */
 export function otpIssueText(issue: OtpIssue): string {
   if (issue.kind === 'wrong') {
     const left = issue.triesLeft ?? 0;

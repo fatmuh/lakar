@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # Cache Chromium khusus Lakar, sama seperti scripts/install-browser.sh (C9).
+      # Chromium cache used only by Lakar, same as scripts/install-browser.sh (C9).
       LAKAR_BROWSERS_PATH: ${{ github.workspace }}/.cache/lakar/ms-playwright
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.cache/lakar/ms-playwright
       # ux-lakar (DESIGN.md, golden-set.md) is excluded from git, so the C7 and
@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # pnpm versi diambil dari "packageManager" di package.json.
+      # The pnpm version comes from "packageManager" in package.json.
       - uses: pnpm/action-setup@v4
 
       - uses: actions/setup-node@v4
@@ -49,7 +49,7 @@ jobs:
       - name: Build
         run: pnpm build
 
-      # Web client app.lakar.dev: bundle penuh + aset statis (font/ikon) — di luar `pnpm build` karena lambat.
+      # Web client app.lakar.dev: full bundle + static assets (fonts/icons). Kept out of `pnpm build` because it is slow.
       - name: Build web client
         run: pnpm --filter @lakar/web build
 
@@ -57,7 +57,7 @@ jobs:
       - name: Test
         run: pnpm test --testTimeout=30000
 
-      # Render golden and export parity diffs (acuan/ekspor/diff PNG) for failed cases.
+      # Render golden and export parity diffs (reference/export/diff PNGs) for failed cases.
       - name: Upload render diffs
         if: failure()
         uses: actions/upload-artifact@v4

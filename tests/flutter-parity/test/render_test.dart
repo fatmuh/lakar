@@ -1,6 +1,6 @@
-// Harness paritas piksel target flutter (spec-flutter-codegen story 2). `lib/cases.dart` dan `lib/cases/**` ditulis
-// tests/flutter-parity.test.ts dari keluaran @lakar/codegen; tes ini merender tiap kasus pada DPR 1 dan menulis PNG ke
-// build/parity/<nama>.png untuk dibandingkan dengan render acuan Chromium di sisi Node.
+// Pixel parity harness for the flutter target (spec-flutter-codegen story 2). `lib/cases.dart` and `lib/cases/**` are written by
+// tests/flutter-parity.test.ts from @lakar/codegen output; this test renders each case at DPR 1 and writes a PNG to
+// build/parity/<name>.png to compare with the Chromium reference render on the Node side.
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -10,8 +10,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lakar_flutter_parity/cases.dart';
 
-// Gaya teks leluhur yang sengaja berbeda dari desain (seperti `bodyMedium` Material di bawah `Scaffold`): keluaran
-// harus memutus pewarisannya sendiri, jadi kasus tetap cocok piksel dengan render Chromium.
+// Ancestor text style that deliberately differs from the design (like Material's `bodyMedium` under `Scaffold`): the output
+// must cut that inheritance itself, so the case still matches the Chromium render pixel for pixel.
 const _hostileText = TextStyle(fontSize: 31, letterSpacing: 2.5, wordSpacing: 4, height: 2, color: Color(0xFFFF00FF), fontStyle: FontStyle.italic);
 
 Future<void> _loadFonts() async {
@@ -53,7 +53,7 @@ void main() {
         for (final a in c.assets) {
           await precacheImage(AssetImage(a), context);
         }
-        // flutter_svg menyiapkan gambar secara asinkron: beri waktu beberapa giliran event loop.
+        // flutter_svg prepares images asynchronously: give it a few event loop turns.
         for (var i = 0; i < 10; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 20));
         }

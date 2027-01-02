@@ -1,8 +1,8 @@
-// Tes `/viewer/auth/*` + SessionStore (spec-cloud-auth story C): fetch ke service tiruan
-// (vi.stubGlobal) + env cloud (vi.stubEnv). Session disimpan ke dataDir/session.json (0600);
-// korup → logged-out + dibersihkan. Event `auth` SSE ditangkap lewat ActivityBus.subscribeAll.
-// Sign-in terikat nonce: `start` mencetak `?state=` di return_to; `/viewer/auth/session` wajib
-// mengkonsumsinya (POST langsung/replay → 401) — anti session-fixation dan open-redirect.
+// `/viewer/auth/*` + SessionStore tests (spec-cloud-auth story C): fetch to a fake service
+// (vi.stubGlobal) + cloud env (vi.stubEnv). Sessions are saved to dataDir/session.json (0600);
+// corrupt → logged-out + cleaned up. The `auth` SSE event is captured via ActivityBus.subscribeAll.
+// Sign-in is nonce-bound: `start` puts `?state=` in return_to; `/viewer/auth/session` must
+// consume it (direct POST/replay → 401) — against session fixation and open redirect.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
@@ -22,8 +22,8 @@ const fakeRender = {
 const USER = { id: 'u-1', email: 'adi@example.com', name: 'Adi', avatarUrl: 'https://cdn.example/a.png' };
 const SESSION = { token: 'sess-token-1', user: USER };
 
-// Keypair Ed25519 tes (spec-auth-hardening): proof ditandatangani private key ini; daemon
-// memverifikasi lewat override env `LAKAR_PROOF_PUBLIC_KEY` — key produksi tidak dipakai di tes.
+// Test Ed25519 keypair (spec-auth-hardening): proofs are signed with this private key; the daemon
+// verifies them via the `LAKAR_PROOF_PUBLIC_KEY` env override — the production key is not used in tests.
 const TEST_KEYS = generateKeyPairSync('ed25519');
 const TEST_PUB = TEST_KEYS.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
 const signProof = (user: { id: string; email: string }, expDeltaSec = 3600): SessionProof => {
@@ -65,7 +65,7 @@ async function setup(): Promise<Ctx> {
 const sessionPath = (t: Ctx) => join(t.dataDir, 'session.json');
 
 describe('GET /viewer/auth/status', () => {
-  it('tanpa LAKAR_CLOUD_URL → {signedIn:false, configured:false}', async () => {
+  it('without LAKAR_CLOUD_URL → {signedIn:false, configured:false}', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', '');
     const r = await t.get('/viewer/auth/status');
@@ -73,13 +73,13 @@ describe('GET /viewer/auth/status', () => {
     expect(r.json().data).toEqual({ signedIn: false, configured: false, onboarding: { signin: 'disabled' } });
   });
 
-  it('session tersimpan + proof valid → {signedIn:true, user} + providers dari service', async () => {
+  it('saved session + valid proof → {signedIn:true, user} + providers from the service', async () => {
     const t = await setup();
     await t.daemon.cloudSession.save(SESSION_PROOFED);
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     stubProofKey();
     vi.stubGlobal('fetch', async (url: string) => {
-      // Revalidasi /me latar berjalan sekali per proses (proof diperbarui) — selain itu providers.
+      // Background /me revalidation runs once per process (the proof is refreshed) — besides that, providers.
       if (url === 'https://api.example/api/auth/me') return okJson({ user: USER, proof: signProof(USER) });
       expect(url).toBe('https://api.example/api/auth/providers');
       return okJson({ providers: ['google', 'email'] });
@@ -89,7 +89,7 @@ describe('GET /viewer/auth/status', () => {
     expect(r.json().data).toEqual({ signedIn: true, configured: true, host: 'api.example', user: USER, providers: ['google', 'email'], onboarding: { signin: 'completed' } });
   });
 
-  it('providers dicache ~30s — dua status berturut hanya satu fetch ke service', async () => {
+  it('providers cached ~30s — two status calls in a row make only one service fetch', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     let n = 0;
@@ -104,7 +104,7 @@ describe('GET /viewer/auth/status', () => {
     expect(n).toBe(1);
   });
 
-  it('service down → status tetap jujur (providers dihilangkan, bukan error)', async () => {
+  it('service down → status stays honest (providers omitted, not an error)', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     vi.stubGlobal('fetch', async () => {
@@ -114,33 +114,33 @@ describe('GET /viewer/auth/status', () => {
     expect(r.json().data).toEqual({ signedIn: false, configured: true, host: 'api.example', onboarding: { signin: 'pending' } });
   });
 
-  it('session.json korup → signedIn:false dan file dibersihkan', async () => {
+  it('session.json corrupt → signedIn:false and the file is cleaned up', async () => {
     const t = await setup();
-    await writeFile(sessionPath(t), '{ini bukan json', 'utf8');
+    await writeFile(sessionPath(t), '{this is not json', 'utf8');
     vi.stubEnv('LAKAR_CLOUD_URL', '');
     const r = await t.get('/viewer/auth/status');
     expect(r.json().data).toEqual({ signedIn: false, configured: false, onboarding: { signin: 'disabled' } });
     expect(existsSync(sessionPath(t))).toBe(false);
-    // Bentuk valid tapi field wajib hilang juga korup.
+    // Valid shape but a missing required field is corrupt too.
     await writeFile(sessionPath(t), JSON.stringify({ token: 42, user: { id: 'u' } }), 'utf8');
     const r2 = await t.get('/viewer/auth/status');
     expect(r2.json().data.signedIn).toBe(false);
     expect(existsSync(sessionPath(t))).toBe(false);
   });
 
-  it('field aditif `onboarding`: cloud off → disabled; fresh → pending; penanda/sesi → isi penanda', async () => {
+  it('additive field `onboarding`: cloud off → disabled; fresh → pending; marker/session → marker contents', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'off');
     const off = await t.get('/viewer/auth/status');
     expect(off.json().data.onboarding).toEqual({ signin: 'disabled' });
-    // Cloud on tanpa penanda/session → pending (gate boleh tampil).
+    // Cloud on without marker/session → pending (the gate may show).
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     vi.stubGlobal('fetch', async () => {
       throw new Error('ECONNREFUSED');
     });
     const fresh = await t.get('/viewer/auth/status');
     expect(fresh.json().data.onboarding).toEqual({ signin: 'pending' });
-    // Session lama ber-proof tanpa penanda → completed + penanda ditulis existing-session.
+    // Old session with proof but no marker → completed + marker written as existing-session.
     stubProofKey();
     await t.daemon.cloudSession.save(SESSION_PROOFED);
     const signedIn = await t.get('/viewer/auth/status');
@@ -150,9 +150,9 @@ describe('GET /viewer/auth/status', () => {
 });
 
 describe('session proof (spec-auth-hardening)', () => {
-  it('session tulisan tangan tanpa proof → signedIn:false + pending; /me 401 → file dihapus + event auth', async () => {
+  it('hand-written session without proof → signedIn:false + pending; /me 401 → file deleted + auth event', async () => {
     const t = await setup();
-    await writeFile(sessionPath(t), `${JSON.stringify({ token: 'palsu', user: USER })}\n`, 'utf8');
+    await writeFile(sessionPath(t), `${JSON.stringify({ token: 'fake', user: USER })}\n`, 'utf8');
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     stubProofKey();
     vi.stubGlobal('fetch', async (url: string) => {
@@ -163,21 +163,21 @@ describe('session proof (spec-auth-hardening)', () => {
     expect(r.json().data.signedIn).toBe(false);
     expect(r.json().data.user).toBeUndefined();
     expect(r.json().data.onboarding).toEqual({ signin: 'pending' });
-    // Revalidasi latar: 401 definitif → session dihapus + event.
+    // Background revalidation: a definitive 401 → session deleted + event.
     await vi.waitFor(() => expect(existsSync(sessionPath(t))).toBe(false));
     expect(t.events.filter((e) => e.type === 'auth')).toEqual([expect.objectContaining({ type: 'auth', auth: expect.objectContaining({ signedIn: false }) })]);
   });
 
-  it('session legacy tanpa proof + service menerbitkan proof → upgrade: proof tersimpan, status berikut signedIn:true', async () => {
+  it('legacy session without proof + service issues a proof → upgrade: proof saved, next status signedIn:true', async () => {
     const t = await setup();
-    await t.daemon.cloudSession.save(SESSION); // bentuk lama — tanpa proof
+    await t.daemon.cloudSession.save(SESSION); // old shape — no proof
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     stubProofKey();
     vi.stubGlobal('fetch', async (url: string) => {
       if (url === 'https://api.example/api/auth/me') return okJson({ user: USER, proof: signProof(USER) });
       return okJson({ providers: [] });
     });
-    // Jawaban pertama belum dipercaya — upgrade terjadi di latar.
+    // The first answer is not trusted yet — the upgrade happens in the background.
     const r = await t.get('/viewer/auth/status');
     expect(r.json().data.signedIn).toBe(false);
     await vi.waitFor(async () => expect((await t.daemon.cloudSession.load())?.proof).toBeDefined());
@@ -186,7 +186,7 @@ describe('session proof (spec-auth-hardening)', () => {
     expect(r2.json().data.user).toEqual(USER);
   });
 
-  it('proof kedaluwarsa ATAU identitas dimanipulasi → signedIn:false (fail-closed, termasuk offline)', async () => {
+  it('expired proof OR tampered identity → signedIn:false (fail-closed, including offline)', async () => {
     const t = await setup();
     await t.daemon.cloudSession.save({ ...SESSION, proof: signProof(USER, -60) });
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
@@ -196,13 +196,13 @@ describe('session proof (spec-auth-hardening)', () => {
     });
     const r = await t.get('/viewer/auth/status');
     expect(r.json().data.signedIn).toBe(false);
-    // Email ditukar → payload beda → signature proof sahih pun tak cocok.
+    // Swapped email → different payload → even a valid proof signature no longer matches.
     await t.daemon.cloudSession.save({ token: 'x', user: { ...USER, email: 'evil@example.com' }, proof: signProof(USER) });
     const r2 = await t.get('/viewer/auth/status');
     expect(r2.json().data.signedIn).toBe(false);
   });
 
-  it('service tanpa key (tidak menerbitkan proof) → session divalidasi /me lalu dipercaya (self-host)', async () => {
+  it('service without a key (issues no proof) → session validated by /me and then trusted (self-host)', async () => {
     const t = await setup();
     await t.daemon.cloudSession.save(SESSION);
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
@@ -217,7 +217,7 @@ describe('session proof (spec-auth-hardening)', () => {
 });
 
 describe('POST /viewer/auth/start', () => {
-  it('provider google diiklankan → {url} oauth/start dengan return_to callback loopback + state nonce', async () => {
+  it('google provider advertised → {url} oauth/start with a loopback return_to callback + state nonce', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     const calls: string[] = [];
@@ -235,7 +235,7 @@ describe('POST /viewer/auth/start', () => {
     expect(returnTo.searchParams.get('state')).toBeTruthy();
   });
 
-  it('daemon listen port acak → return_to memakai port terikat asli (bukan 0)', async () => {
+  it('daemon listening on a random port → return_to uses the real bound port (not 0)', async () => {
     const dataDir = await mkdtemp(join(root, 'data-'));
     const daemon = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render: fakeRender });
     await daemon.app.listen({ port: 0, host: '127.0.0.1' });
@@ -250,14 +250,14 @@ describe('POST /viewer/auth/start', () => {
       const returnTo = new URL(new URL(r.json().data.url).searchParams.get('return_to')!);
       expect(`${returnTo.origin}${returnTo.pathname}`).toBe(`http://127.0.0.1:${bound}/viewer/auth/callback`);
       expect(returnTo.searchParams.get('state')).toBeTruthy();
-      // return_to eksplisit ke port terikat asli juga diterima.
+      // An explicit return_to with the real bound port is accepted too.
       const ok = await daemon.app.inject({
         method: 'POST',
         url: '/viewer/auth/start',
         payload: { provider: 'google', return_to: `http://127.0.0.1:${bound}/viewer/auth/callback` },
       });
       expect(ok.statusCode, ok.body).toBe(200);
-      // Port lain — walau masih loopback — ditolak (open-redirect ke proses lokal lain).
+      // Another port — even on loopback — is rejected (open redirect to another local process).
       const other = await daemon.app.inject({
         method: 'POST',
         url: '/viewer/auth/start',
@@ -269,7 +269,7 @@ describe('POST /viewer/auth/start', () => {
     }
   });
 
-  it('provider tak diiklankan → 400; cloud tak diset → EXPORT_FAILED; return_to non-loopback → 400', async () => {
+  it('provider not advertised → 400; cloud not set → EXPORT_FAILED; return_to non-loopback → 400', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     vi.stubGlobal('fetch', async () => okJson({ providers: ['email'] }));
@@ -277,33 +277,33 @@ describe('POST /viewer/auth/start', () => {
     expect(r.statusCode).toBe(400);
     expect(r.json().error.code).toBe('SCHEMA_INVALID');
     expect(r.json().error.hint).toContain('email');
-    // Cloud tak diset → EXPORT_FAILED (tanpa fetch).
+    // Cloud not set → EXPORT_FAILED (no fetch).
     vi.stubEnv('LAKAR_CLOUD_URL', '');
     const off = await t.post('/viewer/auth/start', { provider: 'google' });
     expect(off.statusCode).toBe(500);
     expect(off.json().error.code).toBe('EXPORT_FAILED');
-    // return_to harus callback daemon persis.
+    // return_to must be exactly the daemon callback.
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     const evil = await t.post('/viewer/auth/start', { provider: 'google', return_to: 'https://evil.example/cb' });
     expect(evil.statusCode).toBe(400);
   });
 
-  it('return_to: port+path callback daemon (127.0.0.1/localhost) → 200; port/path/skema lain → 400', async () => {
+  it('return_to: daemon callback port+path (127.0.0.1/localhost) → 200; port/path/other scheme → 400', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     vi.stubGlobal('fetch', async () => okJson({ providers: ['google'] }));
-    // Port bound = config.port = 0 di tes inject — callback persis daemon diterima di kedua hostname.
+    // Bound port = config.port = 0 in inject tests — the exact daemon callback is accepted on both hostnames.
     for (const rt of ['http://127.0.0.1:0/viewer/auth/callback', 'http://localhost:0/viewer/auth/callback']) {
       const r = await t.post('/viewer/auth/start', { provider: 'google', return_to: rt });
       expect(r.statusCode, `${rt}: ${r.body}`).toBe(200);
     }
     for (const rt of [
-      'http://127.0.0.1:9999/viewer/auth/callback', // port lain — proses lokal lain
+      'http://127.0.0.1:9999/viewer/auth/callback', // other port — another local process
       'http://localhost:9999/viewer/auth/callback',
-      'http://127.0.0.1:0/viewer/auth/other', // path lain
+      'http://127.0.0.1:0/viewer/auth/other', // other path
       'http://127.0.0.1:0/', // root
-      'https://127.0.0.1:0/viewer/auth/callback', // skema lain
-      'http://evil.example/viewer/auth/callback', // host lain
+      'https://127.0.0.1:0/viewer/auth/callback', // other scheme
+      'http://evil.example/viewer/auth/callback', // other host
     ]) {
       const r = await t.post('/viewer/auth/start', { provider: 'google', return_to: rt });
       expect(r.statusCode, `${rt}: ${r.body}`).toBe(400);
@@ -311,7 +311,7 @@ describe('POST /viewer/auth/start', () => {
     }
   });
 
-  it('provider email (diiklankan) → proxy POST /api/auth/magic {email, return_to+state} → {sent:true}; tanpa email → 400; tak diiklankan → 400', async () => {
+  it('provider email (advertised) → proxy POST /api/auth/magic {email, return_to+state} → {sent:true}; no email → 400; not advertised → 400', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     const calls: { url: string; init?: RequestInit }[] = [];
@@ -333,14 +333,14 @@ describe('POST /viewer/auth/start', () => {
     expect(returnTo.searchParams.get('state')).toBeTruthy();
     const missing = await t.post('/viewer/auth/start', { provider: 'email' });
     expect(missing.statusCode).toBe(400);
-    // Email tak diiklankan service → 400 (simetri dengan google/github).
+    // Email not advertised by the service → 400 (same as google/github).
     vi.stubGlobal('fetch', async () => okJson({ providers: ['google'] }));
     const notAdvertised = await t.post('/viewer/auth/start', { provider: 'email', email: 'adi@example.com' });
     expect(notAdvertised.statusCode).toBe(400);
     expect(notAdvertised.json().error.code).toBe('SCHEMA_INVALID');
   });
 
-  it('magic link 429 → EXPORT_FAILED retryable dengan penanda "HTTP 429" di pesan (deteksi viewer, triage T5)', async () => {
+  it('magic link 429 → EXPORT_FAILED retryable with the "HTTP 429" marker in the message (viewer detection, triage T5)', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     vi.stubGlobal('fetch', async (url: string) =>
@@ -351,7 +351,7 @@ describe('POST /viewer/auth/start', () => {
     expect(r.json().error.code).toBe('EXPORT_FAILED');
     expect(r.json().error.retryable).toBe(true);
     expect(r.json().error.message).toContain('HTTP 429');
-    expect(r.json().error.hint).toContain('menit');
+    expect(r.json().error.hint).toContain('minutes');
   });
 });
 
@@ -360,7 +360,7 @@ describe('POST /viewer/auth/otp/verify', () => {
   const failBody = (status: number, error: Record<string, unknown>) =>
     new Response(JSON.stringify({ ok: false, error }), { status, headers: { 'content-type': 'application/json' } });
 
-  /** Start OTP tiruan; mengembalikan calls cloud supaya state/nonce bisa diperiksa. */
+  /** Starts a fake OTP; returns the cloud calls so state/nonce can be checked. */
   const startOtp = async (t: Ctx, calls: { url: string; init?: RequestInit }[]) => {
     const r = await t.post('/viewer/auth/start', { provider: 'email', email: 'adi@example.com', method: 'otp' });
     expect(r.statusCode, r.body).toBe(200);
@@ -373,7 +373,7 @@ describe('POST /viewer/auth/otp/verify', () => {
     return body.state as string;
   };
 
-  it('method otp memakai /api/auth/otp; verify {email,code} meneruskan state yang sama lalu menyimpan session tanpa browser round-trip', async () => {
+  it('method otp uses /api/auth/otp; verify {email,code} forwards the same state and saves the session without a browser round-trip', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     const calls: { url: string; init?: RequestInit }[] = [];
@@ -397,26 +397,26 @@ describe('POST /viewer/auth/otp/verify', () => {
     expect(t.events.filter((e) => e.type === 'auth')).toEqual([expect.objectContaining({ type: 'auth', auth: { signedIn: true, user: USER, onboarding: 'completed' } })]);
   });
 
-  it('OTP_INVALID cloud diteruskan utuh (code+triesLeft+status 401) dan TIDAK membakar nonce — percobaan berikut masih bisa sukses', async () => {
+  it('OTP_INVALID from the cloud is passed through intact (code+triesLeft+status 401) and does NOT burn the nonce — the next attempt can still succeed', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     let failures = 1;
     vi.stubGlobal('fetch', async (url: string) => {
       if (url.endsWith('/api/auth/providers')) return okJson({ providers: ['email'] });
       if (url.endsWith('/api/auth/otp/verify') && failures-- > 0) {
-        return failBody(401, { code: 'OTP_INVALID', message: 'kode salah', hint: 'coba lagi', retryable: false, triesLeft: 4 });
+        return failBody(401, { code: 'OTP_INVALID', message: 'wrong code', hint: 'try again', retryable: false, triesLeft: 4 });
       }
       if (url.endsWith('/api/auth/otp/verify')) return okJson({ token: 'sess-token-otp' });
       if (url.endsWith('/api/auth/me')) return okJson({ user: USER });
       return okJson({ sent: true });
     });
     const calls: { url: string; init?: RequestInit }[] = [];
-    // calls dibuat ulang manual lewat wrapper di atas tidak diperlukan — cukup start.
+    // Rebuilding calls by hand via the wrapper above is not needed — start is enough.
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       calls.push({ url, init });
       if (url.endsWith('/api/auth/providers')) return okJson({ providers: ['email'] });
       if (url.endsWith('/api/auth/otp/verify') && failures-- > 0) {
-        return failBody(401, { code: 'OTP_INVALID', message: 'kode salah', hint: 'coba lagi', retryable: false, triesLeft: 4 });
+        return failBody(401, { code: 'OTP_INVALID', message: 'wrong code', hint: 'try again', retryable: false, triesLeft: 4 });
       }
       if (url.endsWith('/api/auth/otp/verify')) return okJson({ token: 'sess-token-otp' });
       if (url.endsWith('/api/auth/me')) return okJson({ user: USER });
@@ -425,12 +425,12 @@ describe('POST /viewer/auth/otp/verify', () => {
     await startOtp(t, calls);
     const bad = await t.post('/viewer/auth/otp/verify', { email: 'adi@example.com', code: '000000' });
     expect(bad.statusCode).toBe(401);
-    expect(bad.json().error).toMatchObject({ code: 'OTP_INVALID', message: 'kode salah', hint: 'coba lagi', retryable: false, triesLeft: 4 });
+    expect(bad.json().error).toMatchObject({ code: 'OTP_INVALID', message: 'wrong code', hint: 'try again', retryable: false, triesLeft: 4 });
     const good = await t.post('/viewer/auth/otp/verify', { email: 'adi@example.com', code: '482913' });
     expect(good.statusCode, good.body).toBe(200);
   });
 
-  it('OTP_LOCKED/OTP_EXPIRED/rate-limit cloud tetap terbedakan; tanpa start untuk email → 401 lokal', async () => {
+  it('OTP_LOCKED/OTP_EXPIRED/rate-limit cloud stay distinguishable; no start for the email → local 401', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     vi.stubGlobal('fetch', async (url: string) => {
@@ -438,7 +438,7 @@ describe('POST /viewer/auth/otp/verify', () => {
       if (url.endsWith('/api/auth/otp/verify')) return failBody(401, { code: 'OTP_LOCKED', message: 'locked', hint: 'resend', retryable: false, triesLeft: 0 });
       return okJson({ sent: true });
     });
-    const missing = await t.post('/viewer/auth/otp/verify', { email: 'belum@mulai.test', code: '123456' });
+    const missing = await t.post('/viewer/auth/otp/verify', { email: 'not@started.test', code: '123456' });
     expect(missing.statusCode).toBe(401);
     expect(missing.json().error.code).toBe('UNAUTHORIZED');
 
@@ -449,7 +449,7 @@ describe('POST /viewer/auth/otp/verify', () => {
     expect(locked.json().error).toMatchObject({ code: 'OTP_LOCKED', triesLeft: 0 });
   });
 
-  it('method default link tetap memakai /api/auth/magic (kompatibel mundur)', async () => {
+  it('default method link still uses /api/auth/magic (backward compatible)', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     const calls: string[] = [];
@@ -465,7 +465,7 @@ describe('POST /viewer/auth/otp/verify', () => {
 });
 
 describe('GET /viewer/auth/callback', () => {
-  it('HTML kecil: JS membaca #token + ?state, replaceState membersihkan URL, lalu POST /viewer/auth/session; token tidak ada di markup', async () => {
+  it('small HTML: JS reads #token + ?state, replaceState cleans the URL, then POSTs /viewer/auth/session; no token in the markup', async () => {
     const t = await setup();
     const r = await t.get('/viewer/auth/callback');
     expect(r.statusCode).toBe(200);
@@ -484,7 +484,7 @@ describe('GET /viewer/auth/callback', () => {
 });
 
 describe('POST /viewer/auth/session', () => {
-  /** Jalankan `start` lalu ambil nonce `state` dari return_to — satu-satunya cara sah membuat session. */
+  /** Runs `start` and takes the `state` nonce from return_to — the only legitimate way to create a session. */
   const mintState = async (t: Ctx): Promise<string> => {
     const r = await t.post('/viewer/auth/start', { provider: 'google' });
     expect(r.statusCode, r.body).toBe(200);
@@ -494,7 +494,7 @@ describe('POST /viewer/auth/session', () => {
     return state!;
   };
 
-  it('alur start→state→session: /me Bearer → session.json 0600 + event auth + {signedIn:true,user}; replay → 401', async () => {
+  it('flow start→state→session: /me Bearer → session.json 0600 + event auth + {signedIn:true,user}; replay → 401', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     const calls: { url: string; init?: RequestInit }[] = [];
@@ -508,34 +508,34 @@ describe('POST /viewer/auth/session', () => {
     expect(r.json().data).toEqual({ signedIn: true, user: USER });
     const me = calls.find((c) => c.url.endsWith('/api/auth/me'))!;
     expect((me.init!.headers as Record<string, string>).authorization).toBe('Bearer sess-token-1');
-    // File tersimpan 0600 dengan isi session penuh.
+    // Saved file is 0600 with the full session contents.
     const st = await stat(sessionPath(t));
     expect(st.mode & 0o777).toBe(0o600);
     expect(await t.daemon.cloudSession.load()).toEqual(SESSION);
-    // Sign-in sukses meng-upgrade penanda onboarding ke completed dengan `via` provider nonce.
+    // A successful sign-in upgrades the onboarding marker to completed, with `via` from the nonce provider.
     expect(await t.daemon.onboarding.load()).toMatchObject({ signin: 'completed', via: 'google' });
-    // Event `auth` SSE dipancarkan (signedIn + penanda onboarding completed).
+    // The `auth` SSE event is emitted (signedIn + completed onboarding marker).
     expect(t.events.filter((e) => e.type === 'auth')).toEqual([expect.objectContaining({ type: 'auth', auth: { signedIn: true, user: USER, onboarding: 'completed' } })]);
-    // Replay state yang sama → 401 (nonce sekali pakai).
+    // Replaying the same state → 401 (single-use nonce).
     const replay = await t.post('/viewer/auth/session', { token: 'sess-token-1', state });
     expect(replay.statusCode).toBe(401);
     expect(replay.json().error.code).toBe('UNAUTHORIZED');
   });
 
-  it('state asing/tak dikenal → 401; tanpa state → 400; Origin lintas situs → 403', async () => {
+  it('foreign/unknown state → 401; no state → 400; cross-site Origin → 403', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     vi.stubGlobal('fetch', async () => okJson({ providers: ['google'] }));
-    // POST langsung tanpa lewat start: state ngawur → 401 (fail-closed — anti session fixation).
+    // Direct POST without going through start: a made-up state → 401 (fail-closed — anti session fixation).
     const bogus = await t.post('/viewer/auth/session', { token: 'sess-token-1', state: 'ngawur' });
     expect(bogus.statusCode).toBe(401);
     expect(bogus.json().error.code).toBe('UNAUTHORIZED');
     expect(existsSync(sessionPath(t))).toBe(false);
-    // Tanpa state sama sekali → 400 schema.
+    // No state at all → 400 schema.
     const noState = await t.post('/viewer/auth/session', { token: 'sess-token-1' });
     expect(noState.statusCode).toBe(400);
-    // Origin lintas situs → 403 (guard /viewer/* CSRF) walau body valid — browser jahat tidak
-    // bisa menitipkan session lewat POST.
+    // Cross-site Origin → 403 (/viewer/* CSRF guard) even with a valid body — an evil browser page cannot
+    // plant a session via POST.
     const cross = await t.daemon.app.inject({
       method: 'POST',
       url: '/viewer/auth/session',
@@ -546,19 +546,19 @@ describe('POST /viewer/auth/session', () => {
     expect(existsSync(sessionPath(t))).toBe(false);
   });
 
-  it('token invalid (/me → 401) → 401 UNAUTHORIZED, tidak ada file; tanpa cloud → EXPORT_FAILED', async () => {
+  it('token invalid (/me → 401) → 401 UNAUTHORIZED, no file; no cloud → EXPORT_FAILED', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     vi.stubGlobal('fetch', async (url: string) =>
-      url.endsWith('/api/auth/providers') ? okJson({ providers: ['google'] }) : failJson(401, 'session tidak valid atau tidak ada'),
+      url.endsWith('/api/auth/providers') ? okJson({ providers: ['google'] }) : failJson(401, 'session is invalid or missing'),
     );
     const state = await mintState(t);
-    const r = await t.post('/viewer/auth/session', { token: 'salah', state });
+    const r = await t.post('/viewer/auth/session', { token: 'wrong', state });
     expect(r.statusCode).toBe(401);
     expect(r.json().error.code).toBe('UNAUTHORIZED');
-    expect(JSON.stringify(r.body)).not.toContain('salah');
+    expect(JSON.stringify(r.body)).not.toContain('wrong');
     expect(existsSync(sessionPath(t))).toBe(false);
-    // Cloud dilepas setelah start: nonce dikonsumsi lalu EXPORT_FAILED.
+    // Cloud removed after start: the nonce is consumed, then EXPORT_FAILED.
     const state2 = await mintState(t);
     vi.stubEnv('LAKAR_CLOUD_URL', '');
     const off = await t.post('/viewer/auth/session', { token: 'apa', state: state2 });
@@ -568,7 +568,7 @@ describe('POST /viewer/auth/session', () => {
 });
 
 describe('POST /viewer/onboarding (pensiun — spec-auth-hardening)', () => {
-  it('no-op: tidak menulis penanda, tidak memancarkan event; balasan nilai efektif terkini; idempoten', async () => {
+  it('no-op: writes no marker, emits no event; replies with the current effective value; idempotent', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     const r = await t.post('/viewer/onboarding', { signin: 'skipped' });
@@ -576,13 +576,13 @@ describe('POST /viewer/onboarding (pensiun — spec-auth-hardening)', () => {
     expect(r.json().data).toEqual({ signin: 'pending' });
     expect(await t.daemon.onboarding.load()).toBeUndefined();
     expect(t.events.filter((e) => e.type === 'auth')).toEqual([]);
-    // Idempoten: POST kedua sukses dengan nilai efektif sama.
+    // Idempotent: the second POST succeeds with the same effective value.
     const again = await t.post('/viewer/onboarding', { signin: 'skipped' });
     expect(again.statusCode).toBe(200);
     expect(again.json().data.signin).toBe('pending');
   });
 
-  it('body strict: nilai lain/field ekstra → 400; Origin lintas situs → 403', async () => {
+  it('strict body: other value/extra field → 400; cross-site Origin → 403', async () => {
     const t = await setup();
     const bad = await t.post('/viewer/onboarding', { signin: 'completed' });
     expect(bad.statusCode).toBe(400);
@@ -597,7 +597,7 @@ describe('POST /viewer/onboarding (pensiun — spec-auth-hardening)', () => {
     expect(cross.statusCode).toBe(403);
   });
 
-  it('penanda completed tidak diturunkan: skip setelah sign-in → balasan tetap completed', async () => {
+  it('completed marker is not downgraded: skip after sign-in → reply stays completed', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     await t.daemon.onboarding.save('completed', 'google');
@@ -609,7 +609,7 @@ describe('POST /viewer/onboarding (pensiun — spec-auth-hardening)', () => {
 });
 
 describe('POST /viewer/auth/logout', () => {
-  it('session ada → DELETE /api/auth/session best-effort + file terhapus + event; tanpa session → 200 idempoten', async () => {
+  it('session present → DELETE /api/auth/session best-effort + file deleted + event; no session → 200, idempotent', async () => {
     const t = await setup();
     await t.daemon.cloudSession.save(SESSION);
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
@@ -626,7 +626,7 @@ describe('POST /viewer/auth/logout', () => {
     expect((calls[0]!.init!.headers as Record<string, string>).authorization).toBe('Bearer sess-token-1');
     expect(existsSync(sessionPath(t))).toBe(false);
     expect(t.events.filter((e) => e.type === 'auth')).toEqual([expect.objectContaining({ type: 'auth', auth: { signedIn: false } })]);
-    // Logout kedua (tanpa session) tetap 200; service down tidak menggagalkan.
+    // Second logout (no session) is still 200; a down service does not make it fail.
     vi.stubGlobal('fetch', async () => {
       throw new Error('ECONNREFUSED');
     });
@@ -636,12 +636,12 @@ describe('POST /viewer/auth/logout', () => {
 });
 
 describe('kredensial cloud (compat AD-4)', () => {
-  it('session diprioritaskan di atas LAKAR_CLOUD_KEY pada panggilan share', async () => {
+  it('session takes priority over LAKAR_CLOUD_KEY on share calls', async () => {
     const t = await setup();
     const slug = (await t.post('/viewer/docs', { name: 'My Landing' }).then((r: any) => r.json().data.slug)) as string;
     await t.daemon.cloudSession.save(SESSION);
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
-    vi.stubEnv('LAKAR_CLOUD_KEY', 'kunci-admin');
+    vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
     const calls: { url: string; init?: RequestInit }[] = [];
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       calls.push({ url, init });
@@ -650,19 +650,19 @@ describe('kredensial cloud (compat AD-4)', () => {
     const r = await t.post(`/viewer/docs/${slug}/share`, {});
     expect(r.statusCode, r.body).toBe(200);
     expect((calls[0]!.init!.headers as Record<string, string>).authorization).toBe('Bearer sess-token-1');
-    // Setelah logout → jatuh ke LAKAR_CLOUD_KEY (perilaku lama).
+    // After logout → falls back to LAKAR_CLOUD_KEY (old behaviour).
     await t.daemon.cloudSession.clear();
     const r2 = await t.post(`/viewer/docs/${slug}/share`, {});
     expect(r2.statusCode).toBe(200);
-    expect((calls[1]!.init!.headers as Record<string, string>).authorization).toBe('Bearer kunci-admin');
+    expect((calls[1]!.init!.headers as Record<string, string>).authorization).toBe('Bearer admin-key');
   });
 
-  it('session.json korup saat share → file dibersihkan dan panggilan jatuh ke LAKAR_CLOUD_KEY', async () => {
+  it('session.json corrupt during share → file cleaned up and the call falls back to LAKAR_CLOUD_KEY', async () => {
     const t = await setup();
     const slug = (await t.post('/viewer/docs', { name: 'My Landing' }).then((r: any) => r.json().data.slug)) as string;
-    await writeFile(sessionPath(t), '{ini bukan json', 'utf8');
+    await writeFile(sessionPath(t), '{this is not json', 'utf8');
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
-    vi.stubEnv('LAKAR_CLOUD_KEY', 'kunci-admin');
+    vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
     const calls: { url: string; init?: RequestInit }[] = [];
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       calls.push({ url, init });
@@ -671,44 +671,44 @@ describe('kredensial cloud (compat AD-4)', () => {
     const r = await t.post(`/viewer/docs/${slug}/share`, {});
     expect(r.statusCode, r.body).toBe(200);
     expect(existsSync(sessionPath(t))).toBe(false);
-    expect((calls[0]!.init!.headers as Record<string, string>).authorization).toBe('Bearer kunci-admin');
+    expect((calls[0]!.init!.headers as Record<string, string>).authorization).toBe('Bearer admin-key');
   });
 
-  it('share 401 dengan Bearer session → hint sign-in ulang + session.json dibersihkan; panggil berikut → env key', async () => {
+  it('share 401 with Bearer session → sign-in-again hint + session.json cleaned up; next call → env key', async () => {
     const t = await setup();
     const slug = (await t.post('/viewer/docs', { name: 'My Landing' }).then((r: any) => r.json().data.slug)) as string;
     await t.daemon.cloudSession.save(SESSION);
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
-    vi.stubEnv('LAKAR_CLOUD_KEY', 'kunci-admin');
+    vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
     const calls: { url: string; init?: RequestInit }[] = [];
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       calls.push({ url, init });
-      // Panggilan pertama (Bearer session) → 401; berikutnya (env key) → sukses.
-      return calls.length === 1 ? failJson(401, 'token tidak valid') : okJson({ token: 'tok_2', url: 'https://api.example/s/tok_2' });
+      // First call (Bearer session) → 401; later ones (env key) → success.
+      return calls.length === 1 ? failJson(401, 'invalid token') : okJson({ token: 'tok_2', url: 'https://api.example/s/tok_2' });
     });
     const r = await t.post(`/viewer/docs/${slug}/share`, {});
     expect(r.statusCode).toBe(500);
     expect(r.json().error.code).toBe('EXPORT_FAILED');
-    expect(r.json().error.hint).toContain('sign in ulang');
+    expect(r.json().error.hint).toContain('sign in again');
     expect((calls[0]!.init!.headers as Record<string, string>).authorization).toBe('Bearer sess-token-1');
-    // Session basi dibersihkan — panggilan berikutnya langsung pakai LAKAR_CLOUD_KEY.
+    // The stale session is cleaned up — the next call goes straight to LAKAR_CLOUD_KEY.
     expect(existsSync(sessionPath(t))).toBe(false);
-    // Event `auth` {reason:'expired'} dipancarkan (viewer: toast + chip expired — bukan gate).
+    // The `auth` {reason:'expired'} event is emitted (viewer: toast + expired chip — not the gate).
     expect(t.events.filter((e) => e.type === 'auth')).toEqual([expect.objectContaining({ type: 'auth', auth: { signedIn: false, reason: 'expired' } })]);
     const r2 = await t.post(`/viewer/docs/${slug}/share`, {});
     expect(r2.statusCode, r2.body).toBe(200);
-    expect((calls[1]!.init!.headers as Record<string, string>).authorization).toBe('Bearer kunci-admin');
+    expect((calls[1]!.init!.headers as Record<string, string>).authorization).toBe('Bearer admin-key');
   });
 
-  it('share 401 TANPA session (env key ditolak) → tidak ada event `auth` expired', async () => {
+  it('share 401 WITHOUT a session (env key rejected) → no `auth` expired event', async () => {
     const t = await setup();
     const slug = (await t.post('/viewer/docs', { name: 'My Landing' }).then((r: any) => r.json().data.slug)) as string;
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
-    vi.stubEnv('LAKAR_CLOUD_KEY', 'kunci-admin');
-    vi.stubGlobal('fetch', async () => failJson(401, 'kunci ditolak'));
+    vi.stubEnv('LAKAR_CLOUD_KEY', 'admin-key');
+    vi.stubGlobal('fetch', async () => failJson(401, 'key rejected'));
     const r = await t.post(`/viewer/docs/${slug}/share`, {});
     expect(r.statusCode).toBe(500);
-    // Session tak pernah ada → tidak ada session basi untuk dibersihkan → tanpa event expired.
+    // There never was a session → no stale session to clean up → no expired event.
     expect(t.events.filter((e) => e.type === 'auth' && e.auth.reason === 'expired')).toEqual([]);
   });
 });

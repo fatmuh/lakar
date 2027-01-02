@@ -1,21 +1,21 @@
-; Hook installer NSIS Lakar (tauri.conf.json -> bundle.windows.nsis.installerHooks; makro hook Tauri v2:
-; NSIS_HOOK_PREINSTALL / NSIS_HOOK_PREUNINSTALL, disisipkan di awal Section Install / Section Uninstall).
+; Lakar NSIS installer hooks (tauri.conf.json -> bundle.windows.nsis.installerHooks; Tauri v2 hook macros:
+; NSIS_HOOK_PREINSTALL / NSIS_HOOK_PREUNINSTALL, inserted at the start of Section Install / Section Uninstall).
 ;
-; Masalah: upgrade gagal dengan "Error opening file for writing: ...\lakar-node.exe" karena lakar-node.exe masih
-; berjalan (daemon lakard di tray atau yatim, dan server MCP stdio yang dijalankan harness agen dari config lama).
-; Template Tauri hanya menghentikan executable utama (CheckIfAppIsRunning lewat Restart Manager).
+; Problem: an upgrade fails with "Error opening file for writing: ...\lakar-node.exe" because lakar-node.exe is still
+; running (the lakard daemon in the tray or orphaned, and stdio MCP servers started by agent harnesses from an old config).
+; The Tauri template only stops the main executable (CheckIfAppIsRunning through Restart Manager).
 ;
-; Solusi: sebelum file disalin/dihapus, hentikan lakar.exe dan setiap lakar-node.exe yang ExecutablePath-nya
-; berada di dalam $INSTDIR (bukan proses Node lain, bukan salinan Lakar di direktori lain), lalu tunggu sampai
-; executable tidak terkunci (stop-lakar.ps1, batas 15 detik; sisa kunci diganti nama menjadi *.old).
-; Konfirmasi "Lakar is running" tetap satu kali: hook menanyakannya sendiri dengan teks template, sehingga
-; CheckIfAppIsRunning template sesudah hook tidak menemukan apa pun dan tidak bertanya lagi.
+; Solution: before files are copied/removed, stop lakar.exe and every lakar-node.exe whose ExecutablePath is
+; inside $INSTDIR (not other Node processes, not Lakar copies in other directories), then wait until the
+; executables are unlocked (stop-lakar.ps1, 15 second limit; anything still locked is renamed to *.old).
+; The "Lakar is running" confirmation still appears once: the hook asks it itself with the template text, so the
+; template's CheckIfAppIsRunning after the hook finds nothing and does not ask again.
 
-; __FILEDIR__ harus dibaca di tingkat atas (saat file ini di-include), bukan di dalam makro.
+; __FILEDIR__ must be read at the top level (when this file is included), not inside a macro.
 !define LAKAR_HOOKS_DIR "${__FILEDIR__}"
 
-; Hentikan proses Lakar di DIRS (dipisah '|'). Bertanya dulu bila aplikasi utama berjalan dan installer
-; interaktif; Cancel -> Abort (sama dengan perilaku template).
+; Stop Lakar processes in DIRS (separated by '|'). Asks first when the main app is running and the installer is
+; interactive; Cancel -> Abort (same behavior as the template).
 !macro LAKAR_STOP_PROCESSES DIRS
   Push $0
   Push $1
@@ -49,16 +49,16 @@
   !insertmacro LAKAR_STOP_PROCESSES "$INSTDIR"
 !macroend
 
-; Setelah semua file baru tertulis: bersihkan sisa *.old dari rename stop-lakar.ps1 di upgrade ini (lock sudah
-; dilepas proses yang dihentikan; retry ~20 dtk untuk pelepasan handle yang lambat). Dulu dibersihkan hanya pada
-; instalasi berikutnya — smoke test upgrade menganggap sisa *.old = gagal.
+; After all new files are written: clean up the *.old files left by the stop-lakar.ps1 rename in this upgrade (the lock
+; was released by the stopped processes; retries for ~20 s because handles can be released slowly). This used to happen
+; only on the next install, but the upgrade smoke test treats leftover *.old files as a failure.
 !macro NSIS_HOOK_POSTINSTALL
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$deadline=(Get-Date).AddSeconds(20); do { $left = Get-ChildItem -LiteralPath ''$INSTDIR'' -Filter ''*.old'' -File -ErrorAction SilentlyContinue; foreach ($f in $left) { try { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop } catch {} }; if ((Get-ChildItem -LiteralPath ''$INSTDIR'' -Filter ''*.old'' -File -ErrorAction SilentlyContinue).Count -eq 0) { break }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $deadline)"'
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
-  ; Uninstall juga berjalan sebagai langkah "uninstall before installing" saat upgrade: salinan Node MCP di
-  ; app-data (%LOCALAPPDATA%\<bundle id>\mcp) hanya dihentikan bila app-data memang akan dihapus.
+  ; Uninstall also runs as the "uninstall before installing" step during an upgrade: the MCP Node copy in
+  ; app-data (%LOCALAPPDATA%\<bundle id>\mcp) is stopped only when app-data is really going to be deleted.
   Push $2
   StrCpy $2 "$INSTDIR"
   ${If} $DeleteAppDataCheckboxState = 1

@@ -1,5 +1,5 @@
-// History Restore/Compare (aplikasi 3): snapshot per rev, GET revs/:rev, screenshot snapshot, Restore, dan
-// snapshot yang ikut operasi kelola file. Seluruh matriks I/O spec; RenderPort palsu.
+// History Restore/Compare (app 3): per-rev snapshots, GET revs/:rev, snapshot screenshot, Restore, and
+// snapshots that follow file management operations. The whole spec I/O matrix; fake RenderPort.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
@@ -44,7 +44,7 @@ async function setup(opts: { measureDelayMs?: number } = {}) {
     app.inject({ method: 'POST', url, ...(payload !== undefined ? { payload: payload as object } : {}), headers: session ? { 'x-lakar-session': session } : {} });
   const get = (url: string) => app.inject({ method: 'GET', url });
   const del = (url: string) => app.inject({ method: 'DELETE', url });
-  /** Dokumen baru `name` (rev 1, satu board) + sesi agen yang membukanya. */
+  /** New document `name` (rev 1, one board) + an agent session that opens it. */
   const createOpen = async (name: string) => {
     const c = await post('/viewer/docs', { name, board: { preset: 'mobile' } });
     expect(c.statusCode, c.body).toBe(200);
@@ -54,10 +54,10 @@ async function setup(opts: { measureDelayMs?: number } = {}) {
     return { slug, s };
   };
   let n = 0;
-  /** Satu execute yang menambah satu board; mengembalikan rev baru. */
+  /** One execute that adds one board; returns the new rev. */
   const addBoard = async (s: string) => {
     n++;
-    const r = await post('/execute', { code: `add(null,{type:'board',name:'Extra ${n}',x:${n * 500},y:0,width:390,height:844,screen:'mobile'})`, description: `tambah board ekstra nomor ${n}` }, s);
+    const r = await post('/execute', { code: `add(null,{type:'board',name:'Extra ${n}',x:${n * 500},y:0,width:390,height:844,screen:'mobile'})`, description: `add extra board number ${n}` }, s);
     expect(r.statusCode, r.body).toBe(200);
     return r.json().data.rev as number;
   };
@@ -69,8 +69,8 @@ async function setup(opts: { measureDelayMs?: number } = {}) {
   return { ...daemon, dataDir, docsDir, post, get, del, createOpen, addBoard, snapDir, snapFiles, boardCount, shots, events };
 }
 
-describe('snapshot saat commit', () => {
-  it('execute r5 sukses → r5.lakar.json ada berisi dokumen r5; respons execute tidak berubah', async () => {
+describe('snapshot on commit', () => {
+  it('successful execute r5 → r5.lakar.json exists with the r5 document; execute response unchanged', async () => {
     const t = await setup();
     try {
       const { slug, s } = await t.createOpen('Snap');
@@ -82,28 +82,28 @@ describe('snapshot saat commit', () => {
       const r2 = (await t.get(`/viewer/docs/${slug}/revs/2`)).json().data.doc as LakarDocument;
       expect(r2.rev).toBe(2);
       expect(t.boardCount(r2)).toBe(2);
-      // Respons execute: kunci lama saja (tidak ada field snapshot baru).
-      const ex = await t.post('/execute', { code: `add(null,{type:'board',name:'Z',x:9000,y:0,width:10,height:10,screen:'mobile'})`, description: 'tambah board kecil terakhir' }, s);
+      // Execute response: only the old keys (no new snapshot field).
+      const ex = await t.post('/execute', { code: `add(null,{type:'board',name:'Z',x:9000,y:0,width:10,height:10,screen:'mobile'})`, description: 'add the last small board' }, s);
       expect(Object.keys(ex.json().data).sort()).toEqual(['bounds', 'check', 'created', 'docId', 'rev', 'target', 'value']);
     } finally {
       await t.app.close();
     }
   });
 
-  it('snapshot gagal ditulis → dicatat di log, execute tetap ok dan dokumen tersimpan', async () => {
+  it('snapshot write failure → logged, execute still ok and document saved', async () => {
     const t = await setup();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const { slug, s } = await t.createOpen('Broken Snap');
-      // Folder snapshot diganti file biasa: mkdir/tulis snapshot gagal.
+      // Snapshot folder replaced by a plain file: mkdir/write of the snapshot fails.
       await rm(t.snapDir(slug), { recursive: true, force: true });
-      await writeFile(t.snapDir(slug), 'bukan folder');
+      await writeFile(t.snapDir(slug), 'not a folder');
       const rev = await t.addBoard(s);
       expect(rev).toBe(2);
-      expect(warn.mock.calls.some((c) => String(c[0]).includes(`snapshot ${slug} r2 gagal ditulis`))).toBe(true);
+      expect(warn.mock.calls.some((c) => String(c[0]).includes(`failed to write snapshot ${slug} r2`))).toBe(true);
       const doc = (await t.get(`/viewer/docs/${slug}`)).json().data.doc as LakarDocument;
       expect(doc.rev).toBe(2);
-      // History tetap terbaca; tanpa snapshot.
+      // History stays readable; without snapshot.
       const h = (await t.get(`/viewer/docs/${slug}/history`)).json().data.entries;
       expect(h[0]).toMatchObject({ rev: 2 });
       expect(h[0].snapshot).toBeUndefined();
@@ -113,7 +113,7 @@ describe('snapshot saat commit', () => {
     }
   });
 
-  it(`retensi: ${SNAPSHOT_KEEP + 1} commit → r1 terhapus, r2..r${SNAPSHOT_KEEP + 1} ada`, async () => {
+  it(`retention: ${SNAPSHOT_KEEP + 1} commits → r1 deleted, r2..r${SNAPSHOT_KEEP + 1} exist`, async () => {
     const dataDir = await mkdtemp(join(root, 'keep-'));
     const store = new DocStore(dataDir);
     let doc = createDocument();
@@ -129,8 +129,8 @@ describe('snapshot saat commit', () => {
   }, 120_000);
 });
 
-describe('GET /viewer/docs/:slug/revs/:rev dan history.snapshot', () => {
-  it('history menandai entri bersnapshot; rev tanpa snapshot → 404 dengan hint; rev/slug tidak valid → 400; dokumen tidak ada → 404', async () => {
+describe('GET /viewer/docs/:slug/revs/:rev and history.snapshot', () => {
+  it('history marks entries with snapshots; rev without snapshot → 404 with hint; invalid rev/slug → 400; missing document → 404', async () => {
     const t = await setup();
     try {
       const { slug, s } = await t.createOpen('Revs');
@@ -145,7 +145,7 @@ describe('GET /viewer/docs/:slug/revs/:rev dan history.snapshot', () => {
       ]);
       const miss = await t.get(`/viewer/docs/${slug}/revs/2`);
       expect(miss.statusCode).toBe(404);
-      expect(miss.json().error).toMatchObject({ code: 'NOT_FOUND', hint: 'versi ini dibuat sebelum snapshot tersedia' });
+      expect(miss.json().error).toMatchObject({ code: 'NOT_FOUND', hint: 'this version was made before snapshots existed' });
       expect((await t.get(`/viewer/docs/${slug}/revs/99`)).statusCode).toBe(404);
       expect((await t.get(`/viewer/docs/${slug}/revs/abc`)).json().error.code).toBe('SCHEMA_INVALID');
       expect((await t.get(`/viewer/docs/${slug}/revs/-1`)).json().error.code).toBe('SCHEMA_INVALID');
@@ -156,14 +156,14 @@ describe('GET /viewer/docs/:slug/revs/:rev dan history.snapshot', () => {
     }
   });
 
-  it('rev terkini tanpa snapshot tetap terbaca dari dokumen kini; snapshot milik dokumen lain (id beda) diabaikan', async () => {
+  it('current rev without snapshot is still read from the current document; a snapshot of another document (other id) is ignored', async () => {
     const t = await setup();
     try {
       const { slug, s } = await t.createOpen('Current');
       await t.addBoard(s);
       await rm(t.snapDir(slug), { recursive: true });
       expect((await t.get(`/viewer/docs/${slug}/revs/2`)).json().data.doc.rev).toBe(2);
-      // Snapshot asing (id lain) di rev 1.
+      // Foreign snapshot (other id) at rev 1.
       const foreign = { ...createDocument(), rev: 1 };
       await mkdir(t.snapDir(slug), { recursive: true });
       await writeFile(join(t.snapDir(slug), 'r1.lakar.json'), JSON.stringify(foreign));
@@ -173,7 +173,7 @@ describe('GET /viewer/docs/:slug/revs/:rev dan history.snapshot', () => {
     }
   });
 
-  it('POST revs/:rev/screenshot → PNG base64 berbentuk /screenshot, dirender dari snapshot tanpa mengubah dokumen', async () => {
+  it('POST revs/:rev/screenshot → base64 PNG shaped like /screenshot, rendered from the snapshot without changing the document', async () => {
     const t = await setup();
     try {
       const { slug, s } = await t.createOpen('Shot');
@@ -195,7 +195,7 @@ describe('GET /viewer/docs/:slug/revs/:rev dan history.snapshot', () => {
 });
 
 describe('GET /viewer/docs/:slug/screenshot?rev=&board= (spec-design-batch item 3)', () => {
-  it('rev + board → PNG mentah dari snapshot; tanpa rev = dokumen kini; tanpa board = board pertama', async () => {
+  it('rev + board → raw PNG from the snapshot; no rev = current document; no board = first board', async () => {
     const t = await setup();
     try {
       const { slug, s } = await t.createOpen('Get Shot');
@@ -211,14 +211,14 @@ describe('GET /viewer/docs/:slug/screenshot?rev=&board= (spec-design-batch item 
       expect(r.headers['x-lakar-board']).toBe(first);
       expect(r.headers['x-lakar-rev']).toBe('1');
       expect(r.rawPayload.equals(PNG_1x1)).toBe(true);
-      // Snapshot r1 punya 1 board; dokumen tetap r2.
+      // Snapshot r1 has 1 board; the document stays r2.
       expect(t.shots).toEqual([{ boardId: first, boards: 1 }]);
       const now = await t.get(`/viewer/docs/${slug}/screenshot?board=${extra}`);
       expect(now.statusCode, now.body).toBe(200);
       expect(now.headers['x-lakar-rev']).toBe('2');
       const def = await t.get(`/viewer/docs/${slug}/screenshot?rev=2`);
       expect(def.headers['x-lakar-board']).toBe(first);
-      // Board yang belum ada di r1 → NOT_FOUND (kode lama), bukan E_NO_SNAPSHOT.
+      // A board that is not in r1 yet → NOT_FOUND (old code), not E_NO_SNAPSHOT.
       const missingBoard = await t.get(`/viewer/docs/${slug}/screenshot?rev=1&board=${extra}`);
       expect(missingBoard.statusCode).toBe(404);
       expect(missingBoard.json().error.code).toBe('NOT_FOUND');
@@ -227,7 +227,7 @@ describe('GET /viewer/docs/:slug/screenshot?rev=&board= (spec-design-batch item 
     }
   });
 
-  it('revisi tanpa snapshot → 404 E_NO_SNAPSHOT; dokumen tak ada → NOT_FOUND; rev salah → SCHEMA_INVALID', async () => {
+  it('revision without snapshot → 404 E_NO_SNAPSHOT; missing document → NOT_FOUND; wrong rev → SCHEMA_INVALID', async () => {
     const t = await setup();
     try {
       const { slug, s } = await t.createOpen('No Snap');
@@ -243,7 +243,7 @@ describe('GET /viewer/docs/:slug/screenshot?rev=&board= (spec-design-batch item 
       expect(gone.statusCode).toBe(404);
       expect(gone.json().error.code).toBe('NOT_FOUND');
       expect((await t.get(`/viewer/docs/${slug}/screenshot?rev=abc`)).json().error.code).toBe('SCHEMA_INVALID');
-      // Route lama tidak berubah: snapshot hilang tetap NOT_FOUND.
+      // Old route unchanged: a lost snapshot is still NOT_FOUND.
       expect((await t.get(`/viewer/docs/${slug}/revs/1`)).json().error.code).toBe('NOT_FOUND');
     } finally {
       await t.app.close();
@@ -252,7 +252,7 @@ describe('GET /viewer/docs/:slug/screenshot?rev=&board= (spec-design-batch item 
 });
 
 describe('POST /viewer/docs/:slug/restore', () => {
-  it('{rev:3}, latest r7 → r8 = isi r3; history "Restored r3" atas nama viewer; event activity running → done; agen melihat r8', async () => {
+  it('{rev:3}, latest r7 → r8 = r3 contents; history "Restored r3" as the viewer; activity event running → done; the agent sees r8', async () => {
     const t = await setup();
     try {
       const { slug, s } = await t.createOpen('Restore Me');
@@ -275,7 +275,7 @@ describe('POST /viewer/docs/:slug/restore', () => {
         ['restore', 'done'],
       ]);
       expect(calls[1]).toMatchObject({ slug, rev: 8, description: 'Restored r3', client: 'lakar-viewer' });
-      // Agen melanjutkan dari isi yang dipulihkan.
+      // The agent continues from the restored content.
       expect(await t.addBoard(s)).toBe(9);
       const after = (await t.get(`/viewer/docs/${slug}`)).json().data.doc as LakarDocument;
       expect(t.boardCount(after)).toBe(t.boardCount(r3) + 1);
@@ -284,7 +284,7 @@ describe('POST /viewer/docs/:slug/restore', () => {
     }
   });
 
-  it('rev tanpa snapshot → 404, tidak ada commit; event error; body/slug salah → 400; dokumen tidak ada → 404', async () => {
+  it('rev without snapshot → 404, no commit; error event; wrong body/slug → 400; missing document → 404', async () => {
     const t = await setup();
     try {
       const { slug, s } = await t.createOpen('No Snap');
@@ -294,7 +294,7 @@ describe('POST /viewer/docs/:slug/restore', () => {
       t.events.length = 0;
       const r = await t.post(`/viewer/docs/${slug}/restore`, { rev: 2 });
       expect(r.statusCode).toBe(404);
-      expect(r.json().error).toMatchObject({ code: 'NOT_FOUND', hint: 'versi ini dibuat sebelum snapshot tersedia' });
+      expect(r.json().error).toMatchObject({ code: 'NOT_FOUND', hint: 'this version was made before snapshots existed' });
       expect((await t.get(`/viewer/docs/${slug}`)).json().data.doc.rev).toBe(3);
       expect(t.events.map((e) => (e.type === 'call' ? e.call.status : e.type))).toEqual(['running', 'error']);
       expect((await t.post(`/viewer/docs/${slug}/restore`, { rev: -1 })).json().error.code).toBe('SCHEMA_INVALID');
@@ -306,7 +306,7 @@ describe('POST /viewer/docs/:slug/restore', () => {
     }
   });
 
-  it('baseRev usang → 409 CONFLICT tanpa commit; rev terkini → 409; baseRev cocok → sukses', async () => {
+  it('stale baseRev → 409 CONFLICT without commit; current rev → 409; matching baseRev → success', async () => {
     const t = await setup();
     try {
       const { slug, s } = await t.createOpen('Stale');
@@ -315,7 +315,7 @@ describe('POST /viewer/docs/:slug/restore', () => {
       const stale = await t.post(`/viewer/docs/${slug}/restore`, { rev: 1, baseRev: 2 });
       expect(stale.statusCode).toBe(409);
       expect(stale.json().error.code).toBe('CONFLICT');
-      expect(stale.json().error.hint).toMatch(/lebih baru/);
+      expect(stale.json().error.hint).toMatch(/newer changes/);
       const current = await t.post(`/viewer/docs/${slug}/restore`, { rev: 3 });
       expect(current.statusCode).toBe(409);
       expect(current.json().error.code).toBe('CONFLICT');
@@ -328,12 +328,12 @@ describe('POST /viewer/docs/:slug/restore', () => {
     }
   });
 
-  it('restore saat execute agen berjalan → diserialkan oleh kunci dokumen (rev berurutan, tidak ada yang hilang)', async () => {
+  it('restore while an agent execute runs → serialised by the document lock (sequential revs, nothing lost)', async () => {
     const t = await setup({ measureDelayMs: 150 });
     try {
       const { slug, s } = await t.createOpen('Busy');
       await t.addBoard(s); // r2
-      const exec = t.post('/execute', { code: `add(null,{type:'board',name:'Late',x:9000,y:0,width:10,height:10,screen:'mobile'})`, description: 'tambah board lambat sekali' }, s);
+      const exec = t.post('/execute', { code: `add(null,{type:'board',name:'Late',x:9000,y:0,width:10,height:10,screen:'mobile'})`, description: 'add a very slow board' }, s);
       await new Promise((r) => setTimeout(r, 30));
       const restore = t.post(`/viewer/docs/${slug}/restore`, { rev: 1 });
       const [e, r] = await Promise.all([exec, restore]);
@@ -350,7 +350,7 @@ describe('POST /viewer/docs/:slug/restore', () => {
     }
   });
 
-  it('dokumen yang belum dibuka siapa pun (tidak di memori) tetap bisa dipulihkan', async () => {
+  it('a document nobody has opened (not in memory) can still be restored', async () => {
     const t = await setup();
     try {
       const { slug, s } = await t.createOpen('Cold');
@@ -370,8 +370,8 @@ describe('POST /viewer/docs/:slug/restore', () => {
   });
 });
 
-describe('snapshot ikut kelola file', () => {
-  it('rename memindahkan folder; duplicate tidak menyalin; archive/unarchive memindahkan ke archive/.snapshots; delete menghapus', async () => {
+describe('snapshots follow file management', () => {
+  it('rename moves the folder; duplicate does not copy; archive/unarchive move to archive/.snapshots; delete removes', async () => {
     const t = await setup();
     try {
       const { slug, s } = await t.createOpen('Movable');
@@ -385,7 +385,7 @@ describe('snapshot ikut kelola file', () => {
       expect((await t.get('/viewer/docs/moved/revs/1')).statusCode).toBe(200);
 
       const dup = (await t.post('/viewer/docs/moved/duplicate')).json().data.slug as string;
-      // Salinan hanya punya snapshot rev 0 miliknya sendiri, bukan salinan riwayat sumber.
+      // The copy only has its own rev 0 snapshot, not a copy of the source history.
       expect(await t.snapFiles(dup)).toEqual(['r0.lakar.json']);
       expect((await t.get(`/viewer/docs/${dup}/revs/1`)).statusCode).toBe(404);
 
@@ -400,13 +400,13 @@ describe('snapshot ikut kelola file', () => {
       expect((await t.del('/viewer/docs/moved')).statusCode).toBe(200);
       expect(existsSync(t.snapDir('moved'))).toBe(false);
 
-      // Hapus dari arsip juga menghapus snapshot arsip.
+      // Delete from the archive also removes the archive snapshots.
       expect((await t.post(`/viewer/docs/${dup}/archive`)).statusCode).toBe(200);
       expect(await t.snapFiles(dup, true)).toEqual(['r0.lakar.json']);
       expect((await t.del(`/viewer/docs/${dup}?archived=true`)).statusCode).toBe(200);
       expect(existsSync(t.snapDir(dup, true))).toBe(false);
 
-      // Slug dipakai ulang: snapshot lama tidak bocor ke dokumen baru.
+      // Slug reused: old snapshots do not leak into the new document.
       const again = (await t.post('/viewer/docs', { name: 'Moved' })).json().data.slug as string;
       expect(again).toBe('moved');
       expect(await t.snapFiles('moved')).toEqual(['r1.lakar.json']);

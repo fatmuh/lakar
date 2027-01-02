@@ -1,16 +1,16 @@
-// Account chip di sidebar Dashboard (spec-first-run-signin task E) — mengganti blok `.profile`
-// statis ("L" + Lakar). Empat state: signed-in (avatar inisial + nama/email, klik → Connections),
-// signed-out+configured (blok lama + tombol Sign in), session expired (avatar terakhir + titik
-// warning + sub "Session expired"), dan cloud off/status gagal/daemon lama (blok lama persis).
-// Status dari `api.authStatus()` + SSE `auth`; state expired hidup di `sessionExpired` (memori
-// modul — sampai reload atau sign-in baru).
+// Account chip in the Dashboard sidebar (spec-first-run-signin task E) — replaces the static `.profile`
+// block ("L" + Lakar). Four states: signed-in (initial avatar + name/email, click → Connections),
+// signed-out+configured (old block + Sign in button), session expired (last avatar + warning
+// dot + "Session expired" sub line), and cloud off/status failed/old daemon (exactly the old block).
+// Status from `api.authStatus()` + SSE `auth`; the expired state lives in `sessionExpired` (module
+// memory — until reload or a new sign-in).
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { activityHub } from './activity';
 import { api, type AuthStatus } from './api';
 import { initialsOf, sessionExpired } from './cloudAuth';
 import { CONNECTIONS_HASH } from './files';
 
-/** Blok identitas lama — fallback untuk cloud off / status gagal / daemon tanpa field cloud. */
+/** Old identity block — fallback for cloud off / status failed / daemon without cloud fields. */
 const fallback = (
   <>
     <span className="avatar">L</span>

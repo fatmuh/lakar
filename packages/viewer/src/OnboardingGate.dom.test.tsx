@@ -1,8 +1,8 @@
-// Gate sign-in first-run (spec-first-run-signin task D): S1 provider/email, S2 menunggu OAuth,
-// S3 magic link terkirim + cooldown resend, S4 cloud tak menjawab (Try again), S5 sukses dari
-// SSE `auth` (jendela mana pun), E9 penanda onboarding jendela lain menutup gate ini, Esc tidak
-// menutup. Sign-in wajib: tidak ada jalur skip/offline — form email memvalidasi on-submit dan
-// error menggantikan baris hint.
+// First-run sign-in gate (spec-first-run-signin task D): S1 provider/email, S2 waiting for OAuth,
+// S3 magic link sent + resend cooldown, S4 cloud not answering (Try again), S5 success from
+// the `auth` SSE (any window), E9 another window's onboarding marker closes this gate, Esc does not
+// close. Sign-in is mandatory: no skip/offline path — the email form validates on submit and
+// the error replaces the hint line.
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthStatus, CloudUser } from './api';
@@ -24,7 +24,7 @@ function renderGate(status: Partial<AuthStatus> = {}) {
 const title = () => document.querySelector('#onboarding-title')?.textContent;
 
 describe('OnboardingGate — S1 `out`', () => {
-  it('menampilkan judul, benefit, tiga metode (Google/GitHub/email), dan tanpa jalur skip/offline', () => {
+  it('shows title, benefits, three methods (Google/GitHub/email), and no skip/offline path', () => {
     renderGate();
     expect(title()).toBe('Welcome to Lakar');
     expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeInTheDocument();
@@ -38,14 +38,14 @@ describe('OnboardingGate — S1 `out`', () => {
     expect(screen.queryByRole('button', { name: 'Continue offline' })).not.toBeInTheDocument();
   });
 
-  it('provider yang tidak diiklankan tidak dirender; hanya email → tanpa divider "or"', () => {
+  it('unadvertised providers are not rendered; email only → no "or" divider', () => {
     renderGate({ providers: ['email'] });
     expect(screen.queryByRole('button', { name: 'Continue with Google' })).not.toBeInTheDocument();
     expect(screen.queryByText('or')).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText('you@example.com')).toBeInTheDocument();
   });
 
-  it('Esc tidak menutup gate (sign-in wajib)', async () => {
+  it('Esc does not close the gate (sign-in mandatory)', async () => {
     const { user, onDone } = renderGate();
     await user.keyboard('{Escape}');
     expect(onDone).not.toHaveBeenCalled();
@@ -53,8 +53,8 @@ describe('OnboardingGate — S1 `out`', () => {
   });
 });
 
-describe('OnboardingGate — event lintas jendela', () => {
-  it('event auth dari jendela lain membawa onboarding (E9) → gate menutup tanpa S5', async () => {
+describe('OnboardingGate — cross-window events', () => {
+  it('auth event from another window carries onboarding (E9) → the gate closes without S5', async () => {
     const { onDone } = renderGate();
     stream.event('auth', { auth: { signedIn: false, onboarding: 'completed' } });
     await waitFor(() => expect(onDone).toHaveBeenCalledWith('signedIn'));
@@ -63,7 +63,7 @@ describe('OnboardingGate — event lintas jendela', () => {
 });
 
 describe('OnboardingGate — S2 `waiting` (OAuth)', () => {
-  it('klik Google → auth/start → buka URL → S2; Cancel kembali ke S1; SSE signedIn → S5', async () => {
+  it('click Google → auth/start → open URL → S2; Cancel returns to S1; SSE signedIn → S5', async () => {
     const d = dom().daemon;
     d.on('POST', '/viewer/auth/start', (req) => ((req.body as { provider: string }).provider === 'email' ? { sent: true } : { url: 'https://api.lakar.dev/api/auth/google?nonce=n1' }));
     const { user, onDone } = renderGate();
@@ -77,7 +77,7 @@ describe('OnboardingGate — S2 `waiting` (OAuth)', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(title()).toBe('Welcome to Lakar');
 
-    // Callback tetap datang sesudah Cancel → S5 (E14).
+    // The callback still arrives after Cancel → S5 (E14).
     stream.event('auth', { auth: { signedIn: true, user: USER } });
     await waitFor(() => expect(title()).toBe('You’re signed in'));
     const account = document.querySelector('.onboarding-account');
@@ -88,7 +88,7 @@ describe('OnboardingGate — S2 `waiting` (OAuth)', () => {
     expect(onDone).toHaveBeenCalledWith('signedIn');
   });
 
-  it('S5 tanpa klik → auto onDone signedIn sesudah jeda singkat', async () => {
+  it('S5 without a click → auto onDone signedIn after a short delay', async () => {
     const { onDone } = renderGate();
     stream.event('auth', { auth: { signedIn: true, user: USER } });
     await waitFor(() => expect(title()).toBe('You’re signed in'));
@@ -97,7 +97,7 @@ describe('OnboardingGate — S2 `waiting` (OAuth)', () => {
 });
 
 describe('OnboardingGate — S3 `sent` (magic link)', () => {
-  it('submit email → auth/start → S3; resend terkunci 30 dtk; "Use a different email" → S1', async () => {
+  it('submit email → auth/start → S3; resend locked for 30 s; "Use a different email" → S1', async () => {
     const bodies: unknown[] = [];
     dom().daemon.on('POST', '/viewer/auth/start', (req) => {
       bodies.push(req.body);
@@ -119,19 +119,19 @@ describe('OnboardingGate — S3 `sent` (magic link)', () => {
     expect(title()).toBe('Welcome to Lakar');
   });
 
-  it('alamat tidak valid → error menggantikan hint, tanpa POST', async () => {
+  it('invalid address → the error replaces the hint, no POST', async () => {
     const d = dom().daemon;
     const { user } = renderGate();
-    await user.type(screen.getByPlaceholderText('you@example.com'), 'bukan-email');
+    await user.type(screen.getByPlaceholderText('you@example.com'), 'not-an-email');
     await user.click(screen.getByRole('button', { name: 'Send code' }));
     expect(screen.getByRole('alert').textContent).toBe('Enter a valid email address.');
     expect(d.find('POST', '/viewer/auth/start')).toHaveLength(0);
     expect(title()).toBe('Welcome to Lakar');
   });
 
-  it('rate limit 429 (E6) → err.ratelimit menggantikan hint, tetap di S1', async () => {
+  it('rate limit 429 (E6) → err.ratelimit replaces the hint, stays on S1', async () => {
     dom().daemon.on('POST', '/viewer/auth/start', () => {
-      throw fail('EXPORT_FAILED', 500, 'service auth membatasi magic link (HTTP 429): slow down');
+      throw fail('EXPORT_FAILED', 500, 'auth service is rate limiting magic links (HTTP 429): slow down');
     });
     const { user } = renderGate();
     await user.type(screen.getByPlaceholderText('you@example.com'), 'ana@studio.id');
@@ -155,7 +155,7 @@ describe('OnboardingGate — OTP 6 digit', () => {
     await waitFor(() => expect(title()).toBe('Enter your code'));
   };
 
-  it('Send code → method otp → layar kode; digit ke-6 auto-submit verify; SSE auth → success', async () => {
+  it('Send code → method otp → code screen; the 6th digit auto-submits verify; SSE auth → success', async () => {
     dom().daemon.on('POST', '/viewer/auth/start', () => ({ sent: true }));
     dom().daemon.on('POST', '/viewer/auth/otp/verify', () => ({ signedIn: true, user: USER }));
     const { user } = renderGate();
@@ -175,7 +175,7 @@ describe('OnboardingGate — OTP 6 digit', () => {
     await waitFor(() => expect(title()).toBe('You’re signed in'));
   });
 
-  it('paste membersihkan non-digit dan mengambil 6 digit pertama lalu auto-submit', async () => {
+  it('paste strips non-digits and takes the first 6 digits then auto-submits', async () => {
     dom().daemon.on('POST', '/viewer/auth/start', () => ({ sent: true }));
     dom().daemon.on('POST', '/viewer/auth/otp/verify', () => ({ signedIn: true, user: USER }));
     const { user } = renderGate();
@@ -185,7 +185,7 @@ describe('OnboardingGate — OTP 6 digit', () => {
     await waitFor(() => expect(dom().daemon.find('POST', '/viewer/auth/otp/verify')[0]?.body).toEqual({ email: 'ana@studio.id', code: '482913' }));
   });
 
-  it('wrong-code → semua kotak danger, digit tetap + terseleksi, copy membawa tries left; mengetik membersihkan error', async () => {
+  it('wrong-code → all boxes danger, digits stay + selected, copy carries tries left; typing clears the error', async () => {
     dom().daemon.on('POST', '/viewer/auth/start', () => ({ sent: true }));
     dom().daemon.on('POST', '/viewer/auth/otp/verify', () => {
       return otpError('OTP_INVALID', 401, { triesLeft: 4 });
@@ -203,7 +203,7 @@ describe('OnboardingGate — OTP 6 digit', () => {
     expect(document.querySelector('.otp-input')!.className).not.toContain('error');
   });
 
-  it('Use the link instead / Enter a code instead berpindah layar tanpa mengirim ulang email', async () => {
+  it('Use the link instead / Enter a code instead switch screens without resending the email', async () => {
     dom().daemon.on('POST', '/viewer/auth/start', () => ({ sent: true }));
     const { user } = renderGate();
     await startOtp(user);
@@ -214,7 +214,7 @@ describe('OnboardingGate — OTP 6 digit', () => {
     expect(dom().daemon.find('POST', '/viewer/auth/start')).toHaveLength(1);
   });
 
-  it('OTP_LOCKED → kotak dikosongkan+dinonaktifkan, link switch hilang, aksi utama Email me a new code', async () => {
+  it('OTP_LOCKED → boxes cleared+disabled, switch link gone, primary action Email me a new code', async () => {
     dom().daemon.on('POST', '/viewer/auth/start', () => ({ sent: true }));
     dom().daemon.on('POST', '/viewer/auth/otp/verify', () => {
       return otpError('OTP_LOCKED', 401, { triesLeft: 0 });
@@ -230,7 +230,7 @@ describe('OnboardingGate — OTP 6 digit', () => {
 });
 
 describe('OnboardingGate — S4 `unreachable` / S4b `no-methods`', () => {
-  it('providers hilang → pesan koneksi + Try again (onRetry); tanpa jalan keluar lain', async () => {
+  it('providers missing → connection message + Try again (onRetry); no other way out', async () => {
     const { user, onDone, onRetry } = renderGate({ providers: undefined });
     expect(title()).toBe('Welcome to Lakar');
     expect(screen.getByRole('note').textContent).toContain('Can’t reach the sign-in service');
@@ -242,7 +242,7 @@ describe('OnboardingGate — S4 `unreachable` / S4b `no-methods`', () => {
     expect(dom().daemon.find('POST', '/viewer/onboarding')).toHaveLength(0);
   });
 
-  it('providers [] → no-methods: tanpa tombol provider, Try again tetap tersedia', async () => {
+  it('providers [] → no-methods: no provider buttons, Try again still available', async () => {
     const { user, onDone, onRetry } = renderGate({ providers: [] });
     expect(document.body.textContent).toContain('No sign-in methods are available on this service yet.');
     expect(screen.queryByRole('button', { name: 'Continue with Google' })).not.toBeInTheDocument();

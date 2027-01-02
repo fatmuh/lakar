@@ -1,8 +1,8 @@
-// Pohon widget Flutter dari dokumen ter-ekspansi (spec-flutter-codegen story 1). Pemetaan model → widget mengikuti
-// semantik CSS yang sama dengan render (`@lakar/render` css.ts): sizing fill/hug/fixed, align default stretch, anak
-// absolute relatif kotak frame (di luar padding), fill[0] lapisan paling bawah, stroke inside/center/outside, σ blur
-// = blur/2. Nilai turunan yang tidak bergantung CSS dipakai ulang dari render (effectiveSizing, textWrapMode,
-// frameLayout, hugBoardChild, ellipseShape, iconSvgSpec, vectorToSvg). Murni.
+// Flutter widget tree from the expanded document (spec-flutter-codegen story 1). The model → widget mapping follows
+// the same CSS semantics as render (`@lakar/render` css.ts): fill/hug/fixed sizing, default align stretch, absolute
+// children relative to the frame box (outside padding), fill[0] bottom layer, stroke inside/center/outside, σ blur
+// = blur/2. Derived values that do not depend on CSS are reused from render (effectiveSizing, textWrapMode,
+// frameLayout, hugBoardChild, ellipseShape, iconSvgSpec, vectorToSvg). Pure.
 import {
   BOARD_DEFAULT_BACKGROUND,
   DEFAULT_FONT,
@@ -32,46 +32,46 @@ import {
   type TokenDef,
 } from '@lakar/schema';
 import type { CodegenWarning } from '../tree.js';
-import { call, colorLit, list, num, orElse, print, str, type DExpr, type DList } from './dart.js';
+import { call, colorLit, flat, list, num, orElse, print, str, type DExpr, type DList } from './dart.js';
 import { baselineShift } from './baseline.js';
 import type { SupportSection } from './support.js';
 import { tokenLiteral, tokenValueIn, type TokenField } from './tokens.js';
 
-/** Peringatan target Flutter (`CodegenWarning` dengan kode `flutter-*` tambahan). */
+/** Flutter target warning (`CodegenWarning` with an extra `flutter-*` code). */
 export type FlutterWarning = CodegenWarning;
 
 export type FlutterCtx = {
   doc: LakarDocument;
   fields: Map<string, TokenField>;
-  /** true = ref token → `t.<field>`; false = literal nilai mode board (tanpa lakar_tokens.dart). */
+  /** true = token ref → `t.<field>`; false = literal value of the board mode (without lakar_tokens.dart). */
   tokens: boolean;
-  /** Mode token board yang sedang diekspor (untuk literal saat `tokens:false`). */
+  /** Token mode of the board being exported (for literals when `tokens:false`). */
   mode: string;
   assetBase: string;
   glyphs: Map<string, IconGlyph>;
   requested: Map<string, { lib: string; icon: string }>;
-  /** Node ter-resolve (token → nilai mode board) per id, untuk SVG (path/ikon/busur). */
+  /** Resolved nodes (token → board mode value) by id, for SVG (path/icon/arc). */
   resolved: Map<string, ResolvedChildNode>;
   warnings: FlutterWarning[];
   used: { tokens: boolean; svg: boolean; support: Set<SupportSection>; ui: boolean };
-  /** Pembangun komponen (story 2b): instance → pemakaian widget; undefined = semua instance di-inline. */
+  /** Component builder (story 2b): instance → widget use; undefined = all instances are inlined. */
   components?: { usage(ctx: FlutterCtx, n: ExpandedChildNode, parent: ParentCtx): DExpr | undefined } | undefined;
-  /** Frame slot (id ter-ekspansi) yang sedang dibangun: isi anaknya diganti parameter atau placeholder. */
+  /** Slot frame (expanded id) being built: its children are replaced by a parameter or placeholder. */
   slots?: Map<string, SlotHook> | undefined;
-  /** Komponen yang dipakai berkas yang sedang ditulis (untuk impor). */
+  /** Components used by the file being written (for imports). */
   deps: Set<string>;
-  /** Face font yang dipakai teks (semua mode token) beserta karakternya, per `family|weight|style`. */
+  /** Font faces used by text (all token modes) with their characters, per `family|weight|style`. */
   fonts: Map<string, FlutterFontUse>;
-  /** Id aset gambar yang dirujuk `AssetImage`. */
+  /** Ids of image assets referenced by `AssetImage`. */
   assets: Set<string>;
 };
 
-/** Satu face font yang dipakai ekspor: daemon membundel berkasnya dan memeriksa cakupan glyph `chars`. */
+/** One font face used by the export: the daemon bundles its file and checks glyph coverage of `chars`. */
 export type FlutterFontUse = { family: string; weight: number; style: 'normal' | 'italic'; chars: Set<string> };
 
 /**
- * Slot komponen: `param` menulis `nama ?? <anak default>`; `placeholder` menulis penanda (perbandingan pohon komponen
- * dengan pemakaian) dan mencatat daftar anak aslinya di `list`/`printed`.
+ * Component slot: `param` writes `name ?? <default children>`; `placeholder` writes a marker (comparing the component tree
+ * with a use) and records the original child list in `list`/`printed`.
  */
 export type SlotHook = { name: string; mode: 'param' | 'placeholder'; list?: DList | undefined; printed?: string | undefined };
 
@@ -93,7 +93,7 @@ const warn = (ctx: FlutterCtx, code: FlutterWarning['code'], nodeId: string, mes
 };
 
 // ---------------------------------------------------------------------------
-// Nilai (literal atau ref token)
+// Values (literal or token ref)
 // ---------------------------------------------------------------------------
 
 function tokenExpr(ctx: FlutterCtx, ref: { $token: string }): string | undefined {
@@ -107,7 +107,7 @@ function tokenExpr(ctx: FlutterCtx, ref: { $token: string }): string | undefined
   return def ? tokenLiteral(def.type, tokenValueIn(def, ctx.mode)) : undefined;
 }
 
-/** Panjang px (double). */
+/** Length in px (double). */
 export function len(ctx: FlutterCtx, v: unknown): string | undefined {
   if (isNum(v)) return num(v);
   if (isTokenRef(v)) return tokenExpr(ctx, v);
@@ -119,10 +119,11 @@ export function color(ctx: FlutterCtx, v: unknown): string | undefined {
   return colorLit(v);
 }
 
-const weight = (ctx: FlutterCtx, v: unknown): string | undefined => (isNum(v) ? `FontWeight.w${v}` : isTokenRef(v) ? tokenExpr(ctx, v) : undefined);
+/** Flutter only names the hundreds; the exact weight of a variable font goes to `fontVariations` (`fontAxes`). */
+const weight = (ctx: FlutterCtx, v: unknown): string | undefined => (isNum(v) ? `FontWeight.w${Math.min(900, Math.max(100, Math.round(v / 100) * 100))}` : isTokenRef(v) ? tokenExpr(ctx, v) : undefined);
 const family = (ctx: FlutterCtx, v: unknown): string | undefined => (typeof v === 'string' ? str(v) : isTokenRef(v) ? tokenExpr(ctx, v) : undefined);
 
-/** `a / b` atau `a * b` dari dua ekspresi double (dilipat bila keduanya angka). */
+/** `a / b` or `a * b` of two double expressions (folded when both are numbers). */
 function arith(a: unknown, op: '/' | '*', b: unknown, ea: string, eb: string): string {
   if (isNum(a) && isNum(b)) return num(op === '/' ? (b === 0 ? 0 : a / b) : a * b);
   return `${ea} ${op} ${eb}`;
@@ -147,13 +148,28 @@ function radiusExpr(ctx: FlutterCtx, r: unknown): string | undefined {
 }
 
 type Stop = { offset?: unknown; color?: unknown };
-function stopArgs(ctx: FlutterCtx, stops: readonly Stop[] | undefined): [string, DExpr][] {
-  const s = stops ?? [];
+function stopArgs(ctx: FlutterCtx, nodeId: string, f: Record<string, unknown>): [string, DExpr][] {
+  const s = (f.stops as readonly Stop[] | undefined) ?? [];
+  const at = s.map((x) => (isNum(x.offset) ? x.offset : 0));
+  // v26: Flutter stops stay within 0–1, repeat the whole 0–1 range and always mix in sRGB.
+  if (at.some((o) => o < 0 || o > 1)) warn(ctx, 'flutter-approximated', nodeId, 'Gradient stops outside the box were moved to its edge.');
+  else if (f.repeating === true && at.length && (Math.min(...at) > 0 || Math.max(...at) < 1)) warn(ctx, 'flutter-approximated', nodeId, 'The repeating gradient repeats once per box instead of once per set of stops.');
+  if (typeof f.space === 'string') warn(ctx, 'flutter-approximated', nodeId, `Gradient colours are mixed in sRGB instead of ${f.space}.`);
   return [
     ['colors', list('Color', s.map((x) => color(ctx, x.color) ?? 'Color(0x00000000)'))],
-    ['stops', list('double', s.map((x) => num(isNum(x.offset) ? x.offset : 0)))],
+    ['stops', list('double', at.map((o) => num(Math.min(1, Math.max(0, o)))))],
+    ...(f.repeating === true ? ([['tileMode', 'TileMode.repeated']] as [string, DExpr][]) : []),
   ];
 }
+
+/** Box position (v26) → `Alignment`; only fractions of the box have an equivalent. */
+function alignmentOf(p: unknown): string | undefined {
+  if (!Array.isArray(p) || p.length !== 2) return undefined;
+  const v = p.map((x) => (x === 0 ? 0 : isNum((x as { pct?: unknown } | null)?.pct) ? (x as { pct: number }).pct : undefined));
+  return v.every(isNum) ? `Alignment(${num(v[0]! * 2 - 1)}, ${num(v[1]! * 2 - 1)})` : undefined;
+}
+
+const IMAGE_REPEAT: Readonly<Record<string, string>> = { both: 'ImageRepeat.repeat', x: 'ImageRepeat.repeatX', y: 'ImageRepeat.repeatY', none: 'ImageRepeat.noRepeat' };
 
 const LINEAR_AXIS: Readonly<Record<number, [string, string]>> = {
   0: ['Alignment.bottomCenter', 'Alignment.topCenter'],
@@ -162,9 +178,14 @@ const LINEAR_AXIS: Readonly<Record<number, [string, string]>> = {
   270: ['Alignment.centerRight', 'Alignment.centerLeft'],
 };
 
-/** Satu fill → argumen BoxDecoration/ShapeDecoration (`color`/`gradient`/`image`); tak terpetakan → undefined. */
+/** One fill → BoxDecoration/ShapeDecoration argument (`color`/`gradient`/`image`); not mappable → undefined. */
 function fillArgs(ctx: FlutterCtx, nodeId: string, f: Record<string, unknown>): [string, DExpr][] | undefined {
   const center = Array.isArray(f.center) ? (f.center as number[]) : [0.5, 0.5];
+  const placement = f.placement as { size?: unknown; position?: unknown; repeat?: unknown } | undefined;
+  if (placement && f.type !== 'image') {
+    warn(ctx, 'flutter-unsupported', nodeId, 'A gradient with its own size or position was skipped; Flutter stretches gradients over the whole box.');
+    return undefined;
+  }
   switch (f.type) {
     case 'solid': {
       const c = color(ctx, f.color);
@@ -174,20 +195,22 @@ function fillArgs(ctx: FlutterCtx, nodeId: string, f: Record<string, unknown>): 
       const angle = isNum(f.angle) ? f.angle : 180;
       const norm = ((angle % 360) + 360) % 360;
       const axis = LINEAR_AXIS[norm];
-      const stops = stopArgs(ctx, f.stops as Stop[]);
+      const stops = stopArgs(ctx, nodeId, f);
       if (axis) return [['gradient', call('LinearGradient', [['begin', axis[0]], ['end', axis[1]], ...stops])]];
       ctx.used.support.add('gradient');
       return [['gradient', call('LinearGradient', [['begin', 'Alignment.bottomCenter'], ['end', 'Alignment.topCenter'], ...stops, ['transform', `LakarLinearAngle(${num(angle)})`]])]];
     }
     case 'radial': {
-      ctx.used.support.add('gradient');
+      const oval = Array.isArray(f.radius) ? (f.radius as number[]) : undefined;
+      ctx.used.support.add(oval ? 'oval' : 'gradient');
       const r = isNum(f.radius) ? f.radius : 0.5;
-      return [['gradient', call('RadialGradient', [['center', 'Alignment.center'], ['radius', '0.5'], ...stopArgs(ctx, f.stops as Stop[]), ['transform', `LakarRadialEllipse(${num(center[0]!)}, ${num(center[1]!)}, ${num(r)})`]])]];
+      const shape = oval ? `LakarRadialOval(${[...center, ...oval].map((v) => num(v)).join(', ')})` : `LakarRadialEllipse(${num(center[0]!)}, ${num(center[1]!)}, ${num(r)})`;
+      return [['gradient', call('RadialGradient', [['center', 'Alignment.center'], ['radius', '0.5'], ...stopArgs(ctx, nodeId, f), ['transform', shape]])]];
     }
     case 'conic': {
       ctx.used.support.add('gradient');
       const a = isNum(f.angle) ? f.angle : 0;
-      return [['gradient', call('SweepGradient', [['center', 'Alignment.center'], ...stopArgs(ctx, f.stops as Stop[]), ['transform', `LakarConicFrom(${num(a)}, ${num(center[0]!)}, ${num(center[1]!)})`]])]];
+      return [['gradient', call('SweepGradient', [['center', 'Alignment.center'], ...stopArgs(ctx, nodeId, f), ['transform', `LakarConicFrom(${num(a)}, ${num(center[0]!)}, ${num(center[1]!)})`]])]];
     }
     case 'image': {
       if (typeof f.assetId !== 'string') return undefined;
@@ -195,6 +218,12 @@ function fillArgs(ctx: FlutterCtx, nodeId: string, f: Record<string, unknown>): 
       const img: [string | null, DExpr | undefined][] = [['image', `AssetImage(${str(`${ctx.assetBase}${f.assetId}`)})`]];
       if (f.fit === 'tile') img.push(['alignment', 'Alignment.topLeft'], ['fit', 'BoxFit.none'], ['repeat', 'ImageRepeat.repeat']);
       else img.push(['fit', f.fit === 'contain' ? 'BoxFit.contain' : f.fit === 'fill' ? 'BoxFit.fill' : 'BoxFit.cover']);
+      if (placement) {
+        const alignment = alignmentOf(placement.position);
+        const keep = img.filter(([k]) => !(k === 'alignment' && alignment) && !(k === 'repeat' && placement.repeat));
+        img.splice(0, img.length, ...keep, ['alignment', alignment], ['repeat', IMAGE_REPEAT[String(placement.repeat)]]);
+        if (placement.size !== undefined || (placement.position !== undefined && !alignment)) warn(ctx, 'flutter-approximated', nodeId, 'The exact size or pixel position of an image fill was skipped; it uses its fit mode instead.');
+      }
       return [['image', call('DecorationImage', img)]];
     }
     case 'mesh':
@@ -208,7 +237,7 @@ function fillArgs(ctx: FlutterCtx, nodeId: string, f: Record<string, unknown>): 
   }
 }
 
-/** Konversi blur CSS (σ = blur/2) → `blurRadius` Flutter (σ = r·0.57735 + 0.5). */
+/** Converts a CSS blur (σ = blur/2) → `blurRadius` Flutter (σ = r·0.57735 + 0.5). */
 export function blurRadius(blur: number): string {
   if (!(blur > 0)) return '0';
   return num(Math.max(0.0001, (blur / 2 - 0.5) / 0.57735));
@@ -240,10 +269,11 @@ const STROKE_ALIGN: Readonly<Record<string, string>> = {
   outside: 'BorderSide.strokeAlignOutside',
 };
 
-/** Stroke box → `Border` (semua sisi atau per `sides`); radius + sides: sisi kosong memakai warna yang sama agar seragam. */
-function borderExpr(ctx: FlutterCtx, s: unknown, oval: boolean): DExpr | undefined {
+/** Box stroke → `Border` (all sides or per `sides`); radius + sides: empty sides use the same color so it is uniform. */
+function borderExpr(ctx: FlutterCtx, nodeId: string, s: unknown, oval: boolean): DExpr | undefined {
   if (!s || typeof s !== 'object') return undefined;
-  const st = s as { color?: unknown; width?: unknown; align?: unknown; sides?: unknown };
+  const st = s as { color?: unknown; width?: unknown; align?: unknown; sides?: unknown; style?: unknown };
+  if (st.style === 'dashed' || st.style === 'dotted') warn(ctx, 'flutter-approximated', nodeId, `The ${st.style} stroke is drawn as a solid line; Flutter has no ${st.style} borders.`);
   const w = len(ctx, st.width);
   const c = color(ctx, st.color);
   if (!w || w === '0' || !c) return undefined;
@@ -257,8 +287,8 @@ function borderExpr(ctx: FlutterCtx, s: unknown, oval: boolean): DExpr | undefin
 }
 
 /**
- * Lapisan paint satu box: DecoratedBox bertumpuk (fill[0] paling luar = paling bawah, bayangan di lapisan bawah),
- * stroke sebagai dekorasi foreground di atas isi (overlay `::after` render).
+ * Paint layers of one box: stacked DecoratedBoxes (fill[0] outermost = bottom, shadows on the bottom layer),
+ * stroke as a foreground decoration over the content (the render `::after` overlay).
  */
 function decorate(ctx: FlutterCtx, n: { id: string; fills?: unknown; stroke?: unknown; shadows?: unknown; radius?: unknown }, child: DExpr | undefined, shape: 'box' | 'oval'): DExpr | undefined {
   const oval = shape === 'oval';
@@ -276,7 +306,7 @@ function decorate(ctx: FlutterCtx, n: { id: string; fills?: unknown; stroke?: un
   for (let i = layers.length - 1; i >= 0; i--) {
     out = call('DecoratedBox', [['decoration', deco(layers[i]!, i === 0 ? [['boxShadow', shadows]] : [])], ['child', out]]);
   }
-  const border = borderExpr(ctx, n.stroke, oval);
+  const border = borderExpr(ctx, n.id, n.stroke, oval);
   if (border) {
     const d = oval ? call('ShapeDecoration', [['shape', border]]) : call('BoxDecoration', [['border', border], ['borderRadius', radius]]);
     out = call('DecoratedBox', [['position', 'DecorationPosition.foreground'], ['decoration', d], ['child', out]]);
@@ -285,50 +315,143 @@ function decorate(ctx: FlutterCtx, n: { id: string; fills?: unknown; stroke?: un
 }
 
 // ---------------------------------------------------------------------------
-// Efek dan konteks parent
+// Effects and parent context
 // ---------------------------------------------------------------------------
+
+/** 4×5 colour matrix of a CSS filter function (Filter Effects spec §shorthands); undefined = not a colour filter. */
+function colorMatrix(type: unknown, v: number): number[] | undefined {
+  const mix = (m: readonly number[], k: number) => m.map((x, i) => (i % 4 === 0 ? 1 - k : 0) + x * k);
+  const rows = (m: readonly number[], offset = 0) => [0, 1, 2].flatMap((r) => [m[r * 3]!, m[r * 3 + 1]!, m[r * 3 + 2]!, 0, offset]).concat([0, 0, 0, 1, 0]);
+  const scale = (k: number) => [k, 0, 0, 0, k, 0, 0, 0, k];
+  const LUMA = [0.2126, 0.7152, 0.0722, 0.2126, 0.7152, 0.0722, 0.2126, 0.7152, 0.0722];
+  const k = Math.min(1, Math.max(0, v));
+  switch (type) {
+    case 'brightness':
+      return rows(scale(v));
+    case 'contrast':
+      return rows(scale(v), 127.5 * (1 - v));
+    case 'saturate':
+      return rows(mix(LUMA, 1 - v));
+    case 'grayscale':
+      return rows(mix(LUMA, k));
+    case 'sepia':
+      return rows(mix([0.393, 0.769, 0.189, 0.349, 0.686, 0.168, 0.272, 0.534, 0.131], k));
+    case 'invert':
+      return rows(scale(1 - 2 * k), 255 * k);
+    case 'opacity':
+      return [...rows(scale(1)).slice(0, 15), 0, 0, 0, k, 0];
+    case 'hueRotate': {
+      const c = Math.cos((v * Math.PI) / 180);
+      const s = Math.sin((v * Math.PI) / 180);
+      const luma = [0.213, 0.715, 0.072];
+      const sin = [-0.213, -0.715, 0.928, 0.143, 0.14, -0.283, -0.787, 0.715, 0.072];
+      return rows(sin.map((x, i) => luma[i % 3]! + c * ((i % 4 === 0 ? 1 : 0) - luma[i % 3]!) + s * x));
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** Typed filters (v26) → `ImageFilter`/`ColorFilter` expressions in CSS order; `dropShadow` has no equivalent. */
+function filterExprs(ctx: FlutterCtx, nodeId: string, filters: unknown): string[] {
+  if (!Array.isArray(filters)) return [];
+  return (filters as { type?: unknown; value?: unknown }[]).flatMap((f) => {
+    if (f.type === 'dropShadow' || !isNum(f.value)) {
+      warn(ctx, 'flutter-unsupported', nodeId, 'The drop shadow filter was skipped.');
+      return [];
+    }
+    if (f.type === 'blur') {
+      if (f.value <= 0) return [];
+      ctx.used.ui = true;
+      return [`ImageFilter.blur(sigmaX: ${num(f.value)}, sigmaY: ${num(f.value)})`];
+    }
+    const m = colorMatrix(f.type, f.value);
+    return m ? [`const ColorFilter.matrix(<double>[${m.map((x) => num(+x.toFixed(5))).join(', ')}])`] : [];
+  });
+}
+
+/** One gradient over a widget through `ShaderMask`: gradient text (`srcIn`) and alpha masks (`dstIn`). */
+const shaderMask = (gradient: DExpr, blend: 'srcIn' | 'dstIn', child: DExpr): DExpr =>
+  call('ShaderMask', [['blendMode', `BlendMode.${blend}`], ['shaderCallback', `(bounds) => ${flat(gradient)}.createShader(bounds)`], ['child', child]]);
+
+const gradientOf = (ctx: FlutterCtx, nodeId: string, f: Record<string, unknown> | undefined): DExpr | undefined =>
+  f && (f.type === 'linear' || f.type === 'radial' || f.type === 'conic') ? fillArgs(ctx, nodeId, f)?.find(([k]) => k === 'gradient')?.[1] : undefined;
+
+/** v26 matrix → `Transform`; the origin is an alignment (fractions of the box) plus an offset (pixels). */
+function matrixWidget(ctx: FlutterCtx, n: Record<string, unknown> & { id: string }, child: DExpr): DExpr {
+  const t = n.transform as { matrix?: unknown; origin?: unknown } | undefined;
+  const m = Array.isArray(t?.matrix) && t.matrix.every(isNum) ? (t.matrix as number[]) : undefined;
+  if (!m) return child;
+  const cells = m.length === 6 ? [m[0]!, m[1]!, 0, 0, m[2]!, m[3]!, 0, 0, 0, 0, 1, 0, m[4]!, m[5]!, 0, 1] : m;
+  const origin = Array.isArray(t!.origin) ? (t!.origin as unknown[]) : undefined;
+  const pct = (v: unknown) => (isNum(v) ? 0 : isNum((v as { pct?: unknown } | null)?.pct) ? (v as { pct: number }).pct : 0.5);
+  const px = (v: unknown) => (isNum(v) ? v : 0);
+  if (origin && ((isNum(n.rotation) && n.rotation) || n.flipX === true || n.flipY === true)) warn(ctx, 'flutter-approximated', n.id, 'Rotation and flip turn around the centre instead of the transform origin.');
+  return call('Transform', [
+    ['transform', `Matrix4(${cells.map((v) => String(+v.toFixed(8))).join(', ')})`],
+    ['alignment', origin ? `Alignment(${num(pct(origin[0]) * 2 - 1)}, ${num(pct(origin[1]) * 2 - 1)})` : 'Alignment.center'],
+    ['origin', origin && (px(origin[0]) || px(origin[1])) ? `Offset(${num(px(origin[0]))}, ${num(px(origin[1]))})` : undefined],
+    ['child', child],
+  ]);
+}
 
 function effects(ctx: FlutterCtx, n: Record<string, unknown> & { id: string }, w: DExpr, radius: string | undefined): DExpr {
   let out = w;
   if (typeof n.blend === 'string' && n.blend !== 'normal') warn(ctx, 'flutter-unsupported', n.id, `Layer blend mode "${n.blend}" was skipped.`);
+  const behind: string[] = [];
   if (isNum(n.backdropBlur) && n.backdropBlur > 0) {
     ctx.used.ui = true;
     const s = num(n.backdropBlur / 2);
-    out = call(radius ? 'ClipRRect' : 'ClipRect', [['borderRadius', radius], ['child', call('BackdropFilter', [['filter', `ImageFilter.blur(sigmaX: ${s}, sigmaY: ${s})`], ['child', out]])]]);
+    behind.push(`ImageFilter.blur(sigmaX: ${s}, sigmaY: ${s})`);
+  }
+  behind.push(...filterExprs(ctx, n.id, n.backdropFilters));
+  if (behind.length) {
+    if (behind.length > 1) ctx.used.ui = true;
+    const filter = behind.reduce((inner, outer) => `ImageFilter.compose(outer: ${outer}, inner: ${inner})`);
+    out = call(radius ? 'ClipRRect' : 'ClipRect', [['borderRadius', radius], ['child', call('BackdropFilter', [['filter', filter], ['child', out]])]]);
   }
   if (isNum(n.blur) && n.blur > 0) {
     ctx.used.ui = true;
     const s = num(n.blur / 2);
     out = call('ImageFiltered', [['imageFilter', `ImageFilter.blur(sigmaX: ${s}, sigmaY: ${s})`], ['child', out]]);
   }
+  for (const f of filterExprs(ctx, n.id, n.filters)) out = f.startsWith('const ColorFilter') ? call('ColorFiltered', [['colorFilter', f], ['child', out]]) : call('ImageFiltered', [['imageFilter', f], ['child', out]]);
+  if (n.clipPath !== undefined) warn(ctx, 'flutter-unsupported', n.id, 'The clip shape was skipped; write a CustomClipper to cut this layer.');
+  if (n.mask !== undefined) {
+    const layers = (n.mask as { layers?: Record<string, unknown>[] }).layers ?? [];
+    const g = layers.length === 1 ? gradientOf(ctx, n.id, layers[0]) : undefined;
+    if (g) out = shaderMask(g, 'dstIn', out);
+    else warn(ctx, 'flutter-unsupported', n.id, 'The mask was skipped; only a single gradient mask has a Flutter equivalent.');
+  }
   if (isNum(n.opacity) && n.opacity < 1) out = call('Opacity', [['opacity', num(n.opacity)], ['child', out]]);
+  out = matrixWidget(ctx, n, out);
   if (isNum(n.rotation) && n.rotation) out = call('Transform.rotate', [['angle', num((n.rotation * Math.PI) / 180)], ['child', out]]);
-  // Cermin (v20) sesudah rotasi, seperti `scale()` CSS; tersembunyi = Visibility (tidak mengambil ruang layout).
+  // Mirroring (v20) after rotation, like CSS `scale()`; hidden = Visibility (takes no layout space).
   if (n.flipX === true || n.flipY === true)
     out = call('Transform.flip', [...(n.flipX === true ? [['flipX', 'true'] as [string, string]] : []), ...(n.flipY === true ? [['flipY', 'true'] as [string, string]] : []), ['child', out]]);
   if (n.hidden === true) out = call('Visibility', [['visible', 'false'], ['child', out]]);
   return out;
 }
 
-/** Konteks layout parent untuk satu anak. */
+/** Parent layout context for one child. */
 export type ParentCtx = {
-  /** `root` = akar ekspor (tanpa pembungkus parent). */
+  /** `root` = export root (no parent wrapper). */
   layout: 'row' | 'column' | 'wrap' | 'grid' | 'stack' | 'root';
-  /** Parent meregangkan anak tanpa ukuran silang (align default/stretch, CSS align-items stretch). */
+  /** The parent stretches children without a cross size (default/stretch align, CSS align-items stretch). */
   stretch: boolean;
-  /** Ukuran parent di desain (untuk constraints v14). */
+  /** Parent size in the design (for v14 constraints). */
   size?: { w?: number | undefined; h?: number | undefined } | undefined;
-  /** Geser kumulatif gap negatif (anak flow ke-2 dst.). */
+  /** Cumulative shift of a negative gap (second flow child onwards). */
   shift?: number | undefined;
-  /** Sumbu utama tak terbatas (isi scroll view): `fill` utama tidak bisa menjadi Expanded. */
+  /** Unbounded main axis (scroll view content): a main-axis `fill` cannot become Expanded. */
   noFlex?: boolean | undefined;
 };
 
 type Sizing = { width?: unknown; height?: unknown; minWidth?: unknown; maxWidth?: unknown; minHeight?: unknown; maxHeight?: unknown };
 
 /**
- * Ukuran pasti di sumbu dari ukuran node sendiri (angka/token atau fill). Sengaja tidak memakai regangan parent supaya
- * isi widget tidak bergantung konteks (komponen = pemakaian): batas ketat dari parent tetap diteruskan constraints.
+ * Definite size on an axis from the node's own size (number/token or fill). On purpose ignores parent stretch so that
+ * widget content does not depend on context (component = use): tight bounds from the parent are still passed on by constraints.
  */
 type Definite = { w: boolean; h: boolean };
 
@@ -338,8 +461,8 @@ function definiteOf(z: Sizing): Definite {
 }
 
 /**
- * Bungkus ukuran lalu pembungkus parent. Urutan mengikuti CSS: regangan silang (align-self stretch) masuk SizedBox
- * yang sama dengan ukuran tetap dan berada DI DALAM ConstrainedBox, supaya min/max tetap membatasi lebar regangan.
+ * Wraps with size, then the parent wrappers. The order follows CSS: cross stretch (align-self stretch) goes into the same
+ * SizedBox as the fixed size and sits INSIDE ConstrainedBox, so min/max still limit the stretched width.
  */
 function place(ctx: FlutterCtx, n: ExpandedChildNode, z: Sizing, inner: DExpr, parent: ParentCtx): DExpr {
   const flex = parent.layout === 'row' || parent.layout === 'column';
@@ -373,7 +496,7 @@ function place(ctx: FlutterCtx, n: ExpandedChildNode, z: Sizing, inner: DExpr, p
   return w;
 }
 
-/** Anak absolute: Positioned (x/y, fill → tepi 0) atau LakarPinned untuk constraints v14 selain start. */
+/** Absolute child: Positioned (x/y, fill → edge 0) or LakarPinned for v14 constraints other than start. */
 function positioned(ctx: FlutterCtx, n: ExpandedChildNode, z: Sizing, w: DExpr, parent: ParentCtx): DExpr {
   const p = n as { x?: unknown; y?: unknown; constraints?: { h?: string; v?: string } };
   const x = isNum(p.x) ? p.x : 0;
@@ -416,19 +539,19 @@ function semantics(tag: unknown, w: DExpr): DExpr {
   return s ? call('Semantics', [[s.split(':')[0]!, 'true'], ['child', w]]) : w;
 }
 
-/** Widget satu node anak dalam konteks parent-nya (instance yang setara komponennya → pemakaian widget komponen). */
+/** Widget of one child node in its parent context (an instance equal to its component → component widget use). */
 export function nodeWidget(ctx: FlutterCtx, n: ExpandedChildNode, parent: ParentCtx): DExpr {
   const use = ctx.components?.usage(ctx, n, parent);
   if (use !== undefined) return use;
   return placeNode(ctx, n, nodeBody(ctx, n), parent);
 }
 
-/** Ukuran dan pembungkus parent untuk badan `body` node `n` (dipakai juga untuk pemakaian komponen). */
+/** Size and parent wrappers for the body `body` of node `n` (also used for component uses). */
 export function placeNode(ctx: FlutterCtx, n: ExpandedChildNode, body: DExpr, parent: ParentCtx): DExpr {
   return place(ctx, n, effectiveSizing(n as never) as Sizing, body, parent);
 }
 
-/** Badan widget node tanpa ukuran/posisi terhadap parent: isi, semantik, dan efek. Bebas konteks parent. */
+/** Node widget body without size/position against the parent: content, semantics, and effects. Free of parent context. */
 export function nodeBody(ctx: FlutterCtx, n: ExpandedChildNode): DExpr {
   const z = effectiveSizing(n as never) as Sizing;
   const def = definiteOf(z);
@@ -475,7 +598,7 @@ function shapeShadowWarning(ctx: FlutterCtx, n: { id: string; shadows?: unknown 
   if (Array.isArray(n.shadows) && n.shadows.length) warn(ctx, 'flutter-approximated', n.id, 'Shadows on vector shapes and icons were skipped.');
 }
 
-/** Pemetaan align skema → CrossAxisAlignment (stretch/default → start + regangan per anak). */
+/** Schema align → CrossAxisAlignment mapping (stretch/default → start + per-child stretch). */
 const CROSS: Readonly<Record<string, string>> = { center: 'CrossAxisAlignment.center', end: 'CrossAxisAlignment.end' };
 const MAIN: Readonly<Record<string, string>> = { center: 'MainAxisAlignment.center', end: 'MainAxisAlignment.end', 'space-between': 'MainAxisAlignment.spaceBetween' };
 const WRAP_MAIN: Readonly<Record<string, string>> = { center: 'WrapAlignment.center', end: 'WrapAlignment.end', 'space-between': 'WrapAlignment.spaceBetween' };
@@ -491,7 +614,7 @@ function paddingExpr(ctx: FlutterCtx, p: unknown): string | undefined {
   return `EdgeInsets.fromLTRB(${l}, ${t}, ${r}, ${b})`;
 }
 
-/** Isi frame/board: anak flow di Row/Column/Wrap (+ padding), anak absolute di Stack, lalu clip dan paint. */
+/** Frame/board content: flow children in Row/Column/Wrap (+ padding), absolute children in a Stack, then clip and paint. */
 function frameContent(ctx: FlutterCtx, n: ExpandedFrameNode | (ExpandedBoardNode & { layout?: undefined }), def: Definite, radius: string | undefined, board = false): DExpr {
   const f = n as ExpandedFrameNode;
   const layout = board ? 'column' : frameLayout(f);
@@ -501,7 +624,7 @@ function frameContent(ctx: FlutterCtx, n: ExpandedFrameNode | (ExpandedBoardNode
   const size = { w: isNum(n.width) ? n.width : undefined, h: isNum(n.height) ? n.height : undefined };
   const align = board ? 'start' : (f.align as string | undefined);
   const stretch = align === undefined || align === 'stretch';
-  // Frame bergulir (scrollY): isi di dalam scroll view vertikal, jadi tinggi isi tidak dibatasi frame.
+  // Scrolling frame (scrollY): content inside a vertical scroll view, so the frame does not limit content height.
   const scroll = !board && isNum(f.scrollY) && flowKids.length > 0 && def.h;
   const inner: Definite = scroll ? { w: def.w, h: false } : def;
   let flow: DExpr | undefined;
@@ -531,13 +654,13 @@ function frameContent(ctx: FlutterCtx, n: ExpandedFrameNode | (ExpandedBoardNode
       ]);
     } else {
       const mainDefinite = row ? inner.w : inner.h;
-      // Board dan frame clip: isi yang melebihi kotak terpotong diam-diam (CSS overflow hidden). Flex Flutter melempar
-      // assertion overflow, jadi Flex dilepas di sumbu utama (OverflowBox: min = kotak, max tak terbatas) — justify
-      // tetap bekerja selama isi muat. Hanya bila kedua sumbu pasti dan tidak ada anak `fill` utama (butuh batas).
+      // Boards and clip frames: content larger than the box is cut silently (CSS overflow hidden). Flutter Flex throws
+      // an overflow assertion, so the Flex is released on the main axis (OverflowBox: min = box, unbounded max); justify
+      // still works while the content fits. Only when both axes are definite and there is no main-axis `fill` child (needs a bound).
       const fills = flowKids.filter((c) => (effectiveSizing(c as never) as Sizing)[row ? 'width' : 'height'] === 'fill');
       const mainFill = fills.length > 0;
-      // CSS `flex: 1 1 0` memakai padding item (border-box) sebagai basis minimum; Expanded membagi rata tanpa padding.
-      // Hasil sama hanya bila semua saudara fill punya padding sumbu utama yang sama.
+      // CSS `flex: 1 1 0` uses item padding (border-box) as the minimum basis; Expanded splits evenly without padding.
+      // Same result only when all fill siblings have the same main-axis padding.
       const mainPad = (c: ExpandedChildNode) => {
         const p = c.type === 'frame' ? c.padding : undefined;
         if (p === undefined) return 0;
@@ -554,7 +677,7 @@ function frameContent(ctx: FlutterCtx, n: ExpandedFrameNode | (ExpandedBoardNode
         ['spacing', sp === '0' ? undefined : sp],
         ['children', slotChildren(hook, list('Widget', children))],
       ]);
-      // Regangan silang anak butuh batas silang: bila frame tidak pasti di sumbu silang, ukur dari isi (CSS: tinggi baris = anak tertinggi).
+      // Cross stretch of children needs a cross bound: when the frame is not definite on the cross axis, measure from content (CSS: row height = tallest child).
       const crossDefinite = row ? inner.h : inner.w;
       const stretches = flowKids.some((c) => {
         const cz = effectiveSizing(c as never) as Sizing;
@@ -576,8 +699,8 @@ function frameContent(ctx: FlutterCtx, n: ExpandedFrameNode | (ExpandedBoardNode
     const parent: ParentCtx = { layout: 'stack', stretch: false, size };
     const positionedKids = absKids.map((c) => nodeWidget(ctx, c, parent));
     const base: DExpr = flow ?? (pad ? call('Padding', [['padding', pad], ['child', 'const SizedBox.shrink()']]) : 'const SizedBox.shrink()');
-    // passthrough: isi flow menerima constraints frame apa adanya (ketat → mengisi kotak, longgar → ukuran isi), sama
-    // dengan anak flow CSS; anak absolute relatif kotak Stack = kotak frame.
+    // passthrough: flow content gets the frame constraints as they are (tight → fills the box, loose → content size), same
+    // as a CSS flow child; absolute children are relative to the Stack box = the frame box.
     body = call('Stack', [['clipBehavior', 'Clip.none'], ['fit', flow ? 'StackFit.passthrough' : undefined], ['children', list('Widget', [base, ...positionedKids])]]);
   } else body = flow ?? (pad ? call('Padding', [['padding', pad], ['child', 'const SizedBox.shrink()']]) : def.w || def.h ? 'const SizedBox.expand()' : 'const SizedBox.shrink()');
   if (board) body = call('ClipRect', [['child', body]]);
@@ -612,9 +735,9 @@ function lineExpr(p: unknown): DExpr | undefined {
 }
 
 /**
- * Layout grid v4 → `LakarGrid` (lakar_support.dart). Track dan gap per sumbu apa adanya; `justify` → justify-content
- * track kolom. Anak: lebar tanpa ukuran/fill meregang (justify-items normal), tinggi tanpa ukuran meregang bila
- * `align` kosong/stretch (align-items), selain itu diposisikan start/center/end di sel.
+ * Grid layout v4 → `LakarGrid` (lakar_support.dart). Tracks and gaps per axis as they are; `justify` → justify-content
+ * of the column tracks. Children: width without size/fill stretches (justify-items normal), height without size stretches when
+ * `align` is empty/stretch (align-items), otherwise positioned start/center/end in the cell.
  */
 function gridWidget(ctx: FlutterCtx, f: ExpandedFrameNode, kids: readonly ExpandedChildNode[], align: string | undefined, hook: SlotHook | undefined): DExpr {
   ctx.used.support.add('grid');
@@ -649,7 +772,7 @@ function gridWidget(ctx: FlutterCtx, f: ExpandedFrameNode, kids: readonly Expand
   ]);
 }
 
-/** Board akar: SizedBox lebar/tinggi (hug → tanpa tinggi) berisi kolom anak (align flex-start). */
+/** Root board: SizedBox width/height (hug → no height) with a column of children (align flex-start). */
 export function boardWidget(ctx: FlutterCtx, b: ExpandedBoardNode): DExpr {
   const def: Definite = { w: true, h: isNum(b.height) };
   const content = frameContent(ctx, b, def, undefined, true);
@@ -657,17 +780,17 @@ export function boardWidget(ctx: FlutterCtx, b: ExpandedBoardNode): DExpr {
 }
 
 // ---------------------------------------------------------------------------
-// Teks
+// Text
 // ---------------------------------------------------------------------------
 
-type TextStyleSrc = { family?: unknown; weight?: unknown; style?: unknown; size?: unknown; lineHeight?: unknown; letterSpacing?: unknown; color?: unknown; decoration?: unknown };
+type TextStyleSrc = { family?: unknown; weight?: unknown; style?: unknown; size?: unknown; lineHeight?: unknown; letterSpacing?: unknown; color?: unknown; decoration?: unknown; fills?: unknown; background?: unknown; backgroundPadding?: unknown; backgroundRadius?: unknown; baselineShift?: unknown };
 
 const DECORATION: Readonly<Record<string, string>> = { underline: 'TextDecoration.underline', strikethrough: 'TextDecoration.lineThrough', none: 'TextDecoration.none' };
 
 /**
- * TextStyle dari properti teks. `full` = gaya node lengkap; selain itu override run (hanya kunci yang diisi).
- * `node` = ukuran dan lineHeight node: CSS mewariskan line-height sebagai px, Flutter `height` sebagai pengali, jadi
- * run yang mengubah ukuran tanpa lineHeight mendapat `height` = px node / ukuran run.
+ * TextStyle from text properties. `full` = the full node style; otherwise a run override (only set keys).
+ * `node` = node size and lineHeight: CSS inherits line-height as px, Flutter `height` is a multiplier, so
+ * a run that changes size without lineHeight gets `height` = node px / run size.
  */
 function textStyle(ctx: FlutterCtx, s: TextStyleSrc, node: { size?: unknown; lineHeight?: unknown }, full: boolean, extra: [string, DExpr | undefined][] = []): DExpr {
   const nodeSize = node.size;
@@ -684,7 +807,11 @@ function textStyle(ctx: FlutterCtx, s: TextStyleSrc, node: { size?: unknown; lin
   if (lh !== undefined) args.push(['height', arith(lhSrc, '/', size, lh, sizeE)]);
   const ls = len(ctx, s.letterSpacing);
   if (ls !== undefined) args.push(['letterSpacing', arith(s.letterSpacing, '*', size, ls, sizeE)]);
-  if (full || s.color !== undefined) args.push(['color', color(ctx, s.color ?? '#000000') ?? 'Color(0xFF000000)']);
+  const fill = Array.isArray(s.fills) && s.fills.length === 1 && (s.fills[0] as { type?: unknown }).type === 'solid' ? (s.fills[0] as { color: unknown }).color : undefined;
+  const ink = fill ?? s.color;
+  if (full || ink !== undefined) args.push(['color', color(ctx, ink ?? '#000000') ?? 'Color(0xFF000000)']);
+  const back = color(ctx, s.background);
+  if (back) args.push(['backgroundColor', back]);
   const deco = DECORATION[String(s.decoration)];
   if (deco) args.push(['decoration', deco]);
   args.push(...extra);
@@ -710,39 +837,84 @@ function textShadows(ctx: FlutterCtx, n: { id: string; shadows?: unknown }): DEx
   return items.length ? list('Shadow', items) : undefined;
 }
 
+/**
+ * Font axes (v26): the exact weight when Flutter has no name for it or the document font is variable, plus the node's
+ * own axes. Undefined for ordinary fonts, so older documents keep their output.
+ */
+function fontAxes(ctx: FlutterCtx, n: { variations?: Readonly<Record<string, number>> | undefined }, fam: unknown, w: unknown): DExpr | undefined {
+  const name = valueIn(ctx, fam ?? DEFAULT_FONT.family, ctx.mode);
+  const value = valueIn(ctx, w ?? DEFAULT_FONT.weight, ctx.mode);
+  const own = Object.entries(ctx.doc.fonts ?? {}).find(([k]) => k.toLowerCase() === String(name).toLowerCase())?.[1];
+  const variable = own?.faces.some((f) => typeof f.weight !== 'number') === true;
+  const axes = [...(isNum(value) && (variable || value % 100 !== 0) ? [`FontVariation('wght', ${num(value)})`] : []), ...Object.entries(n.variations ?? {}).map(([tag, v]) => `FontVariation(${str(tag)}, ${num(v)})`)];
+  return axes.length ? list('FontVariation', axes) : undefined;
+}
+
+/** Gradient over a whole text (v26 `fills`): only the top layer, as `ShaderMask` takes one shader. */
+function textGradient(ctx: FlutterCtx, n: { id: string; fills?: readonly unknown[] | undefined }): DExpr | undefined {
+  const fills = (n.fills ?? []) as Record<string, unknown>[];
+  if (!fills.length || (fills.length === 1 && fills[0]!.type === 'solid')) return undefined;
+  const g = gradientOf(ctx, n.id, fills.at(-1));
+  if (!g) warn(ctx, 'flutter-unsupported', n.id, 'The text fill was skipped; only a gradient has a Flutter equivalent.');
+  else if (fills.length > 1) warn(ctx, 'flutter-approximated', n.id, 'Only the top fill of the text is drawn.');
+  return g;
+}
+
+/** What a run (v26) loses in Flutter. */
+function runWarnings(ctx: FlutterCtx, nodeId: string, st: TextStyleSrc, underGradient: boolean): void {
+  const layered = Array.isArray(st.fills) && st.fills.length > 0 && !(st.fills.length === 1 && (st.fills[0] as { type?: unknown }).type === 'solid');
+  if (layered) warn(ctx, 'flutter-approximated', nodeId, 'A gradient on part of a text is drawn in the plain text colour.');
+  if (underGradient && (st.color !== undefined || st.background !== undefined || layered)) warn(ctx, 'flutter-approximated', nodeId, 'Colours on part of a gradient text are covered by the gradient.');
+  if (st.backgroundPadding !== undefined || st.backgroundRadius !== undefined) warn(ctx, 'flutter-approximated', nodeId, 'The highlight is drawn without its padding and rounded corners.');
+  if (isNum(st.baselineShift) && st.baselineShift) warn(ctx, 'flutter-approximated', nodeId, 'Raised or lowered text stays on the baseline.');
+}
+
 const TEXT_ALIGN: Readonly<Record<string, string>> = { left: 'TextAlign.left', center: 'TextAlign.center', right: 'TextAlign.right', justify: 'TextAlign.justify' };
 
 function textWidget(ctx: FlutterCtx, n: Extract<ExpandedChildNode, { type: 'text' }>): DExpr {
   noteFonts(ctx, n);
   const extra: [string, DExpr | undefined][] = [];
-  if (n.numeric === 'tabular') extra.push(['fontFeatures', list('FontFeature', ['FontFeature.tabularFigures()'])]);
-  extra.push(['shadows', textShadows(ctx, n)]);
-  const base = textStyle(ctx, n, n, true, extra);
+  const features = [...(n.numeric === 'tabular' ? ['FontFeature.tabularFigures()'] : []), ...Object.entries(n.features ?? {}).map(([tag, v]) => `FontFeature(${str(tag)}, ${v})`)];
+  if (features.length) extra.push(['fontFeatures', list('FontFeature', features)]);
+  const axes = fontAxes(ctx, n, n.family, n.weight);
+  if (axes) extra.push(['fontVariations', axes]);
+  const gradient = textGradient(ctx, n);
+  if (gradient && Array.isArray(n.shadows) && n.shadows.length) warn(ctx, 'flutter-approximated', n.id, 'Shadows on gradient text were skipped.');
+  extra.push(['shadows', gradient ? undefined : textShadows(ctx, n)]);
+  if (n.textStroke !== undefined) warn(ctx, 'flutter-unsupported', n.id, 'The letter outline was skipped.');
+  if (n.indent) warn(ctx, 'flutter-approximated', n.id, 'Flutter text has no first-line indent; it was skipped.');
+  if (n.wrapStyle !== undefined) warn(ctx, 'flutter-approximated', n.id, `Flutter breaks lines its own way; "${n.wrapStyle}" wrapping was skipped.`);
+  // Under a gradient only the glyph coverage counts, so the text itself is opaque.
+  const base = textStyle(ctx, gradient ? { ...n, color: '#000000', fills: undefined } : n, n, true, extra);
   const wrap = textWrapMode(n);
   const common: [string, DExpr | undefined][] = [
     ['style', base],
     ['textAlign', TEXT_ALIGN[String(n.align)]],
     ['softWrap', wrap === 'auto' ? 'false' : undefined],
-    ['overflow', 'TextOverflow.visible'],
+    ['maxLines', n.maxLines === undefined ? undefined : String(n.maxLines)],
+    ['overflow', n.maxLines === undefined ? 'TextOverflow.visible' : 'TextOverflow.ellipsis'],
     ['textHeightBehavior', n.lineHeight !== undefined ? call('const TextHeightBehavior', [['leadingDistribution', 'TextLeadingDistribution.even']]) : undefined],
   ];
   const runs = n.runs;
-  if (!runs?.length) return alignBaseline(ctx, n, call('Text', [[null, str(n.content)], ...common]));
+  const done = (w: DExpr): DExpr => alignBaseline(ctx, n, gradient ? shaderMask(gradient, 'srcIn', w) : w);
+  if (!runs?.length) return done(call('Text', [[null, str(n.content)], ...common]));
   const spans: DExpr[] = [];
   let pos = 0;
   for (const run of runs) {
     if (run.start > pos) spans.push(call('TextSpan', [['text', str(n.content.slice(pos, run.start))]]));
     const st = run.style as TextStyleSrc;
-    spans.push(call('TextSpan', [['text', str(n.content.slice(run.start, run.start + run.length))], ['style', Object.keys(st).length ? textStyle(ctx, st, n, false) : undefined]]));
+    const runAxes = st.family !== undefined || st.weight !== undefined ? fontAxes(ctx, n, st.family ?? n.family, st.weight ?? n.weight) : undefined;
+    runWarnings(ctx, n.id, st, gradient !== undefined);
+    spans.push(call('TextSpan', [['text', str(n.content.slice(run.start, run.start + run.length))], ['style', Object.keys(st).length ? textStyle(ctx, st, n, false, runAxes ? [['fontVariations', runAxes]] : []) : undefined]]));
     pos = run.start + run.length;
   }
   if (pos < n.content.length) spans.push(call('TextSpan', [['text', str(n.content.slice(pos))]]));
-  return alignBaseline(ctx, n, call('Text.rich', [[null, call('TextSpan', [['children', list('InlineSpan', spans)]])], ...common]));
+  return done(call('Text.rich', [[null, call('TextSpan', [['children', list('InlineSpan', spans)]])], ...common]));
 }
 
 /**
- * Catat face font teks (node dan run) untuk setiap mode yang bisa aktif saat runtime: semua mode token bila
- * `lakar_tokens.dart` ikut, selain itu hanya mode board. Karakter dicatat per face untuk pemeriksaan subset glyph.
+ * Records the font faces of a text (node and runs) for every mode that can be active at runtime: all token modes when
+ * `lakar_tokens.dart` is included, otherwise only the board mode. Characters are recorded per face for the glyph subset check.
  */
 function noteFonts(ctx: FlutterCtx, n: Extract<ExpandedChildNode, { type: 'text' }>): void {
   const segs: [string, TextStyleSrc][] = [];
@@ -762,14 +934,14 @@ function noteFonts(ctx: FlutterCtx, n: Extract<ExpandedChildNode, { type: 'text'
       if (typeof family !== 'string' || !isNum(weight)) continue;
       const key = `${family.toLowerCase()}|${weight}|${style}`;
       const use = ctx.fonts.get(key) ?? { family, weight, style, chars: new Set<string>() };
-      // Parameter teks komponen dibangun sebagai sentinel `\ue000prop\ue001` (components.ts), bukan isi teks.
+      // Component text parameters are built as the sentinel `\ue000prop\ue001` (components.ts), not as text content.
       for (const ch of text.replace(/\ue000[^\ue001]*\ue001/g, '')) use.chars.add(ch);
       ctx.fonts.set(key, use);
     }
   }
 }
 
-/** Nilai literal atau ref token di `mode` (undefined bila tidak ter-resolve). */
+/** Literal value or token ref in `mode` (undefined when it does not resolve). */
 function valueIn(ctx: FlutterCtx, v: unknown, mode: string): unknown {
   if (!isTokenRef(v)) return v;
   const def = (ctx.doc.tokens as Record<string, TokenDef> | undefined)?.[v.$token];
@@ -777,9 +949,9 @@ function valueIn(ctx: FlutterCtx, v: unknown, mode: string): unknown {
 }
 
 /**
- * Bungkus teks ber-lineHeight dengan `Transform.translate` (paint saja, layout tetap) agar baseline-nya sama dengan
- * render Chromium (`baselineShift`). Dilewati bila run mengubah keluarga/ukuran/lineHeight (metrik baris campuran),
- * keluarga tidak dikenal, atau geser berbeda antar mode token.
+ * Wraps text with lineHeight in `Transform.translate` (paint only, layout unchanged) so its baseline matches
+ * Chromium render (`baselineShift`). Skipped when runs change family/size/lineHeight (mixed line metrics),
+ * the family is unknown, or the shift differs between token modes.
  */
 function alignBaseline(ctx: FlutterCtx, n: Extract<ExpandedChildNode, { type: 'text' }>, text: DExpr): DExpr {
   if (n.lineHeight === undefined) return text;
@@ -799,10 +971,10 @@ function alignBaseline(ctx: FlutterCtx, n: Extract<ExpandedChildNode, { type: 't
 }
 
 // ---------------------------------------------------------------------------
-// Vektor dan ikon (flutter_svg)
+// Vectors and icons (flutter_svg)
 // ---------------------------------------------------------------------------
 
-/** SvgSpec murni → markup SVG (atribut saja; `style` hanya berisi var() token yang sudah ter-resolve). */
+/** Pure SvgSpec → SVG markup (attributes only; `style` only holds resolved token var()). */
 export function svgMarkup(spec: SvgSpec): string {
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const attrs = spec.attrs.filter(([k]) => k !== 'aria-hidden').map(([k, v]) => ` ${k}="${esc(v)}"`).join('');
@@ -811,9 +983,9 @@ export function svgMarkup(spec: SvgSpec): string {
 }
 
 /**
- * Path/busur ellipse → `SvgPicture.string` dari `vectorToSvg` (emitter AD-14) atas node ter-resolve. Bila ukuran
- * kotak angka dan berbeda dari viewBox, `d` dipetakan ke ruang kotak agar lebar stroke tetap px (render: stroke
- * non-scaling; flutter_svg tidak mendukung `vector-effect`).
+ * Path/ellipse arc → `SvgPicture.string` from `vectorToSvg` (AD-14 emitter) over the resolved node. When the box size
+ * is numeric and differs from the viewBox, `d` is mapped into box space so the stroke width stays in px (render: non-scaling
+ * stroke; flutter_svg does not support `vector-effect`).
  */
 function svgShape(ctx: FlutterCtx, n: ExpandedChildNode, d: string, viewBox: readonly number[], rule: 'nonzero' | 'evenodd', z: Sizing): DExpr {
   const res = (ctx.resolved.get(n.id) ?? n) as unknown as Record<string, unknown>;
@@ -828,14 +1000,14 @@ function svgShape(ctx: FlutterCtx, n: ExpandedChildNode, d: string, viewBox: rea
       dd = serializePath(transformPath(parsePath(d), [sx, 0, 0, sy, -vb[0] * sx, -vb[1] * sy]));
       vb = [0, 0, w, h];
     } catch {
-      // `d` tak terurai: biarkan flutter_svg menskalakan viewBox (stroke ikut skala).
+      // `d` cannot be parsed: let flutter_svg scale the viewBox (the stroke scales too).
     }
   }
   const node = { ...res, type: 'path', d: dd, viewBox: vb, width: w, height: h, fillRule: rule, position: undefined, x: undefined, y: undefined, rotation: undefined, blur: undefined, backdropBlur: undefined, shadows: undefined, blend: undefined, opacity: undefined } as unknown as ResolvedPathNode;
   const out = vectorToSvg(node);
   for (const dr of out.dropped) if (dr.prop.startsWith('fills') || dr.prop.startsWith('stroke')) warn(ctx, 'flutter-approximated', n.id, `Vector ${dr.prop} has no SVG equivalent and was skipped.`);
   let svg = out.svg;
-  // `paint-order` stroke-dulu (AD-14) tidak didukung flutter_svg: tulis lapisan stroke lalu lapisan fill secara eksplisit.
+  // `paint-order` stroke-first (AD-14) is not supported by flutter_svg: write the stroke layer then the fill layer explicitly.
   const attrs = res.svg as Record<string, unknown> | undefined;
   if (node.stroke && node.fills?.length && strokeBeforeFill(attrs?.['paint-order'])) {
     const strokeOnly = vectorToSvg({ ...node, fills: undefined } as ResolvedPathNode).svg;

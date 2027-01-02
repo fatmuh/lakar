@@ -1,18 +1,20 @@
 /// <reference lib="dom" />
-// Aset gambar (Design Notes story 8): semua `assetId` di board dikumpulkan lalu dimuat + di-decode
-// SEBELUM mount, supaya screenshot tidak menangkap gambar setengah jadi. Gagal → NOT_FOUND.
-import type { ResolvedBoardNode as BoardNode, ResolvedChildNode as ChildNode, ResolvedFill as Fill } from '@lakar/schema';
+// Image assets (Design Notes story 8): every `assetId` on the board is collected, then loaded and decoded
+// BEFORE mount, so a screenshot does not catch a half loaded image. Failure → NOT_FOUND.
+import type { ResolvedBoardNode as BoardNode, ResolvedChildNode as ChildNode } from '@lakar/schema';
 import { assetUrl } from './paint.js';
 
-/** Daftar unik `assetId` fill gambar di board dan semua node (urut kemunculan). */
+/** Unique image `assetId`s in the board and every node: fills, text paint and masks (in order of appearance). */
 export function assetIds(board: BoardNode): string[] {
   const out = new Set<string>();
-  const add = (fills: readonly Fill[] | undefined) => {
-    for (const f of fills ?? []) if (f.type === 'image') out.add(f.assetId);
+  const add = (fills: readonly { readonly type: string; readonly assetId?: string | undefined }[] | undefined) => {
+    for (const f of fills ?? []) if (f.type === 'image' && f.assetId !== undefined) out.add(f.assetId);
   };
   const walk = (nodes: readonly ChildNode[]) => {
     for (const n of nodes) {
       if ('fills' in n) add(n.fills);
+      if (n.type === 'text') for (const r of n.runs ?? []) add(r.style.fills);
+      add(n.mask?.layers);
       if (n.type === 'frame') walk(n.children);
     }
   };
@@ -22,8 +24,8 @@ export function assetIds(board: BoardNode): string[] {
 }
 
 /**
- * Muat + `decode()` semua aset untuk SATU render (tanpa cache antar-render: halaman daemon berumur
- * panjang). `images` dipegang pemanggil sampai render selesai; `failed` = assetId yang gagal.
+ * Load + `decode()` all assets for ONE render (no cache between renders: the daemon page is long
+ * lived). `images` is held by the caller until the render is done; `failed` = assetIds that failed.
  */
 export async function decodeAssets(d: Document, ids: readonly string[], assetBase: string): Promise<{ failed: string[]; images: HTMLImageElement[] }> {
   const images: HTMLImageElement[] = [];
@@ -45,7 +47,7 @@ export async function decodeAssets(d: Document, ids: readonly string[], assetBas
 
 const DATA_URL_RE = /url\("(data:[^"]*)"\)/g;
 
-/** URL `data:` unik di `background-image` inline `el` dan turunannya (bitmap mesh PNG, ubin SVG noise). */
+/** Unique `data:` URLs in the inline `background-image` of `el` and its descendants (mesh PNG bitmaps, SVG noise tiles). */
 export function inlineDataUrls(el: HTMLElement): string[] {
   const out = new Set<string>();
   for (const e of [el, ...el.querySelectorAll<HTMLElement | SVGElement>('*')]) {
@@ -57,8 +59,8 @@ export function inlineDataUrls(el: HTMLElement): string[] {
 }
 
 /**
- * `decode()` bitmap efek (data URL) sesudah mount, sebelum ukur/screenshot, supaya lukisan pertama tidak menunggu
- * decode. Gagal decode diabaikan (bukan NOT_FOUND: datanya buatan render sendiri). `images` dipegang pemanggil.
+ * `decode()` effect bitmaps (data URLs) after mount, before measure/screenshot, so the first paint does not wait for
+ * decoding. Decode failures are ignored (not NOT_FOUND: the data is made by render itself). `images` is held by the caller.
  */
 export async function decodeDataUrls(d: Document, urls: readonly string[]): Promise<HTMLImageElement[]> {
   const images: HTMLImageElement[] = [];
@@ -70,7 +72,7 @@ export async function decodeDataUrls(d: Document, urls: readonly string[]): Prom
         await img.decode();
         images.push(img);
       } catch {
-        // abaikan
+        // ignore
       }
     }),
   );

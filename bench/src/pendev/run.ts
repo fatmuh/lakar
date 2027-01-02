@@ -1,5 +1,5 @@
-// Jalur run pen.dev satu-satunya (story 4), dipakai `pendev-baseline`, `pendev-smoke`, dan `round`:
-// preflight → newdoc + verifikasi → claude -p (waktu terukur) → (di luar waktu) save, salin .pen, Export PNG skala 1, IHDR.
+// The only path for pen.dev runs (story 4), used by `pendev-baseline`, `pendev-smoke` and `round`:
+// preflight → newdoc + verification → claude -p (measured time) → (outside the time) save, copy .pen, Export PNG at scale 1, IHDR.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -24,13 +24,13 @@ const PEN_DESKTOP_FILE = '/opt/pen/squashfs-root/pen.desktop';
 export const PENDEV_INIT_RULES: InitRules = { server: PENDEV_SERVER, requiredTools: [`mcp__${PENDEV_SERVER}__execute`], forbiddenCwdRoot: REPO_ROOT };
 const NEWDOC_READY_TRIES = 15;
 
-/** Baca ~/.claude/settings.json (hanya baca) dan laporkan effortLevel apa adanya. */
+/** Read ~/.claude/settings.json (read only) and report effortLevel as is. */
 export function userEffortLevel(): string {
   try {
     const v = JSON.parse(readFileSync(join(homedir(), '.claude/settings.json'), 'utf8'))?.effortLevel;
-    return v === undefined ? '`~/.claude/settings.json` tanpa `effortLevel`' : `\`~/.claude/settings.json\` effortLevel=${JSON.stringify(v)}`;
+    return v === undefined ? '`~/.claude/settings.json` without `effortLevel`' : `\`~/.claude/settings.json\` effortLevel=${JSON.stringify(v)}`;
   } catch (e) {
-    return `\`~/.claude/settings.json\` tidak terbaca (${errorMessage(e)})`;
+    return `\`~/.claude/settings.json\` could not be read (${errorMessage(e)})`;
   }
 }
 
@@ -45,23 +45,23 @@ export function penDesktopVersion(): string | undefined {
 export type Preflight = { protocol: Protocol; claudeVersion: string; server: StdioServerConfig };
 
 /**
- * Preflight pen.dev (story 4): C7 protokol, pencil.json = ~/.claude.json, claude di PATH, pen-desktop aktif.
- * `requirePenDesktop: false` (latihan `--reuse-pendev`): pen.dev tidak dijalankan, jadi service pen-desktop tidak dicek.
+ * pen.dev preflight (story 4): protocol C7, pencil.json = ~/.claude.json, claude in PATH, pen-desktop active.
+ * `requirePenDesktop: false` (practice with `--reuse-pendev`): pen.dev does not run, so the pen-desktop service is not checked.
  */
 export function preflight(opts: { requirePenDesktop?: boolean } = {}): Preflight {
   const protocol = loadProtocol();
-  if (!existsSync(GOLDEN_SET_PATH)) throw new Abort(`golden-set.md tidak ada (${GOLDEN_SET_PATH}); C7 tidak bisa dicek`);
+  if (!existsSync(GOLDEN_SET_PATH)) throw new Abort(`golden-set.md does not exist (${GOLDEN_SET_PATH}); C7 cannot be checked`);
   const c7 = checkProtocolC7(protocol, readFileSync(GOLDEN_SET_PATH, 'utf8'));
-  if (!c7.ok) throw new Abort(`C7 gagal:\n  ${c7.problems.join('\n  ')}`);
-  log('C7 lulus untuk semua prompt hasil render');
+  if (!c7.ok) throw new Abort(`C7 failed:\n  ${c7.problems.join('\n  ')}`);
+  log('C7 passes for all rendered prompts');
 
   const servers = Object.keys(JSON.parse(readFileSync(PENDEV_MCP_CONFIG, 'utf8'))?.mcpServers ?? {});
-  if (servers.length !== 1 || servers[0] !== PENDEV_SERVER) throw new Abort(`${PENDEV_MCP_CONFIG} harus berisi tepat server [${PENDEV_SERVER}], dapat [${servers.join(', ')}]`);
+  if (servers.length !== 1 || servers[0] !== PENDEV_SERVER) throw new Abort(`${PENDEV_MCP_CONFIG} must contain exactly the server [${PENDEV_SERVER}], got [${servers.join(', ')}]`);
   const server = loadServerConfig(PENDEV_MCP_CONFIG, PENDEV_SERVER);
   const userCfg = JSON.parse(readFileSync(join(homedir(), '.claude.json'), 'utf8'));
   const userServer = userCfg?.mcpServers?.[PENDEV_SERVER];
-  if (canonical(userServer) !== canonical(server)) throw new Abort(`${PENDEV_MCP_CONFIG} berbeda dari ~/.claude.json mcpServers.${PENDEV_SERVER}`);
-  log(`${relative(REPO_ROOT, PENDEV_MCP_CONFIG)} identik dengan ~/.claude.json mcpServers.${PENDEV_SERVER}`);
+  if (canonical(userServer) !== canonical(server)) throw new Abort(`${PENDEV_MCP_CONFIG} differs from ~/.claude.json mcpServers.${PENDEV_SERVER}`);
+  log(`${relative(REPO_ROOT, PENDEV_MCP_CONFIG)} is identical to ~/.claude.json mcpServers.${PENDEV_SERVER}`);
 
   let claudeVersion: string;
   try {
@@ -69,10 +69,10 @@ export function preflight(opts: { requirePenDesktop?: boolean } = {}): Preflight
     claudeVersion = execFileSync('claude', ['--version'], { encoding: 'utf8' }).trim();
     log(`claude: ${path} (${claudeVersion})`);
   } catch {
-    throw new Abort('claude tidak ada di PATH');
+    throw new Abort('claude is not in PATH');
   }
   if (opts.requirePenDesktop === false) {
-    log('service pen-desktop tidak dicek (pen.dev tidak dijalankan)');
+    log('pen-desktop service not checked (pen.dev does not run)');
     return { protocol, claudeVersion, server };
   }
   let active = '';
@@ -81,8 +81,8 @@ export function preflight(opts: { requirePenDesktop?: boolean } = {}): Preflight
   } catch (e) {
     active = String((e as { stdout?: string }).stdout ?? '').trim();
   }
-  if (active !== 'active') throw new Abort(`service pen-desktop tidak aktif (${active || '?'})`);
-  log('service pen-desktop aktif');
+  if (active !== 'active') throw new Abort(`the pen-desktop service is not active (${active || '?'})`);
+  log('pen-desktop service is active');
   return { protocol, claudeVersion, server };
 }
 
@@ -126,8 +126,8 @@ export function emptyRecord(i: Pick<RunOneInput, 'runId' | 'promptId' | 'attempt
 }
 
 /**
- * Metrik transkrip → rekaman run (sama untuk pen.dev dan Lakar), lalu `metrics.json` (metrik + argv + env
- * yang dibuang) dan satu baris log ringkas.
+ * Transcript metrics → run record (the same for pen.dev and Lakar), then `metrics.json` (metrics + argv + removed
+ * env) and one short log line.
  */
 export function applyMetrics(rec: RunRecord, m: RunMetrics, run: RunClaudeResult, outDir: string, runId: string): void {
   Object.assign(rec, {
@@ -149,19 +149,19 @@ export function applyMetrics(rec: RunRecord, m: RunMetrics, run: RunClaudeResult
     startedAt: run.startedAt,
   } satisfies Partial<RunRecord>);
   writeFileSync(join(outDir, 'metrics.json'), `${JSON.stringify({ ...m, argv: shellQuote(['claude', ...run.argv]), scrubbedEnv: run.scrubbedEnv }, null, 1)}\n`);
-  log(`${runId}: ${m.status}${m.reason ? ` (${m.reason})` : ''}, wall ${m.wallMs ?? '–'} ms, $${m.totalCostUsd ?? '–'}, ${m.toolCalls} tool call`);
+  log(`${runId}: ${m.status}${m.reason ? ` (${m.reason})` : ''}, wall ${m.wallMs ?? '–'} ms, $${m.totalCostUsd ?? '–'}, ${m.toolCalls} tool calls`);
 }
 
-/** Satu run: newdoc + verifikasi → claude -p → (di luar waktu) save, salin .pen, Export PNG, cek IHDR. */
+/** One run: newdoc + verification → claude -p → (outside the time) save, copy .pen, Export PNG, check IHDR. */
 export async function runOne(i: RunOneInput, serverVersion: { v?: string }): Promise<RunRecord> {
   const rec = emptyRecord(i);
   mkdirSync(i.outDir, { recursive: false });
 
-  // 1–3. dokumen baru + verifikasi oleh klien harness
+  // 1–3. new document + verification by the harness client
   const snapshot = snapshotDocuments();
   const nd = await runNewDoc();
   writeFileSync(join(i.outDir, 'newdoc.txt'), `${nd.stdout}${nd.stderr ? `\n[stderr]\n${nd.stderr}` : ''}`);
-  // Dokumen baru kadang belum siap tepat setelah ctrl+shift+n ("referencing the wrong .pen file"): ulangi singkat.
+  // The new document is sometimes not ready right after ctrl+shift+n ("referencing the wrong .pen file"): retry briefly.
   let v: ReturnType<typeof verifyNewDoc> | undefined;
   let lastErr: unknown;
   const pre = await PencilClient.connect(i.pre.server);
@@ -170,7 +170,7 @@ export async function runOne(i: RunOneInput, serverVersion: { v?: string }): Pro
     for (let k = 0; k < NEWDOC_READY_TRIES && !(v && v.problems.length === 0); k++) {
       if (k) await sleep(1_000);
       try {
-        // get_app_state bisa masih melaporkan dokumen lama (ctrl+shift+n asinkron): ulangi juga saat ada masalah.
+        // get_app_state may still report the old document (ctrl+shift+n is asynchronous): retry when there is a problem too.
         const st = await pre.appState();
         const candidate = nd.uri ?? st.uri;
         const topNodes = candidate && st.uri === candidate ? await pre.listTopNodes(candidate) : [];
@@ -180,10 +180,10 @@ export async function runOne(i: RunOneInput, serverVersion: { v?: string }): Pro
       }
     }
   } finally {
-    await pre.close(); // 4. klien harness ditutup sebelum claude
+    await pre.close(); // 4. the harness client closes before claude
   }
   if (!v) {
-    rec.reason = `newdoc: verifikasi gagal setelah ${NEWDOC_READY_TRIES} percobaan: ${errorMessage(lastErr)}`;
+    rec.reason = `newdoc: verification failed after ${NEWDOC_READY_TRIES} attempts: ${errorMessage(lastErr)}`;
     return rec;
   }
   rec.uri = v.uri;
@@ -194,9 +194,9 @@ export async function runOne(i: RunOneInput, serverVersion: { v?: string }): Pro
   }
   const uri = v.uri!;
   i.prevUris.push(uri);
-  log(`${i.runId}: dokumen baru ${uri} (URI dari ${v.source})`);
+  log(`${i.runId}: new document ${uri} (URI from ${v.source})`);
 
-  // claude -p (waktu terukur)
+  // claude -p (measured time)
   const run = await runClaude({
     prompt: i.prompt,
     mcpConfig: PENDEV_MCP_CONFIG,
@@ -210,7 +210,7 @@ export async function runOne(i: RunOneInput, serverVersion: { v?: string }): Pro
   applyMetrics(rec, m, run, i.outDir, i.runId);
   if (m.status === 'invalid') return rec;
 
-  // Di luar waktu: save, salin .pen, frame top-level, Export PNG skala 1, IHDR.
+  // Outside the time: save, copy .pen, top-level frames, Export PNG at scale 1, IHDR.
   let post: PencilClient | undefined;
   try {
     post = await PencilClient.connect(i.pre.server);
@@ -242,7 +242,7 @@ export async function runOne(i: RunOneInput, serverVersion: { v?: string }): Pro
     if (rec.status === 'success') rec.status = 'failed';
     rec.reason = `${rec.reason ? `${rec.reason}; ` : ''}post: ${errorMessage(e)}`;
   } finally {
-    await post?.close().catch((e: unknown) => log(`${i.runId}: post close gagal (diabaikan): ${errorMessage(e)}`));
+    await post?.close().catch((e: unknown) => log(`${i.runId}: post close failed (ignored): ${errorMessage(e)}`));
   }
   return rec;
 }

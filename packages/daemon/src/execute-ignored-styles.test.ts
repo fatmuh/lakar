@@ -1,5 +1,5 @@
-// Respons /execute untuk ignoredStyles (spec-ignored-styles-feedback): commit dan dryRun sama-sama aditif.
-// RenderPort palsu; fokusnya permukaan HTTP, bukan hasil check visual.
+// /execute response for ignoredStyles (spec-ignored-styles-feedback): commit and dryRun are both additive.
+// Fake RenderPort; the focus is the HTTP surface, not visual check results.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -24,7 +24,7 @@ afterAll(async () => {
 });
 
 describe('/execute ignoredStyles', () => {
-  it('commit dan dryRun mengembalikan entri machine-readable + hint', async () => {
+  it('commit and dryRun return machine-readable entries + hint', async () => {
     const dataDir = await mkdtemp(join(root, 'data-'));
     const config = { ...loadConfig({}), port: 7466, dataDir, unsplashKeyFile: '/nonexistent/lakar-test/unsplash-access-key', pexelsKeyFile: '/nonexistent/lakar-test/pexels-api-key' };
     const { app } = buildServer({ config, render: fakeRender });
@@ -41,7 +41,7 @@ describe('/execute ignoredStyles', () => {
         "const c=add(f,{type:'rect',name:'Box',width:20,height:20})",
         "update(c,{gridColumn:{span:2},width:30})",
       ].join(';');
-      const committed = await post('/execute', { code, description: 'buat kartu uji layout' }, auth);
+      const committed = await post('/execute', { code, description: 'create a layout test card' }, auth);
       expect(committed.statusCode, committed.body).toBe(200);
       const data = committed.json().data;
       const child = data.created[2].id as string;
@@ -56,7 +56,7 @@ describe('/execute ignoredStyles', () => {
       expect(dry.json().data).toMatchObject({ dryRun: true, rev: data.rev });
       expect(dry.json().data.ignoredStyles).toEqual([expect.objectContaining({ nodeId: child, property: 'gridRow', reason: 'parent-not-grid' })]);
 
-      const effective = await post('/execute', { code: `update('${child}',{width:40})`, description: 'ubah lebar efektif' }, auth);
+      const effective = await post('/execute', { code: `update('${child}',{width:40})`, description: 'change the effective width' }, auth);
       expect(effective.statusCode, effective.body).toBe(200);
       expect(effective.json().data.ignoredStyles).toBeUndefined();
     } finally {

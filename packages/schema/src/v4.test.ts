@@ -1,4 +1,4 @@
-// Skema v4 (epic editor-canvas story 7, AD-13): layout grid, track bertipe, gap per sumbu, penempatan anak.
+// Schema v4 (editor-canvas epic story 7, AD-13): grid layout, typed tracks, per-axis gap, child placement.
 import { describe, expect, it } from 'vitest';
 import { GRID_TRACKS_MAX, GridPlacement, GridTrack, LakarDocument, LakarError, NodeInput, SCHEMA_VERSION, resolveTokens, tokenSlot, type BoardNode, type LakarDocument as Doc, type ResolvedBoardNode } from './index.js';
 
@@ -18,12 +18,12 @@ const docOf = (frame: Record<string, unknown>, children: unknown[] = [], tokens?
 const parse = (raw: unknown): Doc => LakarDocument.parse(raw);
 const ok = (raw: unknown) => LakarDocument.safeParse(raw).success;
 
-describe('skema v4: grid', () => {
-  it('SCHEMA_VERSION 25 (v4 + … + variant set + animasi)', () => {
-    expect(SCHEMA_VERSION).toBe(25);
+describe('schema v4: grid', () => {
+  it('SCHEMA_VERSION 26 (v4 + … + variant set + animation)', () => {
+    expect(SCHEMA_VERSION).toBe(26);
   });
 
-  it('frame grid dengan semua jenis track, rows, gap sumbu, dan anak berpenempatan valid', () => {
+  it('a grid frame with every track kind, rows, axis gaps and placed children is valid', () => {
     const raw = docOf(
       { layout: 'grid', gridTemplateColumns: [80, { fr: 1 }, 'auto', { minmax: ['auto', { fr: 2 }] }, { minmax: [120, 'auto'] }], gridTemplateRows: [40, 'auto'], columnGap: 10, rowGap: 0, align: 'center', justify: 'space-between' },
       [
@@ -41,56 +41,56 @@ describe('skema v4: grid', () => {
     ['px negatif', -4],
     ['string CSS', '1fr'],
     ['minmax min fr', { minmax: [{ fr: 1 }, 10] }],
-    ['minmax satu elemen', { minmax: [10] }],
-    ['kunci asing', { fr: 1, px: 2 }],
-  ])('track tidak valid: %s', (_l, t) => {
+    ['minmax with one element', { minmax: [10] }],
+    ['unknown key', { fr: 1, px: 2 }],
+  ])('invalid track: %s', (_l, t) => {
     expect(GridTrack.safeParse(t).success).toBe(false);
     expect(ok(docOf({ layout: 'grid', gridTemplateColumns: [t] }))).toBe(false);
   });
 
-  it('template kosong atau lebih dari GRID_TRACKS_MAX ditolak', () => {
+  it('an empty template or more than GRID_TRACKS_MAX is refused', () => {
     expect(ok(docOf({ layout: 'grid', gridTemplateColumns: [] }))).toBe(false);
     expect(ok(docOf({ layout: 'grid', gridTemplateColumns: Array.from({ length: GRID_TRACKS_MAX + 1 }, () => ({ fr: 1 })) }))).toBe(false);
     expect(ok(docOf({ layout: 'grid', gridTemplateColumns: Array.from({ length: GRID_TRACKS_MAX }, () => ({ fr: 1 })) }))).toBe(true);
   });
 
   it.each([
-    ['kosong', {}],
-    ['garis 0', { start: 0 }],
+    ['empty', {}],
+    ['line 0', { start: 0 }],
     ['end + span', { span: 2, end: 4 }],
     ['span 0', { span: 0 }],
-    ['pecahan', { start: 1.5 }],
-    ['kunci asing', { start: 1, area: 'a' }],
-  ])('penempatan tidak valid: %s', (_l, p) => {
+    ['fractional', { start: 1.5 }],
+    ['unknown key', { start: 1, area: 'a' }],
+  ])('invalid placement: %s', (_l, p) => {
     expect(GridPlacement.safeParse(p).success).toBe(false);
     expect(ok(docOf({ layout: 'grid' }, [{ type: 'rect', id: 'Rrrrrrr1', name: 'A', gridColumn: p }]))).toBe(false);
   });
 
-  it('gap sumbu negatif ditolak (CSS column-gap/row-gap ≥ 0)', () => {
+  it('a negative axis gap is refused (CSS column-gap/row-gap ≥ 0)', () => {
     expect(ok(docOf({ layout: 'grid', columnGap: -1 }))).toBe(false);
     expect(ok(docOf({ layout: 'grid', rowGap: -1 }))).toBe(false);
   });
 
-  it('input node add menerima grid (NodeInput)', () => {
+  it('add node input accepts grid (NodeInput)', () => {
     expect(NodeInput.safeParse({ type: 'frame', name: 'G', layout: 'grid', gridTemplateColumns: [{ fr: 1 }], gridColumn: { span: 2 } }).success).toBe(true);
   });
 
-  it('dokumen v3 tanpa grid tetap valid apa adanya (selain versi)', () => {
+  it('a v3 document without grid stays valid as is (except the version)', () => {
     expect(ok(docOf({ layout: 'row', gap: -4, padding: [8, 16] }))).toBe(true);
   });
 });
 
-describe('skema v4: tabel slot columnGap/rowGap', () => {
-  it('slot panjang dengan tipe utama spacing', () => {
+describe('schema v4: columnGap/rowGap slot table', () => {
+  it('length slot with spacing as the main type', () => {
     for (const k of ['columnGap', 'rowGap']) expect(tokenSlot('frame', [k])).toMatchObject({ slot: k, primary: 'spacing', accepts: ['radius', 'spacing', 'container', 'breakpoint'] });
   });
 
-  it('token spacing di gap sumbu di-resolve', () => {
+  it('a spacing token in an axis gap is resolved', () => {
     const raw = docOf({ layout: 'grid', columnGap: { $token: 'space.4' }, rowGap: { $token: 'space.4' } }, [], { 'space.4': { type: 'spacing', value: 16 } });
     expect((resolveTokens(parse(raw)).pages[0]!.children[0] as ResolvedBoardNode).children[0]).toMatchObject({ columnGap: 16, rowGap: 16 });
   });
 
-  it('token color di rowGap → SCHEMA_INVALID menyebut path dan token', () => {
+  it('color token in rowGap → SCHEMA_INVALID names path and token', () => {
     const raw = docOf({ layout: 'grid', rowGap: { $token: 'colors.a' } }, [], { 'colors.a': { type: 'color', value: '#111111' } });
     let e: unknown;
     try {

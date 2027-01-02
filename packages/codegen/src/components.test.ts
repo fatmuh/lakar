@@ -1,5 +1,5 @@
-// Tes unit komponen di codegen (spec kode-3): master → komponen React, instance → pemakaian, selisih akar per
-// keluarga shorthand, varian prop, dan jalur inline. Murni, tanpa IO; korpus + typecheck ada di tests/codegen.test.ts.
+// Component unit tests in codegen (kode-3 spec): master → React component, instance → usage, root differences per
+// shorthand family, prop variants, and the inline path. Pure, no IO; corpus + typecheck are in tests/codegen.test.ts.
 import { describe, expect, it } from 'vitest';
 import { SCHEMA_VERSION, type BoardNode, type LakarDocument } from '@lakar/schema';
 import { applySite, buildTree, evalNodes, exportModel, family, generateCode, sameTree, siteDiff, type CodeElement } from './index.js';
@@ -24,7 +24,7 @@ const inst = (id: string, extra: AnyNode = {}): AnyNode => ({ type: 'instance', 
 const file = (d: LakarDocument, path: string, target: 'react-css' | 'react-tailwind' = 'react-css', nodeId = BOARD) =>
   generateCode(d, { nodeId, target }).files.find((f) => f.path === path)?.contents ?? '';
 
-/** Master Button: teks Label (prop text `label`), prop boolean `bold` → weight? (tidak), enum `tone` → align teks. */
+/** Master Button: Label text (text prop `label`), boolean prop `bold` → weight? (no), enum `tone` → text align. */
 const button = (component: AnyNode = {}, extra: AnyNode = {}) =>
   frame(
     'Mast0001',
@@ -40,13 +40,13 @@ const button = (component: AnyNode = {}, extra: AnyNode = {}) =>
     [text('Labl0001', 'Click', { color: '#FFFFFF' })],
   );
 
-/** Pohon efektif ekspor (komponen dievaluasi) = pohon inline. */
+/** Effective export tree (components evaluated) = inline tree. */
 function equivalent(d: LakarDocument, nodeId = BOARD): boolean {
   const m = exportModel(d, { nodeId });
   return sameTree(evalNodes([m.root!])[0] as CodeElement, buildTree(d, { nodeId }, []).root, false);
 }
 
-describe('keluarga shorthand dan selisih akar', () => {
+describe('shorthand families and root differences', () => {
   it('family: gap/flex/flex-flow/background/margin', () => {
     expect(family('column-gap')).toBe('gap');
     expect(family('flex-basis')).toBe('flex');
@@ -58,7 +58,7 @@ describe('keluarga shorthand dan selisih akar', () => {
     expect(family('width')).toBe('width');
   });
 
-  it('siteDiff: keluarga berbeda ditulis utuh; unset dulu; important bila komponen juga menulis', () => {
+  it('siteDiff: differing families are written whole; unset first; important when the component also writes', () => {
     const own: [string, string][] = [['gap', '8px'], ['column-gap', '4px'], ['flex', '0 0 auto'], ['width', '120px']];
     const actual: [string, string][] = [['gap', '2px'], ['flex', '0 0 120px'], ['width', '120px'], ['left', '4px']];
     const site = siteDiff(actual, own);
@@ -71,15 +71,15 @@ describe('keluarga shorthand dan selisih akar', () => {
     expect(applySite(own, site)).toEqual([['width', '120px'], ['gap', '2px'], ['flex', '0 0 120px'], ['left', '4px']]);
   });
 
-  it('siteDiff: tidak ada selisih → kosong', () => {
+  it('siteDiff: no difference → empty', () => {
     expect(siteDiff([['width', '1px']], [['width', '1px']])).toEqual([]);
   });
 });
 
-describe('ekspresi varian', () => {
+describe('variant expressions', () => {
   const tone: Driver = { name: 'tone', values: ['a', 'b-c'] };
   const show: Driver = { name: 'show', values: [true, false] };
-  it('lookup: ternary boolean, objek enum, kunci gabungan', () => {
+  it('lookup: boolean ternary, enum object, combined keys', () => {
     const b: Varying<string> = { drivers: [show], table: new Map([['true', 'X'], ['false', 'Y']]) };
     expect(lookupExpr(b, (s) => s)).toBe('show ? X : Y');
     const e: Varying<string> = { drivers: [tone], table: new Map([['"a"', 'X'], ['"b-c"', 'Y']]) };
@@ -87,12 +87,12 @@ describe('ekspresi varian', () => {
     const both: Varying<string> = { drivers: [tone, show], table: new Map([['"a",true', '1'], ['"a",false', '2'], ['"b-c",true', '3'], ['"b-c",false', '4']]) };
     expect(lookupExpr(both, (s) => s)).toBe('{ a: (show ? 1 : 2), "b-c": (show ? 3 : 4) }[tone]');
     expect(lookupExpr(fixed('Z'), (s) => s)).toBe('Z');
-    // Opsi berisi `|` atau `__proto__` tidak bentrok/tidak mengganti prototipe.
+    // Options containing `|` or `__proto__` do not clash with/replace the prototype.
     const odd: Driver = { name: 'k', values: ['a|b', '__proto__'] };
     expect(lookupExpr({ drivers: [odd], table: new Map([['"a|b"', 'X'], ['"__proto__"', 'Y']]) }, (s) => s)).toBe('{ "a|b": X, ["__proto__"]: Y }[k]');
   });
 
-  it('kondisi: boolean, negasi, enum, gabungan', () => {
+  it('conditions: boolean, negation, enum, combined', () => {
     expect(condExpr({ drivers: [show], table: new Map([['true', true], ['false', false]]) })).toBe('show');
     expect(condExpr({ drivers: [show], table: new Map([['true', false], ['false', true]]) })).toBe('!show');
     expect(condExpr({ drivers: [tone], table: new Map([['"a"', true], ['"b-c"', false]]) })).toBe('tone === "a"');
@@ -102,8 +102,8 @@ describe('ekspresi varian', () => {
   });
 });
 
-describe('generateCode dengan komponen', () => {
-  it('master di canvas + instance default di parent kolom → <Button /> tanpa kelas; komponen berprops bertipe', () => {
+describe('generateCode with components', () => {
+  it('master on canvas + default instance in a column parent → <Button /> without a class; a component with typed props', () => {
     const d = doc([button(), inst('Inst0001')]);
     const main = file(d, 'Page.tsx');
     expect(main).toContain("import { Button } from './components/Button';");
@@ -116,7 +116,7 @@ describe('generateCode dengan komponen', () => {
     expect(equivalent(d)).toBe(true);
   });
 
-  it('prop text dan override content node terikat → prop; override akar → kelas !important', () => {
+  it('text props and content overrides of bound nodes → props; root overrides → !important classes', () => {
     const d = doc([
       button(),
       inst('Inst0001', { props: { label: 'Buy' } }),
@@ -132,7 +132,7 @@ describe('generateCode dengan komponen', () => {
     expect(equivalent(d)).toBe(true);
   });
 
-  it('parent row dan absolute → selisih penempatan di kelas pemakai', () => {
+  it('row parent and absolute → placement differences in the consumer class', () => {
     const d = doc([button(), frame('Row00001', { layout: 'row' }, [inst('Inst0001', { name: 'InRow' })]), frame('Free0001', { layout: 'none', width: 200, height: 50 }, [inst('Inst0002', { name: 'Free', position: 'absolute', x: 5, y: 6 })])]);
     const css = file(d, 'Page.module.css');
     expect(css).toContain('.inRow {\n  flex: 0 0 120px !important;\n}');
@@ -140,7 +140,7 @@ describe('generateCode dengan komponen', () => {
     expect(equivalent(d)).toBe(true);
   });
 
-  it('enum → kelas per varian; boolean visible → kehadiran bersyarat; boolean visible di akar → return null', () => {
+  it('enum → a class per variant; boolean visible → conditional presence; boolean visible on the root → return null', () => {
     const d = doc([
       button(
         {
@@ -156,7 +156,7 @@ describe('generateCode dengan komponen', () => {
       inst('Inst0001', { props: { tone: 'center', showIcon: false } }),
       inst('Inst0002', { props: { shown: false } }),
     ]);
-    // Tambah rect ikon ke master.
+    // Add an icon rect to the master.
     const master = ((d.pages[0]!.children[0] as BoardNode).children[0] as { children: AnyNode[] }).children;
     master.push({ type: 'rect', id: 'Rect0001', name: 'Dot', width: 8, height: 8, fills: [{ type: 'solid', color: '#FFFFFF' }] });
     const comp = file(d, 'components/Button.tsx');
@@ -168,7 +168,7 @@ describe('generateCode dengan komponen', () => {
     expect(equivalent(d)).toBe(true);
   });
 
-  it('enum ke content teks → teks bervarian (lookup)', () => {
+  it('enum to text content → varying text (lookup)', () => {
     const d = doc([
       button({ props: [{ name: 'size', type: 'enum', options: ['S', 'L'], default: 'S', binds: [{ nodeId: 'Labl0001', prop: 'content' }] }] }),
       inst('Inst0001', { props: { size: 'L' } }),
@@ -178,7 +178,7 @@ describe('generateCode dengan komponen', () => {
     expect(equivalent(d)).toBe(true);
   });
 
-  it('slot: isi tersimpan dan override isi default → prop ReactNode', () => {
+  it('slot: stored content and overrides of default content → ReactNode prop', () => {
     const master = frame('Mast0001', { name: 'Card', layout: 'column', component: { props: [], slots: [{ name: 'body', nodeId: 'Body0001' }] } }, [
       frame('Body0001', { layout: 'column', width: 'fill' }, [text('Dflt0001', 'Default')]),
     ]);
@@ -197,7 +197,7 @@ describe('generateCode dengan komponen', () => {
     expect(equivalent(d)).toBe(true);
   });
 
-  it('override tak terekspresi → inline + warning instance-inlined', () => {
+  it('an inexpressible override → inline + warning instance-inlined', () => {
     const d = doc([button(), inst('Inst0001', { name: 'Odd', overrides: { Labl0001: { size: 30 } } })]);
     const r = generateCode(d, { nodeId: BOARD, target: 'react-css' });
     expect(r.warnings).toContainEqual({ code: 'instance-inlined', nodeId: 'Inst0001', message: 'Instance "Odd" differs from component "Button" in ways props, slots, and root classes can\'t express; exported inline.' });
@@ -205,14 +205,14 @@ describe('generateCode dengan komponen', () => {
     expect(equivalent(d)).toBe(true);
   });
 
-  it('prop text yang mengikat properti selain content → tidak diekspor + warning prop-unsupported', () => {
+  it('a text prop binding a property other than content → not exported + prop-unsupported warning', () => {
     const d = doc([button({ props: [{ name: 'tint', type: 'text', default: '#FFFFFF', binds: [{ nodeId: 'Labl0001', prop: 'color' }] }] }), inst('Inst0001')]);
     const r = generateCode(d, { nodeId: BOARD, target: 'react-css' });
     expect(r.warnings.map((w) => w.code)).toContain('prop-unsupported');
     expect(r.files.find((f) => f.path === 'components/Button.tsx')!.contents).not.toContain('tint');
   });
 
-  it('kombinasi > 64 per elemen → komponen tidak diekspor, instance di-inline + warning', () => {
+  it('> 64 combinations per element → the component is not exported, the instance is inlined + warning', () => {
     const opts = (p: string) => Array.from({ length: 9 }, (_, i) => `${p}${i}`);
     const colors = Array.from({ length: 9 }, (_, i) => `#00000${i}`);
     const d = doc([
@@ -229,14 +229,14 @@ describe('generateCode dengan komponen', () => {
     expect(r.warnings.map((w) => w.code)).toContain('component-too-complex');
   });
 
-  it('akar ekspor instance dengan data-theme → inline; nodeId instance tanpa mode → pemakaian', () => {
+  it('export root is an instance with data-theme → inline; instance nodeId without a mode → usage', () => {
     const d = doc([button(), inst('Inst0001', { name: 'Solo' })]);
     expect(file(d, 'Solo.tsx', 'react-css', 'Inst0001')).toContain('<Button />');
     const dark = doc([button(), inst('Inst0001', { name: 'Solo' })], { themeMode: 'dark' });
     expect(file(dark, 'Solo.tsx', 'react-css', 'Inst0001')).toContain('data-theme="dark"');
   });
 
-  it('interaksi prop: node yang hanya hadir bila dua prop non-default, dan warna yang hanya berlaku saat node itu hadir', () => {
+  it('prop interaction: a node present only when two props are non-default, and a color that applies only while that node is present', () => {
     const master = frame(
       'Mast0001',
       {
@@ -258,7 +258,7 @@ describe('generateCode dengan komponen', () => {
     expect(comp).toContain('More');
     expect(file(d, 'Page.tsx')).toContain('<Panel open={true} extra={true} tone="#EE0000" />');
     expect(equivalent(d)).toBe(true);
-    // Komponen benar untuk kombinasi yang tidak dipakai dokumen: evaluasi model = ekspansi instance dengan props itu.
+    // The component is right for combinations the document does not use: evaluating the model = expanding the instance with those props.
     for (const props of [{ open: true, extra: true }, { open: true, extra: false, tone: '#EE0000' }]) {
       const probe = doc([master, inst('Inst0002', { name: 'Probe', props })]);
       expect(equivalent(probe)).toBe(true);
@@ -266,7 +266,7 @@ describe('generateCode dengan komponen', () => {
     }
   });
 
-  it('nama prop/slot cadangan (style, default) → tidak diekspor + prop-unsupported; instance bernilai lain di-inline', () => {
+  it('reserved prop/slot names (style, default) → not exported + prop-unsupported; instances with other values are inlined', () => {
     const d = doc([
       button({
         props: [
@@ -278,14 +278,14 @@ describe('generateCode dengan komponen', () => {
     ]);
     const r = generateCode(d, { nodeId: BOARD, target: 'react-css' });
     expect(r.warnings.map((w) => w.code)).toEqual(['prop-unsupported']);
-    // Prop tidak diekspor; selisihnya hanya di akar → kelas pemakai.
+    // The prop is not exported; the difference is only on the root → consumer class.
     expect(r.files[0]!.contents).toContain('<Button className={styles.centered} />');
     const comp = r.files.find((f) => f.path === 'components/Button.tsx')!.contents;
     expect(comp).toContain('export function Button({ label = "Click", className, style }: ButtonProps)');
     expect(equivalent(d)).toBe(true);
   });
 
-  it('dua master bernama sama → Button dan Button2; instance bersarang yang tak terekspresi di komponen → warning', () => {
+  it('two masters with the same name → Button and Button2; a nested instance the component cannot express → warning', () => {
     const other = frame('Mast0002', { name: 'Button', layout: 'row', component: { props: [], slots: [] } }, [
       { type: 'instance', id: 'InsB0001', name: 'Inner', componentId: 'Mast0001', overrides: { Labl0001: { size: 30 } } },
     ]);
@@ -296,22 +296,22 @@ describe('generateCode dengan komponen', () => {
     expect(equivalent(d)).toBe(true);
   });
 
-  it('akar komponen dengan nilai backtick/`$` (Tailwind) → style digabung, bukan kelas di template', () => {
+  it('component root with backtick/`$` values (Tailwind) → merged into style, not a class in the template', () => {
     const master = text('Mast0001', 'Hi', { name: 'Label', family: 'Cash$Sans', component: { props: [], slots: [] } });
     const comp = file(doc([master, inst('Inst0001')]), 'components/Label.tsx', 'react-tailwind');
     expect(comp).toContain('style={{ ...{ fontFamily: ');
     expect(comp).not.toContain('[font-family:');
   });
 
-  it('akar komponen Tailwind: kelas statis terakhir diikuti spasi agar terbaca pemindai kandidat (spec kode-4)', () => {
+  it('Tailwind component root: the last static class is followed by a space so the candidate scanner reads it (kode-4 spec)', () => {
     const comp = file(doc([button({}, { width: 'hug' }), inst('Inst0001')]), 'components/Button.tsx', 'react-tailwind');
     expect(comp).toContain("w-[fit-content] ${className ?? ''}`.trimEnd()}");
     expect(comp).not.toMatch(/[^\s`]\$\{className/);
   });
 
-  it('driver gaya parent tidak diwariskan: enum gaya di akar × enum/boolean di anak tetap di bawah batas kombinasi (spec kode-4)', () => {
-    // Akar bervariasi menurut arah (2) × rata (3); anak dalam detail bervariasi menurut open × detail × tone (2×2×3).
-    // Mewariskan semua driver akar ke daun memberi 72 kombinasi (> 64) → dulu jatuh ke inline.
+  it('parent style drivers are not inherited: a style enum on the root × enum/boolean on a child stays under the combination limit (kode-4 spec)', () => {
+    // The root varies by direction (2) × align (3); a deep child varies by open × detail × tone (2×2×3).
+    // Passing all root drivers to the leaf gives 72 combinations (> 64) → it used to fall back to inline.
     const master = frame(
       'Mast0001',
       {
@@ -335,7 +335,7 @@ describe('generateCode dengan komponen', () => {
     expect(r.warnings.map((w) => w.code)).not.toContain('component-too-complex');
     expect(file(d, 'Page.tsx')).toContain('<Chip open={true} tone="#EE0000" arah="column" rata="end" />');
     expect(equivalent(d)).toBe(true);
-    // Semua 72 kombinasi: komponen = ekspansi instance dengan props itu, dan setiap instance menjadi pemakaian.
+    // All 72 combinations: component = instance expansion with those props, and every instance becomes a usage.
     const all: Record<string, string | boolean>[] = [];
     for (const open of [false, true])
       for (const detail of [true, false])
@@ -348,7 +348,7 @@ describe('generateCode dengan komponen', () => {
     expect(r2.files[0]!.contents.match(/<Chip\b/g)).toHaveLength(72);
   });
 
-  it('node tanpa bind di bawah dua frame visible bersarang (open → luar, extra → dalam) ikut dua driver kehadiran (spec kode-4)', () => {
+  it('a node without bind under two nested visible frames (open → outer, extra → inner) follows both presence drivers (kode-4 spec)', () => {
     const master = frame(
       'Mast0001',
       {
@@ -375,26 +375,26 @@ describe('generateCode dengan komponen', () => {
     expect(comp).toContain('Deep');
   });
 
-  it('deterministik dan components:false tetap story 2', () => {
+  it('deterministic and components:false stays as story 2', () => {
     const d = doc([button(), inst('Inst0001', { props: { label: 'Buy' } })]);
     expect(generateCode(d, { nodeId: BOARD, target: 'react-tailwind' })).toEqual(generateCode(structuredClone(d), { nodeId: BOARD, target: 'react-tailwind' }));
     expect(generateCode(d, { nodeId: BOARD, target: 'react-css', components: false }).files.map((f) => f.path)).toEqual(['Page.tsx', 'Page.module.css', 'tokens.css']);
   });
 });
 
-describe('opsi dialog ekspor (story 5): tokens dan typescript', () => {
+describe('export dialog options (story 5): tokens and typescript', () => {
   const d = () => doc([button(), inst('Inst0001')]);
-  it('default identik dengan tokens:true, typescript:true', () => {
+  it('the default is identical to tokens:true, typescript:true', () => {
     for (const target of ['react-css', 'react-tailwind'] as const) {
       expect(generateCode(d(), { nodeId: BOARD, target, tokens: true, typescript: true })).toEqual(generateCode(d(), { nodeId: BOARD, target }));
     }
   });
-  it('tokens:false membuang tokens.css; Tailwind tetap theme.css', () => {
+  it('tokens:false drops tokens.css; Tailwind keeps theme.css', () => {
     expect(generateCode(d(), { nodeId: BOARD, target: 'react-css', tokens: false }).files.map((f) => f.path)).toEqual(['Page.tsx', 'Page.module.css', 'components/Button.tsx', 'components/Button.module.css']);
     expect(generateCode(d(), { nodeId: BOARD, target: 'react-tailwind', tokens: false }).files.map((f) => f.path)).toEqual(['Page.tsx', 'components/Button.tsx', 'theme.css']);
     expect(generateCode(d(), { nodeId: BOARD, target: 'react-tailwind', tokens: false, components: false }).files.map((f) => f.path)).toEqual(['Page.tsx', 'theme.css']);
   });
-  it('typescript:false → .jsx tanpa anotasi tipe; selain itu sama dengan TSX', () => {
+  it('typescript:false → .jsx without type annotations; otherwise the same as TSX', () => {
     for (const components of [true, false]) {
       const ts = generateCode(d(), { nodeId: BOARD, target: 'react-tailwind', components });
       const js = generateCode(d(), { nodeId: BOARD, target: 'react-tailwind', components, typescript: false });

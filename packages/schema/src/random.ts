@@ -1,13 +1,13 @@
-// PRNG deterministik berbasis seed string (kontrak replay protokol @lakar/sync). FNV-1a 32-bit
-// atas code unit UTF-16 seed menjadi state awal mulberry32. Murni — tanpa crypto maupun IO —
-// karena schema dipakai viewer, yang tidak boleh bergantung pada @lakar/core.
+// Deterministic PRNG seeded by a string (@lakar/sync protocol replay contract). 32-bit FNV-1a over the
+// UTF-16 code units of the seed becomes the initial mulberry32 state. Pure, no crypto or IO,
+// because schema is used by the viewer, which must not depend on @lakar/core.
 //
-// Kontrak: seed yang sama menghasilkan urutan number [0,1) yang sama di semua mesin. Server sync
-// men-transact ops satu kali dengan PRNG ini; penerima broadcast WAJIB mereplay ops memakai seed
-// yang ikut dikirim (ServerOps.seed) supaya ID yang di-mint IdAllocator identik di semua peer.
-// Bukan untuk kriptografi — kualitas mulberry32 cukup untuk pemilihan ID node.
+// Contract: the same seed gives the same sequence of numbers in [0,1) on every machine. The sync server
+// transacts ops once with this PRNG; broadcast receivers MUST replay the ops with the seed that is
+// sent along (ServerOps.seed) so the IDs minted by IdAllocator are identical on all peers.
+// Not for cryptography; mulberry32 quality is enough for picking node IDs.
 export function seededRandom(seed: string): () => number {
-  // FNV-1a 32-bit: offset basis, lalu xor+multiply per code unit.
+  // 32-bit FNV-1a: offset basis, then xor+multiply per code unit.
   let h = 0x811c9dc5;
   for (let i = 0; i < seed.length; i++) {
     h ^= seed.charCodeAt(i);

@@ -1,4 +1,4 @@
-// Tes `write_html`: translator murni, laporan dropped eksplisit, op clone/replace, route sesi, dan validasi atomik.
+// `write_html` tests: pure translator, explicit dropped report, clone/replace ops, session route, and atomic validation.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -54,7 +54,7 @@ const nodesOf = (n: any, out: any[] = []): any[] => {
 };
 
 describe('write_html translator', () => {
-  it('flex, padding, warna, heading, dan rich text dipetakan ke node bertipe', () => {
+  it('flex, padding, colour, heading, and rich text map to typed nodes', () => {
     const r = importWriteHtml('<section style="display:flex;flex-direction:column;gap:16px;padding:12px 24px;background:rgba(255,0,0,.5)"><h1>Hello <strong>world</strong><br>again</h1></section>');
     const root = r.roots[0]!;
     expect(root.kind).toBe('node');
@@ -67,7 +67,7 @@ describe('write_html translator', () => {
     expect(r.report.dropped).toEqual([]);
   });
 
-  it('margin sibling yang aman menjadi gap parent; margin lain dilaporkan', () => {
+  it('safe sibling margins become the parent gap; other margins are reported', () => {
     const good = importWriteHtml('<div style="display:flex;flex-direction:column"><p style="margin-bottom:16px">a</p><p style="margin-bottom:16px">b</p><p>c</p></div>');
     expect(good.roots[0]?.kind === 'node' && good.roots[0].node.rowGap).toBe(16);
     expect(good.report.dropped).toEqual([]);
@@ -77,7 +77,7 @@ describe('write_html translator', () => {
     ]);
   });
 
-  it('transform rotate dan translate absolut digabung; scale tetap dropped', () => {
+  it('rotate and absolute translate transforms combine; scale stays dropped', () => {
     const r = importWriteHtml('<div style="position:absolute;left:12px;top:8px;transform:translate(4px,6px) rotate(10deg)">x</div>');
     const root = r.roots[0]!;
     expect(root.kind === 'node' && root.node).toMatchObject({ position: 'absolute', x: 16, y: 14, rotation: 10 });
@@ -87,10 +87,10 @@ describe('write_html translator', () => {
     expect(scaled.report.dropped).toEqual([expect.objectContaining({ kind: 'transform', name: 'transform', value: 'scale(2) rotate(10deg)' })]);
   });
 
-  it('grid, sizing, absolute, radius, border, dan shadow dipetakan', () => {
+  it('grid, sizing, absolute, radius, border, and shadow are mapped', () => {
     const r = importWriteHtml('<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;width:320px;height:fit-content;position:absolute;left:10px;top:20px;border:1px solid #000;border-radius:8px 8px 0 0;box-shadow:0 4px 12px rgba(0,0,0,.25)"><div style="grid-column:span 2;width:100%;height:40px"></div></div>');
     const root = r.roots[0]!;
-    if (root.kind !== 'node') throw new Error('root bukan node');
+    if (root.kind !== 'node') throw new Error('root is not a node');
     expect(root.node).toMatchObject({
       layout: 'grid',
       gridTemplateColumns: [{ minmax: [0, { fr: 1 }] }, { minmax: [0, { fr: 1 }] }],
@@ -109,7 +109,7 @@ describe('write_html translator', () => {
     expect(child.kind === 'node' && child.node.width).toBe('fill');
   });
 
-  it('var(--token) menjadi ref token bila tipe cocok; tipe salah dilaporkan', () => {
+  it('var(--token) becomes a token ref when the type fits; wrong type is reported', () => {
     const tokens = {
       'colors.primary': { type: 'color' as const, value: '#112233' },
       'spacing.large': { type: 'spacing' as const, value: 24 },
@@ -117,13 +117,13 @@ describe('write_html translator', () => {
     };
     const r = importWriteHtml('<div style="padding:var(--spacing-large);background:var(--colors-primary)"><p style="font-size:var(--fontSize-title);color:var(--spacing-large)">x</p></div>', { tokens });
     const root = r.roots[0]!;
-    if (root.kind !== 'node') throw new Error('root bukan node');
+    if (root.kind !== 'node') throw new Error('root is not a node');
     expect(root.node.padding).toEqual({ $token: 'spacing.large' });
     expect(root.node.fills).toEqual([{ type: 'solid', color: { $token: 'colors.primary' } }]);
     expect(r.report.dropped.some((d) => d.name === 'color' && d.reason.includes('type spacing'))).toBe(true);
   });
 
-  it('tag/deklarasi unsupported menghasilkan dropped terstruktur per kejadian', () => {
+  it('an unsupported tag/declaration gives a structured dropped entry per occurrence', () => {
     const r = importWriteHtml('<script>x</script><div style="float:left;transform:scale(2);position:fixed"><table><tr><td>x</td></tr></table></div>');
     expect(r.report.dropped).toEqual(
       expect.arrayContaining([
@@ -139,7 +139,7 @@ describe('write_html translator', () => {
 });
 
 describe('POST /viewer/write-html', () => {
-  it('children ke board membuat layer nyata, satu rev, rootIds/createdNodes, dan target respons', async () => {
+  it('children into a board create real layers, one rev, rootIds/createdNodes, and the response target', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Write Html');
@@ -161,7 +161,7 @@ describe('POST /viewer/write-html', () => {
     }
   });
 
-  it('target halaman membuat board baru; token warna menjadi referensi token', async () => {
+  it('page target creates a new board; colour tokens become token references', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Write Board');
@@ -187,7 +187,7 @@ describe('POST /viewer/write-html', () => {
     }
   });
 
-  it('clone memetakan duplicate op dan patch root; replace atomik menaruh root pada indeks lama', async () => {
+  it('clone maps to a duplicate op and root patch; atomic replace puts the root at the old index', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Write Clone');
@@ -220,7 +220,7 @@ describe('POST /viewer/write-html', () => {
     }
   });
 
-  it('replace yang clone sumber di dalam target sendiri tetap selamat', async () => {
+  it('replace survives when the clone source is inside the target', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Write Clone Replace');
@@ -245,7 +245,7 @@ describe('POST /viewer/write-html', () => {
     }
   });
 
-  it('validasi dan clone hilang gagal atomik tanpa rev baru; script/margin/scale masuk dropped', async () => {
+  it('validation and missing clone fail atomically without a new rev; script/margin/scale go to dropped', async () => {
     const t = await setup();
     try {
       const { slug, board } = await t.create('Write Errors');

@@ -1,6 +1,6 @@
-// Undo agen dari luar (spec-agent-undo): call `undo` agen selesai dengan rev baru → Viewer memuat ulang dokumen (node
-// agen hilang) dan menampilkan baris Activity "Undo: …"; tumpukan undo jendela ini (edit pengguna sebelumnya) tetap
-// utuh, jadi Ctrl+Z sesudahnya masih mengirim invers milik pengguna (AD-8).
+// Agent undo from outside (spec-agent-undo): an agent `undo` call finishes with a new rev → Viewer reloads the document (agent
+// node gone) and shows the "Undo: …" Activity row; this window's undo stack (earlier user edits) stays
+// intact, so a later Ctrl+Z still sends the user's inverse (AD-8).
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { act } from '@testing-library/react';
@@ -37,8 +37,8 @@ function paste(text: string) {
   });
 }
 
-describe('Viewer — undo agen dari luar', () => {
-  it('rev undo agen dimuat ulang; tumpukan undo pengguna tetap utuh', async () => {
+describe('Viewer — agent undo from outside', () => {
+  it('the agent undo rev is reloaded; the user\'s undo stack stays intact', async () => {
     const d = dom().daemon;
     let rev = 1;
     const docAt = (r: number) => (r === 1 ? makeDoc(1) : r === 3 ? makeDoc(3, [PASTED, AGENT]) : makeDoc(r, [PASTED]));
@@ -57,12 +57,12 @@ describe('Viewer — undo agen dari luar', () => {
     await openMenuPanel(v.user, 'Activity');
     stream.hello({ sessions: [session] });
 
-    // Edit pengguna: paste SVG ke Card → entri undo jendela ini.
+    // User edit: paste SVG into Card → an undo entry of this window.
     await v.user.click(layer(CARD)!);
     paste('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h10v10z"/></svg>');
     await waitFor(() => expect(layer(PASTED.id)).not.toBeNull());
 
-    // Agen: execute (rev 3) lalu undo (rev 4) dari luar jendela ini.
+    // Agent: execute (rev 3) then undo (rev 4) from outside this window.
     rev = 3;
     stream.event('call', { call: call('c1', 'execute', 3, { description: 'add agent card', boards: [BOARD] }) });
     await waitFor(() => expect(layer(AGENT.id)).not.toBeNull());
@@ -72,7 +72,7 @@ describe('Viewer — undo agen dari luar', () => {
     expect(layer(PASTED.id)).not.toBeNull();
     expect(screen.getByText('Undo: add agent card')).toBeInTheDocument();
 
-    // Ctrl+Z pengguna sesudahnya tetap membatalkan paste pengguna (invers milik jendela ini).
+    // The user's Ctrl+Z afterwards still undoes the user's paste (inverse owned by this window).
     await v.user.click(layer(BOARD)!);
     await v.user.keyboard('{Control>}z{/Control}');
     await waitFor(() => expect(d.find('POST', `/viewer/docs/${SLUG}/ops`)).toHaveLength(1));

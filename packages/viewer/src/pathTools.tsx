@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
-// Pen tool dan edit titik path di canvas live (epic paste-vektor story 5, desain bagian 10 DHXJM/Lwpld dan
-// J7AmQi/S8w37; komponen Vector Anchor JZqLc, Bezier Handle NVyza). Model titik murni di pathEdit.ts; `d` diurai saat
-// edit lalu ditulis kembali sebagai `d` (AD-14). Selama gestur hanya pratinjau lokal (overlay + `d` sementara di DOM
-// live); satu commit ops per gestur/aksi (AD-7), undo lewat op invers milik Viewer (AD-8).
+// Pen tool and path point editing on the live canvas (paste-vector epic story 5, design section 10 DHXJM/Lwpld and
+// J7AmQi/S8w37; components Vector Anchor JZqLc, Bezier Handle NVyza). The pure point model is in pathEdit.ts; `d` is parsed on
+// edit then written back as `d` (AD-14). During a gesture only a local preview (overlay + temporary `d` in the live
+// DOM); one ops commit per gesture/action (AD-7), undo through Viewer's inverse ops (AD-8).
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { pathShape, shapeFillLayerDecls } from '@lakar/render';
 import type { DocOp, ResolvedDocument } from '@lakar/schema';
@@ -43,19 +43,19 @@ import {
 import { CLICK_SLOP } from './sheet';
 import type { Camera } from './viewState';
 
-/** Radius hit anchor/handle dan jarak klik titik pertama (px layar). */
+/** Anchor/handle hit radius and first point click distance (screen px). */
 const HIT = 6;
-/** Toleransi klik segmen untuk sisip titik (px layar). */
+/** Segment click tolerance for inserting a point (screen px). */
 const SEG_HIT = 5;
 
-/** Data grup Point panel Design (desain J7AmQi "Group Point"); aksi selalu memakai state terkini. */
+/** Design panel Point group data (design J7AmQi "Group Point"); actions always use the latest state. */
 export type PathEditPanel = {
   nodeId: string;
   total: number;
   selected: number;
-  /** Titik tunggal terpilih: posisi px relatif kotak node. */
+  /** Single selected point: px position relative to the node box. */
   point?: { x: number; y: number } | undefined;
-  /** Tipe bersama titik terpilih (undefined = campuran/tanpa seleksi). */
+  /** Shared type of the selected points (undefined = mixed/no selection). */
   type?: PointType | undefined;
   canOpen: boolean;
   setX: (v: number) => void;
@@ -68,7 +68,7 @@ export type PathEditPanel = {
 type StoredPath = { id: string; name: string; type: 'path'; d: string; viewBox: [number, number, number, number]; width?: unknown; height?: unknown; x?: unknown; y?: unknown; rotation?: unknown } & Record<string, unknown>;
 
 type Raw = Record<string, unknown>;
-/** Node `id` di dokumen ter-resolve (alamat komposit ikut, AD-12) beserta leluhurnya (board → parent). */
+/** Node `id` in the resolved document (composite addresses too, AD-12) with its ancestors (board → parent). */
 function findNode(doc: ResolvedDocument, id: string): { node: Raw; ancestors: Raw[] } | undefined {
   const walk = (n: Raw, up: Raw[]): { node: Raw; ancestors: Raw[] } | undefined => {
     if (n.id === id) return { node: n, ancestors: up };
@@ -86,10 +86,10 @@ function findNode(doc: ResolvedDocument, id: string): { node: Raw; ancestors: Ra
 }
 const asPath = (n: Raw | undefined): StoredPath | undefined => (n && n.type === 'path' && typeof n.d === 'string' && Array.isArray(n.viewBox) ? (n as StoredPath) : undefined);
 
-/** Pratinjau `d` di elemen live node: semua `<path>` + mask lapisan fill; `restore` mengembalikan aslinya. */
+/** Preview `d` on the node's live element: all `<path>`s + fill layer masks; `restore` puts the originals back. */
 function previewer() {
   const saved: { el: Element; attr?: string; style?: string; value: string | null }[] = [];
-  // Nilai asli disimpan sekali per elemen + kunci.
+  // Original values are saved once per element + key.
   const remember = (el: Element, key: string, read: () => string | null, entry: { attr?: string; style?: string }) => {
     if (saved.some((s) => s.el === el && (s.attr ?? s.style) === key)) return;
     saved.push({ el, ...entry, value: read() });
@@ -143,15 +143,15 @@ export function usePathTools({
   cam: Camera;
   doc: ResolvedDocument | undefined;
   boards: readonly { id: string; x: number; y: number; width: number; height: number }[];
-  /** Tool Pen aktif (live, editable). */
+  /** The Pen tool is active (live, editable). */
   penActive: boolean;
-  /** Edit titik boleh (live, editable, tool Select). */
+  /** Point editing allowed (live, editable, Select tool). */
   canEdit: boolean;
   selection: readonly string[];
   onCommit: ((ops: DocOp[], description: string) => Promise<number | undefined>) | undefined;
-  /** Commit yang membuat node (pen): id node baru (dipilih pemanggil), undefined bila gagal. */
+  /** Commit that creates a node (pen): the new node id (chosen by the caller), undefined on failure. */
   onCommitCreate: ((ops: DocOp[], description: string) => Promise<string | undefined>) | undefined;
-  /** Path pen selesai/batal: tool kembali ke Select. */
+  /** Pen path finished/cancelled: the tool goes back to Select. */
   onPenDone: () => void;
   nodeGeo: (id: string) => GeoNode | undefined;
   liveEl: (id: string) => HTMLElement | undefined;
@@ -193,7 +193,7 @@ export function usePathTools({
     void onCommitCreate([{ op: 'add', parentId: p.boardId, node, ref: 'pen' }], 'Draw path');
     onPenDone();
   };
-  /** Penjalan keyboard pen dengan closure render terkini (listener capture hanya dipasang sekali per mode). */
+  /** Pen keyboard runner with the latest render closure (the capture listener is installed only once per mode). */
   const penKeys = useRef({ finish: finishPen, cancel: () => {} });
   penKeys.current = {
     finish: finishPen,
@@ -211,14 +211,14 @@ export function usePathTools({
         return true;
       }
       const rel = { x: page.x - cur.origin.x, y: page.y - cur.origin.y };
-      // Klik di atas titik terakhir (mis. dobel-klik) tidak menambah titik berimpit.
+      // A click on top of the last point (e.g. double click) does not add a coincident point.
       const last = cur.points[cur.points.length - 1]!;
       const ls = scr({ x: last.p.x + cur.origin.x, y: last.p.y + cur.origin.y });
       if (Math.hypot(ls.x - (cam.x + page.x * cam.z), ls.y - (cam.y + page.y * cam.z)) <= HIT / 2) return true;
       setPen({ ...cur, points: [...cur.points, { p: rel }], drag: { pointer: e.pointerId, c0: { x: e.clientX, y: e.clientY }, idx: cur.points.length, moved: false } });
       return true;
     }
-    // Titik pertama: board teratas di bawah kursor menjadi parent; di luar board diabaikan (tool tetap aktif).
+    // First point: the topmost board under the cursor becomes the parent; outside a board it is ignored (tool stays active).
     const b = [...boards].reverse().find((x) => page.x >= x.x && page.x <= x.x + x.width && page.y >= x.y && page.y <= x.y + x.height);
     if (!b) return true;
     const origin = { x: b.x, y: b.y };
@@ -243,7 +243,7 @@ export function usePathTools({
     return true;
   };
 
-  // ---- Edit titik ----
+  // ---- Point editing ----
   const [editing, setEditingState] = useState<{ id: string; sel: AnchorRef[] } | null>(null);
   const editRef = useRef(editing);
   const setEditing = (v: { id: string; sel: AnchorRef[] } | null) => {
@@ -269,11 +269,11 @@ export function usePathTools({
       return undefined;
     }
   }, [node?.d]);
-  // Hasil commit terakhir ditahan sampai dokumen membawa `d` baru (overlay tidak lompat balik); gagal → dilepas.
+  // The last commit result is held until the document carries the new `d` (the overlay does not jump back); failure → released.
   const [held, setHeld] = useState<{ from: string; model: PathModel } | null>(null);
   const current = held && node && held.from === node.d ? held.model : model;
-  // Dokumen membawa `d` lain (commit sendiri tiba, agen, atau undo): tahanan dilepas, sehingga undo yang
-  // mengembalikan `d` lama tidak memunculkan lagi model hasil edit.
+  // The document carries another `d` (own commit arriving, agent, or undo): the hold is released, so an undo that
+  // restores the old `d` does not bring back the edited model.
   useEffect(() => {
     if (held && node && held.from !== node.d) setHeld(null);
   }, [held, node?.d]);
@@ -288,12 +288,12 @@ export function usePathTools({
     setHoverSeg(undefined);
     setEditing(null);
   }, []);
-  // Keluar bila seleksi berganti, node hilang/bukan path lagi, atau edit tidak lagi boleh.
+  // Exit when the selection changes, the node is gone/no longer a path, or editing is no longer allowed.
   useEffect(() => {
     if (!editing) return;
     if (!canEdit || selection.length !== 1 || selection[0] !== editing.id || (doc && !node)) exit();
   }, [editing, canEdit, selection, doc, node, exit]);
-  // Rev baru (agen, undo): indeks seleksi di luar jangkauan dibuang.
+  // New rev (agent, undo): out of range selection indices are dropped.
   useEffect(() => {
     const ed = editRef.current;
     if (!ed || !model) return;
@@ -308,7 +308,7 @@ export function usePathTools({
     return true;
   };
 
-  /** Commit hasil edit titik; pratinjau DOM dipulihkan bila gagal. */
+  /** Commit a point edit result; the DOM preview is restored on failure. */
   const commitModel = (next: PathModel, label: string, keepPreview = false) => {
     const ed = editRef.current;
     if (!ed || !node || !geo || !onCommit) {
@@ -348,7 +348,7 @@ export function usePathTools({
       return Math.hypot(s.x - at.x, s.y - at.y);
     };
     const c0 = { x: e.clientX, y: e.clientY };
-    // Handle titik terpilih lebih dulu (di atas anchor).
+    // Selected point handles first (above anchors).
     for (const r of ed.sel) {
       if (!validRef(shown, r)) continue;
       const h = handlesOf(shown, r);
@@ -376,7 +376,7 @@ export function usePathTools({
       commitModel(r.model, `Add point to ${nameOf()}`);
       return true;
     }
-    // Di luar path: mode edit selesai, klik diteruskan ke seleksi biasa.
+    // Outside the path: edit mode ends, the click passes on to normal selection.
     exit();
     return false;
   };
@@ -418,7 +418,7 @@ export function usePathTools({
       if (g.kind === 'anchor' && g.collapse && ed) setEditing({ ...ed, sel: [g.collapse] });
       return true;
     }
-    // `d` berubah di tengah gestur (agen, undo): hasil dari basis lama tidak boleh menimpanya.
+    // `d` changed mid-gesture (agent, undo): a result from the old base must not overwrite it.
     if (!current || serializeModel(g.base) !== serializeModel(current)) {
       preview.current.restore();
       return true;
@@ -434,7 +434,7 @@ export function usePathTools({
     return true;
   };
 
-  // ---- Aksi (panel + keyboard) ----
+  // ---- Actions (panel + keyboard) ----
   const live = useRef({ model: current, node, geo, editing, map });
   live.current = { model: current, node, geo, editing, map };
   const act = useRef({
@@ -481,7 +481,7 @@ export function usePathTools({
     },
   };
 
-  // Keyboard selama mode edit/pen (fase capture): shortcut Viewer/Canvas (hapus/nudge node, Escape) tidak berjalan.
+  // Keyboard during edit/pen mode (capture phase): Viewer/Canvas shortcuts (delete/nudge node, Escape) do not run.
   useEffect(() => {
     if (!editing && !pen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -491,8 +491,8 @@ export function usePathTools({
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const cur = penRef.current;
       if (cur) {
-        // Delete/Backspace membuang titik terakhir (titik terakhir habis = batal); panah ditahan supaya node terpilih
-        // tidak terhapus atau tergeser di tengah menggambar.
+        // Delete/Backspace removes the last point (last point gone = cancel); arrows are held so the selected node
+        // is not deleted or moved in the middle of drawing.
         if (e.key === 'Enter') penKeys.current.finish(false);
         else if (e.key === 'Escape') penKeys.current.cancel();
         else if (e.key === 'Delete' || e.key === 'Backspace') {

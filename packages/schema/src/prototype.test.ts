@@ -1,5 +1,5 @@
-// Analisis flow dan pencocokan name-path smart-animate (v18). Kasus penting: rename layer tidak morph,
-// duplikat sibling deterministik (#2), nama berisi slash tidak pecah, cycle dilaporkan sebagai SCC.
+// Flow analysis and smart-animate name-path matching (v18). Important cases: a renamed layer does not morph,
+// duplicate siblings are deterministic (#2), names with a slash are not split, cycles are reported as SCCs.
 import { describe, expect, it } from 'vitest';
 import { analyzePrototypeFlows, matchPrototypeLayers, prototypeLayerIndex, type LakarDocument } from './index.js';
 
@@ -10,7 +10,7 @@ const rect = (id: string, name: string, children: N[] = [], interactions: unknow
 const nav = (id: string, boardId: string, trigger = 'click') => ({ id, trigger, action: { kind: 'navigate', boardId } });
 const board = (id: string, name: string, children: N[] = [], interactions: unknown[] = []): N => ({ type: 'board', id, name, x: 0, y: 0, width: 390, height: 844, screen: 'mobile', children, ...(interactions.length ? { interactions } : {}) });
 const doc = (boards: N[], flows?: unknown[]): LakarDocument => ({
-  schemaVersion: 25,
+  schemaVersion: 26,
   id: 'DocProto',
   rev: 0,
   tokens: {},
@@ -19,7 +19,7 @@ const doc = (boards: N[], flows?: unknown[]): LakarDocument => ({
 }) as unknown as LakarDocument;
 
 describe('prototypeLayerIndex + matchPrototypeLayers', () => {
-  it('cocok berdasarkan name-path nested; rename atau pindah parent menjadi unmatched', () => {
+  it('matched by nested name path; a rename or a parent move becomes unmatched', () => {
     const a = board('BoardA01', 'A', [rect('FrameA01', 'Card', [rect('TextA001', 'Title')])]);
     const b = board('BoardB01', 'B', [rect('FrameB01', 'Card', [rect('TextB001', 'Title')])]);
     const m = matchPrototypeLayers(a as never, b as never);
@@ -34,7 +34,7 @@ describe('prototypeLayerIndex + matchPrototypeLayers', () => {
     expect(renamed.unmatchedTo.map((x) => x.id)).toEqual(['TextB001']);
   });
 
-  it('duplikat nama sibling mendapat suffix urutan #2/#3 secara deterministik', () => {
+  it('duplicate sibling names get the order suffix #2/#3 deterministically', () => {
     const b = board('BoardA01', 'A', [rect('Dup00001', 'Item'), rect('Dup00002', 'Item'), rect('Dup00003', 'Item')]);
     const idx = prototypeLayerIndex(b as never);
     expect(idx.entries.filter((e) => e.name === 'Item').map((e) => [e.id, e.path[0]])).toEqual([
@@ -52,7 +52,7 @@ describe('prototypeLayerIndex + matchPrototypeLayers', () => {
     expect(m.unmatchedFrom.map((x) => x.id)).toEqual(['Dup00003']);
   });
 
-  it('slash dalam nama layer adalah satu segmen (path internal array, bukan string split)', () => {
+  it('a slash in a layer name is one segment (the internal path is an array, not a string split)', () => {
     const a = board('BoardA01', 'A', [rect('Slash001', 'foo/bar')]);
     const b = board('BoardB01', 'B', [rect('Slash002', 'foo/bar')]);
     const m = matchPrototypeLayers(a as never, b as never);
@@ -61,7 +61,7 @@ describe('prototypeLayerIndex + matchPrototypeLayers', () => {
 });
 
 describe('analyzePrototypeFlows', () => {
-  it('linear graph: inferred start, reachable semua, dead end akhir, tanpa cycle', () => {
+  it('linear graph: inferred start, all reachable, dead end at the end, no cycle', () => {
     const d = doc([
       board('BoardA01', 'A', [rect('Hot00001', 'Hot', [], [nav('Intr0001', 'BoardB01')])]),
       board('BoardB01', 'B', [rect('Hot00002', 'Hot', [], [nav('Intr0002', 'BoardC01')])]),
@@ -75,7 +75,7 @@ describe('analyzePrototypeFlows', () => {
     expect(r.edges).toHaveLength(2);
   });
 
-  it('flow eksplisit menjadi starting point; board di luar closure dilaporkan unreachable', () => {
+  it('an explicit flow becomes the starting point; boards outside the closure are reported unreachable', () => {
     const d = doc([
       board('BoardA01', 'A', [], [nav('Intr0001', 'BoardB01')]),
       board('BoardB01', 'B'),
@@ -87,7 +87,7 @@ describe('analyzePrototypeFlows', () => {
     expect(r.flows[0]).toMatchObject({ valid: true, reachable: ['BoardA01', 'BoardB01'], unreachable: ['BoardC01'] });
   });
 
-  it('cycle dilaporkan sebagai SCC dan analisis berhenti (tidak enumerasi tak berujung)', () => {
+  it('a cycle is reported as an SCC and the analysis stops (no endless enumeration)', () => {
     const d = doc([
       board('BoardA01', 'A', [], [nav('Intr0001', 'BoardB01')]),
       board('BoardB01', 'B', [], [nav('Intr0002', 'BoardA01')]),
@@ -98,7 +98,7 @@ describe('analyzePrototypeFlows', () => {
     expect(r.reachable).toEqual(['BoardA01', 'BoardB01']);
   });
 
-  it('target board hilang menjadi dangling; tanpa edge valid lain board tetap dead end', () => {
+  it('a missing target board becomes dangling; with no other valid edge the board is still a dead end', () => {
     const d = doc([board('BoardA01', 'A', [], [nav('Intr0001', 'Missing1')])]);
     const r = analyzePrototypeFlows(d);
     expect(r.edges).toEqual([]);

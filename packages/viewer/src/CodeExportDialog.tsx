@@ -1,22 +1,23 @@
-// Dialog Export code (epic kode story 5, desain 09 "Export code" lK7Y5/tC8HF React + Tailwind, u7OIu/GlSzh React +
-// CSS): target, opsi, daftar file, pratinjau berwarna, Copy file, Download .zip. Kode dihasilkan langsung di viewer
-// dengan @lakar/codegen (AD-16/AD-17) dari dokumen terkini; glyph ikon dari GET /viewer/render-deps (katalog yang sama
-// dengan daemon), jadi berkasnya identik dengan tool MCP `export_code`.
+// Export code dialog (code epic story 5, design 09 "Export code" lK7Y5/tC8HF React + Tailwind, u7OIu/GlSzh React +
+// CSS): target, options, file list, highlighted preview, Copy file, Download .zip. Code is generated right in the viewer
+// with @lakar/codegen (AD-16/AD-17) from the current document; icon glyphs from GET /viewer/render-deps (the same catalog
+// as the daemon), so the files are identical to the MCP `export_code` tool.
 import { memo, useEffect, useMemo, useState } from 'react';
 import type { IconGlyph, LakarDocument } from '@lakar/schema';
 import { api, errorText } from './api';
-import { DEFAULT_SETTINGS, exportCode, fileMeta, fileRows, filesSummary, findStoredNode, formatBytes, highlight, nodeKindLabel, TARGET_LABEL, TOK_CLASS, zipName, type CodeExportSettings, type CodegenFile, type CodegenTarget, type Tok } from './codeExport';
+import { DEFAULT_SETTINGS, exportCode, fileMeta, fontEntries, fileRows, filesSummary, findStoredNode, formatBytes, highlight, nodeKindLabel, TARGET_LABEL, TOK_CLASS, zipName, type CodeExportSettings, type CodegenFile, type CodegenFontFile, type CodegenTarget, type Tok } from './codeExport';
 import { copyText } from './Connections';
 import { download } from './ExportPopover';
+import { viewerHost } from './host';
 import { Icon } from './icons';
 import { Modal } from './NewFileDialog';
 import { zipFiles } from './zip';
 import type { CodegenWarning } from '@lakar/codegen';
 
-/** Batas kunci render-deps per permintaan (RENDER_DEPS_MAX daemon). */
+/** Limit of render-deps keys per request (daemon RENDER_DEPS_MAX). */
 const DEPS_CHUNK = 256;
 
-/** Glyph dari daemon; gagal (offline) → tanpa glyph, codegen menulis warning `icon-glyph-missing` (ekspor tetap jalan). */
+/** Glyphs from the daemon; failure (offline) → no glyphs, codegen writes an `icon-glyph-missing` warning (export still works). */
 async function fetchGlyphs(keys: string[]): Promise<IconGlyph[]> {
   const out: IconGlyph[] = [];
   try {
@@ -27,7 +28,14 @@ async function fetchGlyphs(keys: string[]): Promise<IconGlyph[]> {
   return out;
 }
 
-type State = { state: 'loading' } | { state: 'ok'; files: CodegenFile[]; warnings: CodegenWarning[] } | { state: 'error'; message: string };
+/** Bytes of a document font from the asset store. */
+async function fetchFont(assetId: string): Promise<Uint8Array> {
+  const res = await fetch(`${viewerHost().assetBase ?? '/assets/'}${assetId}`);
+  if (!res.ok) throw new Error(String(res.status));
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+type State = { state: 'loading' } | { state: 'ok'; files: CodegenFile[]; fonts: readonly CodegenFontFile[]; warnings: CodegenWarning[] } | { state: 'error'; message: string };
 
 const OPTIONS: { key: 'components' | 'tokens' | 'typescript'; title: string; sub: string }[] = [
   { key: 'components', title: 'Components as separate files', sub: 'Masters become their own component files' },
@@ -35,7 +43,7 @@ const OPTIONS: { key: 'components' | 'tokens' | 'typescript'; title: string; sub
   { key: 'typescript', title: 'TypeScript', sub: 'Typed props for text, boolean and enum' },
 ];
 
-/** Baris kode bernomor dan berwarna. */
+/** Numbered and highlighted code lines. */
 export const CodeLines = memo(function CodeLines({ lines }: { lines: readonly Tok[][] }) {
   return lines.map((toks, i) => (
     <div key={i} className="code-line">
@@ -63,13 +71,13 @@ export function CodeExportDialog({ doc, nodeId, initialTarget, onClose }: { doc:
   const [note, setNote] = useState<string | undefined>(undefined);
   const node = findStoredNode(doc, nodeId);
 
-  // Ekspor ulang tiap rev atau opsi berubah; file aktif dipertahankan bila masih ada (nama .tsx ↔ .jsx diikuti).
+  // Re-export on every rev or option change; the active file is kept when still there (.tsx ↔ .jsx name follows).
   useEffect(() => {
     let live = true;
     exportCode(doc, nodeId, settings, fetchGlyphs).then(
       (r) => {
         if (!live) return;
-        setResult({ state: 'ok', files: r.files, warnings: r.warnings });
+        setResult({ state: 'ok', files: r.files, fonts: r.fontFiles ?? [], warnings: r.warnings });
         setActive((a) => {
           const alt = a?.replace(/\.(tsx|jsx)$/, settings.typescript ? '.tsx' : '.jsx');
           return r.files.find((f) => f.path === alt)?.path ?? r.files[0]?.path;
@@ -99,11 +107,12 @@ export function CodeExportDialog({ doc, nodeId, initialTarget, onClose }: { doc:
       setNote('Clipboard is not available.');
     }
   };
-  const downloadZip = () => {
+  const downloadZip = async () => {
     if (!files.length) return;
     const name = zipName(files, settings.target);
-    download(new Blob([zipFiles(files)], { type: 'application/zip' }), name);
-    setNote(`Download started: ${name}`);
+    const fonts = result.state === 'ok' && result.fonts.length ? await fontEntries(result.fonts, fetchFont) : { entries: [], missing: [] };
+    download(new Blob([zipFiles([...files, ...fonts.entries])], { type: 'application/zip' }), name);
+    setNote(fonts.missing.length ? `Download started without ${fonts.missing.length === 1 ? 'a font file' : `${fonts.missing.length} font files`} that can’t be found.` : `Download started: ${name}`);
   };
   const set = (patch: Partial<CodeExportSettings>) => {
     setNote(undefined);
@@ -231,7 +240,7 @@ export function CodeExportDialog({ doc, nodeId, initialTarget, onClose }: { doc:
           <Icon name={copied === 'file' ? 'check' : 'copy'} size={14} />
           {copied === 'file' ? 'Copied' : 'Copy file'}
         </button>
-        <button type="button" className="btn primary" disabled={!files.length} onClick={downloadZip}>
+        <button type="button" className="btn primary" disabled={!files.length} onClick={() => void downloadZip()}>
           <Icon name="download" size={14} />
           Download .zip
         </button>

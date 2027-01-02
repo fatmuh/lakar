@@ -1,12 +1,12 @@
 /// <reference lib="dom" />
-// Harness tes komponen/DOM viewer (spec-viewer-dom-harness). Dipakai oleh `*.dom.test.tsx` (proyek vitest
-// `viewer-dom`, environment jsdom). Isi:
-// - `FakeDaemon`: pengganti `fetch` per route lakard (`{ok,data}` / `{ok:false,error}` AD-11), mencatat setiap request.
-// - `FakeEventSource`: pengganti `EventSource` untuk `activityHub` (`/viewer/events`); `stream.*` memancarkan event.
-// - Stub API browser yang tidak ada di jsdom: `matchMedia` (termasuk prefers-reduced-motion), `ResizeObserver`,
+// Component/DOM test harness of the viewer (spec-viewer-dom-harness). Used by `*.dom.test.tsx` (vitest project
+// `viewer-dom`, jsdom environment). Contents:
+// - `FakeDaemon`: `fetch` replacement per lakard route (`{ok,data}` / `{ok:false,error}` AD-11), records every request.
+// - `FakeEventSource`: `EventSource` replacement for `activityHub` (`/viewer/events`); `stream.*` emits events.
+// - Stubs of browser APIs missing in jsdom: `matchMedia` (incl. prefers-reduced-motion), `ResizeObserver`,
 //   `Element.animate` (Web Animations), pointer capture, `scrollIntoView`, `CSS.escape`, `URL.createObjectURL`.
-// - `renderUi`: render RTL + `userEvent` yang sudah disiapkan. Viewer tidak memakai context/provider React; state
-//   bersama (api, activityHub) adalah singleton modul yang di-reset per file tes oleh isolasi modul vitest.
+// - `renderUi`: RTL render + a ready `userEvent`. The viewer uses no React context/provider; shared
+//   state (api, activityHub) is module singletons reset per test file by vitest module isolation.
 import { act, render, type RenderOptions } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
@@ -15,10 +15,10 @@ import { vi } from 'vitest';
 // ---- fetch ----
 
 export type FakeRequest = { method: string; path: string; query: URLSearchParams; body: unknown; headers: Record<string, string>; keepalive: boolean };
-/** Handler route: kembalikan `data` (dibungkus `{ok:true,data}`), atau lempar `fail(...)` untuk error AD-11. */
+/** Route handler: return `data` (wrapped `{ok:true,data}`), or throw `fail(...)` for an AD-11 error. */
 export type FakeHandler = (req: FakeRequest, match: RegExpMatchArray) => unknown;
 
-/** Error AD-11 dari handler (`throw fail('NOT_FOUND', 404)`). */
+/** AD-11 error from a handler (`throw fail('NOT_FOUND', 404)`). */
 export class FakeFailure {
   constructor(
     readonly code: string,
@@ -32,14 +32,14 @@ export class FakeDaemon {
   readonly requests: FakeRequest[] = [];
   readonly #routes: { method: string; path: RegExp; handler: FakeHandler }[] = [];
 
-  /** Daftarkan route; `path` string = cocok persis (tanpa query), RegExp = pola. Route terakhir menang. */
+  /** Register a route; a string `path` = exact match (without query), RegExp = pattern. The last route wins. */
   on(method: string, path: string | RegExp, handler: FakeHandler): this {
     const re = typeof path === 'string' ? new RegExp(`^${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) : path;
     this.#routes.unshift({ method, path: re, handler });
     return this;
   }
 
-  /** Request yang cocok dengan method + path (string persis atau RegExp). */
+  /** Requests matching method + path (exact string or RegExp). */
   find(method: string, path: string | RegExp): FakeRequest[] {
     return this.requests.filter((r) => r.method === method && (typeof path === 'string' ? r.path === path : path.test(r.path)));
   }
@@ -56,7 +56,7 @@ export class FakeDaemon {
       if (!m) continue;
       try {
         const data = await r.handler(req, m);
-        // Respons siap pakai (mis. byte PNG route ekspor) diteruskan apa adanya.
+        // Ready-made responses (e.g. PNG bytes of an export route) are passed through as they are.
         if (data instanceof Response) return data;
         return json({ ok: true, data: data ?? null });
       } catch (e) {
@@ -94,28 +94,28 @@ export class FakeEventSource {
   }
 }
 
-/** Stream `/viewer/events` yang sedang terbuka (instans terakhir yang belum ditutup). */
+/** The currently open `/viewer/events` stream (the last instance not yet closed). */
 function openStream(): FakeEventSource {
   const es = FakeEventSource.instances.filter((s) => !s.closed).at(-1);
-  if (!es) throw new Error('tidak ada EventSource terbuka (komponen belum berlangganan activityHub?)');
+  if (!es) throw new Error('no open EventSource (has the component not subscribed to activityHub?)');
   return es;
 }
 
 let seq = 0;
-/** seq event stream berikutnya (dipakai juga untuk event di `recent` snapshot hello, supaya urutannya cocok). */
+/** seq of the next stream event (also used for events in the `recent` of the hello snapshot, so the order matches). */
 export const nextSeq = () => ++seq;
-/** Pemancar event stream di dalam `act` (state React diperbarui sebelum assert). */
+/** Stream event emitter inside `act` (React state is updated before asserting). */
 export const stream = {
   current: openStream,
   hello(hello: { sessions?: unknown[]; recent?: unknown[] } = {}) {
     act(() => openStream().emit('hello', { sessions: [], recent: [], ...hello }));
   },
-  /** Event sesudah hello; `seq` diisi otomatis bila tidak ada. */
+  /** Event after hello; `seq` is filled in automatically if missing. */
   event(type: 'call' | 'session' | 'change' | 'selection' | 'openTab' | 'peers' | 'presence' | 'auth', payload: Record<string, unknown>) {
     const ev = { seq: nextSeq(), type, ...payload };
     act(() => openStream().emit(type, ev));
   },
-  /** Stream putus (onerror): hub menyambung ulang sesudah backoff. */
+  /** Stream dropped (onerror): the hub reconnects after a backoff. */
   drop() {
     act(() => openStream().onerror?.({}));
   },
@@ -124,7 +124,7 @@ export const stream = {
 // ---- matchMedia ----
 
 let mediaMatches: (query: string) => boolean = () => false;
-/** Atur hasil `matchMedia` (mis. reduced motion) untuk tes berikutnya; reset ke "tidak cocok" tiap tes. */
+/** Set the `matchMedia` result (e.g. reduced motion) for the next test; reset to "no match" each test. */
 export function setMedia(fn: (query: string) => boolean) {
   mediaMatches = fn;
 }
@@ -143,12 +143,12 @@ function matchMediaStub(query: string): MediaQueryList {
   } as MediaQueryList;
 }
 
-// ---- Instalasi ----
+// ---- Installation ----
 
 export type DomStubs = { daemon: FakeDaemon; animate: ReturnType<typeof vi.fn> };
 let current: DomStubs | undefined;
 
-/** Stub per tes (dipanggil setup.ts di `beforeEach`). */
+/** Per-test stubs (called by setup.ts in `beforeEach`). */
 export function installDomStubs(): DomStubs {
   const daemon = new FakeDaemon();
   vi.stubGlobal('fetch', daemon.fetch);
@@ -165,7 +165,7 @@ export function installDomStubs(): DomStubs {
     },
   );
   if (typeof (globalThis as { CSS?: unknown }).CSS === 'undefined') vi.stubGlobal('CSS', { escape: (s: string) => s.replace(/["\\]/g, '\\$&') });
-  // Web Animations: elemen yang dianimasikan tercatat di `animate.mock.contexts`.
+  // Web Animations: animated elements are recorded in `animate.mock.contexts`.
   const animate = vi.fn(function (this: Element) {
     return { cancel() {}, finish() {}, finished: Promise.resolve(), onfinish: null } as unknown as Animation;
   });
@@ -180,31 +180,31 @@ export function installDomStubs(): DomStubs {
   return current;
 }
 
-/** Stub tes yang sedang berjalan. */
+/** Stubs of the running test. */
 export function dom(): DomStubs {
-  if (!current) throw new Error('installDomStubs belum dipanggil (setupFiles proyek viewer-dom?)');
+  if (!current) throw new Error('installDomStubs not called yet (setupFiles of the viewer-dom project?)');
   return current;
 }
 
-/** Render RTL + `userEvent` yang terpasang (clipboard tiruan user-event ikut aktif). */
+/** RTL render + installed `userEvent` (user-event's fake clipboard is active too). */
 export function renderUi(ui: ReactElement, options?: RenderOptions) {
   const user = userEvent.setup();
   return { user, ...render(ui, options) };
 }
 
-/** Nilai `Select` kustom (pemicu role=combobox) — pengganti `(el as HTMLSelectElement).value`. */
+/** Value of the custom `Select` (role=combobox trigger) — replaces `(el as HTMLSelectElement).value`. */
 export function selectValue(trigger: HTMLElement): string {
   return trigger.getAttribute('data-value') ?? '';
 }
 
 /**
- * Pilih opsi `value` pada `Select` kustom: buka menu (klik pemicu) lalu klik opsinya — pengganti
- * `user.selectOptions`/`fireEvent.change` pada `<select>` native.
+ * Pick option `value` on the custom `Select`: open the menu (click the trigger) then click the option — replaces
+ * `user.selectOptions`/`fireEvent.change` on a native `<select>`.
  */
 export function pickOption(trigger: HTMLElement, value: string): void {
   act(() => trigger.click());
   const list = document.getElementById(trigger.getAttribute('aria-controls') ?? '');
   const opt = list?.querySelector<HTMLElement>(`[role="option"][data-value="${CSS.escape(value)}"]`);
-  if (!opt) throw new Error(`opsi ${value} tidak ada di ${trigger.getAttribute('aria-label') ?? 'select'}`);
+  if (!opt) throw new Error(`option ${value} not found in ${trigger.getAttribute('aria-label') ?? 'select'}`);
   act(() => opt.click());
 }

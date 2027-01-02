@@ -1,6 +1,6 @@
-// Harness agen di entri riwayat (spec-agent-identity-history): execute dan paste sesi ber-header `x-lakar-agent`
-// mencatat `agent` di `*.history.jsonl`; GET /viewer/docs → `lastAgent`, GET …/history → `agent`, juga sesudah
-// restart. Entri lama tanpa `agent` (dan klien tanpa header) tetap berbentuk lama (AD-4).
+// Agent harness in history entries (spec-agent-identity-history): execute and paste of sessions with header `x-lakar-agent`
+// record `agent` in `*.history.jsonl`; GET /viewer/docs → `lastAgent`, GET …/history → `agent`, also after
+// a restart. Old entries without `agent` (and clients without the header) keep the old shape (AD-4).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -42,14 +42,14 @@ function server(dataDir: string) {
   let n = 0;
   const execute = async (s: string) => {
     n++;
-    const r = await post('/execute', { code: `add(null,{type:'board',name:'Extra ${n}',x:${n * 500},y:0,width:390,height:844,screen:'mobile'})`, description: `tambah board ekstra nomor ${n}` }, { 'x-lakar-session': s });
+    const r = await post('/execute', { code: `add(null,{type:'board',name:'Extra ${n}',x:${n * 500},y:0,width:390,height:844,screen:'mobile'})`, description: `add extra board number ${n}` }, { 'x-lakar-session': s });
     expect(r.statusCode, r.body).toBe(200);
   };
   return { app, post, summary, history, session, execute };
 }
 
-describe('agent di entri riwayat', () => {
-  it('execute ber-agent → entri jsonl + lastAgent + entri history; klien tanpa header → bentuk lama; tahan restart', async () => {
+describe('agent in history entries', () => {
+  it('execute with agent → jsonl entry + lastAgent + history entry; client without header → old shape; survives restart', async () => {
     const dataDir = await mkdtemp(join(root, 'data-'));
     const t = server(dataDir);
     try {
@@ -72,7 +72,7 @@ describe('agent di entri riwayat', () => {
     } finally {
       await t.app.close();
     }
-    // Restart: sesi hilang, agent tetap terbaca dari riwayat.
+    // Restart: sessions are gone, the agent is still read from history.
     const again = server(dataDir);
     try {
       const entries = await again.history('doc');
@@ -87,7 +87,7 @@ describe('agent di entri riwayat', () => {
     }
   });
 
-  it('paste SVG sesi agen mencatat agent', async () => {
+  it('SVG paste in an agent session records agent', async () => {
     const dataDir = await mkdtemp(join(root, 'data-'));
     const t = server(dataDir);
     try {
@@ -106,7 +106,7 @@ describe('agent di entri riwayat', () => {
 
 describe('historyAgent / historyMeta / authorOf', () => {
   const at = '2026-11-23T00:00:00.000Z';
-  it('entri lama tanpa agent → tanpa lastAgent; agent rusak dari disk diabaikan; entri aplikasi tanpa agent', () => {
+  it('old entry without agent → no lastAgent; broken agent from disk is ignored; app entries have no agent', () => {
     expect(historyMeta([{ rev: 1, sessionId: 'gone', description: 'x', opsSummary: '', at, client: 'lakar-mcp' }])).toEqual({ createdAt: at, lastClient: 'lakar-mcp' });
     expect(historyMeta([{ rev: 1, sessionId: 'gone', description: 'x', opsSummary: '', at, client: 'lakar-mcp', agent: 'claude-code' }])).toEqual({
       createdAt: at,
@@ -118,7 +118,7 @@ describe('historyAgent / historyMeta / authorOf', () => {
     expect(historyAgent({ sessionId: 'gone', agent: 'x'.repeat(65) })).toBeUndefined();
     expect(historyAgent({ sessionId: 'lakar-viewer', agent: 'claude-code' })).toBeUndefined();
   });
-  it('authorOf: hanya field yang ada', () => {
+  it('authorOf: only fields that exist', () => {
     expect(authorOf({})).toEqual({});
     expect(authorOf({ client: 'lakar-mcp' })).toEqual({ client: 'lakar-mcp' });
     expect(authorOf({ client: 'lakar-mcp', agent: 'claude-code' })).toEqual({ client: 'lakar-mcp', agent: 'claude-code' });

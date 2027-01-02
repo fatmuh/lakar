@@ -1,13 +1,49 @@
-// Panel Design (editor-canvas story 5, desain bagian 05 Editor: fdf6D/S7hYr, SuJOz/UHOWY, XlDGD/g6Mbir, XZif7/J02Cu;
-// komponen Section 00 DESIGN PANEL: Segmented Control, Select Field, Paint Row). Menggantikan tab Inspect: nilai dibaca
-// dari node tersimpan (ref token tampil sebagai chip) dan setiap edit yang di-commit (Enter/blur, lepas scrub, pilih
-// segmen/select, tutup color picker) menjadi satu permintaan ops berisi op `update` untuk semua node terpilih (AD-7),
-// lewat `onCommit` Viewer (History + undo, AD-8). Parsing/patch di designValues.ts dan designModel.ts (murni).
+// Design panel (editor-canvas story 5, design section 05 Editor: fdf6D/S7hYr, SuJOz/UHOWY, XlDGD/g6Mbir, XZif7/J02Cu;
+// Section 00 DESIGN PANEL components: Segmented Control, Select Field, Paint Row). Replaces the Inspect tab: values are read
+// from the stored node (token refs show as chips) and every committed edit (Enter/blur, scrub release, picking a
+// segment/select, closing the color picker) becomes one ops request with `update` ops for all selected nodes (AD-7),
+// through Viewer's `onCommit` (History + undo, AD-8). Parsing/patching lives in designValues.ts and designModel.ts (pure).
 import { ColorPicker, ColorPickerBody, DocColorsContext, FloatingPanel } from './ColorPicker';
 import { docColors } from './docColors';
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { gradientLayerCss } from '@lakar/render';
-import { Blend, type DocOp, type LakarDocument } from '@lakar/schema';
+import {
+  addFilter,
+  addTextFill,
+  CLIP_PRESETS,
+  clipSummary,
+  editFilter,
+  editMask,
+  defaultPosition,
+  removeFontOps,
+  editPlacement,
+  editTransform,
+  fileFont,
+  fileFontWeights,
+  FILTERS,
+  FILTER_TYPES,
+  formatBoxLength,
+  formatFilter,
+  highlightOf,
+  is3d,
+  licenseTip,
+  MASK_START,
+  maskSummary,
+  parseBoxLength,
+  parseFilter,
+  parseMaxLines,
+  parseScale,
+  parseSkew,
+  readTransform,
+  removeFilter,
+  setHighlight,
+  TRANSFORM_START,
+  type ClipPreset,
+  type FilterKey,
+  type FilterType,
+  type Transform2d,
+} from './visualModel';
+import { Blend, FILTERS_MAX, type DocOp, type LakarDocument } from '@lakar/schema';
 import type { ToastState } from './AddLayer';
 import { iconPreviewUrl, type FontFamily, type InspectNode } from './api';
 import { groupOverrides, instancesText, markerLabel, resetGroupOps, type ComponentInfo } from './componentModel';
@@ -56,6 +92,7 @@ import {
   setRadiusCorner,
   setSizing,
   setStroke,
+  setStrokeStyle,
   SIDES,
   solidAlpha,
   solidColor,
@@ -135,7 +172,7 @@ import type { PointType } from './pathEdit';
 type Commit = (ops: DocOp[], description: string, onError?: (error: unknown) => void, onSuccess?: (rev: number) => void) => Promise<boolean>;
 
 const TYPE_LABEL: Record<string, string> = { board: 'Board', frame: 'Frame', text: 'Text', rect: 'Rectangle', ellipse: 'Ellipse', path: 'Path', icon: 'Icon' };
-// Copy as CSS/Tailwind per node digantikan dialog Export code (epic kode story 5); JSON tetap untuk debug.
+// Per-node Copy as CSS/Tailwind was replaced by the Export code dialog (code epic story 5); JSON stays for debugging.
 const COPY_FORMATS: readonly [CopyFormat, string][] = [['json', 'JSON']];
 const JUSTIFY_OPTIONS = [
   ['start', 'Start'],
@@ -146,28 +183,28 @@ const JUSTIFY_OPTIONS = [
 const BLEND_OPTIONS = Blend.options.map((b) => [b, b.replace(/(^|-)([a-z])/g, (_, s: string, c: string) => (s ? ' ' : '') + c.toUpperCase())] as const);
 const ALL_WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
 
-/** Pembangun op dari target terbaru (dievaluasi saat giliran commit-nya tiba). */
+/** Op builder from the latest targets (evaluated when its commit turn comes). */
 type Build = (targets: DesignTarget[]) => DocOp[];
-/** Kontrol non-aktif bila panel baca-saja (pratinjau versi/offline); `run` mengantre satu edit (satu commit). */
+/** Controls are disabled when the panel is read-only (version preview/offline); `run` queues one edit (one commit). */
 type Ctx = {
   disabled: boolean;
   run: (build: Build, label: string) => void;
-  /** Target terpilih saat ini (saringan slot, nilai picker). */
+  /** Currently selected targets (slot filtering, picker values). */
   targets: DesignTarget[];
-  /** Token dan mode dokumen tampil (epic token-tema story 4). */
+  /** Tokens and modes of the document shown (tokens-theme epic story 4). */
   tokens: TokenMap;
   modes: readonly string[];
-  /** Kunci spec yang picker-nya sedang terbuka (status "open" Token Field). */
+  /** Spec key whose picker is open (Token Field "open" status). */
   pickerKey: string | undefined;
   openPicker: (anchor: HTMLElement, spec: TokenSpec) => void;
-  /** Token dan mode dokumen terbaru (dibaca pembangun op saat gilirannya tiba, bukan salinan saat klik). */
+  /** Latest document tokens and modes (read by the op builder when its turn comes, not a copy taken at click time). */
   latest: () => { tokens: TokenMap; modes: readonly string[] };
 };
-/** Batas tunggu rev commit sebelumnya sebelum antrean edit dilanjutkan (dokumen gagal dimuat ulang). */
+/** Time limit for waiting on the previous commit rev before the edit queue continues (document failed to reload). */
 const PENDING_MAX_MS = 3000;
 
 // ---------------------------------------------------------------------------
-// Komponen dasar (Section 00 DESIGN PANEL)
+// Basic components (Section 00 DESIGN PANEL)
 // ---------------------------------------------------------------------------
 
 function TokenChip({ name, onClick, disabled }: { name: string; onClick: () => void; disabled: boolean }) {
@@ -179,15 +216,15 @@ function TokenChip({ name, onClick, disabled }: { name: string; onClick: () => v
 }
 
 // ---------------------------------------------------------------------------
-// Token Field dan Token Picker (epic token-tema story 4, desain 07 u5v2n/XvZQy, komponen Token Field zjtyn)
+// Token Field and Token Picker (tokens-theme epic story 4, design 07 u5v2n/XvZQy, Token Field component zjtyn)
 // ---------------------------------------------------------------------------
 
-/** Kunci spec (status open Token Field / tombol token). */
+/** Spec key (Token Field / token button open status). */
 const specKey = (s: TokenSpec) => `${s.label}:${s.propPath.join('.')}`;
-/** Jangkar posisi picker: kotak field terdekat. */
+/** Picker position anchor: the nearest field box. */
 const anchorOf = (el: HTMLElement) => el.closest<HTMLElement>('.dp-tokenfield, .dp-paint-box, .dp-field, .dp-select') ?? el;
 
-/** Detach slot `spec` di semua node terpilih: literal nilai mode efektif board masing-masing (satu commit). */
+/** Detach slot `spec` on all selected nodes: the literal of each board's effective mode value (one commit). */
 function runDetach(ctx: Ctx, spec: TokenSpec) {
   const now = detachOps(ctx.targets, spec, ctx.tokens, ctx.modes);
   if ('error' in now || now.ops.length === 0) return;
@@ -198,7 +235,7 @@ function runDetach(ctx: Ctx, spec: TokenSpec) {
   }, now.label);
 }
 
-/** Tombol ikon diamond di ujung field literal: membuka picker (title "Apply token"). Tanpa slot token → tidak tampil. */
+/** Diamond icon button at the end of a literal field: opens the picker (title "Apply token"). No token slot → not shown. */
 function TokenButton({ spec, ctx, disabled }: { spec: TokenSpec; ctx: Ctx; disabled?: boolean | undefined }) {
   if (!slotAccepts(ctx.targets, spec.propPath)) return null;
   const open = ctx.pickerKey === specKey(spec);
@@ -221,7 +258,7 @@ function TokenButton({ spec, ctx, disabled }: { spec: TokenSpec; ctx: Ctx; disab
   );
 }
 
-/** Isi Token Field: pill nama (klik = picker), nilai mode aktif (dobel-klik = ketik literal), tombol Detach. */
+/** Token Field content: name pill (click = picker), active mode value (double-click = type a literal), Detach button. */
 function TokenParts({ name, spec, ctx, text, onEditValue }: { name: string; spec: TokenSpec; ctx: Ctx; text: string; onEditValue?: (() => void) | undefined }) {
   const open = ctx.pickerKey === specKey(spec);
   return (
@@ -260,7 +297,7 @@ function TokenParts({ name, spec, ctx, text, onEditValue }: { name: string; spec
   );
 }
 
-/** Token Field (zjtyn): ikon jenis menggantikan label (desain Gap/Radius), lalu pill, nilai, Detach. `lead`/`trailing` = elemen di tepi field (desain E1: label W + chip resize). */
+/** Token Field (zjtyn): a kind icon replaces the label (Gap/Radius design), then pill, value, Detach. `lead`/`trailing` = elements at the field edges (design E1: label W + resize chip). */
 function TokenField({ name, spec, ctx, text, className, lead, trailing, onEditValue }: { name: string; spec: TokenSpec; ctx: Ctx; text: string; className?: string | undefined; lead?: ReactNode; trailing?: ReactNode; onEditValue?: (() => void) | undefined }) {
   const def = ctx.tokens[name];
   const open = ctx.pickerKey === specKey(spec);
@@ -281,8 +318,8 @@ function TokenField({ name, spec, ctx, text, className, lead, trailing, onEditVa
 const PICKER_W = 300;
 
 /**
- * Token Picker (ISYSp): pencarian, token bertipe cocok slot per grup (nilai mode efektif node pertama), Detach token,
- * Create token from value. ↑/↓ + Enter memilih, Escape/klik luar menutup. Setiap aksi = satu `ctx.run` (satu commit).
+ * Token Picker (ISYSp): search, tokens of the slot's type per group (effective mode value of the first node), Detach token,
+ * Create token from value. ↑/↓ + Enter picks, Escape/outside click closes. Each action = one `ctx.run` (one commit).
  */
 function TokenPicker({ anchor, trigger, spec, ctx, onClose }: { anchor: HTMLElement; trigger: HTMLElement | undefined; spec: TokenSpec; ctx: Ctx; onClose: () => void }) {
   const targets = ctx.targets;
@@ -298,8 +335,8 @@ function TokenPicker({ anchor, trigger, spec, ctx, onClose }: { anchor: HTMLElem
   const [pos, setPos] = useState<{ left: number; top: number } | undefined>(undefined);
   const groups = slot ? pickerGroups(ctx.tokens, slot.accepts, query, mode, ctx.modes) : [];
   const rows = groups.flatMap((g) => g.rows);
-  // Fokus kembali ke pemicu saat picker ditutup (pola Menu). Pemicu direkam saat dibuka: autoFocus pencarian sudah
-  // memindah fokus sebelum efek ini jalan. Pemicu yang sudah hilang (Token Field ↔ Field) → jangkar.
+  // Focus returns to the trigger when the picker closes (Menu pattern). The trigger is recorded on open: the search autoFocus has
+  // already moved focus before this effect runs. A trigger that disappeared (Token Field ↔ Field) → the anchor.
   useLayoutEffect(
     () => () => {
       const back = trigger?.isConnected ? trigger : anchor.isConnected ? anchor.querySelector<HTMLElement>('button, input') : null;
@@ -307,7 +344,7 @@ function TokenPicker({ anchor, trigger, spec, ctx, onClose }: { anchor: HTMLElem
     },
     [],
   );
-  // Kiri panel Design (jarak 12) sejajar atas field; tidak muat (bottom sheet) → di bawah field. Dijepit ke viewport.
+  // Left of the Design panel (gap 12), aligned with the top of the field; no room (bottom sheet) → below the field. Clamped to the viewport.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -487,40 +524,40 @@ function TokenPicker({ anchor, trigger, spec, ctx, onClose }: { anchor: HTMLElem
 
 type FieldProps = {
   label: string;
-  /** Ikon 12px menggantikan label teks (mis. move-horizontal untuk Pad H); tetap target scrub. */
+  /** 12px icon replacing the text label (e.g. move-horizontal for Pad H); still a scrub target. */
   icon?: IconName | undefined;
   state: FieldState;
-  /** Nilai tersimpan → teks kolom (bukan token). */
+  /** Stored value → field text (not a token). */
   format: (v: unknown, resolved: unknown) => string;
-  /** Teks kolom → nilai skema; undefined = tidak valid (kolom kembali). */
+  /** Field text → schema value; undefined = invalid (the field reverts). */
   parse: (text: string) => unknown;
   onCommit: (v: unknown) => void;
   disabled: boolean;
-  /** Scrub label: langkah per px, batas, dan nilai numerik awal. */
+  /** Label scrub: step per px, bounds, and the starting numeric value. */
   scrub?: { step: number; min?: number; max?: number; base?: number | undefined; toValue?: (n: number) => unknown } | undefined;
-  /** Teks redup saat kosong (mis. ukuran terukur, "Auto"). */
+  /** Dimmed text when empty (e.g. measured size, "Auto"). */
   placeholder?: string | undefined;
-  /** Nama aksesibel bila berbeda dari teks lead (mis. lead "T" → "Top padding"). */
+  /** Accessible name when it differs from the lead text (e.g. lead "T" → "Top padding"). */
   ariaLabel?: string | undefined;
-  /** Teks redup di ujung field (mis. "wrap only" pada Row gap). */
+  /** Dimmed text at the end of the field (e.g. "wrap only" on Row gap). */
   hint?: string | undefined;
-  /** Elemen di ujung field sesudah nilai (mis. chip resize Fixed/Hug/Fill pada W/H). */
+  /** Element at the end of the field after the value (e.g. the Fixed/Hug/Fill resize chip on W/H). */
   trailing?: ReactNode;
   className?: string | undefined;
   title?: string | undefined;
-  /** Slot token field (story 4): ref = Token Field, literal = tombol token. */
+  /** Field token slot (story 4): ref = Token Field, literal = token button. */
   token?: { spec: TokenSpec; ctx: Ctx } | undefined;
 };
 
 /**
- * Kolom angka/teks (komponen Field): Enter/blur commit, Escape batal, ref token = chip (klik → input berisi nilai
- * resolve; nilai sama = ref tetap). Scrub: drag horizontal pada label, pratinjau hanya di kolom, commit saat lepas.
- * ↑/↓ (Shift ×10) menaikkan/menurunkan angka; ekspresi seperti `100/2` dihitung saat commit (paritas Figma).
+ * Number/text field (Field component): Enter/blur commits, Escape cancels, token ref = chip (click → input with the resolved
+ * value; same value = the ref stays). Scrub: drag horizontally on the label, preview only in the field, commit on release.
+ * ↑/↓ (Shift ×10) raise/lower the number; expressions like `100/2` are computed on commit (Figma parity).
  */
 function Field({ label, icon, state, format, parse, onCommit, disabled, scrub, placeholder, ariaLabel, hint, trailing, className, title, token: slot }: FieldProps) {
   const [draft, setDraft] = useState<string | undefined>(undefined);
   const [scrubText, setScrubText] = useState<string | undefined>(undefined);
-  /** ↑/↓ yang belum tercermin di dokumen: nilai tertunda (basis tekan berikutnya) dan teks tampilannya. */
+  /** ↑/↓ not yet reflected in the document: the pending value (base of the next press) and its display text. */
   const nudged = useRef<{ from: unknown; value: number } | undefined>(undefined);
   const [nudgeText, setNudgeText] = useState<string | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
@@ -529,7 +566,7 @@ function Field({ label, icon, state, format, parse, onCommit, disabled, scrub, p
   const [tokenOpen, setTokenOpen] = useState(false);
   useEffect(() => setTokenOpen(false), [token]);
   const shown = state.mixed ? '' : token ? format(state.resolved, state.resolved) : format(state.value, state.resolved);
-  // Nilai tersimpan berubah (commit ↑/↓ sudah termuat, atau perubahan lain): tampilan tertunda dilepas.
+  // The stored value changed (the ↑/↓ commit has loaded, or another change): the pending display is released.
   useEffect(() => {
     nudged.current = undefined;
     setNudgeText(undefined);
@@ -550,7 +587,7 @@ function Field({ label, icon, state, format, parse, onCommit, disabled, scrub, p
   }, [tokenOpen]);
   const startScrub = (e: React.PointerEvent) => {
     if (!scrub || disabled || state.mixed || e.button !== 0) return;
-    // Hanya angka: tuple padding/teks tidak di-scrub (akan runtuh jadi satu angka); kosong → `scrub.base`.
+    // Numbers only: padding tuples/text are not scrubbed (they would collapse to one number); empty → `scrub.base`.
     const raw = token ? state.resolved : state.value;
     const base = typeof raw === 'number' ? raw : raw === undefined ? scrub.base : undefined;
     if (base === undefined) return;
@@ -589,14 +626,14 @@ function Field({ label, icon, state, format, parse, onCommit, disabled, scrub, p
     window.addEventListener('keydown', onKey, true);
   };
   /**
-   * ↑/↓ di kolom angka (Figma): ±1 langkah scrub, Shift ±10, langsung di-commit. Basis = teks yang sedang diketik
-   * (boleh ekspresi `100/2`) atau nilai tersimpan; bukan angka (Mixed, hug, tuple) → tidak ada aksi.
+   * ↑/↓ in a number field (Figma): ±1 scrub step, Shift ±10, committed at once. Base = the text being typed
+   * (may be an expression like `100/2`) or the stored value; not a number (Mixed, hug, tuple) → no action.
    */
   const nudge = (dir: 1 | -1, big: boolean, text: string): boolean => {
     if (!scrub || disabled || state.mixed) return false;
     const typed = draft !== undefined ? parse(text) : undefined;
     const stored = token ? state.resolved : state.value;
-    // Tekan beruntun sebelum dokumen termuat ulang: lanjut dari nilai tertunda, bukan nilai tersimpan yang masih lama.
+    // Rapid presses before the document reloads: continue from the pending value, not the old stored one.
     const pending = nudged.current && nudged.current.from === stored ? nudged.current.value : undefined;
     const raw = typed !== undefined ? typed : (pending ?? stored);
     const base = typeof raw === 'number' ? raw : raw === undefined ? scrub.base : undefined;
@@ -624,7 +661,7 @@ function Field({ label, icon, state, format, parse, onCommit, disabled, scrub, p
     return <TokenField name={token} spec={slot.spec} ctx={slot.ctx} text={shown} className={className} lead={lead} trailing={trailing} onEditValue={() => setTokenOpen(true)} />;
   }
   return (
-    // div (bukan label): klik label untuk scrub tidak boleh memfokuskan input (draft lama akan tertahan).
+    // div (not label): clicking the label to scrub must not focus the input (the old draft would be held).
     <div className={`dp-field${disabled ? ' disabled' : ''}${className ? ` ${className}` : ''}`} title={title}>
       {lead}
       {token && !tokenOpen && draft === undefined && scrubText === undefined ? (
@@ -665,7 +702,7 @@ function Field({ label, icon, state, format, parse, onCommit, disabled, scrub, p
               setTokenOpen(false);
               return;
             }
-            // Tanpa ketikan (draft kosong) tidak ada commit: nilai yang berubah dari luar selama fokus tidak ditimpa.
+            // Without typing (empty draft) there is no commit: a value changed from outside while focused is not overwritten.
             if (draft === undefined) return setTokenOpen(false);
             finish(e.currentTarget.value);
           }}
@@ -680,7 +717,7 @@ function Field({ label, icon, state, format, parse, onCommit, disabled, scrub, p
 
 type SegOption<T> = { value: T; label?: string; icon?: IconName; title?: string; disabled?: boolean };
 
-/** Segmented Control: satu pilihan (`value`) atau beberapa (`active`). */
+/** Segmented Control: one choice (`value`) or several (`active`). */
 function Segmented<T extends string>({
   options,
   value,
@@ -722,7 +759,7 @@ function Segmented<T extends string>({
   );
 }
 
-/** Select Field: label + nilai + chevron dengan menu `Select` kustom. Mixed/token/default tampil sebagai placeholder pemicu. */
+/** Select Field: label + value + chevron with a custom `Select` menu. Mixed/token/default show as the trigger placeholder. */
 function SelectField({
   label,
   ariaLabel,
@@ -734,20 +771,21 @@ function SelectField({
   token: slot,
 }: {
   label?: string;
-  /** aria-label bila tanpa label teks tampak (dropdown polos, mis. posisi Stroke). */
+  /** aria-label when there is no visible text label (a plain dropdown, e.g. Stroke position). */
   ariaLabel?: string;
   state: FieldState;
-  options: readonly (readonly [string, string])[];
+  /** `[value, label]`, or a heading between options. */
+  options: readonly (readonly [string, string] | { section: string })[];
   onPick: (v: string) => void;
   disabled: boolean;
   className?: string;
-  /** Slot token (story 4): ref = Token Field, literal = tombol token di dalam kotak select. */
+  /** Token slot (story 4): ref = Token Field, literal = token button inside the select box. */
   token?: { spec: TokenSpec; ctx: Ctx } | undefined;
 }) {
   const token = !state.mixed && isTokenRef(state.value) ? state.value.$token : undefined;
   if (token && slot) return <TokenField name={token} spec={slot.spec} ctx={slot.ctx} text={state.mixed ? '' : String(state.resolved ?? '')} className={className} />;
   const cur = state.mixed ? '__mixed' : token ? '__token' : state.value === undefined ? '__unset' : String(state.value);
-  const known = options.some(([v]) => v === cur);
+  const known = options.some((o) => !('section' in o) && o[0] === cur);
   return (
     <label className={`dp-select${disabled ? ' disabled' : ''}${className ? ` ${className}` : ''}`}>
       {label && <span className="dp-field-label">{label}</span>}
@@ -759,7 +797,7 @@ function SelectField({
         disabled={disabled}
         aria-label={label ?? ariaLabel}
         onChange={onPick}
-        options={[...(!known && !cur.startsWith('__') ? [{ value: cur, label: cur }] : []), ...options.map(([v, l]) => ({ value: v, label: l }))]}
+        options={[...(!known && !cur.startsWith('__') ? [{ value: cur, label: cur }] : []), ...options.map((o) => ('section' in o ? o : { value: o[0], label: o[1] }))]}
       />
       <Icon name="chevronDown" size={12} className="dp-select-chevron" />
       {slot && !token && <TokenButton spec={slot.spec} ctx={slot.ctx} disabled={disabled} />}
@@ -768,8 +806,8 @@ function SelectField({
 }
 
 /**
- * Swatch: dengan `pick` membuka color picker kustom di kiri sidebar (paritas Figma; warna di-commit tiap gerakan selesai
- * / saat pointer keluar picker). `mixed` = pola stripe (E2 "Mixed fills").
+ * Swatch: with `pick` it opens the custom color picker left of the sidebar (Figma parity; the color commits after each gesture
+ * / when the pointer leaves the picker). `mixed` = stripe pattern (E2 "Mixed fills").
  */
 function Swatch({ background, pick, onClick, disabled, title, mixed }: { background: string; pick?: ((hex: string) => void) | undefined; onClick?: ((el: HTMLElement) => void) | undefined; disabled: boolean; title: string; mixed?: boolean }) {
   const ref = useRef<HTMLButtonElement>(null);
@@ -798,7 +836,7 @@ function Swatch({ background, pick, onClick, disabled, title, mixed }: { backgro
   );
 }
 
-/** Nilai warna di Paint Row: hex yang bisa diketik; ref token = chip, klik → input berisi hex resolve (detach). */
+/** Color value in a Paint Row: a typeable hex; token ref = chip, click → input with the resolved hex (detach). */
 function ColorValue({ stored, resolved, onHex, disabled, mixed, placeholder, label, token: slot }: { stored: unknown; resolved: unknown; onHex: (hex: string) => void; disabled: boolean; mixed?: boolean; placeholder?: string; label: string; token?: { spec: TokenSpec; ctx: Ctx } | undefined }) {
   const [open, setOpen] = useState(false);
   const token = !mixed && isTokenRef(stored) ? stored.$token : undefined;
@@ -822,7 +860,7 @@ function ColorValue({ stored, resolved, onHex, disabled, mixed, placeholder, lab
   );
 }
 
-/** Paint Row (desain bagian 06): grip drag saat hover, kotak (swatch + nilai), kotak opacity 52px, tombol hapus. */
+/** Paint Row (design section 06): drag grip on hover, box (swatch + value), 52px opacity box, delete button. */
 function PaintRow({ swatch, value, opacity, extra, onRemove, disabled, removeTitle, drag, grip }: { swatch: ReactNode; value: ReactNode; opacity?: ReactNode; extra?: ReactNode; onRemove?: (() => void) | undefined; disabled: boolean; removeTitle?: string; drag?: DragProps | undefined; grip?: boolean }) {
   return (
     <div className={`dp-paint${drag?.over ? ' drop-over' : ''}`} {...(drag ? { draggable: !disabled, onDragStart: drag.onDragStart, onDragOver: drag.onDragOver, onDragLeave: drag.onDragLeave, onDrop: drag.onDrop, onDragEnd: drag.onDragEnd } : {})}>
@@ -851,7 +889,7 @@ type DragProps = {
   onDragEnd: () => void;
 };
 
-/** Input teks polos di dalam Paint Row (hex, opacity, shadow): Enter/blur commit, Escape batal. */
+/** Plain text input inside a Paint Row (hex, opacity, shadow): Enter/blur commits, Escape cancels. */
 function InlineInput({ value, onCommit, disabled, placeholder, label, className, autoFocus, onDone }: { value: string; onCommit: (text: string) => void; disabled: boolean; placeholder?: string | undefined; label: string; className?: string; autoFocus?: boolean; onDone?: () => void }) {
   const [draft, setDraft] = useState<string | undefined>(undefined);
   const cancelled = useRef(false);
@@ -889,7 +927,7 @@ function InlineInput({ value, onCommit, disabled, placeholder, label, className,
   );
 }
 
-/** Grup panel per judul (Override Marker per grup, epic komponen story 4). */
+/** Panel group per title (per-group Override Marker, components epic story 4). */
 const TITLE_GROUP: Record<string, DesignGroup> = {
   Position: 'position',
   'Auto layout': 'autoLayout',
@@ -900,12 +938,12 @@ const TITLE_GROUP: Record<string, DesignGroup> = {
   Stroke: 'stroke',
   Effects: 'effects',
 };
-/** Target + antrean edit untuk Override Marker di header grup (tanpa mengubah tanda tangan tiap grup). */
+/** Targets + edit queue for the Override Marker in the group header (without changing each group's signature). */
 const OverrideContext = createContext<Ctx | undefined>(undefined);
 
 /**
- * Override Marker (desain X826b0): titik + "Overridden" + Reset, tampil bila salah satu target (instance/isi instance)
- * meng-override properti grup ini. Reset = satu permintaan `resetOverride(alamat, props grup)` per target.
+ * Override Marker (design X826b0): dot + "Overridden" + Reset, shown when one of the targets (instance/instance content)
+ * overrides a property of this group. Reset = one `resetOverride(address, group props)` request per target.
  */
 function OverrideMarker({ group }: { group: DesignGroup }) {
   const ctx = useContext(OverrideContext);
@@ -942,7 +980,7 @@ function Group({ title, action, children, empty, summary }: { title: string; act
   );
 }
 
-/** Seksi Page (Figma "Page · Background"): warna latar kanvas halaman aktif; tanpa nilai = latar bawaan tema. */
+/** Page section (Figma "Page · Background"): canvas background color of the active page; no value = theme default. */
 function PageSection({ page, editable, onCommit }: { page: { id: string; background?: string | undefined }; editable: boolean; onCommit: Commit }) {
   const bg = page.background;
   const set = (value: string | null) => {
@@ -969,7 +1007,7 @@ function HeaderButton({ icon, title, onClick, disabled }: { icon: IconName; titl
 }
 
 // ---------------------------------------------------------------------------
-// Format/parse kolom
+// Field format/parse
 // ---------------------------------------------------------------------------
 
 const num = (v: unknown) => (typeof v === 'number' ? formatNumber(v) : '');
@@ -984,18 +1022,18 @@ const alphaText = (c: unknown) => {
   const s = splitHex(c);
   return s ? pctText(s.alpha) : '';
 };
-/** Warna (literal atau resolve) → CSS swatch. */
+/** Color (literal or resolved) → CSS swatch. */
 const swatchCss = (c: unknown) => (typeof c === 'string' && splitHex(c) ? c : 'transparent');
 const fillCss = (f: FillLike) => gradientLayerCss(f as never) ?? 'repeating-conic-gradient(#8080804d 0 25%, transparent 0 50%) 0 0 / 8px 8px';
 const FILL_LABEL: Record<string, string> = { linear: 'Linear gradient', radial: 'Radial gradient', conic: 'Conic gradient', noise: 'Noise', mesh: 'Mesh gradient', image: 'Image' };
 
 // ---------------------------------------------------------------------------
-// Kelompok
+// Groups
 // ---------------------------------------------------------------------------
 
 /**
- * Grup Point mode edit titik path (desain J7AmQi/S8w37 "Group Point"): X/Y titik tunggal (px relatif kotak node), tipe
- * titik untuk semua titik terpilih, Delete point, Open path. Setiap aksi = satu commit lewat pathTools.tsx.
+ * Point group of path point edit mode (design J7AmQi/S8w37 "Group Point"): X/Y of a single point (px relative to the node box), point
+ * type for all selected points, Delete point, Open path. Each action = one commit through pathTools.tsx.
  */
 function PointGroup({ edit, disabled }: { edit: PathEditPanel; disabled: boolean }) {
   const none = edit.selected === 0;
@@ -1048,8 +1086,8 @@ const BOARD_HEIGHT_SIZING: { value: Sizing; label: string }[] = SIZING_OPTIONS.s
 
 type AlignCtl = NonNullable<DesignPanelProps['align']>;
 
-/** Tombol ikon yang membuka `Menu` di bawah dirinya sendiri (chip sizing, sides stroke, blend, "+", overflow align). */
-function MenuButton({ icon, title, items, disabled, className, label, closeOnPick = true }: { icon: IconName; title: string; items: () => Item[]; disabled: boolean; className?: string; label?: string; /** `false` = menu tetap terbuka setelah memilih (toggle multi-pilih seperti sides stroke). */ closeOnPick?: boolean }) {
+/** Icon button that opens a `Menu` under itself (sizing chip, stroke sides, blend, "+", align overflow). */
+function MenuButton({ icon, title, items, disabled, className, label, closeOnPick = true }: { icon: IconName; title: string; items: () => Item[]; disabled: boolean; className?: string; label?: string; /** `false` = the menu stays open after picking (multi-pick toggles such as stroke sides). */ closeOnPick?: boolean }) {
   const [pos, setPos] = useState<{ x: number; y: number } | undefined>(undefined);
   return (
     <>
@@ -1087,7 +1125,7 @@ function MenuButton({ icon, title, items, disabled, className, label, closeOnPic
   );
 }
 
-/** Chip sizing per sumbu di ujung field W/H (desain Position: "Fill ▾" dalam field) — menggantikan segmented Fixed/Hug/Fill. */
+/** Per-axis sizing chip at the end of the W/H field (Position design: "Fill ▾" inside the field) — replaces the Fixed/Hug/Fill segmented control. */
 function SizingChip({ axis, mode, options, disabled, onPick }: { axis: Axis; mode: Sizing | undefined; options: readonly { value: Sizing; label: string }[]; disabled: boolean; onPick: (m: Sizing) => void }) {
   const [pos, setPos] = useState<{ x: number; y: number } | undefined>(undefined);
   const text = mode === undefined ? 'Mixed' : (options.find((o) => o.value === mode)?.label ?? 'Fixed');
@@ -1129,8 +1167,8 @@ function SizingChip({ axis, mode, options, disabled, onPick }: { axis: Axis; mod
 }
 
 /**
- * Bilah Align & distribute di atas bagian Position (desain badge 1): 6 align + 2 distribute. Di panel sempit
- * (< 280px, E5) dua tombol distribute disembunyikan CSS dan masuk menu "···" — menyusut, bukan scroll.
+ * Align & distribute bar above the Position section (design badge 1): 6 align + 2 distribute. In a narrow panel
+ * (< 280px, E5) the two distribute buttons are hidden by CSS and go into the "···" menu — shrinks, no scrolling.
  */
 function AlignBar({ align, disabled }: { align: AlignCtl; disabled: boolean }) {
   const [more, setMore] = useState<{ x: number; y: number } | undefined>(undefined);
@@ -1140,7 +1178,7 @@ function AlignBar({ align, disabled }: { align: AlignCtl; disabled: boolean }) {
     </button>
   );
   return (
-    // Paritas Figma UI3: dua kelompok 3 tombol (horizontal | vertikal) di dua kolom field; distribute di menu "···".
+    // Figma UI3 parity: two groups of 3 buttons (horizontal | vertical) in two field columns; distribute in the "···" menu.
     <div className="dp-row dp-align-bar">
       <div className="dp-align-group" role="group" aria-label="Align horizontally">
         {ALIGN_ACTIONS.slice(0, 3).map((a) => btn(a))}
@@ -1184,10 +1222,10 @@ function AlignBar({ align, disabled }: { align: AlignCtl; disabled: boolean }) {
 }
 
 /**
- * Grid alignment 3×3 (desain Auto layout, E4): baris sel = posisi vertikal, kolom sel = posisi horizontal.
- * Sumbu utama flex mengikuti arah layout (column: justify = vertikal, align = horizontal — css.ts), jadi baris
- * sel memetakan justify dan kolom sel memetakan align; row/grid memetakan standar. Klik menulis kedua properti dalam satu commit; `stretch`
- * dan `space-between` tidak punya sel — space-between dipertahankan (hanya sumbu silang yang ditulis, spt Figma).
+ * 3×3 alignment grid (Auto layout design, E4): cell row = vertical position, cell column = horizontal position.
+ * The flex main axis follows the layout direction (column: justify = vertical, align = horizontal — css.ts), so the cell
+ * row maps to justify and the cell column to align; row/grid maps the standard way. A click writes both properties in one commit; `stretch`
+ * and `space-between` have no cell — space-between is kept (only the cross axis is written, like Figma).
  */
 function AlignGrid({ targets, ctx, layout }: { targets: DesignTarget[]; ctx: Ctx; layout: 'row' | 'column' | 'grid' | 'none' | undefined }) {
   const align = readField(targets, (n) => n.align ?? 'start');
@@ -1223,7 +1261,7 @@ function AlignGrid({ targets, ctx, layout }: { targets: DesignTarget[]; ctx: Ctx
   );
 }
 
-/** Field W/H + chip sizing per sumbu di ujung kanan (desain: "W 1440 · Fill ▾"), menggantikan segmented Fixed/Hug/Fill. */
+/** W/H field + per-axis sizing chip at the right end (design: "W 1440 · Fill ▾"), replaces the Fixed/Hug/Fill segmented control. */
 function DimField({ targets, ctx, axis }: { targets: DesignTarget[]; ctx: Ctx; axis: Axis }) {
   const board = targets.every((t) => t.type === 'board');
   const label = axis === 'width' ? 'W' : 'H';
@@ -1242,7 +1280,7 @@ function DimField({ targets, ctx, axis }: { targets: DesignTarget[]; ctx: Ctx; a
       scrub={{ step: 1, min: 0, base: measured }}
       token={{ spec: propSpec(axis, axis === 'width' ? 'Width' : 'Height'), ctx }}
       trailing={
-        /* Board: hanya tinggi yang bisa Hug (v8, spec-board-hug-height); lebar board selalu angka, tanpa Fill. */
+        /* Board: only the height can Hug (v8, spec-board-hug-height); the board width is always a number, no Fill. */
         (!board || axis === 'height') && (
           <SizingChip axis={axis} mode={mode} options={board ? BOARD_HEIGHT_SIZING : SIZING_OPTIONS} disabled={ctx.disabled} onPick={(m) => ctx.run((ts) => setSizing(ts, axis, m), `Change ${axis} sizing`)} />
         )
@@ -1252,7 +1290,7 @@ function DimField({ targets, ctx, axis }: { targets: DesignTarget[]; ctx: Ctx; a
   );
 }
 
-/** Baris W/H dua kolom (desain Auto layout badge 2: W dan H satu baris sesudah baris arah). */
+/** Two-column W/H row (Auto layout design badge 2: W and H on one row after the direction row). */
 function DimRow({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
   return (
     <div className="dp-row">
@@ -1290,7 +1328,7 @@ function PositionGroup({ targets, ctx, bounds, align, dims }: { targets: DesignT
         {xy('x', 0)}
         {xy('y', 1)}
       </div>
-      {/* Rotasi (paritas Figma): derajat searah jarum jam seperti CSS `rotate`, dinormalkan ke −180…180. Board tidak berotasi. */}
+      {/* Rotation (Figma parity): degrees clockwise like CSS `rotate`, normalized to −180…180. Boards do not rotate. */}
       {targets.every((t) => t.type !== 'board') && (
         <div className="dp-row">
           <Field
@@ -1308,7 +1346,7 @@ function PositionGroup({ targets, ctx, bounds, align, dims }: { targets: DesignT
           />
         </div>
       )}
-      {/* Tipe tanpa seksi Auto layout (board/teks/dll) tetap menyunting W/H di Position (desain badge 2). */}
+      {/* Types without an Auto layout section (board/text/etc.) still edit W/H in Position (design badge 2). */}
       {!icon && dims && <DimRow targets={targets} ctx={ctx} />}
     </Group>
   );
@@ -1323,12 +1361,12 @@ function AutoLayoutGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }
   const wrapOn = !wrap.mixed && wrap.value === true;
   const align = readField(targets, (n) => n.align ?? 'start');
   const stretched = !align.mixed && align.value === 'stretch';
-  // Align non-stretch terakhir diingat (Figma): mematikan Stretch mengembalikan align itu, bukan selalu 'start'.
+  // The last non-stretch align is remembered (Figma): turning Stretch off restores that align, not always 'start'.
   const prevAlign = useRef<unknown>('start');
   useEffect(() => {
     if (!align.mixed && align.value !== 'stretch') prevAlign.current = align.value ?? 'start';
   }, [align.mixed, align.mixed ? undefined : align.value]);
-  // Independent padding: tuple 4 sisi membuka mode ini otomatis (E4); toggle square-dashed di ujung baris Pad.
+  // Independent padding: a 4-side tuple opens this mode automatically (E4); square-dashed toggle at the end of the Pad row.
   const padRaw = readField(targets, (n) => n.padding);
   const pad4 = !padRaw.mixed && Array.isArray(padRaw.value) && (padRaw.value as unknown[]).length === 4;
   const [padInd, setPadInd] = useState(pad4);
@@ -1349,7 +1387,7 @@ function AutoLayoutGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }
       token={{ spec: propSpec(key, label, (n) => axisGapOf(n, key)), ctx }}
     />
   );
-  // Padding per sumbu (Pad H/V); mode independent menampilkan 4 sisi T/R/B/L (tuple [t,r,b,l]).
+  // Per-axis padding (Pad H/V); independent mode shows 4 sides T/R/B/L (tuple [t,r,b,l]).
   const padAxis = (axis: PadAxis, icon: IconName, label: string) => (
     <Field
       label={label}
@@ -1384,7 +1422,7 @@ function AutoLayoutGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }
       <Icon name="squareDashed" size={13} />
     </button>
   );
-  // Mode independent mengganti baris H/V di tempat dengan grid 2×2 (desain E4); toggle tetap di ujung baris.
+  // Independent mode replaces the H/V row in place with a 2×2 grid (design E4); the toggle stays at the end of the row.
   const padRow = padInd ? (
     <div className="dp-row">
       <div className="dp-pad4">
@@ -1412,7 +1450,7 @@ function AutoLayoutGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }
         )
       }
     >
-      {/* Arah (desain badge 2): 3 ikon — vertical/horizontal/grid; keluar dari auto layout lewat "−" di header. */}
+      {/* Direction (design badge 2): 3 icons — vertical/horizontal/grid; leave auto layout with "−" in the header. */}
       <div className="dp-row">
         <Segmented<'row' | 'column' | 'grid'>
           label="Direction"
@@ -1426,7 +1464,7 @@ function AutoLayoutGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }
           disabled={ctx.disabled}
           onPick={(v) => ctx.run((ts) => (v === 'grid' ? enterGrid(ts) : setLayout(ts, v)), 'Change layout direction')}
         />
-        {/* Wrap (v9): toggle terpisah, hanya flex. Stretch = align stretch container (desain badge 2). */}
+        {/* Wrap (v9): separate toggle, flex only. Stretch = align stretch on the container (design badge 2). */}
         {!grid && (on || dir.mixed) && (
           <button
             type="button"
@@ -1441,7 +1479,7 @@ function AutoLayoutGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }
           </button>
         )}
       </div>
-      {/* W/H (desain badge 2): dua kolom di dalam seksi Auto layout, sesudah baris arah — selalu tampil untuk frame. */}
+      {/* W/H (design badge 2): two columns inside the Auto layout section, after the direction row — always shown for frames. */}
       <DimRow targets={targets} ctx={ctx} />
       {(on || dir.mixed) && (
         <div className="dp-row dp-auto-grid">
@@ -1451,7 +1489,7 @@ function AutoLayoutGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }
             {axisGap('rowGap', 'Row gap', 'betweenVerticalStart', !grid && !wrapOn ? 'wrap only' : undefined, !grid && !wrapOn)}
             {justify}
           </div>
-          {/* Kolom ikon baris alignment (posisi ikon pengaturan lanjutan Figma): Stretch. */}
+          {/* Icon column of the alignment row (position of Figma's advanced settings icon): Stretch. */}
           {on && (
             <button
               type="button"
@@ -1467,7 +1505,7 @@ function AutoLayoutGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }
           )}
         </div>
       )}
-      {/* Editor track per sumbu (spec-design-batch item 2, desain T1eNQ8/e1lVR) menggantikan kolom jumlah Columns/Rows. */}
+      {/* Per-axis track editor (spec-design-batch item 2, design T1eNQ8/e1lVR) replaces the Columns/Rows count fields. */}
       {grid && (
         <div className="grid-tracks-wrap">
           <GridTrackList axis="gridTemplateColumns" targets={targets} disabled={ctx.disabled} run={ctx.run} />
@@ -1479,7 +1517,7 @@ function AutoLayoutGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }
   );
 }
 
-/** Paint row warna tunggal (warna teks/ikon/stroke/shadow): swatch picker, hex, alpha. */
+/** Single color paint row (text/icon/stroke/shadow color): swatch picker, hex, alpha. */
 function ColorRow({
   state,
   onColor,
@@ -1490,10 +1528,10 @@ function ColorRow({
   placeholder,
   token,
 }: {
-  /** Slot token warna (story 4): ref = pill + Detach (opacity disembunyikan), literal = tombol token. */
+  /** Color token slot (story 4): ref = pill + Detach (opacity hidden), literal = token button. */
   token?: { spec: TokenSpec; ctx: Ctx } | undefined;
   state: FieldState;
-  /** Warna baru lengkap `#RRGGBB[AA]` (alpha lama sudah dipertahankan pemanggil bila perlu). */
+  /** Full new color `#RRGGBB[AA]` (the caller has already kept the old alpha if needed). */
   onColor: (next: { hex?: string; alpha?: number }) => void;
   disabled: boolean;
   onRemove?: (() => void) | undefined;
@@ -1516,24 +1554,51 @@ function ColorRow({
   );
 }
 
-function TypographyGroup({ targets, ctx, fonts }: { targets: DesignTarget[]; ctx: Ctx; fonts: FontFamily[] }) {
+function TypographyGroup({ targets, ctx, fonts, doc }: { targets: DesignTarget[]; ctx: Ctx; fonts: FontFamily[]; doc: LakarDocument }) {
   const family = readField(targets, (n) => n.family ?? 'Inter');
   const famName = !family.mixed && typeof family.resolved === 'string' ? family.resolved : undefined;
   const famEntry = fonts.find((f) => f.family.toLowerCase() === famName?.toLowerCase());
-  const familyOptions = fonts.map((f) => [f.family, f.family] as const);
-  const weights = famEntry?.weights.length ? famEntry.weights : ALL_WEIGHTS;
+  // The file's own fonts (v26) come first and win over an installed font with the same name.
+  const own = Object.keys(doc.fonts ?? {});
+  const isOwn = (name: string) => fileFont(doc.fonts, name) !== undefined;
+  const installed = fonts.filter((f) => !isOwn(f.family)).map((f) => [f.family, f.family] as const);
+  const familyOptions = own.length ? [{ section: 'From this file' }, ...own.map((f) => [f, f] as const), { section: 'Installed' }, ...installed] : installed;
+  const ownFont = fileFont(doc.fonts, famName)?.[1];
+  const ownWeights = ownFont && fileFontWeights(ownFont);
+  const range = ownWeights && 'range' in ownWeights ? ownWeights.range : undefined;
+  const weights = ownWeights && 'list' in ownWeights ? ownWeights.list : famEntry?.weights.length ? famEntry.weights : ALL_WEIGHTS;
   const weightOptions = weights.map((w) => [String(w), `${WEIGHT_NAMES[w] ?? w}`] as const);
   const weight = readField(targets, (n) => n.weight ?? 400);
   const weightState: FieldState = weight.mixed || isTokenRef(weight.value) ? weight : { mixed: false, value: String(weight.value), resolved: weight.resolved };
   const align = readField(targets, (n) => n.align ?? 'left');
   const color = readField(targets, (n) => n.color);
+  const highlight = readField(targets, highlightOf);
+  const painted = targets.every((t) => Array.isArray(t.stored.fills) && t.stored.fills.length > 0);
+  const weightSpec = { spec: propSpec('weight', 'Font weight', (n) => n.weight ?? 400), ctx };
   return (
     <Group title="Typography">
       <div className="dp-row">
-        <SelectField state={family} options={familyOptions} className="dp-grow" disabled={ctx.disabled} onPick={(v) => ctx.run((ts) => setProp(ts, 'family', v), 'Change font family')} token={{ spec: propSpec('family', 'Font family', (n) => n.family ?? 'Inter'), ctx }} />
+        <SelectField ariaLabel="Font family" state={family} options={familyOptions} className="dp-grow" disabled={ctx.disabled} onPick={(v) => ctx.run((ts) => setProp(ts, 'family', v), 'Change font family')} token={{ spec: propSpec('family', 'Font family', (n) => n.family ?? 'Inter'), ctx }} />
+        {own.length > 0 && (
+          <MenuButton
+            icon="ellipsis"
+            title="Fonts in this file"
+            disabled={ctx.disabled}
+            items={() => own.map((name) => ({ label: `Remove ${name}`, icon: 'trash' as const, run: () => ctx.run(() => removeFontOps(doc, name, fonts), 'Remove font') }))}
+          />
+        )}
       </div>
+      {ownFont?.license === 'check' && (
+        <span className="dp-tag" title={licenseTip(ownFont)}>
+          Check license
+        </span>
+      )}
       <div className="dp-row">
-        <SelectField state={weightState} options={weightOptions} className="dp-grow" disabled={ctx.disabled} onPick={(v) => ctx.run((ts) => setProp(ts, 'weight', Number(v)), 'Change font weight')} token={{ spec: propSpec('weight', 'Font weight', (n) => n.weight ?? 400), ctx }} />
+        {range ? (
+          <Field className="dp-grow" label="Weight" title={`Any number from ${range[0]} to ${range[1]}`} state={weight} format={num} parse={(t) => parseNumber(t, { int: true, min: range[0], max: range[1] })} scrub={{ step: 1, min: range[0], max: range[1] }} disabled={ctx.disabled} onCommit={(v) => ctx.run((ts) => setProp(ts, 'weight', Math.round(Number(v))), 'Change font weight')} token={weightSpec} />
+        ) : (
+          <SelectField ariaLabel="Font weight" state={weightState} options={weightOptions} className="dp-grow" disabled={ctx.disabled} onPick={(v) => ctx.run((ts) => setProp(ts, 'weight', Number(v)), 'Change font weight')} token={weightSpec} />
+        )}
         <Field className="dp-w96" label="Size" state={readField(targets, (n) => n.size)} format={num} parse={parsePositive} scrub={{ step: 1, min: 1 }} disabled={ctx.disabled} onCommit={(v) => ctx.run((ts) => setProp(ts, 'size', v), 'Change font size')} token={{ spec: propSpec('size', 'Font size'), ctx }} />
       </div>
       <div className="dp-row">
@@ -1565,16 +1630,52 @@ function TypographyGroup({ targets, ctx, fonts }: { targets: DesignTarget[]; ctx
           onPick={(v) => ctx.run((ts) => setProp(ts, 'align', v), 'Change text align')}
         />
       </div>
-      <ColorRow
-        state={color}
-        token={{ spec: propSpec('color', 'Color'), ctx }}
-        placeholder="Default"
-        disabled={ctx.disabled}
-        onColor={(c) => {
-          const next = changeColor(color.mixed ? undefined : color.resolved, c);
-          if (next) ctx.run((ts) => setProp(ts, 'color', next), 'Change text color');
-        }}
-      />
+      <div className="dp-row">
+        <Field label="Max lines" state={readField(targets, (n) => n.maxLines)} format={num} parse={parseMaxLines} placeholder="None" scrub={{ step: 1, min: 1, max: 1000 }} disabled={ctx.disabled} onCommit={(v) => ctx.run((ts) => setProp(ts, 'maxLines', v === null ? null : Math.round(Number(v))), 'Change max lines')} />
+        <SelectField
+          ariaLabel="Line breaks"
+          state={readField(targets, (n) => n.wrapStyle ?? 'normal')}
+          options={[
+            ['normal', 'Normal'],
+            ['balance', 'Balance'],
+            ['pretty', 'Pretty'],
+          ]}
+          disabled={ctx.disabled}
+          onPick={(v) => ctx.run((ts) => setProp(ts, 'wrapStyle', v === 'normal' ? null : v), 'Change line breaks')}
+        />
+      </div>
+      {targets.some((t) => t.stored.indent) && (
+        <div className="dp-row">
+          <Field label="First line" state={readField(targets, (n) => n.indent ?? 0)} format={num} parse={(t) => parseNumber(t)} placeholder="0" scrub={{ step: 1 }} disabled={ctx.disabled} onCommit={(v) => ctx.run((ts) => setProp(ts, 'indent', Number(v) || null), 'Change first line indent')} />
+        </div>
+      )}
+      {/* With a fill (gradient text) the letters no longer use this color. */}
+      {!painted && (
+        <ColorRow
+          state={color}
+          token={{ spec: propSpec('color', 'Color'), ctx }}
+          placeholder="Default"
+          disabled={ctx.disabled}
+          onColor={(c) => {
+            const next = changeColor(color.mixed ? undefined : color.resolved, c);
+            if (next) ctx.run((ts) => setProp(ts, 'color', next), 'Change text color');
+          }}
+        />
+      )}
+      <div className="dp-labeled">
+        <span className="dp-row-label">Highlight</span>
+        <ColorRow
+          state={highlight}
+          placeholder="None"
+          disabled={ctx.disabled}
+          onRemove={highlight.mixed || highlight.value !== undefined ? () => ctx.run((ts) => setHighlight(ts, null), 'Remove highlight') : undefined}
+          removeTitle="Remove highlight"
+          onColor={(c) => {
+            const next = changeColor(highlight.mixed ? undefined : highlight.resolved, c);
+            if (next) ctx.run((ts) => setHighlight(ts, next), 'Change highlight');
+          }}
+        />
+      </div>
     </Group>
   );
 }
@@ -1626,39 +1727,41 @@ function IconGroup({ targets, ctx, doc, onCommit }: { targets: DesignTarget[]; c
   );
 }
 
-/** Editor sebaris fill (klik swatch): jenis Solid/Linear/Radial, sudut, stop. */
+/** Inline fill editor (click the swatch): Solid/Linear/Radial kind, angle, stops. */
 /**
- * Editor paint di panel mengambang (paritas Figma): tab Solid/Linear/Radial; solid = color picker langsung; gradien =
- * sudut + daftar stop (klik untuk memilih) dan color picker untuk stop terpilih. Warna di-commit tiap gerakan selesai.
+ * Paint editor in a floating panel (Figma parity): Solid/Linear/Radial tabs; solid = color picker directly; gradient =
+ * angle + stop list (click to select) and a color picker for the selected stop. The color commits after each gesture.
  */
-function FillEditor({ index, fill, resolved, ctx }: { index: number; fill: FillLike; resolved: FillLike; ctx: Ctx }) {
+function FillEditor({ index, fill, resolved, ctx, mask }: { index: number; fill: FillLike; resolved: FillLike; ctx: Ctx; /** Edits the mask of the layer instead of fill `index`. */ mask?: boolean }) {
   const kind = fill.type === 'solid' || fill.type === 'linear' || fill.type === 'radial' ? (fill.type as PaintKind) : undefined;
   const stops = Array.isArray(fill.stops) ? (fill.stops as Raw[]) : [];
   const rStops = Array.isArray(resolved.stops) ? (resolved.stops as Raw[]) : stops;
   const [stop, setStop] = useState(0);
   const sel = Math.min(stop, Math.max(0, stops.length - 1));
-  const edit = (fn: (f: FillLike, r: FillLike) => FillLike | undefined, label: string) => ctx.run((ts) => editFill(ts, index, fn), label);
+  const edit = (fn: (f: FillLike, r: FillLike) => FillLike | undefined, label: string) => ctx.run((ts) => (mask ? editMask(ts, fn) : editFill(ts, index, fn)), mask ? 'Change mask' : label);
   const hexOf = (c: unknown) => (typeof c === 'string' && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c) ? c : undefined);
   return (
     <>
-      <Segmented<PaintKind>
-        label="Fill type"
-        className="paint-types"
-        options={[
-          { value: 'solid', icon: 'paintSolid', title: 'Solid' },
-          { value: 'linear', icon: 'paintLinear', title: 'Linear' },
-          { value: 'radial', icon: 'paintRadial', title: 'Radial' },
-        ]}
-        value={kind}
-        disabled={ctx.disabled || !kind}
-        onPick={(k) => edit((f, r) => convertFill(f, r, k), 'Change fill type')}
-      />
+      {kind && (
+        <Segmented<PaintKind>
+          label="Fill type"
+          className="paint-types"
+          options={[
+            ...(mask ? [] : [{ value: 'solid' as const, icon: 'paintSolid' as const, title: 'Solid' }]),
+            { value: 'linear', icon: 'paintLinear', title: 'Linear' },
+            { value: 'radial', icon: 'paintRadial', title: 'Radial' },
+          ]}
+          value={kind}
+          disabled={ctx.disabled || !kind}
+          onPick={(k) => edit((f, r) => convertFill(f, r, k), 'Change fill type')}
+        />
+      )}
       {fill.type === 'solid' && <ColorPickerBody key={`solid-${index}`} value={hexOf(resolved.color)} onChange={(hex) => edit((f, r) => solidColor(f, r, hex), 'Change fill')} />}
-      {fill.type === 'linear' && (
+      {(fill.type === 'linear' || fill.type === 'conic') && (
         <div className="dp-row paint-angle">
           <Field
             label="Angle"
-            state={{ mixed: false, value: fill.angle, resolved: fill.angle }}
+            state={{ mixed: false, value: fill.angle ?? 0, resolved: fill.angle ?? 0 }}
             format={num}
             parse={(t) => parseNumber(t.replace(/°$/, ''))}
             scrub={{ step: 1 }}
@@ -1674,7 +1777,7 @@ function FillEditor({ index, fill, resolved, ctx }: { index: number; fill: FillL
               <PaintRow
                 disabled={ctx.disabled}
                 swatch={<Swatch background={swatchCss(rStops[k]?.color)} title={`Edit stop ${k + 1}`} disabled={ctx.disabled} onClick={() => setStop(k)} />}
-                value={<ColorValue label="Stop color" stored={s.color} resolved={rStops[k]?.color} disabled={ctx.disabled} onHex={(hex) => edit((f, r) => editStop(f, r, k, { hex }), 'Change gradient stop')} token={{ spec: stopColorSpec(index, k), ctx }} />}
+                value={<ColorValue label="Stop color" stored={s.color} resolved={rStops[k]?.color} disabled={ctx.disabled} onHex={(hex) => edit((f, r) => editStop(f, r, k, { hex }), 'Change gradient stop')} token={mask ? undefined : { spec: stopColorSpec(index, k), ctx }} />}
                 opacity={
                   <InlineInput
                     label="Stop position"
@@ -1693,7 +1796,51 @@ function FillEditor({ index, fill, resolved, ctx }: { index: number; fill: FillL
         </div>
       )}
       {stops.length > 0 && <ColorPickerBody key={`stop-${index}-${sel}`} value={hexOf(rStops[sel]?.color)} onChange={(hex) => edit((f, r) => editStop(f, r, sel, { hex }), 'Change gradient stop')} />}
+      {fill.type !== 'solid' && <PlacementFields fill={fill} disabled={ctx.disabled} onEdit={(change, label) => edit((f) => editPlacement(f, change), label)} />}
     </>
+  );
+}
+
+/** Size, position and repeat of a gradient or image fill (v26). Empty fields use the default. */
+function PlacementFields({ fill, disabled, onEdit }: { fill: FillLike; disabled: boolean; onEdit: (change: Parameters<typeof editPlacement>[1], label: string) => void }) {
+  const p = (fill.placement ?? {}) as { size?: unknown[]; position?: unknown[]; repeat?: unknown };
+  const field = (key: 'size' | 'position', i: 0 | 1, label: string) => (
+    <Field
+      label={label}
+      ariaLabel={`Fill ${key === 'size' ? (i ? 'height' : 'width') : label}`}
+      title="Pixels, or a percentage such as 50%"
+      state={{ mixed: false, value: p[key]?.[i], resolved: p[key]?.[i] }}
+      format={formatBoxLength}
+      parse={(t) => parseBoxLength(t, key === 'size')}
+      placeholder={key === 'size' ? 'Auto' : formatBoxLength(defaultPosition(fill))}
+      disabled={disabled}
+      onCommit={(v) => onEdit({ [key]: [i, v] }, key === 'size' ? 'Change fill size' : 'Change fill position')}
+    />
+  );
+  return (
+    <div className="paint-place">
+      <div className="dp-row">
+        {field('size', 0, 'W')}
+        {field('size', 1, 'H')}
+      </div>
+      <div className="dp-row">
+        {field('position', 0, 'X')}
+        {field('position', 1, 'Y')}
+      </div>
+      <SelectField
+        label="Repeat"
+        state={{ mixed: false, value: p.repeat ?? 'default', resolved: p.repeat ?? 'default' }}
+        options={[
+          ['default', 'Default'],
+          ['none', 'None'],
+          ['both', 'Both ways'],
+          ['x', 'Across'],
+          ['y', 'Down'],
+        ]}
+        disabled={disabled}
+        onPick={(v) => onEdit({ repeat: v === 'default' ? null : v }, 'Change fill repeat')}
+      />
+    </div>
   );
 }
 
@@ -1701,11 +1848,13 @@ function FillGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
   const all = readField(targets, (n) => n.fills);
   const [open, setOpen] = useState<{ index: number; el: HTMLElement } | undefined>(undefined);
   const [drag, setDrag] = useState<{ from: number; over?: number } | undefined>(undefined);
-  const add = <HeaderButton icon="plus" title="Add fill" disabled={ctx.disabled} onClick={() => ctx.run((ts) => addFill(ts), 'Add fill')} />;
+  // Text without fills uses its color; the first fill turns it into gradient text.
+  const text = targets.every((t) => t.type === 'text');
+  const add = <HeaderButton icon="plus" title={text ? 'Add gradient fill' : 'Add fill'} disabled={ctx.disabled} onClick={() => ctx.run((ts) => (text ? addTextFill(ts) : addFill(ts)), 'Add fill')} />;
   if (all.mixed) {
     return (
       <Group title="Fill" action={add}>
-        {/* Baris "Mixed fills" (E2): swatch stripe + input hex (placeholder "Mixed fills"); satu warna meng-unify semua. */}
+        {/* "Mixed fills" row (E2): stripe swatch + hex input (placeholder "Mixed fills"); one color unifies all. */}
         <PaintRow
           disabled={ctx.disabled}
           onRemove={() => ctx.run((ts) => setAllFills(ts, null), 'Remove fills')}
@@ -1771,7 +1920,7 @@ function FillGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
         };
         const toggle = (el: HTMLElement) => setOpen((o) => (o?.index === index ? undefined : { index, el }));
         const isSolid = fill.type === 'solid';
-        const editable = isSolid || fill.type === 'linear' || fill.type === 'radial';
+        const editable = ['solid', 'linear', 'radial', 'conic', 'image'].includes(String(fill.type));
         const label =
           fill.type === 'image' ? `Image · ${String(fill.fit ?? '')}` : FILL_LABEL[String(fill.type)] ?? String(fill.type);
         return (
@@ -1833,9 +1982,9 @@ function FillGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
 }
 
 /**
- * Bagian Stroke (desain badge 5): baris paint, lalu satu baris — select posisi (Inside/Center/Outside, menggantikan
- * segmented), field lebar, sides sebagai tombol menu (non-vektor; disabled pada path, E3), dan tombol settings yang
- * membuka blok lanjutan Cap/Join/Dash/Miter (hanya path). Settings disabled pada non-vektor.
+ * Stroke section (design badge 5): paint row, then one row — position select (Inside/Center/Outside, replaces the
+ * segmented control), width field, sides as a menu button (non-vector; disabled on path, E3), and a settings button that
+ * opens the advanced Cap/Join/Dash/Miter block (path only). Settings is disabled on non-vectors.
  */
 function StrokeGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
   const has = targets.every((t) => t.stored.stroke !== undefined);
@@ -1845,7 +1994,7 @@ function StrokeGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
   const align = readField(targets, (n) => (n.stroke as Raw | undefined)?.align);
   const sides = readField(targets, (n) => strokeSides(n.stroke));
   const vector = isVectorSelection(targets);
-  // Blok lanjutan (E3) terbuka sendiri bila salah satu nilai bukan default — sama seperti padding/radius tuple.
+  // The advanced block (E3) opens by itself when one of the values is not the default — same as padding/radius tuples.
   const advNonDefault = targets.some(
     (t) =>
       vectorValue(t.stored, 'strokeLinecap') !== VECTOR_DEFAULTS.strokeLinecap ||
@@ -1893,7 +2042,7 @@ function StrokeGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
               onPick={(v) => ctx.run((ts) => setStroke(ts, { align: v }), 'Change stroke align')}
             />
             <Field className="dp-w64" label="Stroke weight" icon="minus" title="Stroke weight" state={width} format={num} parse={parseSize} scrub={{ step: 1, min: 0 }} disabled={ctx.disabled || !has} onCommit={(v) => ctx.run((ts) => setStroke(ts, { width: v }), 'Change stroke width')} token={{ spec: strokeSpec('width', 'Stroke weight'), ctx }} />
-            {/* Sides adalah multi-pilih: menu tetap terbuka sesudah memilih agar beberapa sisi bisa digabung. */}
+            {/* Sides is multi-pick: the menu stays open after picking so several sides can be combined. */}
             <MenuButton
               icon="square"
               title="Stroke sides"
@@ -1908,7 +2057,7 @@ function StrokeGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
                 }))
               }
             />
-            {/* Settings hanya untuk path (E3): disembunyikan pada non-vektor, bukan disabled permanen. */}
+            {/* Settings only for paths (E3): hidden on non-vectors, not permanently disabled. */}
             {vector && (
               <button
                 type="button"
@@ -1923,6 +2072,19 @@ function StrokeGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
               </button>
             )}
           </div>
+          {!vector && (
+            <SelectField
+              label="Style"
+              state={readField(targets, (n) => (n.stroke as Raw | undefined)?.style ?? 'solid')}
+              options={[
+                ['solid', 'Solid'],
+                ['dashed', 'Dashed'],
+                ['dotted', 'Dotted'],
+              ]}
+              disabled={ctx.disabled || !has}
+              onPick={(v) => ctx.run((ts) => setStrokeStyle(ts, v), 'Change stroke style')}
+            />
+          )}
           {vector && adv && <StrokeAdvanced targets={targets} ctx={ctx} disabled={ctx.disabled || !has} />}
         </>
       )}
@@ -1930,7 +2092,7 @@ function StrokeGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
   );
 }
 
-/** Blok lanjutan stroke path (desain E3): select Cap/Join, field Dash (ikon ellipsis) + Miter, strip pratinjau dash. */
+/** Extra stroke block for paths (design E3): Cap/Join selects, Dash field (ellipsis icon) + Miter, dash preview strip. */
 function StrokeAdvanced({ targets, ctx, disabled }: { targets: DesignTarget[]; ctx: Ctx; disabled: boolean }) {
   const cap = readField(targets, (n) => vectorValue(n, 'strokeLinecap'));
   const join = readField(targets, (n) => vectorValue(n, 'strokeLinejoin'));
@@ -1968,7 +2130,7 @@ function StrokeAdvanced({ targets, ctx, disabled }: { targets: DesignTarget[]; c
           onCommit={(v) => ctx.run((ts) => setVector(ts, 'strokeMiterlimit', v), 'Change miter limit')}
         />
       </div>
-      {/* Strip pratinjau dash 20px (desain E3): garis `strokeDasharray` sesuai nilai field. */}
+      {/* 20px dash preview strip (design E3): a `strokeDasharray` line matching the field value. */}
       <svg className="dp-dashline" aria-hidden="true" height="4" width="100%">
         <line x1="0" y1="2" x2="100%" y2="2" strokeDasharray={dashText || 'none'} />
       </svg>
@@ -1977,9 +2139,9 @@ function StrokeAdvanced({ targets, ctx, disabled }: { targets: DesignTarget[]; c
 }
 
 /**
- * Bagian Appearance (desain badge 3): Opacity + Radius satu baris; blend mode = tombol droplet di header
- * (menampilkan mode aktif); toggle scan membuka 4 sudut radius (tuple, "Mixed" bila beda). Radius hanya untuk
- * tipe dengan `radius` di skema (frame/rect — RADIUS_TYPES); opacity/blend untuk semua tipe.
+ * Appearance section (design badge 3): Opacity + Radius on one row; blend mode = droplet button in the header
+ * (shows the active mode); the scan toggle opens 4 corner radii (tuple, "Mixed" when they differ). Radius only for
+ * types with `radius` in the schema (frame/rect — RADIUS_TYPES); opacity/blend for all types.
  */
 function AppearanceGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
   const blend = readField(targets, (n) => n.blend ?? 'normal');
@@ -2002,8 +2164,8 @@ function AppearanceGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }
     return { mixed: false, value: s, resolved: r };
   };
   const CORNER_ICON: readonly IconName[] = ['arrowUpLeft', 'arrowUpRight', 'arrowDownRight', 'arrowDownLeft'];
-  // Toggle independent corners: tombol 28×28 di ujung baris (desain E4) — saudara field, bukan `trailing`
-  // (tombol token absolut di dalam field menutupi klik — temuan review #2).
+  // Independent corners toggle: 28×28 button at the end of the row (design E4) — a sibling of the field, not `trailing`
+  // (the absolute token button inside the field covered the click — review finding #2).
   const cornerToggle = canRadius && (
     <button
       type="button"
@@ -2037,7 +2199,7 @@ function AppearanceGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }
         />
       }
     >
-      {/* Mode corners mengganti baris Opacity+Radius di tempat dengan grid 2×2 (desain E4). */}
+      {/* Corners mode replaces the Opacity+Radius row in place with a 2×2 grid (design E4). */}
       {canRadius && corners ? (
         <div className="dp-row">
           <div className="dp-corners">
@@ -2088,9 +2250,9 @@ const EFFECT_KINDS: readonly EffectKind[] = ['drop', 'inner', 'blur', 'backdropB
 const SCALAR_KIND = new Set<EffectKind>(['blur', 'backdropBlur']);
 
 /**
- * Bagian Effects (desain badge 6): baris bertipe — tombol settings (editor sebaris), select jenis, "−". Menu "+"
- * menawarkan 4 jenis; blur/backdropBlur (skalar) maksimal satu baris. Per-baris eye FIGMA-ONLY (tak ada di model).
- * Spread shadow FIGMA-ONLY: model mengedit shadow sebagai objek {x,y,blur,color}; spread tersimpan tak dihapus.
+ * Effects section (design badge 6): typed rows — settings button (inline editor), kind select, "−". The "+" menu
+ * offers 4 kinds; blur/backdropBlur (scalar) at most one row. The per-row eye is FIGMA-ONLY (not in the model).
+ * Shadow spread is FIGMA-ONLY: the model edits a shadow as an object {x,y,blur,color}; a stored spread is not removed.
  */
 function EffectsGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
   const shadows = readField(targets, (n) => n.shadows);
@@ -2101,13 +2263,13 @@ function EffectsGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
   const used = new Set<EffectKind>();
   for (const t of targets) for (const k of effectKindsOf(t.stored)) used.add(k);
   const [open, setOpen] = useState<string | undefined>(undefined);
-  // Baris "Mixed" tetap digambar saat nilai skalar beda antar target (E2): tanpa itu nilai tak terlihat/dihapus.
+  // A "Mixed" row is still drawn when a scalar value differs between targets (E2): without it the value cannot be seen/removed.
   const rows: { key: string; kind: EffectKind; index: number }[] = [
     ...list.map((s, i) => ({ key: `s${i}`, kind: (s.type === 'inner' ? 'inner' : 'drop') as EffectKind, index: i })),
     ...(blurState.mixed || (typeof blurState.value === 'number' && blurState.value !== 0) ? [{ key: 'blur', kind: 'blur' as EffectKind, index: -1 }] : []),
     ...(backState.mixed || (typeof backState.value === 'number' && backState.value !== 0) ? [{ key: 'bd', kind: 'backdropBlur' as EffectKind, index: -1 }] : []),
   ];
-  /** Editor sebaris satu baris: X/Y/Blur + warna untuk shadow; kolom Blur untuk blur skalar. */
+  /** Inline editor of one row: X/Y/Blur + color for shadows; a Blur field for scalar blur. */
   const editor = (row: (typeof rows)[number]) =>
     SCALAR_KIND.has(row.kind) ? (
       <div className="dp-fx-edit">
@@ -2136,13 +2298,14 @@ function EffectsGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
           className="dp-header-btn"
           title="Add effect"
           disabled={ctx.disabled}
-          items={() =>
-            EFFECT_KINDS.map((k) => ({
+          items={() => [
+            ...EFFECT_KINDS.map((k) => ({
               label: EFFECT_LABEL[k],
               disabled: SCALAR_KIND.has(k) && used.has(k),
               run: () => ctx.run((ts) => addEffect(ts, k), `Add ${EFFECT_LABEL[k].toLowerCase()}`),
-            }))
-          }
+            })),
+            ...webEffectItems(targets, ctx),
+          ]}
         />
       }
     >
@@ -2174,7 +2337,7 @@ function EffectsGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
                   onChange={(k) => ctx.run((ts) => convertEffect(ts, row.index >= 0 ? { index: row.index } : (row.kind as 'blur' | 'backdropBlur'), k), 'Change effect type')}
                   options={EFFECT_KINDS.map((k) => ({ value: k, label: EFFECT_LABEL[k], disabled: k !== row.kind && SCALAR_KIND.has(k) && used.has(k) }))}
                 />
-                {/* Petunjuk nilai skalar di select (desain E3: "8"/"24" sebelum chevron); Mixed saat nilai beda. */}
+                {/* Scalar value hint in the select (design E3: "8"/"24" before the chevron); Mixed when values differ. */}
                 {scalar && <span className="dp-select-hint">{scalar.mixed ? 'Mixed' : num(scalar.value)}</span>}
                 <Icon name="chevronDown" size={12} className="dp-select-chevron" />
               </label>
@@ -2196,12 +2359,175 @@ function EffectsGroup({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
           </div>
         );
       })}
+      <FilterRows targets={targets} ctx={ctx} name="filters" label="Filters" />
+      <FilterRows targets={targets} ctx={ctx} name="backdropFilters" label="Background filters" />
+      <MaskRow targets={targets} ctx={ctx} />
+      <ClipRow targets={targets} ctx={ctx} />
+      <TransformRow targets={targets} ctx={ctx} />
     </Group>
   );
 }
 
-/** Editor sebaris shadow (desain E3-style): X, Y, Blur + baris warna (swatch + hex + alpha). */
+/** "+" menu entries for the v26 effects; the ones a layer can only have once are off while it has one. */
+function webEffectItems(targets: DesignTarget[], ctx: Ctx): Item[] {
+  const has = (key: string) => targets.some((t) => t.stored[key] !== undefined);
+  const full = (key: FilterKey) => targets.some((t) => Array.isArray(t.stored[key]) && t.stored[key].length >= FILTERS_MAX);
+  return [
+    { label: 'Filter', separator: true, disabled: full('filters'), run: () => ctx.run((ts) => addFilter(ts, 'filters'), 'Add filter') },
+    { label: 'Background filter', disabled: full('backdropFilters'), run: () => ctx.run((ts) => addFilter(ts, 'backdropFilters'), 'Add background filter') },
+    { label: 'Mask', disabled: has('mask'), run: () => ctx.run((ts) => setProp(ts, 'mask', MASK_START), 'Add mask') },
+    { label: 'Clip shape', disabled: has('clipPath'), run: () => ctx.run((ts) => setProp(ts, 'clipPath', CLIP_PRESETS.ellipse.value), 'Add clip shape') },
+    { label: 'Transform', disabled: has('transform'), run: () => ctx.run((ts) => setProp(ts, 'transform', TRANSFORM_START), 'Add transform') },
+  ];
+}
+
+/** Label, content and "−" of an effect that is a single value (mask, clip shape, transform, mixed filters). */
+function EffectRow({ label, children, disabled, onRemove }: { label: string; children: ReactNode; disabled: boolean; onRemove: () => void }) {
+  const title = `Remove ${label.toLowerCase()}`;
+  return (
+    <div className="dp-fx-row">
+      <span className="dp-row-label">{label}</span>
+      {children}
+      <button type="button" className="dp-icon-btn" title={title} aria-label={title} disabled={disabled} onClick={onRemove}>
+        <Icon name="minus" size={14} />
+      </button>
+    </div>
+  );
+}
+
+/** One row per filter: kind, value, "−". A drop shadow opens the same editor as the shadows above. */
+function FilterRows({ targets, ctx, name, label }: { targets: DesignTarget[]; ctx: Ctx; name: FilterKey; label: string }) {
+  const state = readField(targets, (n) => n[name]);
+  const [open, setOpen] = useState<number | undefined>(undefined);
+  if (!state.mixed && !(Array.isArray(state.value) && state.value.length)) return null;
+  if (state.mixed) {
+    return (
+      <EffectRow label={label} disabled={ctx.disabled} onRemove={() => ctx.run((ts) => setProp(ts, name, null), `Remove ${label.toLowerCase()}`)}>
+        <span className="dp-muted dp-grow">Mixed</span>
+      </EffectRow>
+    );
+  }
+  const resolved = Array.isArray(state.resolved) ? (state.resolved as Raw[]) : [];
+  return (
+    <div className="dp-fx" role="group" aria-label={label}>
+      <span className="dp-row-label">{label}</span>
+      {(state.value as Raw[]).map((f, i) => {
+        const type = f.type as FilterType;
+        const shadow = type === 'dropShadow';
+        return (
+          <Fragment key={i}>
+            <div className="dp-fx-row">
+              <SelectField ariaLabel={`${label} ${i + 1}`} className="dp-grow" state={{ mixed: false, value: type, resolved: type }} options={FILTER_TYPES.map((t) => [t, FILTERS[t].label] as const)} disabled={ctx.disabled} onPick={(t) => ctx.run((ts) => editFilter(ts, name, i, { type: t }), 'Change filter')} />
+              {shadow ? (
+                <button type="button" className={`dp-icon-btn boxed${open === i ? ' active' : ''}`} title="Drop shadow settings" aria-label="Drop shadow settings" aria-expanded={open === i} disabled={ctx.disabled} onClick={() => setOpen((o) => (o === i ? undefined : i))}>
+                  <Icon name="settings2" size={13} />
+                </button>
+              ) : (
+                <InlineInput label={`${FILTERS[type].label} amount`} className="dp-fx-value" value={formatFilter(type, f.value)} disabled={ctx.disabled} onCommit={(t) => { const v = parseFilter(type, t); if (v !== undefined) ctx.run((ts) => editFilter(ts, name, i, { value: v }), 'Change filter'); }} />
+              )}
+              <button type="button" className="dp-icon-btn" title={`Remove ${FILTERS[type].label.toLowerCase()}`} aria-label={`Remove ${FILTERS[type].label.toLowerCase()}`} disabled={ctx.disabled} onClick={() => { setOpen(undefined); ctx.run((ts) => removeFilter(ts, name, i), 'Remove filter'); }}>
+                <Icon name="minus" size={14} />
+              </button>
+            </div>
+            {shadow && open === i && <ShadowFields shadow={f} resolved={resolved[i] ?? f} disabled={ctx.disabled} onEdit={(change, what) => ctx.run((ts) => editFilter(ts, name, i, change), what)} />}
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Mask: one gradient can be edited like a fill; several layers or an image show a summary. */
+function MaskRow({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
+  const mask = readField(targets, (n) => n.mask);
+  const [anchor, setAnchor] = useState<HTMLElement | undefined>(undefined);
+  if (!mask.mixed && mask.value === undefined) return null;
+  const layers = mask.mixed ? [] : (((mask.value as Raw).layers ?? []) as FillLike[]);
+  const rLayers = mask.mixed ? [] : ((((mask.resolved ?? mask.value) as Raw).layers ?? []) as FillLike[]);
+  const first = layers.length === 1 ? layers[0] : undefined;
+  return (
+    <EffectRow label="Mask" disabled={ctx.disabled} onRemove={() => { setAnchor(undefined); ctx.run((ts) => setProp(ts, 'mask', null), 'Remove mask'); }}>
+      <div className="dp-paint-box dp-grow">
+        {!mask.mixed && <Swatch background={fillCss(rLayers[0] ?? {})} title={first ? 'Edit mask' : 'Mask'} disabled={ctx.disabled || !first} onClick={(el) => setAnchor((a) => (a ? undefined : el))} />}
+        <span className="dp-muted">{mask.mixed ? 'Mixed' : maskSummary(mask.value)}</span>
+      </div>
+      {anchor && first && (
+        <FloatingPanel anchor={anchor} label="Mask" onClose={() => setAnchor(undefined)}>
+          <FillEditor index={0} fill={first} resolved={rLayers[0] ?? first} ctx={ctx} mask />
+        </FloatingPanel>
+      )}
+    </EffectRow>
+  );
+}
+
+/** Clip shape: pick a ready shape; any other shape keeps its own name until another one is picked. */
+function ClipRow({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
+  const clip = readField(targets, (n) => n.clipPath);
+  if (!clip.mixed && clip.value === undefined) return null;
+  const preset = clip.mixed ? undefined : (Object.keys(CLIP_PRESETS) as ClipPreset[]).find((k) => sameValue(CLIP_PRESETS[k].value, clip.value));
+  const value = clip.mixed ? undefined : (preset ?? 'current');
+  return (
+    <EffectRow label="Clip shape" disabled={ctx.disabled} onRemove={() => ctx.run((ts) => setProp(ts, 'clipPath', null), 'Remove clip shape')}>
+      <SelectField
+        ariaLabel="Clip shape"
+        className="dp-grow"
+        state={clip.mixed ? clip : { mixed: false, value, resolved: value }}
+        options={[...(value === 'current' ? [['current', clipSummary(clip.mixed ? undefined : clip.value)] as const] : []), ...(Object.keys(CLIP_PRESETS) as ClipPreset[]).map((k) => [k, CLIP_PRESETS[k].label] as const)]}
+        disabled={ctx.disabled}
+        onPick={(k) => ctx.run((ts) => (k === 'current' ? [] : setProp(ts, 'clipPath', CLIP_PRESETS[k as ClipPreset].value)), 'Change clip shape')}
+      />
+    </EffectRow>
+  );
+}
+
+/** Transform: scale, skew and move of a flat matrix; anything else can only be removed. */
+function TransformRow({ targets, ctx }: { targets: DesignTarget[]; ctx: Ctx }) {
+  const all = targets.map((t) => t.stored.transform as Raw | undefined);
+  if (all.every((t) => t === undefined)) return null;
+  const flat = all.every((t) => readTransform(t?.matrix) !== undefined);
+  const field = (key: keyof Transform2d, label: string, kind: 'scale' | 'skew' | 'move') => (
+    <Field
+      label={label}
+      state={readField(targets, (n) => { const v = readTransform((n.transform as Raw | undefined)?.matrix)?.[key]; return v === undefined ? undefined : Math.round(v * 1e4) / 1e4; })}
+      format={(v) => (typeof v !== 'number' ? '' : kind === 'scale' ? `${formatNumber(v * 100)}%` : kind === 'skew' ? `${formatNumber(v)}°` : formatNumber(v))}
+      parse={kind === 'scale' ? parseScale : kind === 'skew' ? parseSkew : (t) => parseNumber(t)}
+      scrub={kind === 'scale' ? { step: 0.01 } : kind === 'skew' ? { step: 1, min: -89, max: 89 } : { step: 1 }}
+      disabled={ctx.disabled}
+      onCommit={(v) => ctx.run((ts) => editTransform(ts, { [key]: Number(v) }), 'Change transform')}
+    />
+  );
+  return (
+    <div className="dp-fx">
+      <EffectRow label="Transform" disabled={ctx.disabled} onRemove={() => ctx.run((ts) => setProp(ts, 'transform', null), 'Remove transform')}>
+        <span className="dp-muted dp-grow">{flat ? '' : all.some(is3d) ? 'Custom 3D' : 'Custom'}</span>
+      </EffectRow>
+      {flat && (
+        <div className="dp-fx-edit">
+          <div className="dp-row">
+            {field('scaleX', 'Scale X', 'scale')}
+            {field('scaleY', 'Scale Y', 'scale')}
+          </div>
+          <div className="dp-row">
+            {field('skewX', 'Skew X', 'skew')}
+            {field('skewY', 'Skew Y', 'skew')}
+          </div>
+          <div className="dp-row">
+            {field('moveX', 'Move X', 'move')}
+            {field('moveY', 'Move Y', 'move')}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Inline shadow editor (design E3-style): X, Y, Blur + color row (swatch + hex + alpha). */
 function ShadowEditor({ index, shadow, resolved, ctx }: { index: number; shadow: Raw; resolved: Raw; ctx: Ctx }) {
+  return <ShadowFields shadow={shadow} resolved={resolved} disabled={ctx.disabled} onEdit={(change, label) => ctx.run((ts) => editShadow(ts, index, (x) => ({ ...x, ...change })), label)} />;
+}
+
+/** Shared by layer shadows and the drop shadow filter. */
+function ShadowFields({ shadow, resolved, disabled, onEdit }: { shadow: Raw; resolved: Raw; disabled: boolean; onEdit: (change: Raw, label: string) => void }) {
   const field = (key: 'x' | 'y' | 'blur', label: string) => (
     <Field
       label={label}
@@ -2210,8 +2536,8 @@ function ShadowEditor({ index, shadow, resolved, ctx }: { index: number; shadow:
       format={num}
       parse={(t) => parseNumber(t, key === 'blur' ? { min: 0 } : undefined)}
       scrub={{ step: 1, ...(key === 'blur' ? { min: 0 } : {}) }}
-      disabled={ctx.disabled}
-      onCommit={(v) => ctx.run((ts) => editShadow(ts, index, (x) => ({ ...x, [key]: v })), `Change shadow ${label.toLowerCase()}`)}
+      disabled={disabled}
+      onCommit={(v) => onEdit({ [key]: v }, `Change shadow ${label.toLowerCase()}`)}
     />
   );
   return (
@@ -2223,10 +2549,10 @@ function ShadowEditor({ index, shadow, resolved, ctx }: { index: number; shadow:
       </div>
       <ColorRow
         state={{ mixed: false, value: shadow.color, resolved: resolved.color }}
-        disabled={ctx.disabled}
+        disabled={disabled}
         onColor={(c) => {
           const next = changeColor(resolved.color, c);
-          if (next) ctx.run((ts) => editShadow(ts, index, (x) => ({ ...x, color: next })), 'Change shadow color');
+          if (next) onEdit({ color: next }, 'Change shadow color');
         }}
       />
     </div>
@@ -2239,72 +2565,72 @@ function ShadowEditor({ index, shadow, resolved, ctx }: { index: number; shadow:
 
 export type DesignPanelProps = {
   targets: DesignTarget[];
-  /** Jalur nama node primer (board → node). */
+  /** Name path of the primary node (board → node). */
   path: string[];
   editable: boolean;
   fonts: FontFamily[];
-  /** Node primer dari POST /inspect (Copy as, posisi terukur anak flow). */
+  /** Primary node from POST /inspect (Copy as, measured position of flow children). */
   inspectNode: InspectNode | undefined;
-  /** Rev dokumen yang tampil: antrean edit lanjut saat rev berubah. */
+  /** Rev of the document shown: the edit queue continues when the rev changes. */
   rev: number;
   onCommit: Commit;
-  /** Multi-seleksi (story 6, desain "Align & distribute" J8r8Gq): ketersediaan dan penjalan aksi align/distribute. */
+  /** Multi-selection (story 6, "Align & distribute" design J8r8Gq): availability and runner of align/distribute actions. */
   align?: { enabled: Record<EditAction, boolean>; run: (a: EditAction) => void } | undefined;
-  /** `tokenModes` dokumen tampil (epic token-tema story 3): grup Theme mode untuk board. */
+  /** `tokenModes` of the document shown (tokens-theme epic story 3): Theme mode group for boards. */
   tokenModes?: readonly string[] | undefined;
-  /** Token dokumen tampil (epic token-tema story 4): Token Field dan Token Picker. */
+  /** Tokens of the document shown (tokens-theme epic story 4): Token Field and Token Picker. */
   tokens?: TokenMap | undefined;
-  /** Seleksi tunggal master/instance/isi instance (epic komponen story 4): header dan grup Instance. */
+  /** Single master/instance/instance content selection (components epic story 4): header and Instance group. */
   component?: ComponentPanel | undefined;
-  /** Penjalan aksi props/slot komponen (story 5): op dari dokumen terbaru, satu permintaan ops per aksi. */
+  /** Component props/slot action runner (story 5): ops from the latest document, one ops request per action. */
   componentEdit?: ComponentEdit | undefined;
-  /** Buka dialog Export code untuk node primer (epic kode story 5, seksi Code: `target` awal); undefined = item disembunyikan. */
+  /** Open the Export code dialog for the primary node (code epic story 5, Code section: initial `target`); undefined = item hidden. */
   onExportCode?: ((id: string, target?: CodegenTarget) => void) | undefined;
-  /** Mode edit titik path node primer (paste-vektor story 5, desain J7AmQi): grup Point menggantikan Position & size. */
+  /** Path point edit mode of the primary node (vector paste story 5, design J7AmQi): the Point group replaces Position & size. */
   pathEdit?: PathEditPanel | undefined;
-  /** Dokumen terkini untuk seksi Theme (spec-viewer-merged-design-tab); ops token lewat `onCommit`. */
+  /** Current document for the Theme section (spec-viewer-merged-design-tab); token ops go through `onCommit`. */
   doc: LakarDocument;
-  /** Halaman aktif: seksi Page (warna latar kanvas) saat tidak ada seleksi, paritas Figma. */
+  /** Active page: Page section (canvas background color) when nothing is selected, Figma parity. */
   page?: { id: string; background?: string | undefined } | undefined;
-  /** Slug dokumen untuk seksi Export (route /viewer/docs/:slug/export-file). */
+  /** Document slug for the Export section (route /viewer/docs/:slug/export-file). */
   slug: string;
-  /** Target ekspor seleksi tunggal (seksi Export); undefined = tanpa seleksi sah. */
+  /** Export target of a single selection (Export section); undefined = no valid selection. */
   exportSel?: ExportSel | undefined;
-  /** Buka dialog Import (dipicu dari menu seksi Theme). */
+  /** Open the Import dialog (triggered from the Theme section menu). */
   onImportCss?: (() => void) | undefined;
   onImportDtcg?: (() => void) | undefined;
-  /** Dialog impor sedang terbuka (Escape di seksi tidak menelannya). */
+  /** The import dialog is open (Escape in the section does not swallow it). */
   importOpen?: boolean;
-  /** Toast hasil aksi header seksi Theme (Copy tokens as CSS). */
+  /** Toast with the result of a Theme section header action (Copy tokens as CSS). */
   onToast?: ((toast: ToastState) => void) | undefined;
 };
 
-/** Info komponen node primer untuk panel (dihitung Viewer dari dokumen tersimpan). */
+/** Component info of the primary node for the panel (computed by Viewer from the stored document). */
 export type ComponentPanel =
   | { kind: 'master'; instances: number; model?: MasterModel | undefined; onSelectInstances?: (() => void) | undefined }
-  /** Beberapa instance terpilih (spec-swap-instance): tukar komponennya sekaligus. */
+  /** Several instances selected (spec-swap-instance): swap their component at once. */
   | { kind: 'instances'; masterName: string; onSwap: (anchor: HTMLElement) => void; onSelectInstances: () => void }
   | {
       kind: 'instance';
       masterName: string;
       overrides: { count: number; text: string };
       onGoToMaster: () => void;
-      /** Buka pemilih komponen pengganti di dekat `anchor`. */
+      /** Open the replacement component picker near `anchor`. */
       onSwap: (anchor: HTMLElement) => void;
       onSelectInstances: () => void;
       onDetach: () => void;
       onResetAll: () => void;
-      /** Properties dan Slots (story 5); undefined bila master tidak ditemukan. */
+      /** Properties and Slots (story 5); undefined when the master is not found. */
       props?: InstancePanelProps | undefined;
     }
   | { kind: 'inside'; instanceName: string; masterName: string }
-  /** Frame di dalam master (story 5): grup Slot. */
+  /** A frame inside a master (story 5): Slot group. */
   | { kind: 'slotFrame'; frameId: string; masterId: string; masterName: string; slot: string | undefined };
 
-/** Data Properties/Slots instance: model, master lain (sisip ke slot), dokumen tampil, pemilih alamat slot. */
+/** Instance Properties/Slots data: model, other masters (insert into slot), document shown, slot address picker. */
 export type InstancePanelProps = { model: InstanceModel; masters: readonly { id: string; name: string }[]; doc: LakarDocument; info: ComponentInfo; onSelect: (address: string) => void };
 
-/** Nama komponen di chip: diklik membuka pemilih komponen pengganti. */
+/** Component name in the chip: click opens the replacement component picker. */
 function SwapButton({ name, disabled, onSwap }: { name: string; disabled: boolean; onSwap: (anchor: HTMLElement) => void }) {
   return (
     <button type="button" className="dp-swap-btn" title="Swap component" aria-label={`Swap component, currently ${name}`} aria-haspopup="dialog" disabled={disabled} onClick={(e) => onSwap(e.currentTarget)}>
@@ -2314,7 +2640,7 @@ function SwapButton({ name, disabled, onSwap }: { name: string; disabled: boolea
   );
 }
 
-/** Beberapa instance terpilih: chip komponen bersama (atau "Mixed") dengan tukar dan pilih semua. */
+/** Several instances selected: shared component chip (or "Mixed") with swap and select all. */
 function InstancesGroup({ info, disabled }: { info: Extract<ComponentPanel, { kind: 'instances' }>; disabled: boolean }) {
   return (
     <section className="dp-group">
@@ -2331,7 +2657,7 @@ function InstancesGroup({ info, disabled }: { info: Extract<ComponentPanel, { ki
   );
 }
 
-/** Master: jumlah instance, diklik memilih semuanya. */
+/** Master: instance count, click selects them all. */
 function MasterInstancesRow({ count, onSelect }: { count: number; onSelect: () => void }) {
   return (
     <section className="dp-group">
@@ -2344,8 +2670,8 @@ function MasterInstancesRow({ count, onSelect }: { count: number; onSelect: () =
 }
 
 /**
- * Grup Instance (desain xTIr4 "Group Instance"): chip master (ke master), Detach, dan ringkasan override + Reset all.
- * Lalu Properties dan Slots instance (story 5) bila master punya props/slots.
+ * Instance group (design xTIr4 "Group Instance"): master chip (to the master), Detach, and override summary + Reset all.
+ * Then the instance's Properties and Slots (story 5) when the master has props/slots.
  */
 function InstanceGroup({ info, disabled, edit }: { info: Extract<ComponentPanel, { kind: 'instance' }>; disabled: boolean; edit: ComponentEdit | undefined }) {
   return (
@@ -2380,7 +2706,7 @@ function InstanceGroup({ info, disabled, edit }: { info: Extract<ComponentPanel,
   );
 }
 
-/** Warna halaman aktif untuk bagian "On this page" color picker (memo per rev dokumen). */
+/** Active page colors for the color picker's "On this page" section (memo per document rev). */
 export function DesignPanel(props: DesignPanelProps) {
   const { doc, page } = props;
   const colors = useMemo(() => docColors(doc.pages.find((p) => p.id === page?.id) ?? doc.pages[0]), [doc, page?.id]);
@@ -2394,16 +2720,16 @@ export function DesignPanel(props: DesignPanelProps) {
 function DesignPanelBody({ targets, path, editable, fonts, inspectNode, rev, onCommit, align, tokenModes, tokens, component, componentEdit, onExportCode, pathEdit, doc, page, slug, exportSel, onImportCss, onImportDtcg, importOpen, onToast }: DesignPanelProps) {
   const [menu, setMenu] = useState<{ x: number; y: number } | undefined>(undefined);
   const [picker, setPicker] = useState<{ anchor: HTMLElement; spec: TokenSpec; trigger: HTMLElement | undefined } | undefined>(undefined);
-  // Picker ditutup saat seleksi berganti, panel menjadi baca-saja (pratinjau/offline), atau field jangkarnya hilang
-  // sesudah rev baru (fill/stroke dihapus agen, undo): spec lama tidak boleh menulis ke slot yang sudah bergeser.
+  // The picker closes when the selection changes, the panel becomes read-only (preview/offline), or its anchor field disappears
+  // after a new rev (fill/stroke removed by an agent, undo): the old spec must not write to a shifted slot.
   const selKey = targets.map((t) => t.id).join(',');
   useEffect(() => setPicker(undefined), [selKey, editable]);
   useEffect(() => {
     if (picker && !picker.anchor.isConnected) setPicker(undefined);
   }, [rev, picker]);
   const [copied, setCopied] = useState<string | undefined>(undefined);
-  // Antrean edit: patch fills/shadows/stroke berupa array/objek utuh, jadi edit berikutnya baru dibangun sesudah commit
-  // sebelumnya tampil di dokumen (rev berubah) — tanpa itu edit cepat kedua menimpa yang pertama dengan data basi.
+  // Edit queue: fills/shadows/stroke patches are whole arrays/objects, so the next edit is only built after the previous
+  // commit shows in the document (rev changes) — without that a quick second edit overwrites the first with stale data.
   const live = useRef({ targets, editable, rev, onCommit, tokens, tokenModes });
   live.current = { targets, editable, rev, onCommit, tokens, tokenModes };
   const queue = useRef<{ build: Build; label: string }[]>([]);
@@ -2427,7 +2753,7 @@ function DesignPanelBody({ targets, path, editable, fonts, inspectNode, rev, onC
       pending.current = { rev: cur.rev, timer };
       void cur.onCommit(ops, describeEdit(job.label, cur.targets.length)).then((ok) => {
         if (ok || pending.current?.timer !== timer) return;
-        // Gagal: toast dari Viewer; edit yang mengantre dibuang (dibangun dari keadaan yang ditolak).
+        // Failed: toast from Viewer; queued edits are dropped (built from the rejected state).
         clearTimeout(timer);
         pending.current = undefined;
         queue.current = [];
@@ -2445,7 +2771,7 @@ function DesignPanelBody({ targets, path, editable, fonts, inspectNode, rev, onC
   const primary = targets[targets.length - 1];
   if (!primary) {
     return (
-      // Tanpa seleksi (paritas Figma): Page (latar kanvas), Theme (variabel), Export; lalu keyframe dan kode dokumen.
+      // No selection (Figma parity): Page (canvas background), Theme (variables), Export; then keyframes and document code.
       <div className="inspect design-panel">
         {page && <PageSection page={page} editable={editable} onCommit={onCommit} />}
         <ThemeSection doc={doc} rev={rev} editable={editable} onCommit={onCommit} onImportCss={onImportCss} onImportDtcg={onImportDtcg} importOpen={importOpen} onToast={onToast} />
@@ -2476,8 +2802,8 @@ function DesignPanelBody({ targets, path, editable, fonts, inspectNode, rev, onC
   const types = new Set(targets.map((t) => t.type));
   const typeLabel = TYPE_LABEL[primary.type] ?? primary.type;
   const parentPath = path.length > 1 ? ` · ${path.slice(0, -1).join(' / ')}` : '';
-  // Header komponen (desain C2xbUQ/xTIr4/dQRib): master "Component · N instances", instance "Instance of <master> ·
-  // <path>", isi instance "<Tipe> · inside <instance> (<master>)".
+  // Component header (design C2xbUQ/xTIr4/dQRib): master "Component · N instances", instance "Instance of <master> ·
+  // <path>", instance content "<Type> · inside <instance> (<master>)".
   const comp = multi && component?.kind !== 'instances' ? undefined : component;
   const points = !multi && pathEdit && pathEdit.nodeId === primary.id ? pathEdit : undefined;
   const subtitle = points
@@ -2493,7 +2819,7 @@ function DesignPanelBody({ targets, path, editable, fonts, inspectNode, rev, onC
         : comp?.kind === 'inside'
           ? `${typeLabel} · inside ${comp.instanceName} (${comp.masterName})`
           : `${typeLabel}${parentPath}`;
-  // Judul header (paritas Figma UI3): jenis layer, bukan nama — nama + konteks tetap di tooltip.
+  // Header title (Figma UI3 parity): the layer kind, not the name — name + context stay in the tooltip.
   const headTitle = points
     ? 'Path'
     : comp?.kind === 'instances'
@@ -2515,13 +2841,13 @@ function DesignPanelBody({ targets, path, editable, fonts, inspectNode, rev, onC
       setCopied(format);
       setTimeout(() => setCopied((c) => (c === format ? undefined : c)), 1500);
     } catch {
-      // clipboard tidak tersedia
+      // clipboard unavailable
     }
   };
-  // Posisi terukur relatif board (anak flow); hanya untuk seleksi tunggal.
+  // Measured position relative to the board (flow child); single selection only.
   const bounds = node?.bounds;
   return (
-    // `readonly` (E6): seluruh kontrol panel di-dim 60% bila keadaan baca-saja nyata (pratinjau versi/offline).
+    // `readonly` (E6): all panel controls are dimmed 60% in a real read-only state (version preview/offline).
     <div className={`inspect design-panel${editable ? '' : ' readonly'}`}>
       <div className="selection-header">
         <div className={`selection-info${comp?.kind === 'master' || comp?.kind === 'instance' || comp?.kind === 'instances' ? ' component' : ''}`} title={multi ? subtitle : `${primary.name} · ${subtitle}`}>
@@ -2586,7 +2912,7 @@ function DesignPanelBody({ targets, path, editable, fonts, inspectNode, rev, onC
           {points && <PointGroup edit={points} disabled={!editable} />}
           {groups.includes('position') && !points && <PositionGroup targets={targets} ctx={ctx} bounds={bounds} align={align} dims={!groups.includes('autoLayout')} />}
           {groups.includes('autoLayout') && <AutoLayoutGroup targets={targets} ctx={ctx} />}
-          {groups.includes('typography') && <TypographyGroup targets={targets} ctx={ctx} fonts={fonts} />}
+          {groups.includes('typography') && <TypographyGroup targets={targets} ctx={ctx} fonts={fonts} doc={doc} />}
           {groups.includes('icon') && <IconGroup targets={targets} ctx={ctx} doc={doc} onCommit={onCommit} />}
           {groups.includes('appearance') && <AppearanceGroup targets={targets} ctx={ctx} />}
           {groups.includes('fill') && <FillGroup targets={targets} ctx={ctx} />}
@@ -2610,7 +2936,7 @@ function DesignPanelBody({ targets, path, editable, fonts, inspectNode, rev, onC
         importOpen={importOpen}
         onToast={onToast}
       />
-      {/* Export dirender lakard — belum ada di web client. */}
+      {/* Export is rendered by lakard — not in the web client yet. */}
       {!isWebHost() && <ExportSection slug={slug} sel={exportSel} />}
       <CodeSection sel={exportSel} onExportCode={onExportCode} />
       {!editable && (

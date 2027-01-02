@@ -1,4 +1,4 @@
-// Format tampilan: waktu relatif, nilai properti (token apa adanya), dan indeks pohon dokumen.
+// Display formatting: relative time, property values (tokens as they are), and the document tree index.
 import type { LakarDocument } from '@lakar/schema';
 
 export function relativeTime(iso: string | number, now = Date.now()): string {
@@ -19,16 +19,16 @@ export function relativeTime(iso: string | number, now = Date.now()): string {
 export type TreeNode = { id: string; name: string; type: string; children?: TreeNode[] };
 export type NodeInfo = { id: string; name: string; type: string; boardId: string; pageIndex: number; path: string[]; parentId: string | undefined };
 
-/** Item level atas pohon Layers: node, atau baris section virtual pembungkus board (spec-layer-type-icons). */
+/** Top-level item of the Layers tree: a node, or a virtual section row wrapping boards (spec-layer-type-icons). */
 export type TopLevel = { kind: 'node'; node: TreeNode } | { kind: 'section'; name: string; boards: TreeNode[] };
 
-/** Kunci state lipat baris section; berprefiks agar tak bertabrakan dengan id node (8 karakter alnum). */
+/** Fold state key of a section row; prefixed so it cannot collide with node ids (8 alnum characters). */
 export const sectionKey = (name: string): string => `section:${name}`;
 
 /**
- * Grupkan anak halaman untuk pohon Layers: board ber-`section` masuk baris section bernama pada posisi
- * kemunculan pertama di dokumen; board tanpa section (dan non-board defensif) tetap top-level. Murni —
- * `board.section` hanyalah label (v11), pengelompokan tidak mengubah model.
+ * Group page children for the Layers tree: boards with a `section` go into a named section row at the position
+ * of its first appearance in the document; boards without a section (and, defensively, non-boards) stay top-level. Pure —
+ * `board.section` is only a label (v11), grouping does not change the model.
  */
 export function groupTopLevel(nodes: readonly TreeNode[]): TopLevel[] {
   const out: TopLevel[] = [];
@@ -50,7 +50,7 @@ export function groupTopLevel(nodes: readonly TreeNode[]): TopLevel[] {
   return out;
 }
 
-/** id → info (board pemilik, halaman, jalur nama) untuk seluruh dokumen. */
+/** id → info (owning board, page, name path) for the whole document. */
 export function indexDocument(doc: LakarDocument): Map<string, NodeInfo> {
   const out = new Map<string, NodeInfo>();
   doc.pages.forEach((page, pageIndex) => {

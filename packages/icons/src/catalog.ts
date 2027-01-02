@@ -1,28 +1,28 @@
-// Katalog ikon kanonik (AD-9): nama kanonik + alias, pencarian deterministik, saran ICON_UNKNOWN, glyph.
-// Mengimplementasikan `IconCatalogPort` (@lakar/ports) secara struktural (icons hanya bergantung pada schema).
+// Canonical icon catalog (AD-9): canonical names + aliases, deterministic search, ICON_UNKNOWN suggestions, glyphs.
+// Implements `IconCatalogPort` (@lakar/ports) structurally (icons only depends on schema).
 import { ICON_LIBS, ICON_SEARCH_DEFAULT_LIMIT, ICON_SEARCH_MAX_LIMIT, LakarError, type IconGlyph, type IconLib, type IconMatch } from '@lakar/schema';
 import { loadLucide, loadSimpleIcons, type LucideData, type SimpleIconsData } from './data.js';
 
-/** Batas pencarian kanonik dari @lakar/schema (sama dengan exec `iconSearch` dan daemon `/icons/search`). */
+/** Canonical search limits from @lakar/schema (same as exec `iconSearch` and the daemon's `/icons/search`). */
 export const SEARCH_DEFAULT_LIMIT = ICON_SEARCH_DEFAULT_LIMIT;
 export const SEARCH_MAX_LIMIT = ICON_SEARCH_MAX_LIMIT;
-/** Jumlah saran nama kanonik di pesan ICON_UNKNOWN. */
+/** Number of canonical name suggestions in the ICON_UNKNOWN message. */
 export const SUGGESTION_COUNT = 3;
-/** Panjang maksimum nama yang dipakai menghitung saran (membatasi kerja jarak edit di host). */
+/** Maximum name length used to compute suggestions (bounds the edit distance work on the host). */
 const SUGGEST_MAX_NAME = 64;
 
 export type SearchOptions = { lib?: IconLib; limit?: number };
 
-/** Satu ikon kanonik di indeks pencarian. */
+/** One canonical icon in the search index. */
 type Entry = {
   lib: IconLib;
   icon: string;
-  /** Nama kanonik lalu alias. */
+  /** Canonical name, then aliases. */
   names: string[];
-  /** Tag (huruf kecil). */
+  /** Tags (lowercase). */
   tags: string[];
   title?: string;
-  /** Judul huruf kecil (simple-icons): dicocokkan seperti nama. */
+  /** Lowercase title (simple-icons): matched like a name. */
   titleKey?: string;
 };
 
@@ -31,7 +31,7 @@ const SCORE = { exact: 100, prefix: 80, token: 60, tagExact: 40, tagPartial: 20 
 const tokensOf = (s: string) => s.split(/[\s_-]+/).filter(Boolean);
 const normalize = (q: string) => q.trim().toLowerCase().replace(/\s+/g, ' ');
 
-/** Jarak edit Damerau (OSA): transposisi bertetangga = 1 (`hoem` → `home`). */
+/** Damerau edit distance (OSA): an adjacent transposition = 1 (`hoem` → `home`). */
 export function editDistance(a: string, b: string): number {
   const m = a.length;
   const n = b.length;
@@ -57,7 +57,7 @@ const libOrder = (lib: string) => (ICON_LIBS as readonly string[]).indexOf(lib);
 export class IconCatalog {
   static #instance: IconCatalog | undefined;
 
-  /** Katalog dari pustaka terpasang; dimuat sekali (singleton malas). */
+  /** Catalog of the installed libraries; loaded once (lazy singleton). */
   static load(): IconCatalog {
     IconCatalog.#instance ??= new IconCatalog(loadLucide(), loadSimpleIcons());
     return IconCatalog.#instance;
@@ -84,34 +84,34 @@ export class IconCatalog {
     ];
   }
 
-  /** Jumlah ikon kanonik per pustaka. */
+  /** Number of canonical icons per library. */
   count(lib: IconLib): number {
     return lib === 'lucide' ? Object.keys(this.#lucide.nodes).length : this.#simple.icons.size;
   }
 
   /**
-   * Indeks pencarian lengkap (salinan): satu entri per ikon kanonik dengan nama (kanonik lalu alias), tag, dan
-   * judul brand. Dipakai build web client (packages/web) untuk aset ikon statis + pencarian di browser.
+   * Full search index (a copy): one entry per canonical icon with its names (canonical, then aliases), tags, and
+   * brand title. Used by the web client build (packages/web) for static icon assets + search in the browser.
    */
   index(): { lib: IconLib; icon: string; names: string[]; tags: string[]; title?: string }[] {
     return this.#entries.map((e) => ({ lib: e.lib, icon: e.icon, names: [...e.names], tags: [...e.tags], ...(e.title !== undefined ? { title: e.title } : {}) }));
   }
 
-  /** Alias lucide → nama kanonik (salinan). */
+  /** Lucide alias → canonical name (a copy). */
   aliases(): Map<string, string> {
     return new Map(this.#lucide.aliases);
   }
 
-  /** Nama kanonik bila `icon` adalah nama kanonik/alias di `lib`, selain itu undefined. */
+  /** The canonical name when `icon` is a canonical name/alias in `lib`, otherwise undefined. */
   resolve(lib: IconLib, icon: string): string | undefined {
     if (lib === 'lucide') return Object.hasOwn(this.#lucide.nodes, icon) ? icon : this.#lucide.aliases.get(icon);
     return this.#simple.icons.has(icon) ? icon : undefined;
   }
 
   /**
-   * Nama kanonik + versi pustaka terpasang. Alias (mis. lucide `home`) dikonversi ke kanonik (`house`).
-   * Tidak dikenal → `ICON_UNKNOWN` dengan tepat 3 saran dari pustaka yang sama; hint menyebut `lib`
-   * yang benar bila nama ada di pustaka lain, dan `iconSearch`/`icon_search`.
+   * Canonical name + installed library version. Aliases (e.g. lucide `home`) are converted to the canonical name (`house`).
+   * Unknown → `ICON_UNKNOWN` with exactly 3 suggestions from the same library; the hint names the right `lib`
+   * when the name exists in the other library, and `iconSearch`/`icon_search`.
    */
   canonical(lib: string, icon: string): { icon: string; version: string } {
     const l = this.#lib(lib);
@@ -120,23 +120,23 @@ export class IconCatalog {
     throw this.unknown(l, icon);
   }
 
-  /** LakarError ICON_UNKNOWN untuk `icon` di `lib` (pesan + saran + hint). */
+  /** LakarError ICON_UNKNOWN for `icon` in `lib` (message + suggestions + hint). */
   unknown(lib: IconLib, icon: string): LakarError {
     const suggestions = this.suggest(lib, icon);
     const other = ICON_LIBS.find((o) => o !== lib && this.resolve(o, icon) !== undefined);
     const query = tokensOf(icon.slice(0, SUGGEST_MAX_NAME)).join(' ') || icon.slice(0, SUGGEST_MAX_NAME);
     const hints: string[] = [];
-    if (other) hints.push(`${JSON.stringify(icon)} ada di ${other}: pakai {lib:'${other}', icon:'${this.resolve(other, icon)}'}`);
-    hints.push(`pakai salah satu saran, atau cari nama kanonik dengan iconSearch('${query}') di snippet (tool MCP: icon_search)`);
-    if (lib === 'simple-icons' && !other) hints.push('simple-icons hanya berisi logo brand; ikon UI ada di lucide');
-    return new LakarError('ICON_UNKNOWN', `ikon ${JSON.stringify(icon)} tidak ada di ${lib} ${this.versions[lib]}; saran: ${suggestions.join(', ')}`, {
+    if (other) hints.push(`${JSON.stringify(icon)} is in ${other}: use {lib:'${other}', icon:'${this.resolve(other, icon)}'}`);
+    hints.push(`use one of the suggestions, or look up the canonical name with iconSearch('${query}') in a snippet (MCP tool: icon_search)`);
+    if (lib === 'simple-icons' && !other) hints.push('simple-icons only has brand logos; UI icons are in lucide');
+    return new LakarError('ICON_UNKNOWN', `icon ${JSON.stringify(icon)} is not in ${lib} ${this.versions[lib]}; suggestions: ${suggestions.join(', ')}`, {
       hint: hints.join('; '),
     });
   }
 
   /**
-   * Tepat 3 nama kanonik berbeda dari `lib` yang mirip `name`: kandidat jarak edit dekat, lalu hasil
-   * pencarian token nama, lalu diisi jarak edit terdekat.
+   * Exactly 3 distinct canonical names from `lib` that resemble `name`: candidates within a small edit distance, then
+   * name token search results, then filled up by nearest edit distance.
    */
   suggest(lib: IconLib, name: string): string[] {
     const out: string[] = [];
@@ -157,25 +157,25 @@ export class IconCatalog {
   }
 
   /**
-   * Cari ikon. Skor: nama persis > awalan nama/alias > token nama > tag persis > tag sebagian.
-   * Seri: lucide dulu, nama terpendek, alfabet. Satu hasil per ikon kanonik; bila yang cocok alias,
-   * `icon` = alias dan `aliasOf` = nama kanonik (keduanya bisa dipakai). Default 10, maks 50.
+   * Search icons. Score: exact name > name/alias prefix > name token > exact tag > partial tag.
+   * Ties: lucide first, then the shortest name, then alphabetical. One result per canonical icon; when an alias matched,
+   * `icon` = the alias and `aliasOf` = the canonical name (both can be used). Default 10, max 50.
    */
   search(query: string, opts: SearchOptions = {}): IconMatch[] {
-    const emptyHint = "contoh: iconSearch('dumbbell') atau iconSearch('arrow right', {lib:'lucide'})";
+    const emptyHint = "example: iconSearch('dumbbell') or iconSearch('arrow right', {lib:'lucide'})";
     if (typeof query !== 'string' || !query.trim()) {
-      throw new LakarError('SCHEMA_INVALID', 'query pencarian ikon wajib (string tidak kosong)', { hint: emptyHint });
+      throw new LakarError('SCHEMA_INVALID', 'the icon search query is required (a non-empty string)', { hint: emptyHint });
     }
     const lib = opts.lib === undefined ? undefined : this.#lib(opts.lib);
     const limit = opts.limit ?? SEARCH_DEFAULT_LIMIT;
     if (!Number.isInteger(limit) || limit < 1 || limit > SEARCH_MAX_LIMIT) {
-      throw new LakarError('SCHEMA_INVALID', `limit harus bilangan bulat 1–${SEARCH_MAX_LIMIT}, bukan ${JSON.stringify(limit)}`, { hint: `hilangkan limit untuk default ${SEARCH_DEFAULT_LIMIT}` });
+      throw new LakarError('SCHEMA_INVALID', `limit must be an integer 1–${SEARCH_MAX_LIMIT}, not ${JSON.stringify(limit)}`, { hint: `leave out limit to use the default ${SEARCH_DEFAULT_LIMIT}` });
     }
     const q = normalize(query);
     const qName = q.replace(/ /g, '-');
     const tokens = tokensOf(q);
-    // Hanya pemisah ('-', '_', spasi) → tanpa token: tolak (jika tidak, setiap ikon cocok secara hampa).
-    if (!tokens.length) throw new LakarError('SCHEMA_INVALID', `query pencarian ikon hanya berisi pemisah: ${JSON.stringify(query)}`, { hint: emptyHint });
+    // Only separators ('-', '_', space) → no tokens: reject (otherwise every icon matches vacuously).
+    if (!tokens.length) throw new LakarError('SCHEMA_INVALID', `the icon search query only has separators: ${JSON.stringify(query)}`, { hint: emptyHint });
     const hits: { m: IconMatch; score: number }[] = [];
     for (const e of this.#entries) {
       if (lib && e.lib !== lib) continue;
@@ -225,8 +225,8 @@ export class IconCatalog {
   }
 
   /**
-   * Data gambar ikon (`icon` kanonik atau alias); `glyph.icon` = nama yang diminta supaya cocok dengan
-   * kunci node. Tidak dikenal → undefined.
+   * Icon drawing data (`icon` canonical or alias); `glyph.icon` = the requested name so it matches the
+   * node key. Unknown → undefined.
    */
   glyph(lib: string, icon: string): IconGlyph | undefined {
     if (!(ICON_LIBS as readonly string[]).includes(lib)) return undefined;
@@ -240,15 +240,15 @@ export class IconCatalog {
     return { lib: l, icon, viewBox: [0, 0, 24, 24], kind: 'fill', nodes: [['path', { d: this.#simple.path(canon)! }]], brandColor: `#${s.hex}` };
   }
 
-  /** Glyph untuk daftar ref (yang tidak dikenal dilewati). */
+  /** Glyphs for a list of refs (unknown ones are skipped). */
   glyphs(refs: readonly { lib: string; icon: string }[]): IconGlyph[] {
     return refs.flatMap((r) => this.glyph(r.lib, r.icon) ?? []);
   }
 
   #lib(lib: unknown): IconLib {
     if (typeof lib === 'string' && (ICON_LIBS as readonly string[]).includes(lib)) return lib as IconLib;
-    throw new LakarError('SCHEMA_INVALID', `lib ikon tidak dikenal: ${JSON.stringify(lib)}`, {
-      hint: `lib salah satu: ${ICON_LIBS.join(', ')} (lucide = ikon UI, simple-icons = logo brand)`,
+    throw new LakarError('SCHEMA_INVALID', `unknown icon lib: ${JSON.stringify(lib)}`, {
+      hint: `lib must be one of: ${ICON_LIBS.join(', ')} (lucide = UI icons, simple-icons = brand logos)`,
     });
   }
 }

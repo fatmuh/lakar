@@ -1,6 +1,6 @@
-// Route `/viewer/connections/harnesses*` (story 8.11): matriks I/O spec — deteksi per harness, install/uninstall
-// dengan backup `.bak` byte-identik + merge tanpa menimpa key lain, revert, reveal, dan guard Origin.
-// Home palsu lewat `mkdtemp` + deps terinjeksi (home/env/platform/reveal); `process.env` tidak disentuh.
+// Route `/viewer/connections/harnesses*` (story 8.11): the spec I/O matrix — detection per harness, install/uninstall
+// with a byte-identical `.bak` backup + merge without overwriting other keys, revert, reveal, and Origin guard.
+// Fake home through `mkdtemp` + injected deps (home/env/platform/reveal); `process.env` is not touched.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { existsSync } from 'node:fs';
@@ -15,13 +15,13 @@ const noRender = { screenshot: async () => new Uint8Array(), measure: async () =
 
 let root: string;
 let entry: string;
-/** Entri `lakar` yang ditulis route ini (nodePath palsu + port config 7466 saat inject). */
+/** `lakar` entry written by this route (fake nodePath + config port 7466 on inject). */
 let MCP: { command: string; args: string[]; env: { LAKAR_URL: string } };
 let OPENCODE_MCP: { type: string; command: string[]; environment: { LAKAR_URL: string } };
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'lakar-harnesses-test-'));
   entry = join(root, 'mcp-entry.js');
-  await writeFile(entry, '// server MCP palsu\n');
+  await writeFile(entry, '// fake MCP server\n');
   MCP = { command: '/fake/node', args: [entry], env: { LAKAR_URL: 'http://127.0.0.1:7466' } };
   OPENCODE_MCP = { type: 'local', command: [MCP.command, ...MCP.args], environment: { LAKAR_URL: MCP.env.LAKAR_URL } };
 });
@@ -62,7 +62,7 @@ async function setup(env: NodeJS.ProcessEnv = {}, platform: NodeJS.Platform = 'w
 const row = async (t: Setup, id: string) => (await t.harnesses()).find((h) => h.id === id)!;
 
 describe('GET /viewer/connections/harnesses', () => {
-  it('home kosong → 16 harness not-found + other manual; empat lama di depan; preview berisi entri MCP', async () => {
+  it('empty home → 16 not-found harnesses + manual other; the old four first; preview holds the MCP entry', async () => {
     const t = await setup();
     const list = await t.harnesses();
     expect(list.map((h) => h.id)).toEqual([
@@ -99,29 +99,29 @@ describe('GET /viewer/connections/harnesses', () => {
     await t.app.close();
   });
 
-  it('config berisi lakar = entri kini → installed + matches:true; entri beda → matches:false', async () => {
+  it('config with lakar = current entry → installed + matches:true; different entry → matches:false', async () => {
     const t = await setup();
     await writeFile(join(t.home, '.claude.json'), JSON.stringify({ mcpServers: { lakar: MCP } }));
     expect(await row(t, 'claude-code')).toMatchObject({ state: 'installed', installed: true, matches: true });
-    await writeFile(join(t.home, '.claude.json'), JSON.stringify({ mcpServers: { lakar: { ...MCP, command: '/node/lama' } } }));
+    await writeFile(join(t.home, '.claude.json'), JSON.stringify({ mcpServers: { lakar: { ...MCP, command: '/node/old' } } }));
     expect(await row(t, 'claude-code')).toMatchObject({ state: 'installed', installed: true, matches: false });
     await t.app.close();
   });
 
-  it('CLAUDE_CONFIG_DIR diset → configPath <dir>/.claude.json dan detected walau marker tak ada', async () => {
+  it('CLAUDE_CONFIG_DIR set → configPath <dir>/.claude.json and detected even without marker', async () => {
     const t = await setup({ CLAUDE_CONFIG_DIR: join(root, 'claude-dir') });
     expect(await row(t, 'claude-code')).toMatchObject({ detected: true, state: 'not-installed', configPath: join(root, 'claude-dir', '.claude.json') });
     await t.app.close();
   });
 
-  it('CODEX_HOME / PI_CODING_AGENT_DIR menggeser file config dan menandai terdeteksi', async () => {
+  it('CODEX_HOME / PI_CODING_AGENT_DIR move the config file and mark it detected', async () => {
     const t = await setup({ CODEX_HOME: join(root, 'codex-home'), PI_CODING_AGENT_DIR: join(root, 'pi-dir') });
     expect(await row(t, 'codex')).toMatchObject({ detected: true, configPath: join(root, 'codex-home', 'config.toml') });
     expect(await row(t, 'pi')).toMatchObject({ detected: true, configPath: join(root, 'pi-dir', 'mcp.json') });
     await t.app.close();
   });
 
-  it('non-Windows hormati XDG_CONFIG_HOME untuk opencode; marker dir ~/.config/opencode terdeteksi', async () => {
+  it('non-Windows honours XDG_CONFIG_HOME for opencode; marker dir ~/.config/opencode is detected', async () => {
     const t = await setup({ XDG_CONFIG_HOME: join(root, 'xdg') }, 'linux');
     expect((await row(t, 'opencode')).configPath).toBe(join(root, 'xdg', 'opencode', 'opencode.json'));
     await t.app.close();
@@ -131,8 +131,8 @@ describe('GET /viewer/connections/harnesses', () => {
     await t2.app.close();
   });
 
-  it('entry MCP tidak ditemukan → GET tetap 200 dengan preview:null', async () => {
-    const t = await setup({}, 'win32', join(root, 'tidak-ada.js'));
+  it('MCP entry not found → GET still 200 with preview:null', async () => {
+    const t = await setup({}, 'win32', join(root, 'missing.js'));
     const claude = await row(t, 'claude-code');
     expect(claude.preview).toBeNull();
     expect(claude.linesAdded).toBe(0);
@@ -141,31 +141,31 @@ describe('GET /viewer/connections/harnesses', () => {
 });
 
 describe('POST …/install', () => {
-  it('claude-code: .bak byte-identik; mcpServers.lakar ditambah; key lain utuh', async () => {
+  it('claude-code: .bak byte identical; mcpServers.lakar added; other keys intact', async () => {
     const t = await setup();
     const file = join(t.home, '.claude.json');
-    const old = JSON.stringify({ oauth: { tok: 1 }, mcpServers: { lain: { command: 'x' } } }, null, 2);
+    const old = JSON.stringify({ oauth: { tok: 1 }, mcpServers: { other: { command: 'x' } } }, null, 2);
     await writeFile(file, old);
     const r = await t.act('claude-code', 'install');
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json().data).toEqual({ id: 'claude-code', state: 'installed', backup: `${file}.bak` });
     expect(await readFile(`${file}.bak`, 'utf8')).toBe(old);
-    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ oauth: { tok: 1 }, mcpServers: { lain: { command: 'x' }, lakar: MCP } });
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ oauth: { tok: 1 }, mcpServers: { other: { command: 'x' }, lakar: MCP } });
     expect(await row(t, 'claude-code')).toMatchObject({ state: 'installed', matches: true });
     await t.app.close();
   });
 
-  it('claude-code terdeteksi hanya lewat marker ~/.claude → file config baru dibuat', async () => {
+  it('claude-code detected only by the ~/.claude marker → a new config file is created', async () => {
     const t = await setup();
     await mkdir(join(t.home, '.claude'));
     const r = await t.act('claude-code', 'install');
-    expect(r.json().data).toEqual({ id: 'claude-code', state: 'installed' }); // tanpa file lama → tanpa backup
+    expect(r.json().data).toEqual({ id: 'claude-code', state: 'installed' }); // no old file → no backup
     expect(JSON.parse(await readFile(join(t.home, '.claude.json'), 'utf8'))).toEqual({ mcpServers: { lakar: MCP } });
     expect(existsSync(`${join(t.home, '.claude.json')}.bak`)).toBe(false);
     await t.app.close();
   });
 
-  it('codex: blok [mcp_servers.lakar] lama diganti (bukan dobel), section lain utuh byte-per-byte', async () => {
+  it('codex: the old [mcp_servers.lakar] block is replaced (no duplicate), other sections intact byte for byte', async () => {
     const t = await setup();
     const dir = join(t.home, '.codex');
     await mkdir(dir, { recursive: true });
@@ -185,22 +185,22 @@ describe('POST …/install', () => {
     await t.app.close();
   });
 
-  it('codex: sub-tabel [mcp_servers.lakar.env] juga diganti; [[array]] dan [mcp_servers.lain] utuh', async () => {
+  it('codex: sub-table [mcp_servers.lakar.env] replaced too; [[array]] and [mcp_servers.other] intact', async () => {
     const t = await setup();
     const dir = join(t.home, '.codex');
     await mkdir(dir, { recursive: true });
     const file = join(dir, 'config.toml');
-    await writeFile(file, '[mcp_servers.lakar]\ncommand = "old"\n\n[mcp_servers.lakar.env]\nX = "1"\n\n[[projects]]\npath = "/tmp/a"\n\n[mcp_servers.lain]\ncommand = "keep"\n');
+    await writeFile(file, '[mcp_servers.lakar]\ncommand = "old"\n\n[mcp_servers.lakar.env]\nX = "1"\n\n[[projects]]\npath = "/tmp/a"\n\n[mcp_servers.other]\ncommand = "keep"\n');
     await t.act('codex', 'install');
     const now = await readFile(file, 'utf8');
     expect(now.match(/\[mcp_servers\.lakar\]/g)).toHaveLength(1);
     expect(now).not.toContain('[mcp_servers.lakar.env]');
     expect(now).toContain('[[projects]]\npath = "/tmp/a"');
-    expect(now).toContain('[mcp_servers.lain]\ncommand = "keep"');
+    expect(now).toContain('[mcp_servers.other]\ncommand = "keep"');
     await t.app.close();
   });
 
-  it('pi: marker ~/.pi → ~/.pi/agent/mcp.json dibuat (dir baru)', async () => {
+  it('pi: marker ~/.pi → ~/.pi/agent/mcp.json created (new dir)', async () => {
     const t = await setup();
     await mkdir(join(t.home, '.pi'));
     const r = await t.act('pi', 'install');
@@ -209,23 +209,23 @@ describe('POST …/install', () => {
     await t.app.close();
   });
 
-  it('opencode .jsonc: komentar ditoleransi; ditulis balik JSON rapi ke file yang sama; .bak simpan asli', async () => {
+  it('opencode .jsonc: comments tolerated; written back as tidy JSON to the same file; .bak keeps the original', async () => {
     const t = await setup();
     const dir = join(t.home, '.config', 'opencode');
     await mkdir(dir, { recursive: true });
     const file = join(dir, 'opencode.jsonc');
-    const old = '{\n  // tema pilihan pengguna\n  "theme": "dark",\n  /* server lain */\n  "mcp": { "servers": { "lain": { "type": "local" } } }\n}\n';
+    const old = '{\n  // the theme picked by the user\n  "theme": "dark",\n  /* other servers */\n  "mcp": { "servers": { "other": { "type": "local" } } }\n}\n';
     await writeFile(file, old);
     const r = await t.act('opencode', 'install');
     expect(r.json().data.state).toBe('installed');
     expect(await readFile(`${file}.bak`, 'utf8')).toBe(old);
     const now = JSON.parse(await readFile(file, 'utf8'));
-    expect(now).toEqual({ theme: 'dark', mcp: { servers: { lain: { type: 'local' }, lakar: OPENCODE_MCP } } });
+    expect(now).toEqual({ theme: 'dark', mcp: { servers: { other: { type: 'local' }, lakar: OPENCODE_MCP } } });
     expect(existsSync(join(dir, 'opencode.json'))).toBe(false);
     await t.app.close();
   });
 
-  it('opencode: opencode.json didahulukan dari opencode.jsonc bila keduanya ada', async () => {
+  it('opencode: opencode.json wins over opencode.jsonc when both exist', async () => {
     const t = await setup();
     const dir = join(t.home, '.config', 'opencode');
     await mkdir(dir, { recursive: true });
@@ -237,19 +237,19 @@ describe('POST …/install', () => {
     await t.app.close();
   });
 
-  it('harness tidak terdeteksi → failed "tidak terdeteksi"; tidak membuat apa pun', async () => {
+  it('harness not detected → failed "not detected"; creates nothing', async () => {
     const t = await setup();
     const r = await t.act('opencode', 'install');
     expect(r.json().data).toMatchObject({ id: 'opencode', state: 'failed' });
-    expect(r.json().data.message).toContain('tidak terdeteksi');
+    expect(r.json().data.message).toContain('not detected');
     expect(existsSync(join(t.home, '.config', 'opencode'))).toBe(false);
     await t.app.close();
   });
 
-  it('file JSON corrupt → failed; file asli tak berubah dan tanpa .bak', async () => {
+  it('corrupt JSON file → failed; original file unchanged and no .bak', async () => {
     const t = await setup();
     const file = join(t.home, '.claude.json');
-    const old = '{ bukan json';
+    const old = '{ not json';
     await writeFile(file, old);
     const r = await t.act('claude-code', 'install');
     expect(r.json().data.state).toBe('failed');
@@ -258,7 +258,7 @@ describe('POST …/install', () => {
     await t.app.close();
   });
 
-  it('codex: baris kosong berturut di section lain dipertahankan byte-per-byte', async () => {
+  it('codex: consecutive blank lines in other sections are kept byte for byte', async () => {
     const t = await setup();
     const dir = join(t.home, '.codex');
     await mkdir(dir, { recursive: true });
@@ -270,7 +270,7 @@ describe('POST …/install', () => {
     await t.app.close();
   });
 
-  it('codex: header [mcp_servers."lakar"] quoted diganti; dotted-key → failed manual', async () => {
+  it('codex: header [mcp_servers."lakar"] quoted is replaced; dotted-key → failed manual', async () => {
     const t = await setup();
     const dir = join(t.home, '.codex');
     await mkdir(dir, { recursive: true });
@@ -282,7 +282,7 @@ describe('POST …/install', () => {
     expect(now).toContain('[mcp_servers.lakar]');
     await t.app.close();
 
-    // Bentuk dotted-key tidak bisa digabung blok → failed, file tidak disentuh.
+    // The dotted-key form cannot be merged as a block → failed, file untouched.
     const t2 = await setup();
     const dir2 = join(t2.home, '.codex');
     await mkdir(dir2, { recursive: true });
@@ -298,7 +298,7 @@ describe('POST …/install', () => {
     await t2.app.close();
   });
 
-  it('file config bukan UTF-8 → failed; byte asli utuh dan tanpa .bak', async () => {
+  it('config file not UTF-8 → failed; original bytes intact and no .bak', async () => {
     const t = await setup();
     const dir = join(t.home, '.codex');
     await mkdir(dir, { recursive: true });
@@ -313,7 +313,7 @@ describe('POST …/install', () => {
     await t.app.close();
   });
 
-  it.skipIf(process.platform === 'win32')('mode file asli (0600) dipertahankan di config + .bak', async () => {
+  it.skipIf(process.platform === 'win32')('original file mode (0600) kept on config + .bak', async () => {
     const t = await setup();
     const file = join(t.home, '.claude.json');
     await writeFile(file, '{"oauth":{"tok":1}}');
@@ -325,42 +325,42 @@ describe('POST …/install', () => {
     await t.app.close();
   });
 
-  it('entry MCP tidak ditemukan → failed "entry MCP tidak ditemukan"', async () => {
-    const t = await setup({}, 'win32', join(root, 'tidak-ada.js'));
+  it('MCP entry not found → failed "MCP entry not found"', async () => {
+    const t = await setup({}, 'win32', join(root, 'missing.js'));
     await mkdir(join(t.home, '.claude'));
     const r = await t.act('claude-code', 'install');
     expect(r.json().data).toMatchObject({ id: 'claude-code', state: 'failed' });
-    expect(r.json().data.message).toContain('entry MCP tidak ditemukan');
+    expect(r.json().data.message).toContain('MCP entry not found');
     await t.app.close();
   });
 });
 
-describe('POST …/uninstall dan revert', () => {
-  it('uninstall pada installed → entri lakar dihapus, .bak dibuat, state not-installed', async () => {
+describe('POST …/uninstall and revert', () => {
+  it('uninstall on installed → lakar entry removed, .bak created, state not-installed', async () => {
     const t = await setup();
     const file = join(t.home, '.claude.json');
-    const old = JSON.stringify({ keep: 1, mcpServers: { lakar: MCP, lain: {} } });
+    const old = JSON.stringify({ keep: 1, mcpServers: { lakar: MCP, other: {} } });
     await writeFile(file, old);
     const r = await t.act('claude-code', 'uninstall');
     expect(r.json().data).toEqual({ id: 'claude-code', state: 'not-installed', backup: `${file}.bak` });
     expect(await readFile(`${file}.bak`, 'utf8')).toBe(old);
-    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ keep: 1, mcpServers: { lain: {} } });
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ keep: 1, mcpServers: { other: {} } });
     await t.app.close();
   });
 
-  it('uninstall tanpa entri lakar → not-installed tanpa menulis; file corrupt → failed', async () => {
+  it('uninstall without a lakar entry → not-installed without writing; corrupt file → failed', async () => {
     const t = await setup();
     const file = join(t.home, '.claude.json');
     await writeFile(file, '{"mcpServers":{}}');
     expect((await t.act('claude-code', 'uninstall')).json().data.state).toBe('not-installed');
     expect(await readFile(file, 'utf8')).toBe('{"mcpServers":{}}');
     expect(existsSync(`${file}.bak`)).toBe(false);
-    await writeFile(file, '{ rusak');
+    await writeFile(file, '{ broken');
     expect((await t.act('claude-code', 'uninstall')).json().data.state).toBe('failed');
     await t.app.close();
   });
 
-  it('uninstall codex: hanya blok lakar yang hilang', async () => {
+  it('uninstall codex: only the lakar block goes', async () => {
     const t = await setup();
     const dir = join(t.home, '.codex');
     await mkdir(dir, { recursive: true });
@@ -371,7 +371,7 @@ describe('POST …/uninstall dan revert', () => {
     await t.app.close();
   });
 
-  it('revert memulihkan .bak byte-identik ke path asli; tanpa .bak → restored:false', async () => {
+  it('revert restores the .bak byte identical to the original path; no .bak → restored:false', async () => {
     const t = await setup();
     const file = join(t.home, '.claude.json');
     const old = '{"mcpServers":{}}';
@@ -381,7 +381,7 @@ describe('POST …/uninstall dan revert', () => {
     const r = await t.act('claude-code', 'revert');
     expect(r.json().data).toEqual({ id: 'claude-code', restored: true });
     expect(await readFile(file, 'utf8')).toBe(old);
-    // .bak dihapus setelah restore sukses: revert berikutnya tidak menerapkan backup basi.
+    // .bak is deleted after a successful restore: the next revert does not apply a stale backup.
     expect(existsSync(`${file}.bak`)).toBe(false);
     await t.app.close();
 
@@ -390,7 +390,7 @@ describe('POST …/uninstall dan revert', () => {
     await t2.app.close();
   });
 
-  it('revert tanpa .bak: file buatan install (hanya lakar) dihapus → restored:true', async () => {
+  it('revert without .bak: a file created by install (only lakar) is deleted → restored:true', async () => {
     const t = await setup();
     await mkdir(join(t.home, '.claude'));
     await t.act('claude-code', 'install');
@@ -402,17 +402,17 @@ describe('POST …/uninstall dan revert', () => {
     await t.app.close();
   });
 
-  it('revert tanpa .bak: file dengan isi selain lakar dibiarkan → restored:false', async () => {
+  it('revert without .bak: a file with content other than lakar is left → restored:false', async () => {
     const t = await setup();
     const file = join(t.home, '.claude.json');
-    const old = JSON.stringify({ keep: 1, mcpServers: { lakar: MCP, lain: {} } });
+    const old = JSON.stringify({ keep: 1, mcpServers: { lakar: MCP, other: {} } });
     await writeFile(file, old);
     expect((await t.act('claude-code', 'revert')).json().data).toEqual({ id: 'claude-code', restored: false });
     expect(await readFile(file, 'utf8')).toBe(old);
     await t.app.close();
   });
 
-  it('codex: header tabel ber-key arbitrer ([projects."/x"]) mengakhiri blok lakar — tidak ikut terhapus', async () => {
+  it('codex: a table header with an arbitrary key ([projects."/x"]) ends the lakar block — it is not deleted', async () => {
     const t = await setup();
     const dir = join(t.home, '.codex');
     await mkdir(dir, { recursive: true });
@@ -424,7 +424,7 @@ describe('POST …/uninstall dan revert', () => {
     await t.app.close();
   });
 
-  it('codex: entri lakar inline-table → installed:true; install/uninstall failed manual, file utuh', async () => {
+  it('codex: inline-table lakar entry → installed:true; install/uninstall failed manual, file untouched', async () => {
     const t = await setup();
     const dir = join(t.home, '.codex');
     await mkdir(dir, { recursive: true });
@@ -449,7 +449,7 @@ describe('POST …/uninstall dan revert', () => {
     await t2.app.close();
   });
 
-  it('codex dotted-key → uninstall failed; entri tidak disentuh', async () => {
+  it('codex dotted-key → uninstall failed; entry untouched', async () => {
     const t = await setup();
     const dir = join(t.home, '.codex');
     await mkdir(dir, { recursive: true });
@@ -465,7 +465,7 @@ describe('POST …/uninstall dan revert', () => {
 });
 
 describe('POST …/reveal', () => {
-  it('file ada → opened:true dan file manager OS dipanggil; tak ada → opened:false', async () => {
+  it('file exists → opened:true and the OS file manager is called; missing → opened:false', async () => {
     const t = await setup();
     const file = join(t.home, '.claude.json');
     await writeFile(file, '{}');
@@ -479,10 +479,10 @@ describe('POST …/reveal', () => {
   });
 });
 
-describe('input tidak dikenal / harness manual', () => {
-  it('id tak dikenal → 400; install/uninstall other → 400; revert/reveal other → 200 false', async () => {
+describe('unknown input / manual harness', () => {
+  it('unknown id → 400; install/uninstall other → 400; revert/reveal other → 200 false', async () => {
     const t = await setup();
-    expect((await t.act('bukan', 'install')).statusCode).toBe(400);
+    expect((await t.act('nope', 'install')).statusCode).toBe(400);
     expect((await t.act('other', 'install')).statusCode).toBe(400);
     expect((await t.act('other', 'uninstall')).statusCode).toBe(400);
     expect((await t.act('other', 'revert')).json().data).toEqual({ id: 'other', restored: false });
@@ -490,7 +490,7 @@ describe('input tidak dikenal / harness manual', () => {
     await t.app.close();
   });
 
-  it('POST lintas-origin → 403 oleh guard Origin yang ada', async () => {
+  it('cross-origin POST → 403 by the existing Origin guard', async () => {
     const { app } = buildServer({ config: { ...baseConfig, port: 0, dataDir: join(root, 'd-origin') }, render: noRender });
     const r = await app.inject({ method: 'POST', url: '/viewer/connections/harnesses/claude-code/install', headers: { origin: 'http://evil.example' } });
     expect(r.statusCode).toBe(403);
@@ -500,7 +500,7 @@ describe('input tidak dikenal / harness manual', () => {
 });
 
 describe('stripJsonComments', () => {
-  it('komentar // dan /* */ di luar string dibuang; // di dalam string utuh', () => {
+  it('// and /* */ comments outside strings are stripped; // inside strings intact', () => {
     const src = '{\n// a\n"x": "http://u", /* b */ "y": "/*c*/",\n"z": 1 // t\n}';
     expect(JSON.parse(stripJsonComments(src))).toEqual({ x: 'http://u', y: '/*c*/', z: 1 });
   });

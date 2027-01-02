@@ -1,5 +1,5 @@
-// Identitas agen (spec-canvas-agent-effects): DaemonClient mengirim clientInfo harness sebagai header `x-lakar-agent`
-// hanya saat membuat sesi. Daemon palsu (http) mencatat header tiap permintaan.
+// Agent identity (spec-canvas-agent-effects): DaemonClient sends the harness clientInfo as the `x-lakar-agent` header
+// only when creating a session. A fake (http) daemon records the headers of each request.
 import { afterEach, describe, expect, it } from 'vitest';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -28,7 +28,7 @@ async function fakeDaemon(): Promise<{ url: string; seen: { path: string; header
 }
 
 describe('agentHeader', () => {
-  it('nama dipangkas, karakter non-ASCII dibuang, maks 64; kosong/tanpa info → undefined', () => {
+  it('the name is trimmed, non-ASCII characters dropped, max 64; empty/no info → undefined', () => {
     expect(agentHeader({ name: ' claude-code ', version: '2.1.0' })).toBe('claude-code');
     expect(agentHeader({ name: 'codéx\n' })).toBe('codx');
     expect(agentHeader({ name: 'a'.repeat(80) })).toBe('a'.repeat(64));
@@ -38,7 +38,7 @@ describe('agentHeader', () => {
 });
 
 describe('DaemonClient + agent', () => {
-  it('header x-lakar-agent hanya di POST /sessions', async () => {
+  it('x-lakar-agent header only on POST /sessions', async () => {
     const d = await fakeDaemon();
     const client = new DaemonClient(d.url, { agent: () => ({ name: 'claude-code', version: '2.1.0' }) });
     await client.call('/boards', {});
@@ -47,12 +47,12 @@ describe('DaemonClient + agent', () => {
     expect(d.seen[1]!.headers[AGENT_HEADER]).toBeUndefined();
   });
 
-  it('tanpa clientInfo atau getter melempar → tanpa header, sesi tetap dibuat', async () => {
+  it('without clientInfo or with a throwing getter → no header, the session is still created', async () => {
     const d = await fakeDaemon();
     await new DaemonClient(d.url, { agent: () => undefined }).call('/boards', {});
     await new DaemonClient(d.url, {
       agent: () => {
-        throw new Error('belum initialize');
+        throw new Error('not initialized yet');
       },
     }).call('/boards', {});
     await new DaemonClient(d.url).call('/boards', {});
@@ -62,16 +62,16 @@ describe('DaemonClient + agent', () => {
   });
 });
 
-// spec-design-batch item 4: model opsional (clientInfo.model atau env LAKAR_AGENT_MODEL) → header x-lakar-model.
+// spec-design-batch item 4: optional model (clientInfo.model or env LAKAR_AGENT_MODEL) → x-lakar-model header.
 describe('modelHeader + DaemonClient', () => {
-  it('clientInfo.model menang atas env; tanpa keduanya → undefined', () => {
+  it('clientInfo.model wins over env; without both → undefined', () => {
     expect(modelHeader({ name: 'claude-code', model: ' Opus 5.5 ' }, {})).toBe('Opus 5.5');
     expect(modelHeader({ name: 'codex' }, { LAKAR_AGENT_MODEL: 'GPT-5.5' })).toBe('GPT-5.5');
     expect(modelHeader({ name: 'codex', model: 'gpt-x' }, { LAKAR_AGENT_MODEL: 'GPT-5.5' })).toBe('gpt-x');
     expect(modelHeader({ name: 'codex' }, {})).toBeUndefined();
   });
 
-  it('header x-lakar-model hanya di POST /sessions dan hanya bila ada', async () => {
+  it('x-lakar-model header only on POST /sessions and only when present', async () => {
     const d = await fakeDaemon();
     await new DaemonClient(d.url, { agent: () => ({ name: 'claude-code', version: '2.1.0', model: 'Opus 5.5' }) }).call('/boards', {});
     expect(d.seen[0]!.headers[MODEL_HEADER]).toBe('Opus 5.5');

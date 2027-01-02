@@ -1,5 +1,5 @@
-// Web client `app.lakar.dev` (spec-web-client): SPA statis. Semua path diarahkan ke index.html oleh server
-// statis (deploy lakar-cloud); font/ikon dari `generated/` (scripts/build-assets.mjs) menjadi publicDir.
+// `app.lakar.dev` web client (spec-web-client): static SPA. All paths are routed to index.html by the static
+// server (lakar-cloud deploy); fonts/icons from `generated/` (scripts/build-assets.mjs) become publicDir.
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 

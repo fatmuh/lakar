@@ -1,4 +1,4 @@
-// Halaman error login web (AD-C10): bootstrap `view:'error'` dari api/gateway, atau bootstrap rusak/hilang.
+// Web login error page (AD-C10): bootstrap `view:'error'` from api/gateway, or a broken/missing bootstrap.
 import type { ReactElement } from 'react';
 import { Icon } from '../icons';
 import { SignInShell } from '../signin/SignInShell';

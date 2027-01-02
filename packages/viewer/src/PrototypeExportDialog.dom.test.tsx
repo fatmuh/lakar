@@ -1,4 +1,4 @@
-// Dialog ekspor komponen React untuk prototype kode: pratinjau, salin, unduh, gambar di zip, peringatan.
+// Export dialog of a React component for a code prototype: preview, copy, download, images in the zip, warnings.
 import { screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CodePrototype } from '@lakar/schema';
@@ -17,7 +17,7 @@ afterEach(() => {
   installViewerHost(undefined);
 });
 
-it('menampilkan kode, menyalin, dan mengunduh .tsx', async () => {
+it('shows the code, copies, and downloads the .tsx', async () => {
   const { user } = renderUi(<PrototypeExportDialog prototype={proto('<h1>Hai</h1>')} onClose={vi.fn()} />);
   const code = await screen.findByLabelText('Code of Hero.tsx');
   expect(code.textContent).toContain('export default function Hero()');
@@ -28,7 +28,7 @@ it('menampilkan kode, menyalin, dan mengunduh .tsx', async () => {
   expect(screen.queryByLabelText('Before you use it')).toBeNull();
 });
 
-it('gambar dokumen ikut di .zip; yang tidak terbaca menjadi peringatan', async () => {
+it('document images go into the .zip; unreadable ones become warnings', async () => {
   const fetch = vi.fn(async (url: string) => (url.includes(SHA) ? { ok: true, blob: async () => new Blob(['png'], { type: 'image/png' }) } : { ok: false }));
   installViewerHost({ fetch } as never);
   const { user } = renderUi(<PrototypeExportDialog prototype={proto(`<img src="/assets/${SHA}"><img src="/assets/${'c'.repeat(64)}">`)} onClose={vi.fn()} />);

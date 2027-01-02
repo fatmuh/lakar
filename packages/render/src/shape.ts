@@ -1,14 +1,14 @@
 /// <reference lib="dom" />
-// Geometri bentuk non-box (Design Notes story 8): busur ellipse dan path. Bentuk diisi lewat lapisan
-// fill ber-`mask-image` SVG dan diberi stroke lewat overlay `<svg>` internal (keduanya tanpa data-lakar-id).
+// Non box shape geometry (Design Notes story 8): ellipse arcs and paths. Shapes are filled through a fill layer
+// with an SVG `mask-image` and stroked through an internal `<svg>` overlay (both without data-lakar-id).
 import type { ResolvedEllipseNode as EllipseNode, ResolvedPathNode as PathNode, ResolvedStroke as Stroke } from '@lakar/schema';
 import { isTokenRef, tokenVar, vectorSvgAttrs, type CssDecl, type StrokeLike, type SvgAttr, type SvgSpec, type VectorLike } from './css.js';
 
 export type ViewBox = readonly [number, number, number, number];
 /**
- * Bentuk di ruang `viewBox`, dipetakan non-uniform ke box node. Atribut vektor path (AD-14, `vectorSvgAttrs`):
- * `fillAttrs` di path mask fill, `strokeAttrs` di path stroke (tanpa isi = `stroke-linejoin="miter"`), dan
- * `strokeUnder` = overlay stroke di bawah lapisan fill (`paint-order`).
+ * Shape in `viewBox` space, mapped non uniformly to the node box. Path vector attributes (AD-14, `vectorSvgAttrs`):
+ * `fillAttrs` on the fill mask path, `strokeAttrs` on the stroke path (unset = `stroke-linejoin="miter"`), and
+ * `strokeUnder` = stroke overlay below the fill layer (`paint-order`).
  */
 export type Shape = {
   viewBox: ViewBox;
@@ -25,8 +25,8 @@ const UNIT: ViewBox = [0, 0, 1, 1];
 const num = (n: number) => String(+n.toFixed(6));
 
 /**
- * Ellipse: `'box'` bila tanpa busur (sweep tidak diisi atau |sweep| ≥ 360, dan inner 0) → box CSS
- * `border-radius:50%`; `'empty'` bila sweep 0; selain itu bentuk path di ruang unit.
+ * Ellipse: `'box'` when without arc (sweep unset or |sweep| ≥ 360, and inner 0) → CSS box
+ * `border-radius:50%`; `'empty'` when sweep is 0; otherwise a path shape in unit space.
  */
 export function ellipseShape(n: Pick<EllipseNode, 'startDeg' | 'sweepDeg' | 'inner'>): Shape | 'box' | 'empty' {
   const inner = n.inner ?? 0;
@@ -36,13 +36,13 @@ export function ellipseShape(n: Pick<EllipseNode, 'startDeg' | 'sweepDeg' | 'inn
   if (sweep === 0) return 'empty';
   const R = 0.5;
   const r = 0.5 * inner;
-  // θ dari jam 12, searah jarum jam: (0.5 + R·sinθ, 0.5 − R·cosθ).
+  // θ from 12 o'clock, clockwise: (0.5 + R·sinθ, 0.5 − R·cosθ).
   const pt = (rad: number, deg: number) => {
     const t = (deg * Math.PI) / 180;
     return `${num(0.5 + rad * Math.sin(t))} ${num(0.5 - rad * Math.cos(t))}`;
   };
   if (full) {
-    // Annulus penuh: dua lingkaran, evenodd.
+    // Full annulus: two circles, evenodd.
     const circle = (rad: number) => `M ${pt(rad, 0)} A ${num(rad)} ${num(rad)} 0 1 1 ${pt(rad, 180)} A ${num(rad)} ${num(rad)} 0 1 1 ${pt(rad, 360)} Z`;
     return { viewBox: UNIT, d: `${circle(R)} ${circle(r)}`, rule: 'evenodd' };
   }
@@ -55,7 +55,7 @@ export function ellipseShape(n: Pick<EllipseNode, 'startDeg' | 'sweepDeg' | 'inn
   return { viewBox: UNIT, d, rule: 'evenodd' };
 }
 
-/** Bentuk node path: `d` + viewBox + atribut vektor bertipe dan `svg` (AD-14). */
+/** Path node shape: `d` + viewBox + typed vector attributes and `svg` (AD-14). */
 export function pathShape(n: Pick<PathNode, 'd' | 'viewBox'> & VectorLike): Shape {
   const v = vectorSvgAttrs(n);
   const shape: Shape = { viewBox: n.viewBox, d: n.d, rule: v.rule, strokeAttrs: v.stroke };
@@ -66,7 +66,7 @@ export function pathShape(n: Pick<PathNode, 'd' | 'viewBox'> & VectorLike): Shap
 
 const xmlAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
-/** `mask-image` data URL: bentuk hitam opak, `preserveAspectRatio='none'`. */
+/** `mask-image` data URL: opaque black shape, `preserveAspectRatio='none'`. */
 function maskImage(shape: Shape): string {
   const svg =
     `<svg xmlns="${SVG_NS}" viewBox="${shape.viewBox.map(num).join(' ')}" preserveAspectRatio="none">` +
@@ -74,7 +74,7 @@ function maskImage(shape: Shape): string {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
-/** Deklarasi lapisan fill bentuk (AD-5; render dan codegen): absolute inset 0 + mask bentuk. Latar dipasang pemanggil. */
+/** Shape fill layer declarations (AD-5; render and codegen): absolute inset 0 + shape mask. The caller sets the background. */
 export function shapeFillLayerDecls(shape: Shape): CssDecl[] {
   return [
     ['position', 'absolute'],
@@ -88,7 +88,7 @@ export function shapeFillLayerDecls(shape: Shape): CssDecl[] {
   ];
 }
 
-/** Lapisan fill internal bentuk: mask bentuk; background fills dipasang pemanggil (`applyFills`). */
+/** Internal shape fill layer: shape mask; the caller sets the background fills (`applyFills`). */
 export function fillLayer(d: Document, shape: Shape): HTMLElement {
   const el = d.createElement('div');
   for (const [k, v] of shapeFillLayerDecls(shape)) el.style.setProperty(k, v);
@@ -96,8 +96,8 @@ export function fillLayer(d: Document, shape: Shape): HTMLElement {
 }
 
 /**
- * Atribut paint SVG (`stroke`/`fill`): hex → atribut; ref token → `currentColor` + `color: var(--…)` di style elemen
- * (var() tidak sah sebagai atribut presentasi). Mengembalikan nilai atribut.
+ * SVG paint attribute (`stroke`/`fill`): hex → attribute; token ref → `currentColor` + `color: var(--…)` in the element style
+ * (var() is not valid as a presentation attribute). Returns the attribute value.
  */
 export function svgPaint(color: unknown, style: CssDecl[]): string {
   if (isTokenRef(color)) {
@@ -107,10 +107,18 @@ export function svgPaint(color: unknown, style: CssDecl[]): string {
   return typeof color === 'string' ? color : 'none';
 }
 
+/** Ellipse arcs have no `strokeDasharray`: `stroke.style` (v26) becomes a pattern close to a CSS border. */
+function dashAttrs(s: StrokeLike): SvgAttr[] {
+  if (typeof s.width !== 'number') return [];
+  if (s.style === 'dashed') return [['stroke-dasharray', `${num(2 * s.width)} ${num(2 * s.width)}`]];
+  if (s.style === 'dotted') return [['stroke-dasharray', `0 ${num(2 * s.width)}`], ['stroke-linecap', 'round']];
+  return [];
+}
+
 /**
- * Spesifikasi overlay stroke `<svg>` bentuk (render dan codegen): path sama, `vector-effect:non-scaling-stroke`.
- * center = w; inside = 2w + clipPath bentuk; outside = 2w + mask (rect putih besar, bentuk hitam). `sides` diabaikan.
- * `id` = id clipPath/mask (pemanggil menjamin unik). Lebar 0 → undefined. Lebar token → `stroke-width` di style path.
+ * Spec of a shape stroke `<svg>` overlay (render and codegen): same path, `vector-effect:non-scaling-stroke`.
+ * center = w; inside = 2w + shape clipPath; outside = 2w + mask (large white rect, black shape). `sides` ignored.
+ * `id` = clipPath/mask id (the caller guarantees uniqueness). Width 0 → undefined. Token width → `stroke-width` in the path style.
  */
 export function strokeSvgSpec(shape: Shape, s: StrokeLike, id: string): SvgSpec | undefined {
   const numeric = typeof s.width === 'number';
@@ -136,7 +144,7 @@ export function strokeSvgSpec(shape: Shape, s: StrokeLike, id: string): SvgSpec 
     const v = tokenVar(s.width as { $token: string });
     pathStyle.push(['stroke-width', s.align === 'center' ? v : `calc(2 * ${v})`]);
   }
-  pathAttrs.push(['vector-effect', 'non-scaling-stroke'], ...(shape.strokeAttrs ?? [['stroke-linejoin', 'miter'] as SvgAttr]));
+  pathAttrs.push(['vector-effect', 'non-scaling-stroke'], ...(shape.strokeAttrs ?? [['stroke-linejoin', 'miter'] as SvgAttr, ...dashAttrs(s)]));
   const children: SvgSpec[] = [];
   if (s.align !== 'center') {
     if (s.align === 'inside') {
@@ -188,7 +196,7 @@ export function strokeSvgSpec(shape: Shape, s: StrokeLike, id: string): SvgSpec 
   };
 }
 
-/** Bangun elemen SVG dari spesifikasi (createElementNS, tanpa innerHTML). */
+/** Build an SVG element from a spec (createElementNS, no innerHTML). */
 export function buildSvg(d: Document, spec: SvgSpec): SVGElement {
   const el = d.createElementNS(SVG_NS, spec.tag);
   for (const [k, v] of spec.attrs) el.setAttribute(k, v);
@@ -199,7 +207,7 @@ export function buildSvg(d: Document, spec: SvgSpec): SVGElement {
 
 let clipSeq = 0;
 
-/** Overlay stroke `<svg>` internal bentuk (lihat `strokeSvgSpec`); id clip/mask unik per halaman. */
+/** Internal shape stroke `<svg>` overlay (see `strokeSvgSpec`); clip/mask id unique per page. */
 export function strokeSvg(d: Document, shape: Shape, s: Stroke): SVGElement | undefined {
   if (s.width <= 0) return undefined;
   const spec = strokeSvgSpec(shape, s, `lakar-stroke-${++clipSeq}`);

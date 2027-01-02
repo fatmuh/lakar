@@ -1,32 +1,32 @@
 # Lakar: variants
 
-Opsional, saat pengguna meminta beberapa variasi, alternatif, atau opsi ("buat 3 variasi hero", "kasih alternatif kartu harga"). Varian responsif per lebar ada di `selection`, bukan di sini. Nilai skill ini ada di **perbedaan arah**: tiga warna dari satu ide tidak mengajarkan apa pun saat dibandingkan.
+Optional, for when the user asks for several variations, alternatives or options ("make 3 hero variations", "give me alternatives for the price card"). Responsive variants per width are in `selection`, not here. The value of this skill is **different directions**: three colors of one idea teach nothing when compared.
 
-## Aturan
+## Rules
 
-1. **Satu hal per putaran.** Permintaan sebesar "seluruh dashboard" dipersempit ke satu bagian paling menentukan (hero, kartu harga, layar onboarding). Sebut pilihannya dan alasannya, tawarkan sisanya sebagai putaran berikutnya.
-2. **Beda di sumbu yang dinamai.** Default 3 varian, maks 5. Sebelum menggambar, tulis nama + sumbu tiap varian: layout, kepadatan, kepribadian (arketipe `core`), titik fokus, atau cara menyajikan data. Nama menyebut arah ("Tenang", "Editorial", "Padat"), bukan "Opsi A/B/C". Dua varian yang hanya beda warna aksen atau copy = satu arah; ganti salah satunya.
-3. **Setiap varian layak kirim.** Konten nyata (tanpa lorem), keadaan dan angka berpembanding, `check` bersih seperti desain biasa. Berbagi token dokumen tidak membuat varian sama; perbedaan ada di struktur.
-4. **Ukuran penuh, konteks nyata.** Satu board per varian, lebarnya sama dengan sasaran (board landing: tinggi = bawah isi, ikuti `LC-12` tinggi pas), berisi tetangga yang wajar (kartu harga di antara tier lain, toast di atas halaman). Bukan thumbnail berjejer di satu board.
-5. **Sumber tidak diubah.** Varian dari seleksi = board baru di sebelah sumber; node sumber tetap.
+1. **One thing per round.** A request as big as "the whole dashboard" is narrowed to the most decisive part (hero, price card, onboarding screen). Name the choice and why, offer the rest as the next round.
+2. **Differ on named axes.** 3 variants by default, max 5. Before drawing, write each variant's name + axis: layout, density, personality (`core` archetypes), focal point, or how data is shown. Names describe a direction ("Quiet", "Editorial", "Dense"), not "Option A/B/C". Two variants that differ only in accent color or copy = one direction; replace one.
+3. **Every variant could ship.** Real content (no lorem), states and numbers with a comparison, clean `check` like any design. Sharing document tokens doesn't make variants alike; the difference is in the structure.
+4. **Full size, real context.** One board per variant, as wide as the target (landing board: height = bottom of the content, follow the exact height from `LC-12`), with plausible neighbors (a price card among other tiers, a toast over a page). Not thumbnails lined up in one board.
+5. **The source stays unchanged.** Variants of a selection = new boards beside the source; the source nodes stay.
 
-## Alur
+## Flow
 
-1. Rencana: tabel nama + sumbu (≤ 5 baris), lalu bangun. Satu execute per varian (helper prelude bawaan; palet varian `Palette(…)` di awal snippet); board ke-2 dan seterusnya `place(w,h,{near:<board sebelumnya>})`, nama `<Produk> / <Bagian> · <Arah>`.
-2. Baca `check` tiap respons; perbaikan digabung ke satu execute terakhir untuk semua varian.
-3. `screenshot` tiap board, cek ulang bahwa arahnya benar-benar beda. Varian yang ternyata menyatu dipotong dan disebut; dua arah yang jelas lebih baik daripada tiga yang dipaksakan.
-4. Laporkan lalu berhenti. Pilihan milik pengguna; jangan memilih favorit di tabel:
+1. Plan: a table of names + axes (≤ 5 lines), then build. One execute per variant (built-in prelude helpers; the variant's palette with `Palette(…)` at the top of the snippet); from the 2nd board on `place(w,h,{near:<previous board>})`, name `<Product> / <Part> · <Direction>`.
+2. Read `check` in every response; combine fixes in one last execute for all variants.
+3. `screenshot` each board, check again that the directions really differ. Variants that turned out alike are cut and mentioned; two clear directions beat three forced ones.
+4. Report and stop. The choice is the user's; don't pick a favorite in the table:
 
 ```text
-| # | Varian | Sumbu | Tepat bila | Biayanya |
-| 1 | Tenang | garis, tanpa bayangan, padat | alat dipakai tiap hari | paling tidak berkesan |
-| 2 | Editorial | huruf besar, ruang lega | momen ini perlu bobot | makan tinggi |
+| # | Variant | Axis | Right when | Cost |
+| 1 | Quiet | lines, no shadow, dense | the tool is used daily | least memorable |
+| 2 | Editorial | large type, generous space | the moment needs weight | takes height |
 ```
 
-## Setelah memilih
+## After the choice
 
-- "pakai <varian>" → rapikan board itu (lepas penanda arah dari nama bila diminta). Board lain dihapus hanya bila pengguna memintanya.
-- "kembangkan <varian>" → putaran baru: 3 arah baru yang menyimpang di sekitar varian itu.
-- Ditanya mana yang kamu pilih: jawab dengan alasan dari kepribadian produk dan seberapa sering dipakai, bukan selera semata.
+- "use <variant>" → tidy that board (drop the direction from its name if asked). Delete the other boards only if the user asks.
+- "develop <variant>" → a new round: 3 new directions that branch off around that variant.
+- Asked which one you would choose: answer with reasons from the product's personality and how often it is used, not taste alone.
 
-Adaptasi dari skill `prototype` Emil Kowalski (MIT), lihat `packages/skills/NOTICE.md`.
+Adapted from Emil Kowalski's `prototype` skill (MIT), see `packages/skills/NOTICE.md`.

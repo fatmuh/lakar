@@ -1,7 +1,7 @@
-// Copy as PNG (story 8.7, desain 11 layar gj8lD/BD9N7): item context menu tepat di bawah Duplicate dengan shortcut
-// Ctrl+Shift+C menyalin satu node terpilih sebagai PNG 2x lewat POST /viewer/docs/:slug/export ({boardId, scale,
-// nodeId?}) ke navigator.clipboard (ClipboardItem image/png). Toast "Copied as PNG" / "Couldn't copy as PNG" + Try
-// again. Item nonaktif untuk seleksi jamak, alamat komposit (isi instance), dan saat pratinjau versi.
+// Copy as PNG (story 8.7, design 11 screens gj8lD/BD9N7): a context menu item right below Duplicate with shortcut
+// Ctrl+Shift+C copies one selected node as a 2x PNG through POST /viewer/docs/:slug/export ({boardId, scale,
+// nodeId?}) to navigator.clipboard (ClipboardItem image/png). Toast "Copied as PNG" / "Couldn't copy as PNG" + Try
+// again. The item is disabled for multi selection, composite addresses (instance contents), and during version preview.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SCHEMA_VERSION, type LakarDocument } from '@lakar/schema';
@@ -12,7 +12,7 @@ import { openMenuPanel } from './test/panels';
 
 const PNG = new Uint8Array([137, 80, 78, 71]);
 
-/** `ClipboardItem` belum ada di jsdom: mencatat map mime → blob yang diberikan konstruktor. */
+/** jsdom has no `ClipboardItem` yet: records the mime → blob map given to the constructor. */
 class FakeClipboardItem {
   constructor(readonly data: Record<string, Blob>) {}
   get types() {
@@ -20,7 +20,7 @@ class FakeClipboardItem {
   }
 }
 
-/** Stub `navigator.clipboard.write` + `ClipboardItem` (jsdom tidak punya); mengembalikan mock `write`. */
+/** Stub `navigator.clipboard.write` + `ClipboardItem` (jsdom lacks them); returns the `write` mock. */
 function clipboard() {
   const write = vi.fn(async (_items: FakeClipboardItem[]) => {});
   const prev = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard');
@@ -57,13 +57,13 @@ async function openViewer(doc?: LakarDocument) {
   return { ...view, daemon: d };
 }
 
-/** Klik kanan baris Layers `id` → menu aksi terbuka. */
+/** Right-click the Layers row `id` → the action menu opens. */
 async function openMenu(id: string) {
   fireEvent.contextMenu(layer(id)!);
   return await screen.findByRole('menu', { name: 'Layer actions' });
 }
 
-/** Dokumen dengan master Chip + satu instance; isi instance beralamat komposit `Inst0001/Rect0001`. */
+/** Document with a Chip master + one instance; instance contents have the composite address `Inst0001/Rect0001`. */
 function instanceDoc(): LakarDocument {
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -108,7 +108,7 @@ function instanceDoc(): LakarDocument {
 }
 
 describe('Viewer — Copy as PNG', () => {
-  it('item tepat di bawah Duplicate dengan Ctrl+Shift+C: klik → export {boardId, scale:2, nodeId}, clipboard image/png, toast sukses', async () => {
+  it('item right below Duplicate with Ctrl+Shift+C: click → export {boardId, scale:2, nodeId}, clipboard image/png, success toast', async () => {
     const v = await openViewer();
     const write = clipboard();
     await mounted(CARD);
@@ -135,7 +135,7 @@ describe('Viewer — Copy as PNG', () => {
     expect(await screen.findByText('Copied as PNG')).toBeInTheDocument();
   });
 
-  it('board terpilih: body tanpa nodeId (perilaku lama), PNG board 2x', async () => {
+  it('board selected: body without nodeId (old behavior), 2x board PNG', async () => {
     const v = await openViewer();
     const write = clipboard();
     await mounted(CARD);
@@ -149,7 +149,7 @@ describe('Viewer — Copy as PNG', () => {
     expect(await screen.findByText('Copied as PNG')).toBeInTheDocument();
   });
 
-  it('shortcut Ctrl+Shift+C pada satu node terpilih sama dengan klik item', async () => {
+  it('Ctrl+Shift+C on one selected node equals clicking the item', async () => {
     const v = await openViewer();
     const write = clipboard();
     await mounted(CARD);
@@ -161,7 +161,7 @@ describe('Viewer — Copy as PNG', () => {
     expect(await screen.findByText('Copied as PNG')).toBeInTheDocument();
   });
 
-  it('seleksi lebih dari satu node: item nonaktif dan shortcut diam', async () => {
+  it('more than one node selected: item disabled and shortcut silent', async () => {
     const SECOND: Extra = { id: 'Card0002', name: 'Card 2', x: 180, y: 20, width: 120, height: 80 };
     const v = await openViewer(makeDoc(1, [SECOND]));
     await mounted('Card0002');
@@ -169,7 +169,7 @@ describe('Viewer — Copy as PNG', () => {
     fireEvent.click(layer('Card0002')!, { shiftKey: true });
     const menu = await openMenu(CARD);
     expect(within(menu).getByRole('menuitem', { name: 'Copy as PNG' })).toBeDisabled();
-    // Menu ditutup dulu; shortcut tidak mengirim permintaan apa pun.
+    // Close the menu first; the shortcut sends no request.
     fireEvent.keyDown(menu, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('menu', { name: 'Layer actions' })).toBeNull());
     fireEvent.keyDown(document.body, { key: 'C', code: 'KeyC', ctrlKey: true, shiftKey: true });
@@ -177,9 +177,9 @@ describe('Viewer — Copy as PNG', () => {
     expect(exports_(v.daemon)).toHaveLength(0);
   });
 
-  it('alamat komposit (isi instance): item nonaktif', async () => {
+  it('composite address (instance contents): item disabled', async () => {
     const v = await openViewer(instanceDoc());
-    // Buka instance di Layers supaya baris isinya (alamat `Inst0001/Rect0001`) tampil.
+    // Open the instance in Layers so its content row (address `Inst0001/Rect0001`) shows.
     const inst = layer('Inst0001');
     expect(inst).not.toBeNull();
     fireEvent.click(inst!.querySelector('.chevron')!);
@@ -189,11 +189,11 @@ describe('Viewer — Copy as PNG', () => {
     expect(exports_(v.daemon)).toHaveLength(0);
   });
 
-  it('ekspor gagal → toast "Couldn\'t copy as PNG" + Try again mengulang langkah yang sama', async () => {
+  it('export fails → "Couldn\'t copy as PNG" toast + Try again repeats the same step', async () => {
     const v = await openViewer();
     let broken = true;
     v.daemon.on('POST', `/viewer/docs/${SLUG}/export`, () => {
-      if (broken) throw fail('RENDER_FAILED', 503, 'render gagal');
+      if (broken) throw fail('RENDER_FAILED', 503, 'render failed');
       return new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } });
     });
     const write = clipboard();
@@ -201,7 +201,7 @@ describe('Viewer — Copy as PNG', () => {
     await v.user.click(layer(CARD)!);
     const menu = await openMenu(CARD);
     await v.user.click(within(menu).getByRole('menuitem', { name: 'Copy as PNG' }));
-    expect(await screen.findByText("Couldn't copy as PNG: render gagal")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't copy as PNG: render failed")).toBeInTheDocument();
     expect(write).not.toHaveBeenCalled();
 
     broken = false;
@@ -211,7 +211,7 @@ describe('Viewer — Copy as PNG', () => {
     expect(await screen.findByText('Copied as PNG')).toBeInTheDocument();
   });
 
-  it('penulisan clipboard ditolak → toast error yang sama', async () => {
+  it('clipboard write rejected → the same error toast', async () => {
     const v = await openViewer();
     const write = clipboard();
     write.mockRejectedValueOnce(new Error('denied'));
@@ -222,14 +222,14 @@ describe('Viewer — Copy as PNG', () => {
     expect(await screen.findByText('Couldn\'t copy as PNG: denied')).toBeInTheDocument();
   });
 
-  it('pratinjau versi: item nonaktif seperti aksi edit lain', async () => {
+  it('version preview: item disabled like other edit actions', async () => {
     const d = dom().daemon;
     d.on('GET', `/viewer/docs/${SLUG}`, () => ({ doc: makeDoc(2) }));
-    // Dua entri: rev 2 = current, rev 1 (bersnapshot) bisa dipratinjau.
+    // Two entries: rev 2 = current, rev 1 (with a snapshot) can be previewed.
     d.on('GET', `/viewer/docs/${SLUG}/history`, () => ({
       entries: [
         { rev: 2, description: 'Add card', opsSummary: '', opCount: 1, at: new Date().toISOString(), session: 's1', snapshot: true },
-        // Satu jam sebelumnya: checkpoint autosave tersendiri (jeda ≥ 30 menit), jadi bisa dipratinjau.
+        // One hour earlier: a separate autosave checkpoint (gap ≥ 30 minutes), so it can be previewed.
         { rev: 1, description: 'Seed', opsSummary: '', opCount: 1, at: new Date(Date.now() - 3_600_000).toISOString(), session: 's1', snapshot: true },
       ],
     }));

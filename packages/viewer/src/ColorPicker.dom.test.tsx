@@ -1,5 +1,5 @@
-// Color picker kustom (paritas Figma): konversi hex↔HSVA, commit lewat hex/geser tanpa harus menutup picker,
-// Escape/klik luar menutup.
+// Custom color picker (Figma parity): hex↔HSVA conversion, commit through hex/drag without closing the picker,
+// Escape/outside click closes.
 import { fireEvent, screen } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -20,11 +20,11 @@ function Host({ onChange }: { onChange: (h: string) => void }) {
 }
 
 describe('ColorPicker', () => {
-  it('hex ↔ HSVA bolak-balik (termasuk alpha)', () => {
+  it('hex ↔ HSVA round trip (alpha included)', () => {
     for (const h of ['#3B82F6', '#000000', '#FFFFFF', '#EF4444', '#22C55E80']) expect(hsvaToHex(hexToHsva(h))).toBe(h);
   });
 
-  it('hex diketik + Enter langsung di-commit (picker tetap terbuka); geser hue commit saat dilepas; Escape menutup', async () => {
+  it('typed hex + Enter commits right away (picker stays open); dragging hue commits on release; Escape closes', async () => {
     const onChange = vi.fn();
     const t = renderUi(<Host onChange={onChange} />);
     await t.user.click(screen.getByRole('button', { name: 'swatch' }));

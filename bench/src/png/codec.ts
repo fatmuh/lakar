@@ -1,13 +1,13 @@
-// Kodek PNG murni (hanya node:zlib bawaan): dekode 8-bit colortype 2/6 non-interlaced → RGBA,
-// encode RGB 8-bit dengan tepat tiga chunk IHDR/IDAT/IEND (tanpa metadata apa pun).
+// Pure PNG codec (only the built-in node:zlib): decodes 8-bit non-interlaced colortype 2/6 → RGBA,
+// encodes 8-bit RGB with exactly three chunks IHDR/IDAT/IEND (no metadata at all).
 import { closeSync, openSync, readSync } from 'node:fs';
 import { deflateSync, inflateSync } from 'node:zlib';
 
 export const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-/** Gambar RGBA 8-bit (4 byte per piksel, baris berurutan). */
+/** 8-bit RGBA image (4 bytes per pixel, rows in order). */
 export type RgbaImage = { width: number; height: number; data: Uint8Array };
-/** Gambar RGB 8-bit (3 byte per piksel, baris berurutan). */
+/** 8-bit RGB image (3 bytes per pixel, rows in order). */
 export type RgbImage = { width: number; height: number; data: Uint8Array };
 
 export type PngChunk = { type: string; data: Buffer };
@@ -29,17 +29,17 @@ export function crc32(buf: Uint8Array): number {
 }
 
 /**
- * Lebar/tinggi dari 24 byte pertama PNG (signature + chunk IHDR), tanpa verifikasi CRC: cukup kepala file
- * (`readChunks` butuh chunk utuh).
+ * Width/height from the first 24 bytes of a PNG (signature + IHDR chunk), without checking the CRC: the head of the file is enough
+ * (`readChunks` needs whole chunks).
  */
 export function readPngSize(head: Uint8Array): { width: number; height: number } {
   const b = Buffer.from(head.buffer, head.byteOffset, head.byteLength);
-  if (b.length < 24 || !b.subarray(0, 8).equals(PNG_SIGNATURE)) throw new Error('bukan PNG (signature)');
-  if (b.toString('ascii', 12, 16) !== 'IHDR') throw new Error('bukan PNG (chunk pertama bukan IHDR)');
+  if (b.length < 24 || !b.subarray(0, 8).equals(PNG_SIGNATURE)) throw new Error('not a PNG (signature)');
+  if (b.toString('ascii', 12, 16) !== 'IHDR') throw new Error('not a PNG (the first chunk is not IHDR)');
   return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
 }
 
-/** `readPngSize` atas 24 byte pertama file `path`. */
+/** `readPngSize` on the first 24 bytes of the file `path`. */
 export function readPngSizeFile(path: string): { width: number; height: number } {
   const fd = openSync(path, 'r');
   try {
@@ -51,19 +51,19 @@ export function readPngSizeFile(path: string): { width: number; height: number }
   }
 }
 
-/** Daftar chunk (type + data) dengan verifikasi signature dan CRC. */
+/** List of chunks (type + data), with the signature and CRC checked. */
 export function readChunks(png: Uint8Array): PngChunk[] {
   const b = Buffer.from(png.buffer, png.byteOffset, png.byteLength);
-  if (b.length < 8 || !b.subarray(0, 8).equals(PNG_SIGNATURE)) throw new Error('bukan PNG (signature)');
+  if (b.length < 8 || !b.subarray(0, 8).equals(PNG_SIGNATURE)) throw new Error('not a PNG (signature)');
   const out: PngChunk[] = [];
   let i = 8;
   while (i < b.length) {
-    if (i + 12 > b.length) throw new Error('PNG terpotong (header chunk)');
+    if (i + 12 > b.length) throw new Error('PNG is cut off (chunk header)');
     const len = b.readUInt32BE(i);
     const type = b.toString('latin1', i + 4, i + 8);
-    if (i + 12 + len > b.length) throw new Error(`PNG terpotong (chunk ${type})`);
+    if (i + 12 + len > b.length) throw new Error(`PNG is cut off (chunk ${type})`);
     const data = b.subarray(i + 8, i + 8 + len);
-    if (crc32(b.subarray(i + 4, i + 8 + len)) !== b.readUInt32BE(i + 8 + len)) throw new Error(`CRC chunk ${type} salah`);
+    if (crc32(b.subarray(i + 4, i + 8 + len)) !== b.readUInt32BE(i + 8 + len)) throw new Error(`wrong CRC in chunk ${type}`);
     out.push({ type, data });
     i += 12 + len;
     if (type === 'IEND') break;
@@ -79,23 +79,23 @@ function paeth(a: number, b: number, c: number): number {
   return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
 }
 
-/** Dekode PNG 8-bit colortype 2 (RGB) / 6 (RGBA), non-interlaced → RGBA (RGB diberi alpha 255). */
+/** Decode an 8-bit, non-interlaced PNG with colortype 2 (RGB) / 6 (RGBA) → RGBA (RGB gets alpha 255). */
 export function decodePng(png: Uint8Array): RgbaImage {
   const chunks = readChunks(png);
   const ihdr = chunks[0];
-  if (!ihdr || ihdr.type !== 'IHDR' || ihdr.data.length !== 13) throw new Error('chunk pertama bukan IHDR');
+  if (!ihdr || ihdr.type !== 'IHDR' || ihdr.data.length !== 13) throw new Error('the first chunk is not IHDR');
   const width = ihdr.data.readUInt32BE(0);
   const height = ihdr.data.readUInt32BE(4);
   const [depth, colorType, compression, filter, interlace] = [ihdr.data[8]!, ihdr.data[9]!, ihdr.data[10]!, ihdr.data[11]!, ihdr.data[12]!];
-  if (depth !== 8) throw new Error(`bit depth ${depth} tidak didukung (hanya 8)`);
-  if (colorType !== 2 && colorType !== 6) throw new Error(`colortype ${colorType} tidak didukung (hanya 2/6)`);
-  if (compression !== 0 || filter !== 0) throw new Error('metode kompresi/filter PNG tidak dikenal');
-  if (interlace !== 0) throw new Error('PNG interlaced tidak didukung');
-  if (!width || !height) throw new Error('ukuran PNG nol');
+  if (depth !== 8) throw new Error(`bit depth ${depth} is not supported (only 8)`);
+  if (colorType !== 2 && colorType !== 6) throw new Error(`colortype ${colorType} is not supported (only 2/6)`);
+  if (compression !== 0 || filter !== 0) throw new Error('unknown PNG compression/filter method');
+  if (interlace !== 0) throw new Error('interlaced PNG is not supported');
+  if (!width || !height) throw new Error('PNG size is zero');
   const bpp = colorType === 6 ? 4 : 3;
   const stride = width * bpp;
   const raw = inflateSync(Buffer.concat(chunks.filter((c) => c.type === 'IDAT').map((c) => c.data)));
-  if (raw.length < (stride + 1) * height) throw new Error(`data IDAT kurang: ${raw.length} < ${(stride + 1) * height}`);
+  if (raw.length < (stride + 1) * height) throw new Error(`not enough IDAT data: ${raw.length} < ${(stride + 1) * height}`);
   const cur = new Uint8Array(stride);
   const prev = new Uint8Array(stride);
   const out = new Uint8Array(width * height * 4);
@@ -125,7 +125,7 @@ export function decodePng(png: Uint8Array): RgbaImage {
           r = v + paeth(a, b, c);
           break;
         default:
-          throw new Error(`filter baris ${ft} tidak dikenal`);
+          throw new Error(`unknown row filter ${ft}`);
       }
       cur[x] = r & 0xff;
     }
@@ -150,10 +150,10 @@ function chunk(type: string, data: Uint8Array): Buffer {
   return Buffer.concat([head, data, crc]);
 }
 
-/** Encode RGB 8-bit: hanya IHDR, satu IDAT, IEND (tanpa tEXt/iTXt/pHYs/gAMA/…). Filter baris: Up. */
+/** Encode 8-bit RGB: only IHDR, one IDAT, IEND (no tEXt/iTXt/pHYs/gAMA/…). Row filter: Up. */
 export function encodePngRgb(img: RgbImage): Buffer {
   const { width, height, data } = img;
-  if (data.length !== width * height * 3) throw new Error(`panjang data RGB ${data.length} ≠ ${width}×${height}×3`);
+  if (data.length !== width * height * 3) throw new Error(`RGB data length ${data.length} ≠ ${width}×${height}×3`);
   const stride = width * 3;
   const raw = Buffer.alloc((stride + 1) * height);
   for (let y = 0; y < height; y++) {
@@ -173,7 +173,7 @@ export function encodePngRgb(img: RgbImage): Buffer {
   return Buffer.concat([PNG_SIGNATURE, chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', new Uint8Array(0))]);
 }
 
-/** Untuk tes: PNG dengan chunk tambahan (mis. tEXt/pHYs) dari gambar RGBA. */
+/** For tests: a PNG with extra chunks (e.g. tEXt/pHYs) from an RGBA image. */
 export function encodePngRgbaWithChunks(img: RgbaImage, extra: { type: string; data: Uint8Array }[] = []): Buffer {
   const stride = img.width * 4;
   const raw = Buffer.alloc((stride + 1) * img.height);

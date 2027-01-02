@@ -1,10 +1,17 @@
-// Pemilih di halaman: sorot elemen di bawah kursor, klik atau Enter untuk mengambilnya, atau ambil satu halaman penuh.
-// UI-nya di shadow root tertutup supaya CSS halaman dan Lakar Capture tidak saling mengganggu.
+// The picker on the page: highlights the element under the cursor, click or Enter copies it, or the full page is copied.
+// Its UI lives in a closed shadow root, so the page's CSS and Lakar Capture don't affect each other.
 import { capture, CaptureError } from './capture';
+import type { MotionMode } from '@lakar/codegen/capture';
+import { begun, captureMotion, HOST } from './motion/capture';
 import { CSS_TEXT, ICONS, loadFont, nameOf } from './look';
 import type { ImageAnswer, Request } from './messages';
 
-const HOST = 'lakar-capture';
+/** What the copy becomes in Lakar. Same words as Import from URL. */
+const MOTIONS = [
+  ['static', 'Static', 'Editable layers, no motion'],
+  ['playable', 'Playable', 'Editable layers that move when you press Play'],
+  ['both', 'Both', 'Two boards side by side: one static, one playable'],
+] as const;
 const ask = <T>(m: Request) => chrome.runtime.sendMessage(m) as Promise<T>;
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = ''): HTMLElementTagNameMap[K] => {
@@ -18,7 +25,7 @@ function start(): void {
   const host = document.createElement(HOST);
   host.style.cssText = 'all: initial; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none;';
   const root = host.attachShadow({ mode: 'closed' });
-  // Stylesheet terkonstruksi: tidak kena CSP `style-src` halaman.
+  // A constructed stylesheet: the page's CSP `style-src` doesn't apply to it.
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(CSS_TEXT);
   root.adoptedStyleSheets = [sheet];
@@ -38,9 +45,10 @@ function start(): void {
   const font = loadFont();
 
   let current: Element | undefined;
-  /** Elemen yang ditinggalkan dengan panah atas, supaya panah bawah bisa kembali. */
+  /** Elements left with the up arrow, so the down arrow can go back. */
   let trail: Element[] = [];
   let busy = false;
+  let motion: MotionMode = 'static';
   const stop = new AbortController();
   const close = () => {
     stop.abort();
@@ -69,7 +77,7 @@ function start(): void {
     return b;
   };
   const say = (text: string) => make('div', 'say', text);
-  /** Petunjuk dengan tombol papan ketik: bagian dalam `[…]` menjadi tombol. */
+  /** A hint with keyboard keys: the parts inside `[…]` become keys. */
   const keys = (cls: string, text: string) => {
     const e = make('div', `soft ${cls}`);
     for (const part of text.split(/(\[[^\]]+\])/)) if (part.trim()) e.append(part.startsWith('[') ? make('kbd', '', part.slice(1, -1)) : make('span', '', part.trim()));
@@ -94,7 +102,7 @@ function start(): void {
     }
     return r;
   };
-  // Status dibacakan pembaca layar; wadahnya tetap sama sepanjang hidup bilah.
+  // Screen readers announce the status; its container stays the same for as long as the bar lives.
   const live = make('div', '');
   live.setAttribute('role', 'status');
   bar.append(live);
@@ -108,21 +116,22 @@ function start(): void {
     const r = el.getBoundingClientRect();
     box.style.cssText = `display: block; left: ${r.left}px; top: ${r.top}px; width: ${r.width}px; height: ${r.height}px;`;
     tag.replaceChildren(nameOf(el), make('span', '', `${Math.round(r.width)} × ${Math.round(r.height)}`));
-    // Di bawah elemen seperti label ukuran di Lakar; tetap di dalam layar untuk elemen yang besar.
+    // Below the element, like the size label in Lakar; kept inside the window for large elements.
     const middle = (Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2;
     tag.style.left = `${Math.min(Math.max(middle, 64), innerWidth - 64)}px`;
     tag.style.top = `${r.bottom + 28 < innerHeight ? Math.max(r.bottom + 8, 8) : Math.max(Math.min(r.top - 26, innerHeight - 26), 8)}px`;
   };
   const under = (x: number, y: number): Element | undefined => {
     let at: Element | undefined = document.elementsFromPoint(x, y).find((e) => e !== host);
-    // Masuk ke komponen web (shadow root terbuka).
+    // Go into web components (open shadow root).
     for (let inner = at?.shadowRoot?.elementFromPoint(x, y); inner && inner !== at; inner = inner.shadowRoot?.elementFromPoint(x, y)) at = inner;
-    // Bagian dalam ikon jarang berguna sendirian: ambil <svg>-nya.
+    // The inside of an icon is rarely useful alone: take its <svg>.
     return at?.closest('svg') ?? (at === document.documentElement ? document.body : at);
   };
   const parentOf = (e: Element) => e.parentElement ?? ((e.getRootNode() as ShadowRoot).host as Element | undefined);
 
-  const run = async (target: Element | 'page') => {
+  /** `mode` other than `static` also records motion; a whole page is loaded again for it, and this runs once more there. */
+  const run = async (target: Element | 'page', mode: MotionMode = motion, resumed = false) => {
     if (busy) return;
     busy = true;
     shield.remove();
@@ -143,7 +152,19 @@ function start(): void {
       track.style.transform = `scaleX(${part})`;
     };
     try {
-      const done = await capture(target, { skip: (el) => el === host, ask: (url) => ask<ImageAnswer>({ type: 'image', url }), onStep });
+      if (mode !== 'static' && !begun()) {
+        // On success this page is gone before an answer comes.
+        if (target === 'page' && !resumed) {
+          // The opening belongs at the top of the page, not where the browser would scroll back to.
+          const before = history.scrollRestoration;
+          history.scrollRestoration = 'manual';
+          await ask<boolean>({ type: 'reload', mode }).catch(() => false);
+          history.scrollRestoration = before;
+        }
+        await ask<boolean>({ type: 'clock' }).catch(() => false);
+      }
+      const opts = { skip: (el: Element) => el === host, ask: (url: string, plain?: boolean) => ask<ImageAnswer>({ type: 'image', url, ...(plain ? { plain } : {}) }), onStep, signal: stop.signal };
+      const done = mode === 'static' ? await capture(target, opts) : await captureMotion(target, mode, opts);
       const paste = /Mac/.test(navigator.platform) ? '[⌘] [V]' : '[Ctrl] [V]';
       live.replaceChildren(row(svg('badge', ICONS.check), say(target === 'page' ? 'Page copied' : `${nameOf(target)} copied`), make('div', 'rule'), keys('', `Paste in Lakar with ${paste}`), closeButton()));
       bar.replaceChildren(live);
@@ -152,6 +173,7 @@ function start(): void {
       if (done.missing) bar.append(access ? note(`${left}. The browser couldn’t read ${done.missing === 1 ? 'it' : 'them'}.`, false) : note(`${left}. Allow images from other sites to include them.`, true));
       else if (!done.truncated) setTimeout(close, 6000);
     } catch (e) {
+      if (stop.signal.aborted) return;
       if (!(e instanceof CaptureError)) console.error('Lakar Capture:', e);
       const again = button('plain', 'Try again', () => {
         close();
@@ -165,12 +187,33 @@ function start(): void {
     }
   };
 
+  // The page is copied at the size it has now, so the bar says which size that is.
+  const size = make('div', 'soft size');
+  const showSize = () => (size.textContent = `${document.documentElement.clientWidth} × ${innerHeight}`);
+  size.title = 'Page size';
+  showSize();
+  const choices = make('div', 'choices');
+  choices.setAttribute('role', 'radiogroup');
+  choices.setAttribute('aria-label', 'Motion');
+  for (const [value, name, about] of MOTIONS) {
+    const label = make('label', '');
+    const input = make('input', '');
+    input.type = 'radio';
+    input.name = 'motion';
+    input.checked = value === motion;
+    input.onchange = () => (motion = value);
+    label.title = about;
+    label.append(input, make('span', '', name));
+    choices.append(label);
+  }
   live.append(
     row(
       svg('mark', ICONS.mark),
       make('div', 'rule'),
       say('Click what you want to copy'),
+      size,
       keys('keys', '[↑] [↓] to resize'),
+      choices,
       button('primary', 'Full page', () => void run('page'), ICONS.page),
       closeButton(),
     ),
@@ -182,9 +225,21 @@ function start(): void {
     () => undefined,
   );
 
+  // The page was loaded again for a recording: carry on with it.
+  void ask<MotionMode | undefined>({ type: 'resume' }).then(
+    (mode) => {
+      if (begun() || mode) void run('page', mode === 'both' ? 'both' : 'playable', true);
+    },
+    () => undefined,
+  );
+  // For tests. Only scripts of the extension can see it.
+  Object.assign(globalThis, { lakarRun: run });
+
   const on = <K extends keyof WindowEventMap>(type: K, f: (e: WindowEventMap[K]) => void) => window.addEventListener(type, f, { capture: true, signal: stop.signal });
   shield.addEventListener('pointermove', (e) => {
     trail = [];
+    // Back on the page: Enter and the arrows belong to the picker again.
+    (root.activeElement as HTMLElement | null)?.blur();
     highlight(under(e.clientX, e.clientY));
   });
   shield.addEventListener('click', (e) => {
@@ -192,7 +247,12 @@ function start(): void {
     if (el) void run(el);
   });
   on('scroll', () => highlight(current));
-  on('resize', () => highlight(current));
+  on('resize', () => {
+    highlight(current);
+    showSize();
+  });
+  /** Keys that belong to the focused control of the bar. Enter does nothing on a choice, so there it copies. */
+  const ownKey = (key: string) => !!root.activeElement && (root.activeElement.localName === 'input' ? key === ' ' || key.startsWith('Arrow') : key === 'Enter' || key === ' ');
   on('keydown', (e) => {
     const take = () => {
       e.preventDefault();
@@ -201,7 +261,7 @@ function start(): void {
     if (e.key === 'Escape') {
       take();
       close();
-    } else if (busy || (root.activeElement && /^(Enter| )$/.test(e.key))) return;
+    } else if (busy || ownKey(e.key)) return;
     else if (e.key === 'ArrowUp' && current) {
       take();
       const up = parentOf(current);
@@ -219,7 +279,7 @@ function start(): void {
   });
 }
 
-// Klik ikon lagi saat pemilih terbuka = tutup.
+// A click on the icon while the picker is open closes it.
 const open = document.querySelector(HOST);
 if (open) open.dispatchEvent(new Event('lakar-close'));
 else start();

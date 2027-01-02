@@ -1,6 +1,6 @@
-// Tombol Export di kanan atas kanvas + popover (desain `Viewer — Desktop — Export`): pilih board, skala 1x/2x,
-// info ukuran, lalu "Export PNG". "Export code…" membuka dialog Export code (epic kode story 5) untuk board itu. Byte PNG dari POST /viewer/docs/:slug/export diunduh lewat `<a download>`;
-// di aplikasi desktop unduhan itu ditangkap handler `on_download` Tauri dan disimpan ke folder Downloads OS.
+// Export button at the canvas top right + popover (design `Viewer — Desktop — Export`): pick a board, scale 1x/2x,
+// size info, then "Export PNG". "Export code…" opens the Export code dialog (code epic story 5) for that board. PNG bytes from POST /viewer/docs/:slug/export are downloaded through `<a download>`;
+// in the desktop app the Tauri `on_download` handler catches the download and saves it to the OS Downloads folder.
 import { useEffect, useRef, useState } from 'react';
 import { Select } from './Select';
 import { api, errorText } from './api';
@@ -9,7 +9,7 @@ import { Icon } from './icons';
 
 type Status = { state: 'idle' } | { state: 'busy' } | { state: 'saved'; filename: string } | { state: 'error'; message: string };
 
-/** Picu unduhan blob dengan nama `filename` (browser: folder unduhan; desktop: handler on_download). */
+/** Trigger a blob download with name `filename` (browser: downloads folder; desktop: on_download handler). */
 export function download(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -20,7 +20,7 @@ export function download(blob: Blob, filename: string) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  // Beri waktu webview mulai membaca blob sebelum URL dicabut.
+  // Give the webview time to start reading the blob before the URL is revoked.
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
@@ -37,7 +37,7 @@ export function ExportButton({
 }) {
   const [open, setOpen] = useState(false);
   const [boardId, setBoardId] = useState<string | undefined>(undefined);
-  // Default 2x seperti desain (`Viewer — Desktop — Export`).
+  // Default 2x as in the design (`Viewer — Desktop — Export`).
   const [scale, setScale] = useState<1 | 2>(2);
   const [status, setStatus] = useState<Status>({ state: 'idle' });
   const root = useRef<HTMLDivElement>(null);
@@ -56,7 +56,7 @@ export function ExportButton({
     };
   }, [open]);
 
-  /** Setiap kali dibuka: default board terpilih, atau board pertama. */
+  /** On every open: default to the selected board, or the first board. */
   const toggle = () => {
     if (!open) {
       setBoardId(selectedBoardId && boards.some((b) => b.id === selectedBoardId) ? selectedBoardId : boards[0]?.id);

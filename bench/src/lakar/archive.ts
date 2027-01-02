@@ -1,20 +1,20 @@
-// Arsip dokumen Lakar buatan putaran bench sebelumnya (story 14, follow-up review).
-// Agen Lakar memilih slug sendiri; slug yang sudah ada sebelum run → `invalid` (`dokumen lama`). Putaran berikut
-// dengan prompt yang sama hampir pasti memilih slug yang sama (mis. dari nama produk di prompt), jadi sebelum run
-// harness memindahkan dokumen yang dibuat/dibuka agen di putaran bench lain ke arsip bench, lalu me-restart lakard
-// (lakard menyimpan salinan dokumen di memori per slug). Pembungkus, prompt, dan produk tidak berubah.
+// Archive of Lakar documents made by earlier bench rounds (story 14, follow-up review).
+// The Lakar agent picks its own slug; a slug that existed before the run → `invalid` (`dokumen lama`). The next round
+// with the same prompt will almost certainly pick the same slug (e.g. from the product name in the prompt), so before the runs
+// the harness moves documents that agents created or opened in other bench rounds to the bench archive, then restarts lakard
+// (lakard keeps copies of documents in memory per slug). The wrapper, prompts and product do not change.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { SLUG_PATTERN } from '@lakar/schema';
 import { toolEvents } from '../tool-events.js';
 
-/** Dir run Lakar di dalam dir putaran: `<prompt>-lakar` atau percobaan sebelumnya `<prompt>-lakar.prev-<stamp>`. */
+/** A Lakar run dir inside a round dir: `<prompt>-lakar` or an earlier attempt `<prompt>-lakar.prev-<stamp>`. */
 const LAKAR_RUN_DIR = /^[A-Za-z0-9]+-lakar(\.prev-.+)?$/;
 
-/** Catatan slug seketika yang ditulis `runLakar` tiap `open_doc` muncul di stream (bertahan walau run mati). */
+/** Immediate slug log that `runLakar` writes whenever an `open_doc` shows up in the stream (survives even if the run dies). */
 export const LAKAR_DOCS_LOG = 'lakar-docs.jsonl';
 
-/** Asal satu slug: dir run bench (`<nama root>/<putaran>/<dir run>`), `terhenti` = run tanpa `run.json`. */
+/** Origin of one slug: a bench run dir (`<root name>/<round>/<run dir>`), `terhenti` = an interrupted run without `run.json`. */
 export type LakarSource = { slug: string; run: string; terhenti: boolean };
 
 const validSlug = (s: unknown): s is string => typeof s === 'string' && SLUG_PATTERN.test(s);
@@ -27,7 +27,7 @@ function readJsonFile(f: string): unknown {
   }
 }
 
-/** Slug di `docs-before.json` (array `{name}` `*.lakar.json`); file tidak ada/rusak → undefined. */
+/** Slugs in `docs-before.json` (an array of `{name}` `*.lakar.json`); missing/broken file → undefined. */
 function docsBefore(dir: string): Set<string> | undefined {
   const f = join(dir, 'docs-before.json');
   if (!existsSync(f)) return undefined;
@@ -50,7 +50,7 @@ function readLines(f: string): string[] {
   }
 }
 
-/** Slug run terhenti: `lakar-docs.jsonl` lalu tool_use `open_doc` di `stream.jsonl` (tanpa syarat result). */
+/** Slugs of an interrupted run: `lakar-docs.jsonl`, then `open_doc` tool_use in `stream.jsonl` (no result needed). */
 function stalledSlugs(dir: string): string[] {
   const out: string[] = [];
   for (const line of readLines(join(dir, LAKAR_DOCS_LOG))) {
@@ -59,7 +59,7 @@ function stalledSlugs(dir: string): string[] {
       const s = JSON.parse(line)?.slug;
       if (validSlug(s)) out.push(s);
     } catch {
-      /* baris rusak (mis. terpotong saat proses mati): dilewati */
+      /* broken line (e.g. cut off when the process died): skipped */
     }
   }
   const lines = readLines(join(dir, 'stream.jsonl'))
@@ -72,14 +72,14 @@ function stalledSlugs(dir: string): string[] {
 }
 
 /**
- * Asal slug dokumen Lakar yang dibuat/dibuka agen di dir run Lakar bench (di bawah setiap root: `runs/rounds/<round>`,
+ * Origin of the slugs of Lakar documents that agents created/opened in bench Lakar run dirs (under every root: `runs/rounds/<round>`,
  * `runs/practice/<iter>`).
- * - Run selesai (`run.json`): `lakar.slug` + `lakar.opened` (`open_doc` membuat dokumen yang belum ada); dir putaran
- *   `exclude` (yang sedang berjalan) dilewati.
- * - Run terhenti (tanpa `run.json`, mis. proses dihentikan): wajib `docs-before.json`; slug dari `lakar-docs.jsonl`
- *   ∪ tool_use `open_doc` di `stream.jsonl`. Ikut juga di dir putaran `exclude`.
- * Slug yang ada di `docs-before.json` run itu tidak pernah diatribusikan ke run itu. `exclude` string = ID putaran di
- * root pertama (perilaku lama); `{root, id}` = dir `<root>/<id>` saja. Urut slug lalu run, unik per (slug, run).
+ * - Finished run (`run.json`): `lakar.slug` + `lakar.opened` (`open_doc` creates documents that do not exist yet); round dirs in
+ *   `exclude` (the one in progress) are skipped.
+ * - Interrupted run (no `run.json`, e.g. the process was stopped): needs `docs-before.json`; slugs from `lakar-docs.jsonl`
+ *   ∪ `open_doc` tool_use in `stream.jsonl`. Also included in `exclude` round dirs.
+ * Slugs in a run's `docs-before.json` are never attributed to that run. A string `exclude` = a round ID in the
+ * first root (old behaviour); `{root, id}` = the dir `<root>/<id>` only. Sorted by slug then run, unique per (slug, run).
  */
 export function benchLakarSources(roots: string | readonly string[], exclude: string | { root: string; id: string }): LakarSource[] {
   const list = typeof roots === 'string' ? [roots] : roots;
@@ -104,7 +104,7 @@ export function benchLakarSources(roots: string | readonly string[], exclude: st
           if (excluded) continue;
           const rec = readJsonFile(f) as { lakar?: { slug?: unknown; opened?: unknown } } | undefined;
           if (!rec || typeof rec !== 'object') continue;
-          // Catatan seketika/stream ikut: run yang gagal sesudah open_doc (mis. timeout sebelum result) tetap terlacak.
+          // The immediate log/stream counts too: a run that failed after open_doc (e.g. timeout before the result) can still be traced.
           cands = [rec.lakar?.slug, ...(Array.isArray(rec.lakar?.opened) ? rec.lakar!.opened : []), ...(before ? stalledSlugs(dir) : [])];
           terhenti = false;
         } else {
@@ -123,18 +123,18 @@ export function benchLakarSources(roots: string | readonly string[], exclude: st
   return [...out.values()].sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : a.run < b.run ? -1 : a.run > b.run ? 1 : 0));
 }
 
-/** Slug dari `benchLakarSources` (terurut, unik). */
+/** Slugs from `benchLakarSources` (sorted, unique). */
 export function benchLakarSlugs(roots: string | readonly string[], exclude: string | { root: string; id: string }): string[] {
   return [...new Set(benchLakarSources(roots, exclude).map((x) => x.slug))].sort();
 }
 
-/** Teks rencana arsip: `docs/<slug>.lakar.json ← <run> (terhenti)` untuk sumber terhenti, selain itu path saja. */
+/** Archive plan text: `docs/<slug>.lakar.json ← <run> (interrupted)` for interrupted sources, otherwise just the path. */
 export function describeLakarArchive(dataDir: string, items: readonly ArchiveItem[], sources: readonly LakarSource[]): string {
   if (!items.length) return '-';
   return items
     .map((x) => {
       const rel = relative(dataDir, x.from);
-      const st = sources.filter((s) => s.slug === x.slug && s.terhenti).map((s) => `${s.run} (terhenti)`);
+      const st = sources.filter((s) => s.slug === x.slug && s.terhenti).map((s) => `${s.run} (interrupted)`);
       return st.length ? `${rel} ← ${st.join(', ')}` : rel;
     })
     .join(', ');
@@ -142,7 +142,7 @@ export function describeLakarArchive(dataDir: string, items: readonly ArchiveIte
 
 export type ArchiveItem = { slug: string; from: string; to: string };
 
-/** Rencana pemindahan (murni terhadap isi dir): file dokumen + history + dir export slug yang ada di `dataDir`. */
+/** Move plan (pure with respect to the dir contents): document file + history + export dir of the slugs found in `dataDir`. */
 export function planLakarArchive(dataDir: string, slugs: readonly string[], destDir: string): ArchiveItem[] {
   const out: ArchiveItem[] = [];
   for (const slug of slugs) {
@@ -156,9 +156,9 @@ export function planLakarArchive(dataDir: string, slugs: readonly string[], dest
   return out;
 }
 
-/** Pindahkan sesuai rencana (rename, tanpa menimpa). Tujuan sudah ada → error sebelum apa pun dipindah. */
+/** Move according to the plan (rename, never overwriting). A target that already exists → error before anything is moved. */
 export function applyLakarArchive(items: readonly ArchiveItem[]): void {
-  for (const it of items) if (existsSync(it.to)) throw new Error(`arsip: tujuan sudah ada: ${it.to}`);
+  for (const it of items) if (existsSync(it.to)) throw new Error(`archive: target already exists: ${it.to}`);
   for (const it of items) {
     mkdirSync(join(it.to, '..'), { recursive: true });
     renameSync(it.from, it.to);

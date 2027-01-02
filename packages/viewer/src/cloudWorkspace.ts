@@ -1,34 +1,34 @@
-// Workspace cloud (AD-C3): `/status` `cloud:true` → viewer menyembunyikan kontrol khusus desktop (pasang MCP ke
-// harness lokal, sign-in/sign-out lewat browser lokal, gate onboarding). `mcpUrl` (AD-C8) dipakai panel
-// "Connect to AI" di Settings → Connections. `knownCloudStatus` menyimpan status terakhir yang berhasil dibaca agar
-// permukaan yang dirender saat lakard tak terjangkau (banner offline, Copy link) tetap tahu ini workspace cloud.
+// Cloud workspace (AD-C3): `/status` `cloud:true` → the viewer hides desktop-only controls (installing MCP into a local
+// harness, sign-in/out through a local browser, onboarding gate). `mcpUrl` (AD-C8) is used by the
+// "Connect to AI" panel in Settings → Connections. `knownCloudStatus` keeps the last successfully read status so that
+// surfaces rendered while lakard is unreachable (offline banner, Copy link) still know this is a cloud workspace.
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import { isWebHost } from './host';
 
 export type CloudStatus = { cloud: boolean; mcpUrl?: string };
 
-/** Status cloud terakhir yang berhasil dibaca `useCloudStatus` (cache modul; `/status` gagal tidak menimpanya). */
+/** Last cloud status successfully read by `useCloudStatus` (module cache; a failed `/status` does not overwrite it). */
 let known: CloudStatus | undefined;
 
 /**
- * Pembaca sinkron status cloud terakhir yang diketahui (undefined bila `/status` belum pernah terjawab di jendela ini).
- * Sengaja tidak dipakai sebagai state awal `useCloudStatus` (kasus tes dalam satu file bisa bocor lewat cache).
+ * Synchronous reader of the last known cloud status (undefined when `/status` was never answered in this window).
+ * Deliberately not used as the initial state of `useCloudStatus` (test cases in one file could leak through the cache).
  */
 export function knownCloudStatus(): CloudStatus | undefined {
   return known;
 }
 
-/** Khusus tes: kosongkan cache `knownCloudStatus`. */
+/** Tests only: clear the `knownCloudStatus` cache. */
 export function resetKnownCloudStatus(): void {
   known = undefined;
 }
 
 /**
- * `{cloud:true, mcpUrl?}` bila daemon melaporkan `cloud:true`, `{cloud:false}` bila tidak, `undefined` selama `/status`
- * belum terjawab. `/status` gagal → status terakhir yang berhasil (`knownCloudStatus`) bila ada, selain itu dianggap
- * bukan cloud (`{cloud:false}`); jadi workspace cloud yang sempat tak terjangkau tidak berubah jadi setengah desktop.
- * Satu `api.status()` per mount. Web client tanpa lakard (`isWebHost`) langsung `{cloud:false}` tanpa request.
+ * `{cloud:true, mcpUrl?}` when the daemon reports `cloud:true`, `{cloud:false}` when not, `undefined` while `/status`
+ * is unanswered. `/status` fails → the last successful status (`knownCloudStatus`) if any, otherwise treated as
+ * not cloud (`{cloud:false}`); so a briefly unreachable cloud workspace does not turn half desktop.
+ * One `api.status()` per mount. A web client without lakard (`isWebHost`) is `{cloud:false}` right away without a request.
  */
 export function useCloudStatus(): CloudStatus | undefined {
   const [status, setStatus] = useState<CloudStatus | undefined>(() => (isWebHost() ? { cloud: false } : undefined));
@@ -53,8 +53,8 @@ export function useCloudStatus(): CloudStatus | undefined {
 }
 
 /**
- * `true` bila daemon melaporkan `cloud:true`, `false` bila tidak, `undefined` selama `/status` belum terjawab
- * (turunan `useCloudStatus`, semantik sama).
+ * `true` when the daemon reports `cloud:true`, `false` when not, `undefined` while `/status` is unanswered
+ * (derived from `useCloudStatus`, same semantics).
  */
 export function useCloudWorkspace(): boolean | undefined {
   return useCloudStatus()?.cloud;

@@ -1,4 +1,4 @@
-// Dokumen pen.dev baru per run: `pen-newdoc.sh` (xdotool ctrl+shift+n) + verifikasi murni sebelum claude dipanggil.
+// A new pen.dev document per run: `pen-newdoc.sh` (xdotool ctrl+shift+n) + pure verification before claude is called.
 import { execFile } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -9,10 +9,10 @@ import type { TopNode } from './pencil-client.js';
 
 export const NEWDOC_SCRIPT = '/root/pen-vps-kit/pen-newdoc.sh';
 export const DOCUMENTS_DIR = join(homedir(), '.pencil/documents');
-/** Dokumen yang berisi arsip golden set: tidak boleh aktif saat agen berjalan. */
+/** The document that holds the golden set archive: it must not be active while the agent runs. */
 export const GOLDEN_DOC_PATH = join(DOCUMENTS_DIR, '1e55d426-3895-4cef-8d4b-52763be3aff4/untitled.pen');
 
-/** Snapshot path absolut `~/.pencil/documents/<dir>/<file>.pen` (tanpa membaca isinya). */
+/** Snapshot of the absolute paths `~/.pencil/documents/<dir>/<file>.pen` (without reading their contents). */
 export function snapshotDocuments(dir = DOCUMENTS_DIR): string[] {
   if (!existsSync(dir)) return [];
   const out: string[] = [];
@@ -23,7 +23,7 @@ export function snapshotDocuments(dir = DOCUMENTS_DIR): string[] {
   return out.sort();
 }
 
-/** URI dari baris `Dokumen baru aktif: … \`file:///…\``. */
+/** URI from the line `Dokumen baru aktif: … \`file:///…\`` that pen-newdoc.sh prints. */
 export function parseNewDocOutput(stdout: string): string | undefined {
   const line = stdout.split('\n').find((l) => l.includes('Dokumen baru aktif:'));
   if (!line) return undefined;
@@ -44,16 +44,16 @@ export function uriToPath(uri: string): string | undefined {
 }
 
 export type VerifyNewDocInput = {
-  /** URI hasil parse output pen-newdoc.sh (bisa kosong: lihat catatan di verifyNewDoc). */
+  /** URI parsed from the pen-newdoc.sh output (may be empty: see the note on verifyNewDoc). */
   uri: string | undefined;
-  /** URI dari get_app_state klien harness. */
+  /** URI from get_app_state of the harness client. */
   appStateUri: string | undefined;
   prevUris: readonly string[];
-  /** Path .pen yang sudah ada sebelum newdoc. */
+  /** .pen paths that existed before newdoc. */
   snapshot: readonly string[];
-  /** Path .pen sesudah newdoc (dipakai bila pen-newdoc.sh tidak mencetak URI). */
+  /** .pen paths after newdoc (used when pen-newdoc.sh does not print a URI). */
   postSnapshot?: readonly string[];
-  /** Node top-level dokumen baru. */
+  /** Top-level nodes of the new document. */
   topNodes: readonly TopNode[];
   goldenPath?: string;
 };
@@ -61,25 +61,25 @@ export type VerifyNewDocInput = {
 export type VerifyNewDocResult = { uri: string | undefined; source: 'pen-newdoc.sh' | 'get_app_state'; problems: string[] };
 
 /**
- * Verifikasi murni dokumen baru; problems kosong = aman menjalankan claude.
- * pen-newdoc.sh mengirim initialize + tools/call lalu menutup stdin sekaligus; server pencil sering keluar
- * sebelum menjawab tools/call, sehingga baris `Dokumen baru aktif:` tidak tercetak. Bila itu terjadi, URI diambil
- * dari get_app_state harness dan wajib terbukti baru: file-nya muncul di postSnapshot dan tidak ada di snapshot.
+ * Pure verification of the new document; empty problems = safe to run claude.
+ * pen-newdoc.sh sends initialize + tools/call and then closes stdin at once; the pencil server often exits
+ * before it answers tools/call, so the line `Dokumen baru aktif:` is not printed. When that happens, the URI comes
+ * from the harness get_app_state and must be proven new: its file appears in postSnapshot and is not in snapshot.
  */
 export function verifyNewDoc(input: VerifyNewDocInput): VerifyNewDocResult {
   const out: string[] = [];
   const source = input.uri ? 'pen-newdoc.sh' : 'get_app_state';
   const uri = input.uri ?? input.appStateUri;
-  if (!uri) return { uri, source, problems: ['URI dokumen baru kosong (pen-newdoc.sh dan get_app_state tidak memberi URI)'] };
-  if (input.uri && input.appStateUri !== input.uri) out.push(`get_app_state URI ${input.appStateUri ?? '(kosong)'} ≠ newdoc ${input.uri}`);
-  if (input.prevUris.includes(uri)) out.push(`URI sama dengan run sebelumnya: ${uri}`);
+  if (!uri) return { uri, source, problems: ['the URI of the new document is empty (pen-newdoc.sh and get_app_state gave no URI)'] };
+  if (input.uri && input.appStateUri !== input.uri) out.push(`get_app_state URI ${input.appStateUri ?? '(empty)'} ≠ newdoc ${input.uri}`);
+  if (input.prevUris.includes(uri)) out.push(`same URI as an earlier run: ${uri}`);
   const path = uriToPath(uri);
-  if (!path) out.push(`URI bukan file:// yang sah: ${uri}`);
+  if (!path) out.push(`not a valid file:// URI: ${uri}`);
   else {
-    if (path === (input.goldenPath ?? GOLDEN_DOC_PATH)) out.push(`URI adalah dokumen golden set: ${path}`);
-    if (input.snapshot.includes(path)) out.push(`dokumen sudah ada sebelum newdoc: ${path}`);
-    if (!input.uri && !(input.postSnapshot ?? []).includes(path)) out.push(`pen-newdoc.sh tidak mencetak URI dan ${path} tidak muncul sesudah newdoc`);
+    if (path === (input.goldenPath ?? GOLDEN_DOC_PATH)) out.push(`the URI is the golden set document: ${path}`);
+    if (input.snapshot.includes(path)) out.push(`the document already existed before newdoc: ${path}`);
+    if (!input.uri && !(input.postSnapshot ?? []).includes(path)) out.push(`pen-newdoc.sh printed no URI and ${path} did not appear after newdoc`);
   }
-  if (input.topNodes.length > 0) out.push(`dokumen baru tidak kosong: ${input.topNodes.length} node top-level`);
+  if (input.topNodes.length > 0) out.push(`the new document is not empty: ${input.topNodes.length} top-level nodes`);
   return { uri, source, problems: out };
 }

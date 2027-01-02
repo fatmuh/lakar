@@ -1,22 +1,22 @@
-// SVG → ikon milik dokumen (v25, spec-custom-icons). Memakai importer paste SVG (transform dipanggang, paint bertipe,
-// yang tidak terpetakan dilaporkan), lalu memutuskan apakah ikon mengikuti warna node. Murni; dipakai viewer, web
-// client, dan daemon.
+// SVG → document-owned icon (v25, spec-custom-icons). Uses the SVG paste importer (transforms baked, typed paint,
+// what cannot be mapped is reported), then decides whether the icon follows the node color. Pure; used by the viewer, web
+// client, and daemon.
 import { CUSTOM_ICON_DATA_MAX, CUSTOM_ICON_NAME_MAX, CUSTOM_ICON_PATHS_MAX, CustomIcon, type CustomIconPath } from '@lakar/schema';
 import { SvgImportError, importSvg, type ImportedNode, type PasteDropped } from './svg.js';
 
 export type CustomIconImport = {
   icon: CustomIcon;
-  /** Satu warna: `color` node icon mengganti warnanya. Multiwarna: warna SVG dipertahankan. */
+  /** One color: the icon node `color` replaces it. Multicolor: the SVG colors are kept. */
   recolorable: boolean;
-  /** Bagian SVG yang tidak didukung (gradien, filter, teks, …). */
+  /** Unsupported SVG parts (gradients, filters, text, …). */
   dropped: PasteDropped[];
-  /** Nama dari `<title>` atau `id` SVG, bila ada. */
+  /** Name from the SVG `<title>` or `id`, if any. */
   title?: string;
 };
 
 type Stroke = { color: string; width: number };
 
-/** Nama ikon yang sah dari nama file/judul: `Logo Kopi.svg` → `logo-kopi`; kosong → `icon`. */
+/** Valid icon name from a file name/title: `Logo Coffee.svg` → `logo-coffee`; empty → `icon`. */
 export function iconNameFrom(raw: string | undefined, taken: (name: string) => boolean = () => false): string {
   const base =
     (raw ?? '')
@@ -34,15 +34,15 @@ export function iconNameFrom(raw: string | undefined, taken: (name: string) => b
 
 const round = (n: number) => +n.toFixed(4);
 
-/** SVG → ikon dokumen. Rusak, tanpa bentuk yang terlihat, atau terlalu rumit → SvgImportError. */
+/** SVG → document icon. Broken, no visible shape, or too complex → SvgImportError. */
 export function importCustomIcon(svg: string): CustomIconImport {
   const r = importSvg(svg, {});
   const shapes: ImportedNode[] = r.node.type === 'path' ? [r.node] : (r.node.children ?? []);
   const visible = shapes.filter((n) => (n.fills as unknown[] | undefined)?.length || n.stroke);
-  if (!visible.length) throw new SvgImportError('tidak ada bentuk yang terlihat di SVG ini (gradien, gambar, dan teks tidak didukung)', 'empty');
-  if (visible.length > CUSTOM_ICON_PATHS_MAX) throw new SvgImportError(`ikon terlalu rumit: ${visible.length} bentuk (maks ${CUSTOM_ICON_PATHS_MAX})`, 'too-complex');
+  if (!visible.length) throw new SvgImportError('this SVG has no visible shape (gradients, images, and text are not supported)', 'empty');
+  if (visible.length > CUSTOM_ICON_PATHS_MAX) throw new SvgImportError(`the icon is too complex: ${visible.length} shapes (max ${CUSTOM_ICON_PATHS_MAX})`, 'too-complex');
   const viewBox = visible[0]!.viewBox as [number, number, number, number];
-  // Importer menulis panjang stroke dalam px kotak hasil; ikon menyimpannya dalam satuan viewBox.
+  // The importer writes stroke lengths in result box px; the icon stores them in viewBox units.
   const scale = Math.min((visible[0]!.width as number) / viewBox[2], (visible[0]!.height as number) / viewBox[3]);
   const unit = (v: number) => round(v / scale);
 
@@ -83,13 +83,13 @@ export function importCustomIcon(svg: string): CustomIconImport {
   const icon = {
     viewBox,
     paths: recolorable ? paths.map((p) => ({ ...p, ...(p.fill ? { fill: 'currentColor' as const } : {}), ...(p.stroke ? { stroke: 'currentColor' as const } : {}) })) : paths,
-    // Hitam adalah warna bawaan node icon; warna lain disimpan supaya ikon tampil seperti aslinya.
+    // Black is the default icon node color; other colors are stored so the icon looks like the original.
     ...(recolorable && only !== '#000000' ? { color: only } : {}),
   };
   const parsed = CustomIcon.safeParse(icon);
   if (!parsed.success) {
     const size = paths.reduce((n, p) => n + p.d.length, 0);
-    throw new SvgImportError(size > CUSTOM_ICON_DATA_MAX ? `ikon terlalu besar: data gambar maks ${CUSTOM_ICON_DATA_MAX / 1024} KB` : `ikon tidak bisa disimpan: ${parsed.error.issues[0]?.message ?? 'bentuk tidak sah'}`, size > CUSTOM_ICON_DATA_MAX ? 'too-complex' : 'invalid');
+    throw new SvgImportError(size > CUSTOM_ICON_DATA_MAX ? `the icon is too large: drawing data at most ${CUSTOM_ICON_DATA_MAX / 1024} KB` : `the icon cannot be stored: ${parsed.error.issues[0]?.message ?? 'invalid shape'}`, size > CUSTOM_ICON_DATA_MAX ? 'too-complex' : 'invalid');
   }
   return { icon: parsed.data, recolorable, dropped: r.dropped, ...(r.node.name !== 'SVG' && !/^Path \d+$/.test(r.node.name) ? { title: r.node.name } : {}) };
 }

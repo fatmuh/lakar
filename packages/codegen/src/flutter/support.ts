@@ -1,16 +1,16 @@
-// `lakar_support.dart` (spec-flutter-codegen): helper kecil yang menutup celah semantik CSS ↔ Flutter. Berkas disusun
-// per seksi dan hanya memuat seksi yang dipakai ekspor. Matriks dibangun manual (tanpa `Matrix4.translate/scale` yang
-// deprecated).
-// - gradient: sudut linear CSS (panjang garis gradien |w·sinθ| + |h·cosθ|), radial elips `r% r% at cx cy`, conic `from`.
-// - pinned: `LakarPinned`, constraints resize v14 (start/end/center/stretch/scale) relatif ukuran parent di desain.
-// - scroll: `LakarScroll`, frame bergulir (`scrollY`) = SingleChildScrollView dengan offset awal sama dengan canvas.
-// - grid: `LakarGrid`, layout grid v4 (track px/fr/auto/minmax, gap, penempatan start/end/span + auto-placement baris,
-//   align-items, justify-content) mengikuti urutan algoritma track CSS: base size → maximize → fr → stretch auto.
+// `lakar_support.dart` (spec-flutter-codegen): small helpers closing the CSS ↔ Flutter semantic gaps. The file is built
+// per section and holds only the sections the export uses. Matrices are built by hand (without the deprecated
+// `Matrix4.translate/scale`).
+// - gradient: CSS linear angle (gradient line length |w·sinθ| + |h·cosθ|), elliptical radial `r% r% at cx cy`, conic `from`.
+// - pinned: `LakarPinned`, v14 resize constraints (start/end/center/stretch/scale) relative to the parent size in the design.
+// - scroll: `LakarScroll`, scrolling frame (`scrollY`) = SingleChildScrollView with the same initial offset as the canvas.
+// - grid: `LakarGrid`, v4 grid layout (px/fr/auto/minmax tracks, gap, start/end/span placement + row auto-placement,
+//   align-items, justify-content) following the CSS track algorithm order: base size → maximize → fr → stretch auto.
 
 export const SUPPORT_FILE = 'lakar_support.dart';
 
-export type SupportSection = 'gradient' | 'pinned' | 'scroll' | 'grid';
-const ORDER: readonly SupportSection[] = ['gradient', 'pinned', 'scroll', 'grid'];
+export type SupportSection = 'gradient' | 'oval' | 'pinned' | 'scroll' | 'grid';
+const ORDER: readonly SupportSection[] = ['gradient', 'oval', 'pinned', 'scroll', 'grid'];
 
 const GRADIENT = `Matrix4 _affine(double a, double b, double c, double d, double tx, double ty) =>
     Matrix4(a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0, tx, ty, 0, 1);
@@ -384,7 +384,7 @@ class _RenderLakarGrid extends RenderBox
     }
     final gaps = gap * math.max(0, n - 1);
     final sum = () => base.fold<double>(0, (a, b) => a + b) + gaps;
-    // Maximize: tumbuhkan track non-fr menuju batasnya memakai ruang bebas (tanpa batas → sampai max-content).
+    // Maximize: grow non-fr tracks towards their limit with the free space (no limit → up to max-content).
     var freeSpace = available == null ? double.infinity : available - sum();
     while (freeSpace > 1e-6) {
       final grow = [for (var i = 0; i < n; i++) if (flex[i] == 0 && limit[i] - base[i] > 1e-6) i];
@@ -399,7 +399,7 @@ class _RenderLakarGrid extends RenderBox
       freeSpace -= used;
       if (freeSpace.isInfinite) break;
     }
-    // fr: bagi sisa ruang sesuai faktor; track yang base-nya lebih besar dari bagiannya tetap pada base.
+    // fr: split the remaining space by factor; a track whose base is larger than its share stays at the base.
     final totalFr = flex.fold<double>(0, (a, b) => a + b);
     if (totalFr > 0 && available != null) {
       final fixed = [for (var i = 0; i < n; i++) if (flex[i] == 0) i];
@@ -426,7 +426,7 @@ class _RenderLakarGrid extends RenderBox
         }
       }
     } else if (stretchAuto && available != null) {
-      // justify/align-content normal: track ber-max auto meregang membagi sisa ruang.
+      // normal justify/align-content: auto-max tracks stretch to share the remaining space.
       final autos = [for (var i = 0; i < n; i++) if (tracks[i]._hi.kind == _TrackKind.auto) i];
       final rest = available - sum();
       if (autos.isNotEmpty && rest > 0) {
@@ -549,12 +549,31 @@ class _RenderLakarGrid extends RenderBox
 }
 `;
 
-const SECTIONS: Readonly<Record<SupportSection, string>> = { gradient: GRADIENT, pinned: PINNED, scroll: SCROLL, grid: GRID };
+/** v26: radial gradient with its own horizontal and vertical radius. */
+const OVAL = `/// CSS \`radial-gradient(rx% ry% at cx cy)\`: use with center: Alignment.center, radius: 0.5.
+class LakarRadialOval extends GradientTransform {
+  const LakarRadialOval(this.cx, this.cy, this.rx, this.ry);
 
-/** Isi `lakar_support.dart` dengan seksi `used` saja (urutan tetap). */
+  final double cx, cy, rx, ry;
+
+  @override
+  Matrix4? transform(Rect bounds, {TextDirection? textDirection}) {
+    final base = 0.5 * bounds.shortestSide;
+    if (base == 0) return null;
+    final sx = rx * bounds.width / base, sy = ry * bounds.height / base;
+    final o = bounds.center;
+    final px = bounds.left + cx * bounds.width, py = bounds.top + cy * bounds.height;
+    return Matrix4(sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, 1, 0, px - sx * o.dx, py - sy * o.dy, 0, 1);
+  }
+}
+`;
+
+const SECTIONS: Readonly<Record<SupportSection, string>> = { gradient: GRADIENT, oval: OVAL, pinned: PINNED, scroll: SCROLL, grid: GRID };
+
+/** Content of `lakar_support.dart` with only the `used` sections (fixed order). */
 export function supportDart(used: ReadonlySet<SupportSection>): string {
   const parts = ORDER.filter((s) => used.has(s));
-  const math = parts.some((s) => s !== 'scroll');
+  const math = parts.some((s) => s !== 'scroll' && s !== 'oval');
   const head = [
     '// Generated by Lakar. Helpers that keep Flutter output equal to the Lakar canvas (CSS semantics).',
     '',

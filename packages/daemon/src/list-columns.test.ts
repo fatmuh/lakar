@@ -1,5 +1,5 @@
-// Kolom List view Dashboard (aplikasi 11): field opsional createdAt/lastClient/check di GET /viewer/docs dan
-// CheckLedger. Matriks I/O spec-app-11; RenderPort palsu (tanpa temuan check).
+// Dashboard List view columns (app 11): optional fields createdAt/lastClient/check in GET /viewer/docs and
+// CheckLedger. spec-app-11 I/O matrix; fake RenderPort (no check findings).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -42,11 +42,11 @@ function server(dataDir: string) {
   let n = 0;
   const addBoard = async (s: string) => {
     n++;
-    const r = await post('/execute', { code: `add(null,{type:'board',name:'Extra ${n}',x:${n * 500},y:0,width:390,height:844,screen:'mobile'})`, description: `tambah board ekstra nomor ${n}` }, s);
+    const r = await post('/execute', { code: `add(null,{type:'board',name:'Extra ${n}',x:${n * 500},y:0,width:390,height:844,screen:'mobile'})`, description: `add extra board number ${n}` }, s);
     expect(r.statusCode, r.body).toBe(200);
     return r.json().data.rev as number;
   };
-  /** layout_check semua board dokumen aktif sesi; ringkasan {error, warning}. */
+  /** layout_check on all boards of the session's active document; summary {error, warning}. */
   const layoutCheck = async (s: string) => {
     const r = await post('/layout-check', {}, s);
     expect(r.statusCode, r.body).toBe(200);
@@ -57,7 +57,7 @@ function server(dataDir: string) {
 }
 
 describe('GET /viewer/docs: createdAt, lastClient, check (aplikasi 11)', () => {
-  it('file baru dari aplikasi → createdAt + lastClient lakar-viewer, tanpa check', async () => {
+  it('new file from the app → createdAt + lastClient lakar-viewer, no check', async () => {
     const dataDir = await mkdtemp(join(root, 'data-'));
     const t = server(dataDir);
     try {
@@ -72,7 +72,7 @@ describe('GET /viewer/docs: createdAt, lastClient, check (aplikasi 11)', () => {
     }
   });
 
-  it('execute agen → lastClient + client di riwayat; check hanya bila semua board tercakup; restore → tanpa check', async () => {
+  it('agent execute → lastClient + client in history; check only when all boards are covered; restore → no check', async () => {
     const dataDir = await mkdtemp(join(root, 'data-'));
     const t = server(dataDir);
     try {
@@ -80,7 +80,7 @@ describe('GET /viewer/docs: createdAt, lastClient, check (aplikasi 11)', () => {
       const created = (await t.summary('two'))!.createdAt;
       const s = await t.agent('two');
       await t.addBoard(s);
-      // Board pertama belum pernah dicek → tidak diketahui.
+      // The first board was never checked → unknown.
       let d = await t.summary('two');
       expect(d).toMatchObject({ rev: 2, lastClient: 'claude-code', createdAt: created });
       expect(d).not.toHaveProperty('check');
@@ -90,19 +90,19 @@ describe('GET /viewer/docs: createdAt, lastClient, check (aplikasi 11)', () => {
 
       const full = await t.layoutCheck(s);
       expect((await t.summary('two'))!.check).toEqual(full);
-      // Execute berikutnya menyentuh board baru saja: hasil board lain dari rev dasar tetap dipakai, dan jumlahnya
-      // sama dengan layout_check penuh pada rev itu.
+      // The next execute touches only the new board: results of other boards from the base rev are reused, and the count
+      // equals a full layout_check at that rev.
       await t.addBoard(s);
       const merged = (await t.summary('two'))!.check;
       expect(merged).toEqual({ error: expect.any(Number), warning: expect.any(Number) });
       expect(merged).toEqual(await t.layoutCheck(s));
 
-      // Tulis tanpa check (Restore dari aplikasi) → rev naik, check tidak diketahui; penulis = aplikasi.
+      // A write without a check (Restore from the app) → rev goes up, check unknown; author = the app.
       expect((await t.post('/viewer/docs/two/restore', { rev: 2 })).statusCode).toBe(200);
       d = await t.summary('two');
       expect(d).toMatchObject({ rev: 4, lastClient: 'lakar-viewer' });
       expect(d).not.toHaveProperty('check');
-      // Execute sesudahnya mulai catatan baru (rev dasar tidak cocok): board lama tidak ikut → tetap tidak diketahui.
+      // The execute after it starts a new record (base rev does not match): old boards are not included → still unknown.
       await t.addBoard(s);
       expect(await t.summary('two')).not.toHaveProperty('check');
     } finally {
@@ -110,7 +110,7 @@ describe('GET /viewer/docs: createdAt, lastClient, check (aplikasi 11)', () => {
     }
   });
 
-  it('rename mempertahankan check (kunci id dokumen); restart → lastClient dari riwayat, check hilang', async () => {
+  it('rename keeps the check (keyed by document id); restart → lastClient from history, check gone', async () => {
     const dataDir = await mkdtemp(join(root, 'data-'));
     const t = server(dataDir);
     try {
@@ -138,7 +138,7 @@ describe('GET /viewer/docs: createdAt, lastClient, check (aplikasi 11)', () => {
 });
 
 describe('historyMeta', () => {
-  it('riwayat kosong → {}; entri lama tanpa client dari sesi hilang → tanpa lastClient', () => {
+  it('empty history → {}; old entry without client from a gone session → no lastClient', () => {
     expect(historyMeta([])).toEqual({});
     expect(historyMeta([{ rev: 1, sessionId: 'gone-session', description: 'x', opsSummary: '', at: '2026-01-01T00:00:00.000Z' }])).toEqual({ createdAt: '2026-01-01T00:00:00.000Z' });
     expect(
@@ -152,7 +152,7 @@ describe('historyMeta', () => {
 
 describe('CheckLedger', () => {
   const doc = (rev: number) => ({ id: 'Dddddddd', rev });
-  it('menjumlah per board; board tanpa hasil atau rev berbeda → undefined', () => {
+  it('sums per board; board without result or different rev → undefined', () => {
     const l = new CheckLedger();
     expect(l.forDoc(doc(1), ['A'])).toBeUndefined();
     l.record('Dddddddd', 1, 1, [
@@ -164,7 +164,7 @@ describe('CheckLedger', () => {
     expect(l.forDoc(doc(2), ['A', 'B'])).toBeUndefined();
     expect(l.forDoc(doc(1), [])).toBeUndefined();
   });
-  it('rev dasar cocok → gabung (board tersentuh ditimpa); tidak cocok → mulai baru', () => {
+  it('base rev matches → merge (touched boards overwritten); no match → start over', () => {
     const l = new CheckLedger();
     l.record('Dddddddd', 1, 1, [
       { id: 'A', summary: { error: 1, warning: 0 } },

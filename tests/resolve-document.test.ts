@@ -1,6 +1,6 @@
-// Penjaga pipa resolusi (spine model-dokumen AD-10): kode produksi di luar `packages/schema` tidak boleh memanggil
-// tahap `resolveTokens` atau `expandInstances` sendiri; semua konsumen lewat `resolveDocument`. File tes dan
-// `packages/render/test` dikecualikan.
+// Resolve pipeline guard (model-dokumen spine AD-10): production code outside `packages/schema` must not call the
+// `resolveTokens` or `expandInstances` stages itself; every consumer goes through `resolveDocument`. Test files and
+// `packages/render/test` are excluded.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,11 +8,11 @@ import { describe, expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
-/** Pemanggilan atau impor tahap `resolveTokens`/`expandInstances` (termasuk alias `resolveTokens as x`). */
+/** A call or import of the `resolveTokens`/`expandInstances` stage (including the alias `resolveTokens as x`). */
 const CALL = /\b(?:resolveTokens|expandInstances)\s*\(/;
 const IMPORT = /\bimport\b[^;]*?\{[^}]*\b(?:resolveTokens|expandInstances)\b[^}]*\}[^;]*?from\b/s;
 
-/** True bila sumber memakai tahap `resolveTokens` langsung. */
+/** True when the source uses the `resolveTokens` stage directly. */
 export function usesResolveTokens(text: string): boolean {
   return CALL.test(text) || IMPORT.test(text);
 }
@@ -20,7 +20,7 @@ export function usesResolveTokens(text: string): boolean {
 const SOURCE = /\.(?:m|c)?tsx?$/;
 const TEST = /\.test\.(?:m|c)?tsx?$/;
 
-/** File sumber produksi `packages/<p>/src/**` (non-tes) di luar `packages/schema`, path relatif root (pakai `/`). */
+/** Production sources `packages/<p>/src/**` (non-test) outside `packages/schema`, paths relative to the root (with `/`). */
 export function productionSources(repoRoot: string): string[] {
   const out: string[] = [];
   const walk = (dir: string) => {
@@ -39,17 +39,17 @@ export function productionSources(repoRoot: string): string[] {
   return out.sort();
 }
 
-/** Path file (dari `files`) yang memakai `resolveTokens` langsung. */
+/** Paths of the files (from `files`) that use `resolveTokens` directly. */
 export function violations(files: Record<string, string>): string[] {
   return Object.entries(files)
     .filter(([, text]) => usesResolveTokens(text))
     .map(([path]) => path);
 }
 
-describe('pipa resolveDocument: repo nyata', () => {
+describe('resolveDocument pipeline: the real repo', () => {
   const files = productionSources(root);
 
-  it('memindai kode produksi daemon, core, dan render', () => {
+  it('scans the production code of daemon, core and render', () => {
     expect(files).toContain('packages/daemon/src/server.ts');
     expect(files).toContain('packages/daemon/src/export.ts');
     expect(files).toContain('packages/core/src/transaction.ts');
@@ -58,49 +58,49 @@ describe('pipa resolveDocument: repo nyata', () => {
     expect(files.some((f) => TEST.test(f))).toBe(false);
   });
 
-  it('tidak ada kode produksi di luar packages/schema yang memanggil resolveTokens', () => {
-    // Pengecualian AD-10: codegen menerima dokumen tersimpan dan boleh memanggil `expandInstances` saja.
+  it('no production code outside packages/schema calls resolveTokens', () => {
+    // AD-10 exception: codegen receives the stored document and may call `expandInstances` only.
     const map = Object.fromEntries(files.filter((f) => !f.startsWith('packages/codegen/')).map((f) => [f, readFileSync(join(root, f), 'utf8')]));
     const bad = violations(map);
-    expect(bad, `pakai resolveDocument (AD-10), bukan resolveTokens/expandInstances, di: ${bad.join(', ')}`).toEqual([]);
+    expect(bad, `use resolveDocument (AD-10), not resolveTokens/expandInstances, in: ${bad.join(', ')}`).toEqual([]);
   });
 });
 
-describe('pipa resolveDocument: codegen (AD-10)', () => {
-  it('codegen boleh expandInstances tetapi tidak resolveTokens', () => {
+describe('resolveDocument pipeline: codegen (AD-10)', () => {
+  it('codegen may use expandInstances but not resolveTokens', () => {
     const files = productionSources(root).filter((f) => f.startsWith('packages/codegen/'));
     expect(files).toContain('packages/codegen/src/tree.ts');
     for (const f of files) {
       const text = readFileSync(join(root, f), 'utf8');
-      expect(/\bresolveTokens\b/.test(text), `${f} memakai resolveTokens`).toBe(false);
+      expect(/\bresolveTokens\b/.test(text), `${f} uses resolveTokens`).toBe(false);
     }
   });
 });
 
-describe('pipa resolveDocument: fixture pelanggaran', () => {
-  it('pemanggilan resolveTokens( terdeteksi dan path file disebut', () => {
+describe('resolveDocument pipeline: violation fixtures', () => {
+  it('a resolveTokens( call is detected and the file path is named', () => {
     const files = {
-      'packages/daemon/src/contoh.ts': "import { resolveDocument } from '@lakar/schema';\nconst d = resolveTokens(stored);\n",
-      'packages/core/src/bersih.ts': "import { resolveDocument } from '@lakar/schema';\nconst d = resolveDocument(stored);\n",
+      'packages/daemon/src/example.ts': "import { resolveDocument } from '@lakar/schema';\nconst d = resolveTokens(stored);\n",
+      'packages/core/src/clean.ts': "import { resolveDocument } from '@lakar/schema';\nconst d = resolveDocument(stored);\n",
     };
-    expect(violations(files)).toEqual(['packages/daemon/src/contoh.ts']);
+    expect(violations(files)).toEqual(['packages/daemon/src/example.ts']);
   });
 
   it.each([
-    ['panggilan dengan spasi', 'const d = resolveTokens (doc, { mode });'],
-    ['impor bernama', "import { LakarError, resolveTokens } from '@lakar/schema';"],
-    ['impor dengan alias', "import {\n  resolveTokens as rt,\n} from '@lakar/schema';"],
-    ['panggilan tahap ekspansi', 'const e = expandInstances(doc);'],
-    ['impor tahap ekspansi', "import { expandInstances } from '@lakar/schema';"],
-  ])('%s → terdeteksi', (_name, code) => {
+    ['call with a space', 'const d = resolveTokens (doc, { mode });'],
+    ['named import', "import { LakarError, resolveTokens } from '@lakar/schema';"],
+    ['aliased import', "import {\n  resolveTokens as rt,\n} from '@lakar/schema';"],
+    ['expansion stage call', 'const e = expandInstances(doc);'],
+    ['expansion stage import', "import { expandInstances } from '@lakar/schema';"],
+  ])('%s → detected', (_name, code) => {
     expect(usesResolveTokens(code)).toBe(true);
   });
 
   it.each([
     ['resolveDocument', 'const d = resolveDocument(doc);'],
-    ['tipe ResolveTokensOptions', "import type { ResolveTokensOptions } from '@lakar/schema';"],
-    ['nama di komentar tanpa panggilan', '// tahap `resolveTokens` dipanggil di dalam resolveDocument'],
-  ])('%s → tidak terdeteksi', (_name, code) => {
+    ['type ResolveTokensOptions', "import type { ResolveTokensOptions } from '@lakar/schema';"],
+    ['name in a comment without a call', '// stage `resolveTokens` is called inside resolveDocument'],
+  ])('%s → not detected', (_name, code) => {
     expect(usesResolveTokens(code)).toBe(false);
   });
 });

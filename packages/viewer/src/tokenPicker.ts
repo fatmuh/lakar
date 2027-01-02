@@ -1,32 +1,32 @@
-// Model Token Picker panel Design (epic token-tema story 4, desain 07: u5v2n/XvZQy, Token Field zjtyn). Murni:
-// saringan token per slot memakai tabel slot `tokenSlot` @lakar/schema (AD-11, satu-satunya sumber), lalu pembangun
-// op untuk pasang ref `{$token}`, detach ke nilai mode efektif board (AD-11), dan buat token dari nilai field — semua
-// berupa DocOp[] untuk route ops viewer (AD-7). Setter slot = pembangun op edit literal field yang sama (designModel).
+// Design panel Token Picker model (tokens-theme epic story 4, design 07: u5v2n/XvZQy, Token Field zjtyn). Pure:
+// token filtering per slot using the @lakar/schema `tokenSlot` table (AD-11, the only source), then op builders
+// to set a `{$token}` ref, detach to the board's effective mode value (AD-11), and create a token from the field value — all
+// as DocOp[] for the viewer ops route (AD-7). Slot setter = the literal edit op builder of the same field (designModel).
 import { isTokenValueOf, LENGTH_TOKEN_TYPES, tokenSlot, type DocOp, type TokenType } from '@lakar/schema';
-// Label History tanpa akhiran " on N layers": antrean panel Design (`ctx.run`) menambahkannya lewat `describeEdit`.
+// History label without the " on N layers" suffix: the Design panel queue (`ctx.run`) adds it through `describeEdit`.
 import { editFill, paddingEdges, radiusAll, radiusCorners, readField, setPaddingAxis, setPaddingEdge, setProp, setRadiusAll, setRadiusCorner, setStroke, type DesignTarget, type FieldState, type PadAxis, type Raw } from './designModel.js';
 import { isTokenRef } from './designValues.js';
 import { cellOf, groupOf, modeLabel, tokenNameError, TYPE_META, type Built, type TokenDefLike, type TokenMap } from './themeModel.js';
 
-/** Tulis `value` (literal atau ref) ke slot field pada `targets`; node tanpa perubahan tanpa op. */
+/** Write `value` (literal or ref) into the field slot on `targets`; no op for unchanged nodes. */
 export type SlotSetter = (targets: readonly DesignTarget[], value: unknown) => DocOp[];
 
-/** Slot token sebuah field panel Design. */
+/** Token slot of a Design panel field. */
 export type TokenSpec = {
-  /** Path ref di dalam node (mis. `['fills', 0, 'color']`), untuk tabel slot. */
+  /** Ref path inside the node (e.g. `['fills', 0, 'color']`), for the slot table. */
   propPath: readonly (string | number)[];
-  /** Nilai tersimpan field dari node. */
+  /** Stored field value of the node. */
   read: (n: Raw) => unknown;
   set: SlotSetter;
-  /** Nama field untuk aria/title ("Gap", "Fill"). */
+  /** Field name for aria/title ("Gap", "Fill"). */
   label: string;
 };
 
 // ---------------------------------------------------------------------------
-// Spesifikasi slot field panel Design (setter = pembangun op edit literal field yang sama)
+// Design panel field slot specs (setter = the literal edit op builder of the same field)
 // ---------------------------------------------------------------------------
 
-/** Slot token satu properti tingkat atas (`setProp`); `read` default = nilai tersimpan apa adanya. */
+/** Token slot of one top-level property (`setProp`); default `read` = the stored value as is. */
 export const propSpec = (key: string, label: string, read: (n: Raw) => unknown = (n) => n[key]): TokenSpec => ({
   propPath: [key],
   read,
@@ -36,7 +36,7 @@ export const propSpec = (key: string, label: string, read: (n: Raw) => unknown =
 
 const fillAt = (n: Raw, index: number) => (Array.isArray(n.fills) ? (n.fills[index] as Raw | undefined) : undefined);
 
-/** Warna fill solid indeks `index` (indeks array tersimpan); fill non-solid tidak diubah. */
+/** Solid fill color at index `index` (stored array index); non-solid fills are not changed. */
 export const fillColorSpec = (index: number): TokenSpec => ({
   propPath: ['fills', index, 'color'],
   label: 'Fill',
@@ -44,7 +44,7 @@ export const fillColorSpec = (index: number): TokenSpec => ({
   set: (ts, v) => editFill(ts, index, (f) => (f.type === 'solid' ? { ...f, color: v } : undefined)),
 });
 
-/** Warna stop `k` gradien fill `index`. */
+/** Color of stop `k` of gradient fill `index`. */
 export const stopColorSpec = (index: number, k: number): TokenSpec => ({
   propPath: ['fills', index, 'stops', k, 'color'],
   label: 'Gradient stop',
@@ -56,7 +56,7 @@ export const stopColorSpec = (index: number, k: number): TokenSpec => ({
     editFill(ts, index, (f) => (Array.isArray(f.stops) && f.stops[k] ? { ...f, stops: (f.stops as Raw[]).map((s, i) => (i === k ? { ...s, color: v } : s)) } : undefined)),
 });
 
-/** Warna atau lebar stroke. */
+/** Stroke color or width. */
 export const strokeSpec = (key: 'color' | 'width', label: string): TokenSpec => ({
   propPath: ['stroke', key],
   label,
@@ -65,7 +65,7 @@ export const strokeSpec = (key: 'color' | 'width', label: string): TokenSpec => 
 });
 
 /**
- * Radius All (`radius` tunggal; tuple 4 sudut sama dibaca sebagai satu nilai, sama dengan kolom All) atau satu sudut
+ * Radius All (single `radius`; a tuple of 4 equal corners reads as one value, like the All field) or one corner
  * (`radius[i]`, tuple 4).
  */
 export const radiusSpec = (corner?: number, label = 'Radius'): TokenSpec =>
@@ -81,7 +81,7 @@ export const radiusSpec = (corner?: number, label = 'Radius'): TokenSpec =>
       }
     : { propPath: ['radius', corner], label, read: (n) => radiusCorners(n.radius)[corner], set: (ts, v) => setRadiusCorner(ts, corner, v) };
 
-/** Slot token sumbu padding (kolom Pad H/V): token diterapkan ke kedua sisi sumbu (sisi lain dipertahankan). */
+/** Padding axis token slot (Pad H/V field): the token applies to both sides of the axis (the other sides kept). */
 export const paddingAxisSpec = (axis: PadAxis, label: string): TokenSpec => ({
   propPath: ['padding', axis === 'h' ? 1 : 0],
   label,
@@ -89,7 +89,7 @@ export const paddingAxisSpec = (axis: PadAxis, label: string): TokenSpec => ({
   set: (ts, v) => setPaddingAxis(ts, axis, v),
 });
 
-/** Slot token satu sisi padding (kolom Independent T/R/B/L; indeks tuple [t,r,b,l]). */
+/** Token slot of one padding side (Independent T/R/B/L field; tuple index [t,r,b,l]). */
 export const paddingEdgeSpec = (index: number, label: string): TokenSpec => ({
   propPath: ['padding', index],
   label,
@@ -99,7 +99,7 @@ export const paddingEdgeSpec = (index: number, label: string): TokenSpec => ({
 
 export type SlotTypes = { accepts: TokenType[]; primary: TokenType };
 
-/** Tipe token yang diterima slot di semua node terpilih (irisan); undefined = bukan slot token / tanpa tipe bersama. */
+/** Token type the slot accepts on all selected nodes (intersection); undefined = not a token slot / no common type. */
 export function slotAccepts(targets: readonly DesignTarget[], propPath: readonly (string | number)[]): SlotTypes | undefined {
   let accepts: TokenType[] | undefined;
   let primary: TokenType | undefined;
@@ -116,11 +116,11 @@ export function slotAccepts(targets: readonly DesignTarget[], propPath: readonly
 export type PickerRow = { name: string; type: TokenType; value: string | number; text: string };
 export type PickerGroup = { group: string; rows: PickerRow[] };
 
-/** Teks nilai token pada mode (format sel panel Theme; warna tanpa `#`). */
+/** Token value text at a mode (Theme panel cell format; color without `#`). */
 export const tokenValueText = (def: TokenDefLike, mode: string | undefined, modes: readonly string[] = []) =>
   TYPE_META[def.type].format(cellOf(def, mode, modes).value);
 
-/** Token bertipe `accepts` yang namanya memuat `query`, dikelompokkan per grup (urut kemunculan), nilai mode `mode`. */
+/** Tokens of type `accepts` whose name contains `query`, grouped (appearance order), values of mode `mode`. */
 export function pickerGroups(tokens: TokenMap = {}, accepts: readonly TokenType[], query: string, mode: string | undefined, modes: readonly string[] = []): PickerGroup[] {
   const q = query.trim().toLowerCase();
   const out: PickerGroup[] = [];
@@ -141,32 +141,32 @@ export function pickerGroups(tokens: TokenMap = {}, accepts: readonly TokenType[
 
 const isLengthGroup = (accepts: readonly TokenType[]) => accepts.length === LENGTH_TOKEN_TYPES.length && LENGTH_TOKEN_TYPES.every((t) => accepts.includes(t));
 
-/** Nama jenis untuk hint/kosong: satu tipe = label tipe, grup panjang = "Length". */
+/** Kind name for hints/empty: one type = the type label, a length group = "Length". */
 export const acceptsLabel = (accepts: readonly TokenType[]) => (accepts.length === 1 ? TYPE_META[accepts[0]!].label : isLengthGroup(accepts) ? 'Length' : 'Matching');
 
-/** Hint di bawah pencarian: "Color tokens · values for Dark" (dokumen tanpa mode: tanpa bagian kedua). */
+/** Hint under the search: "Color tokens · values for Dark" (a document without modes: without the second part). */
 export const pickerHint = (accepts: readonly TokenType[], mode: string | undefined, modes: readonly string[] = []) =>
   `${acceptsLabel(accepts)} tokens${modes.length && mode ? ` · values for ${modeLabel(mode)}` : ''}`;
 
-/** Teks daftar kosong. */
+/** Empty list text. */
 export const pickerEmpty = (accepts: readonly TokenType[], query: string) =>
   query.trim() ? `No tokens match “${query.trim()}”.` : `No ${acceptsLabel(accepts).toLowerCase()} tokens yet.`;
 
-/** Nama token ref field (tidak campuran), atau undefined. */
+/** Token name the field refers to (not mixed), or undefined. */
 export const refAt = (state: FieldState): string | undefined => (!state.mixed && isTokenRef(state.value) ? state.value.$token : undefined);
 
-/** Ada node terpilih yang memegang ref di slot field (Detach tersedia, juga untuk nilai campuran). */
+/** A selected node holds a ref in the field slot (Detach available, also for mixed values). */
 export const anyRef = (targets: readonly DesignTarget[], read: TokenSpec['read']) => targets.some((t) => isTokenRef(read(t.stored)));
 
-/** Pasang token `name` ke slot semua node terpilih (node yang sudah memakainya tanpa op). */
+/** Set token `name` on the slot of all selected nodes (no op for nodes already using it). */
 export function applyTokenOps(targets: readonly DesignTarget[], spec: Pick<TokenSpec, 'set'>, name: string): Built {
   const ops = spec.set(targets, { $token: name });
   return { ops, label: ops.length ? `Apply token ${name}` : '' };
 }
 
 /**
- * Detach: tiap node yang memegang ref di slot mendapat literal `modes[mode]` ?? `value` dengan mode efektif
- * board-nya (`DesignTarget.mode`, AD-11). Satu commit; ref ke token yang tidak ada dilewati.
+ * Detach: each node holding a ref in the slot gets the literal `modes[mode]` ?? `value` with its board's
+ * effective mode (`DesignTarget.mode`, AD-11). One commit; refs to missing tokens are skipped.
  */
 export function detachOps(targets: readonly DesignTarget[], spec: Pick<TokenSpec, 'read' | 'set'>, tokens: TokenMap = {}, modes: readonly string[] = []): Built {
   const ops: DocOp[] = [];
@@ -184,14 +184,14 @@ export function detachOps(targets: readonly DesignTarget[], spec: Pick<TokenSpec
   return { ops, label };
 }
 
-/** Nilai untuk "Create token from value": nilai resolve field bila sah untuk tipe utama slot, selain itu undefined. */
+/** Value for "Create token from value": the resolved field value when valid for the slot's main type, otherwise undefined. */
 export function createValue(state: FieldState, type: TokenType): string | number | undefined {
   if (state.mixed) return undefined;
   const v = state.resolved;
   return (typeof v === 'string' || typeof v === 'number') && isTokenValueOf(type, v) ? v : undefined;
 }
 
-/** Buat token `name` bertipe utama slot dari nilai field, lalu pasang ke semua node terpilih — satu commit. */
+/** Create token `name` of the slot's main type from the field value, then set it on all selected nodes — one commit. */
 export function createTokenOps(tokens: TokenMap = {}, rawName: string, type: TokenType, state: FieldState, targets: readonly DesignTarget[], spec: Pick<TokenSpec, 'set'>): Built {
   const name = rawName.trim();
   const error = tokenNameError(tokens, name);
@@ -205,5 +205,5 @@ export function createTokenOps(tokens: TokenMap = {}, rawName: string, type: Tok
   };
 }
 
-/** Status field untuk picker (dibaca ulang dari target terbaru). */
+/** Field status for the picker (re-read from the latest targets). */
 export const specState = (targets: readonly DesignTarget[], spec: Pick<TokenSpec, 'read'>) => readField(targets, spec.read);

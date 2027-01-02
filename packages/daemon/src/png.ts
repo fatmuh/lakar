@@ -1,5 +1,5 @@
-// Dekoder PNG minimal (8-bit RGB/RGBA, non-interlaced) untuk tes, checker tracer, dan visual_diff; encoder RGBA
-// minimal untuk overlay visual_diff.
+// Minimal PNG decoder (8-bit RGB/RGBA, non-interlaced) for tests, the tracer checker, and visual_diff; minimal
+// RGBA encoder for the visual_diff overlay.
 import { crc32, deflateSync, inflateSync } from 'node:zlib';
 
 export type DecodedPng = { width: number; height: number; channels: 3 | 4; pixels: Uint8Array };
@@ -7,10 +7,10 @@ export type DecodedPng = { width: number; height: number; channels: 3 | 4; pixel
 const SIG = [137, 80, 78, 71, 13, 10, 26, 10];
 
 export function readPngSize(buf: Uint8Array): { width: number; height: number } {
-  for (let i = 0; i < 8; i++) if (buf[i] !== SIG[i]) throw new Error('bukan PNG');
+  for (let i = 0; i < 8; i++) if (buf[i] !== SIG[i]) throw new Error('not a PNG');
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   const type = String.fromCharCode(...buf.subarray(12, 16));
-  if (type !== 'IHDR') throw new Error('chunk pertama bukan IHDR');
+  if (type !== 'IHDR') throw new Error('first chunk is not IHDR');
   return { width: dv.getUint32(16), height: dv.getUint32(20) };
 }
 
@@ -21,7 +21,7 @@ export function decodePng(buf: Uint8Array): DecodedPng {
   const colorType = buf[25];
   const interlace = buf[28];
   if (bitDepth !== 8 || (colorType !== 2 && colorType !== 6) || interlace !== 0) {
-    throw new Error(`PNG tidak didukung (bitDepth ${bitDepth}, colorType ${colorType}, interlace ${interlace})`);
+    throw new Error(`unsupported PNG (bitDepth ${bitDepth}, colorType ${colorType}, interlace ${interlace})`);
   }
   const channels = colorType === 6 ? 4 : 3;
   const idat: Uint8Array[] = [];
@@ -60,7 +60,7 @@ export function decodePng(buf: Uint8Array): DecodedPng {
   return { width, height, channels, pixels: out };
 }
 
-/** Jumlah piksel gelap (luminans < threshold) di persegi [x0,x1)×[y0,y1). */
+/** Number of dark pixels (luminance < threshold) in the rectangle [x0,x1)×[y0,y1). */
 export function countDarkPixels(img: DecodedPng, x0: number, y0: number, x1: number, y1: number, threshold = 128): number {
   let n = 0;
   for (let y = y0; y < Math.min(y1, img.height); y++) {
@@ -73,7 +73,7 @@ export function countDarkPixels(img: DecodedPng, x0: number, y0: number, x1: num
   return n;
 }
 
-/** Piksel RGBA (4 kanal) dari PNG terdekode; RGB diberi alpha 255. */
+/** RGBA pixels (4 channels) of a decoded PNG; RGB gets alpha 255. */
 export function toRgba(img: DecodedPng): Uint8Array {
   if (img.channels === 4) return img.pixels;
   const out = new Uint8Array(img.width * img.height * 4);
@@ -86,9 +86,9 @@ export function toRgba(img: DecodedPng): Uint8Array {
   return out;
 }
 
-/** PNG RGBA 8-bit `width`×`height` dari piksel RGBA (filter 0 per baris). */
+/** 8-bit RGBA PNG `width`×`height` from RGBA pixels (filter 0 per row). */
 export function encodePng(width: number, height: number, rgba: Uint8Array): Buffer {
-  if (rgba.length !== width * height * 4) throw new Error(`ukuran piksel ${rgba.length} ≠ ${width}×${height}×4`);
+  if (rgba.length !== width * height * 4) throw new Error(`pixel size ${rgba.length} ≠ ${width}×${height}×4`);
   const chunk = (type: string, data: Buffer) => {
     const len = Buffer.alloc(4);
     len.writeUInt32BE(data.length);

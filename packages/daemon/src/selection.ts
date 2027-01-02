@@ -1,8 +1,8 @@
-// Seleksi efemeral (AD-9, epic agen-di-canvas story 2). Viewer mengirim seleksi canvas lewat
-// `PUT /viewer/docs/:slug/selection`; daemon menyimpannya hanya di memori per dokumen (tidak ke file, riwayat, atau
-// rev) dan menyiarkan perubahan sebagai event `selection` di `/viewer/events`. Agen membacanya lewat tool MCP
-// `get_selection` → `POST /viewer/selection` (sesi): alamat + ringkasan node (tipe, nama, board, bounds terukur).
-// Route di bawah `/viewer/*` sehingga kena guard Origin di server.ts. Route lama tidak berubah (AD-4).
+// Ephemeral selection (AD-9, agent-on-canvas epic story 2). The viewer sends the canvas selection with
+// `PUT /viewer/docs/:slug/selection`; the daemon keeps it only in memory per document (not in the file, history, or
+// rev) and broadcasts changes as a `selection` event on `/viewer/events`. Agents read it through the MCP tool
+// `get_selection` → `POST /viewer/selection` (session): address + node summary (type, name, board, measured bounds).
+// Routes under `/viewer/*` so the server.ts Origin guard applies. Old routes unchanged (AD-4).
 import type { FastifyInstance } from 'fastify';
 import { glyphScan } from '@lakar/check';
 import type { RenderPort } from '@lakar/ports';
@@ -29,14 +29,14 @@ import { boardLike } from './free-nodes.js';
 
 export type SelectionEntry = { addresses: string[]; origin?: string; updatedAt: string };
 
-/** Alamat unik dengan urutan kemunculan pertama dipertahankan. */
+/** Unique addresses keeping first-appearance order. */
 export const dedupeAddresses = (addresses: readonly string[]): string[] => [...new Set(addresses)];
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /**
- * Seleksi terakhir per slug, hanya di memori. Seleksi kosong = entri dihapus. Urutan Map = urutan perubahan
- * (entri yang berubah dipindah ke akhir), jadi `latest()` tidak bergantung pada resolusi jam.
+ * Last selection per slug, in memory only. Empty selection = entry deleted. Map order = change order
+ * (a changed entry moves to the end), so `latest()` does not depend on clock resolution.
  */
 export class SelectionStore {
   readonly #bySlug = new Map<string, SelectionEntry>();
@@ -45,9 +45,9 @@ export class SelectionStore {
     this.#now = now;
   }
   /**
-   * Simpan seleksi; `changed` = isi berbeda dari sebelumnya (event hanya untuk perubahan). Isi sama → entri lama
-   * tetap (waktu dan pemilik tidak berubah). Kosong dari jendela lain (origin berbeda dengan pemilik seleksi) tidak
-   * menghapus seleksi jendela pemilik: jendela yang ditutup tidak menyapu seleksi jendela lain yang masih tampil.
+   * Save the selection; `changed` = content differs from before (events only for changes). Same content → the old entry
+   * stays (time and owner unchanged). Empty from another window (origin differs from the selection owner) does not
+   * erase the owner window's selection: a closing window does not wipe the selection of another window still showing.
    */
   set(slug: string, addresses: readonly string[], origin?: string): { entry: SelectionEntry; changed: boolean } {
     const list = dedupeAddresses(addresses);
@@ -66,7 +66,7 @@ export class SelectionStore {
   clear(slug: string): void {
     this.#bySlug.delete(slug);
   }
-  /** Slug dengan seleksi yang paling akhir berubah. */
+  /** Slug with the most recently changed selection. */
   latest(): string | undefined {
     let last: string | undefined;
     for (const slug of this.#bySlug.keys()) last = slug;
@@ -76,8 +76,8 @@ export class SelectionStore {
     return this.#bySlug.size;
   }
   /**
-   * Perubahan file dari aplikasi: seleksi slug yang di-rename (slug lama), diarsipkan, atau dihapus dibuang.
-   * `delete` dengan `archived: true` = salinan di arsip yang dihapus; dokumen aktif ber-slug sama tidak tersentuh.
+   * File change from the app: the selection of a renamed (old slug), archived, or deleted slug is dropped.
+   * `delete` with `archived: true` = an archived copy was deleted; the active document of the same slug is untouched.
    */
   onFileChange(c: DocChange): void {
     if (c.kind === 'rename' && c.from) this.clear(c.from);
@@ -92,10 +92,10 @@ export type SelectionSummary = { nodes: SelectedNode[]; missing: string[] };
 type AnyNode = { id: string; name: string; type?: string; children?: readonly AnyNode[] };
 
 /**
- * Ringkasan murni: alamat yang ditemukan di dokumen tersimpan → node (tipe, nama, board, bounds dari `measured`
- * per board bila ada); sisanya (node terhapus) → `missing`. Alamat komposit (`/`) dicari di `expanded`
- * (dokumen ter-resolve/ekspansi, spec-perceptual-parity) sehingga deep-selection isi instance tidak lagi
- * dilaporkan missing; tipe/nama node komposit berasal dari salinan hasil ekspansi.
+ * Pure summary: addresses found in the stored document → nodes (type, name, board, bounds from `measured`
+ * per board if any); the rest (deleted nodes) → `missing`. Composite addresses (`/`) are looked up in `expanded`
+ * (resolved/expanded document, spec-perceptual-parity) so deep selections inside instances are no longer
+ * reported missing; type/name of composite nodes come from the expanded copy.
  */
 export function summarizeSelection(
   doc: { pages: readonly { id: string; name: string; children: readonly AnyNode[] }[] },
@@ -121,35 +121,35 @@ export function summarizeSelection(
 const PutBody = z
   .object({
     addresses: z
-      .array(z.string().regex(NODE_ADDRESS_PATTERN, 'alamat node harus ID 8 karakter [A-Za-z0-9] atau alamat komposit id/id'))
-      .max(SELECTION_MAX, `maks ${SELECTION_MAX} alamat`),
+      .array(z.string().regex(NODE_ADDRESS_PATTERN, 'a node address must be an 8-character [A-Za-z0-9] ID or a composite id/id address'))
+      .max(SELECTION_MAX, `at most ${SELECTION_MAX} addresses`),
   })
   .strict();
-const PUT_HINT = `kirim {addresses:[id, …]} (0–${SELECTION_MAX} alamat; [] mengosongkan seleksi)`;
+const PUT_HINT = `send {addresses:[id, …]} (0–${SELECTION_MAX} addresses; [] clears the selection)`;
 const ReadBody = z.object({ slug: z.string().optional() }).strict().optional();
-const READ_HINT = 'kirim {slug?} (kosong = dokumen aktif sesi, dokumen yang terbuka di viewer, atau dokumen dengan seleksi terakhir)';
+const READ_HINT = "send {slug?} (empty = the session's active document, the document open in the viewer, or the document with the last selection)";
 const SetBody = z
   .object({
     addresses: z
-      .array(z.string().regex(NODE_ADDRESS_PATTERN, 'alamat node harus ID 8 karakter [A-Za-z0-9] atau alamat komposit id/id'))
-      .max(SELECTION_MAX, `maks ${SELECTION_MAX} alamat`),
+      .array(z.string().regex(NODE_ADDRESS_PATTERN, 'a node address must be an 8-character [A-Za-z0-9] ID or a composite id/id address'))
+      .max(SELECTION_MAX, `at most ${SELECTION_MAX} addresses`),
     slug: z.string().optional(),
   })
   .strict();
-const SET_HINT = `kirim {addresses:[id, …], slug?} (0–${SELECTION_MAX} alamat; [] mengosongkan; slug default dokumen aktif sesi)`;
+const SET_HINT = `send {addresses:[id, …], slug?} (0–${SELECTION_MAX} addresses; [] clears; slug defaults to the session's active document)`;
 
 export type SelectionRoutesOptions = {
   docs: Map<string, LakarDocument>;
   store: DocStore;
   sessions: Sessions;
   selections: SelectionStore;
-  /** Dokumen yang difokuskan viewer: fallback sebelum seleksi terakhir untuk sesi tanpa dokumen aktif. */
+  /** Document focused by the viewer: fallback before the last selection for sessions without an active document. */
   focus?: FocusStore;
   activity?: ActivityBus;
   render: RenderPort<ResolvedDocument>;
-  /** Ikon board yang tidak dikenal katalog → ICON_UNKNOWN (seperti inspect) sebelum render. */
+  /** Board icons unknown to the catalog → ICON_UNKNOWN (like inspect) before render. */
   assertIcons: (doc: ResolvedDocument, board: ResolvedDocument['pages'][number]['children'][number]) => void;
-  /** Room `@lakar/sync` yang digabung: slug room membaca replika. */
+  /** Joined `@lakar/sync` rooms: a room slug reads the replica. */
   rooms?: { doc(slug: string): LakarDocument | undefined };
 };
 
@@ -158,18 +158,18 @@ const zodMessage = (e: z.ZodError) => e.issues.map((i) => `${i.path.join('.') ||
 export function registerSelectionRoutes(app: FastifyInstance, { docs, store, sessions, selections, focus, activity, render, assertIcons, rooms }: SelectionRoutesOptions): void {
   const checkSlug = (slug: string) => {
     if (!SLUG_PATTERN.test(slug)) {
-      throw new LakarError('SCHEMA_INVALID', `slug tidak valid: ${JSON.stringify(slug)}`, {
-        hint: `slug harus cocok pola ${SLUG_PATTERN.source} (huruf kecil, angka, tanda hubung; maks 64)`,
+      throw new LakarError('SCHEMA_INVALID', `invalid slug: ${JSON.stringify(slug)}`, {
+        hint: `slug must match the pattern ${SLUG_PATTERN.source} (lowercase letters, digits, hyphens; at most 64)`,
       });
     }
   };
   /**
-   * Dokumen terkini: salinan memori daemon, atau dari disk bila belum dimuat. `peekDocument` tanpa efek samping
-   * (tanpa kunci, jadi tidak boleh menulis balik migrasi/riwayat seperti `DocStore.read`) dan tanpa di-cache.
+   * Latest document: the daemon memory copy, or from disk if not loaded. `peekDocument` has no side effects
+   * (no lock, so it must not write back migrations/history like `DocStore.read`) and is not cached.
    */
   const loadDoc = async (slug: string): Promise<LakarDocument> => {
     const doc = docs.get(slug) ?? rooms?.doc(slug) ?? (await peekDocument(store, slug));
-    if (!doc) throw new LakarError('NOT_FOUND', `dokumen ${slug} tidak ada`, { hint: 'pakai slug dari GET /viewer/docs' });
+    if (!doc) throw new LakarError('NOT_FOUND', `document ${slug} does not exist`, { hint: 'use a slug from GET /viewer/docs' });
     return doc;
   };
 
@@ -193,22 +193,22 @@ export function registerSelectionRoutes(app: FastifyInstance, { docs, store, ses
     return reply.code(200).send({ ok: true, data: { slug, rev: doc.rev, addresses: e?.addresses ?? [], ...(e ? { updatedAt: e.updatedAt } : {}) } });
   });
 
-  // Tool MCP get_selection (sesi).
+  // MCP tool get_selection (session).
   app.post('/viewer/selection', async (req, reply) => {
     const session = sessions.require(req.headers[SESSION_HEADER]);
     const parsed = ReadBody.safeParse(req.body ?? undefined);
     if (!parsed.success) throw new LakarError('SCHEMA_INVALID', zodMessage(parsed.error), { hint: READ_HINT });
     const slug = parsed.data?.slug ?? session.activeSlug ?? focus?.current() ?? selections.latest();
     if (!slug) {
-      throw new LakarError('NO_ACTIVE_DOC', 'sesi ini belum punya dokumen aktif, tidak ada dokumen terbuka di viewer, dan belum ada seleksi', {
-        hint: 'minta pengguna membuka dokumen atau memilih node di aplikasi Lakar, atau panggil open_doc {} lalu get_selection lagi',
+      throw new LakarError('NO_ACTIVE_DOC', 'this session has no active document, no document is open in the viewer, and there is no selection yet', {
+        hint: 'ask the user to open a document or select a node in the Lakar app, or call open_doc {} then get_selection again',
       });
     }
     checkSlug(slug);
     const stored = await loadDoc(slug);
     const e = selections.get(slug);
     const addresses = e?.addresses ?? [];
-    // Dokumen ter-resolve untuk alamat komposit isi instance (spec-perceptual-parity F3): deep-selection valid.
+    // Resolved document for composite addresses of instance content (spec-perceptual-parity F3): deep selections are valid.
     const resolved = addresses.some((a) => a.includes('/')) ? resolveDocument(stored) : undefined;
     const first = summarizeSelection(stored, addresses, new Map(), resolved);
     const measured = new Map<string, Map<string, BoundsTuple>>();
@@ -243,27 +243,27 @@ export function registerSelectionRoutes(app: FastifyInstance, { docs, store, ses
     });
   });
 
-  // Tool MCP set_selection (sesi, spec-mcp-set-selection): agen mengatur seleksi canvas — pengguna melihat
-  // node yang baru dibuat/diubah langsung tersorot di viewer. Alamat divalidasi pada dokumen ter-resolve
-  // (alamat komposit isi instance bisa dipilih). Seleksi tak ber-origin: jendela pengguna boleh menyapunya.
+  // MCP tool set_selection (session, spec-mcp-set-selection): the agent sets the canvas selection — the user sees
+  // newly created/changed nodes highlighted in the viewer right away. Addresses are validated on the resolved document
+  // (composite addresses of instance content can be selected). The selection has no origin: the user's windows may clear it.
   app.post('/viewer/selection/set', async (req, reply) => {
     const session = sessions.require(req.headers[SESSION_HEADER]);
     const parsed = SetBody.safeParse(req.body);
     if (!parsed.success) throw new LakarError('SCHEMA_INVALID', zodMessage(parsed.error), { hint: SET_HINT });
     const slug = parsed.data.slug ?? session.activeSlug ?? focus?.current();
     if (!slug) {
-      throw new LakarError('NO_ACTIVE_DOC', 'sesi ini belum punya dokumen aktif dan tidak ada dokumen terbuka di viewer', {
-        hint: 'open_doc {slug} dulu, atau kirim slug eksplisit',
+      throw new LakarError('NO_ACTIVE_DOC', 'this session has no active document and no document is open in the viewer', {
+        hint: 'open_doc {slug} first, or send an explicit slug',
       });
     }
     checkSlug(slug);
     const stored = await loadDoc(slug);
-    // Alamat divalidasi pada dokumen ter-resolve supaya alamat komposit isi instance ikut dikenali.
+    // Addresses are validated on the resolved document so composite addresses of instance content are recognised too.
     const resolved = resolveDocument(stored);
     const missing = parsed.data.addresses.filter((a) => !locateNode(resolved, a));
     if (missing.length) {
-      throw new LakarError('NOT_FOUND', `alamat tidak ada di dokumen ${slug}: ${missing.join(', ')}`, {
-        hint: 'pakai id dari created[] execute / list_boards / inspect; isi instance lewat alamat <instanceId>/<idNodeMaster>',
+      throw new LakarError('NOT_FOUND', `addresses do not exist in document ${slug}: ${missing.join(', ')}`, {
+        hint: 'use ids from execute created[] / list_boards / inspect; reach instance content through <instanceId>/<masterNodeId> addresses',
       });
     }
     const origin = originOf(req.headers);

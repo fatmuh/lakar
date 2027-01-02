@@ -43,7 +43,7 @@ export {
 export { TOOL_EFFECTS, toolAnnotations, type ToolEffect, type ToolName } from './annotations.js';
 export { FIX_CHECK_DESCRIPTION, FIX_CHECK_FINDING_LINES, formatFixCheck, type FixCheckData } from './fix-check.js';
 export { CLIENT_NAME, DaemonClient, DaemonUnavailableError, START_HINT, VERSION_HINT, VersionMismatchError, type AgentInfo, type LakarTransport } from './client.js';
-// FileClient sengaja TIDAK diekspor di sini: file-client.ts memuat @lakar/daemon (DocStore/core/exec), dan
-// impor index di mode daemon tidak boleh menariknya. Dimuat malas lewat `await import('./file-client.js')`
-// hanya di cabang `--file`/`LAKAR_FILE` pada main.ts; tes mengimpor './file-client.js' langsung.
-// SyncClient idem (sync-client.ts memuat ws + @lakar/daemon): dimuat malas di cabang `--server`/`LAKAR_SERVER`.
+// FileClient is intentionally NOT exported here: file-client.ts loads @lakar/daemon (DocStore/core/exec), and
+// importing index in daemon mode must not pull it in. It is loaded lazily through `await import('./file-client.js')`
+// only in the `--file`/`LAKAR_FILE` branch of main.ts; tests import './file-client.js' directly.
+// SyncClient likewise (sync-client.ts loads ws + @lakar/daemon): loaded lazily in the `--server`/`LAKAR_SERVER` branch.

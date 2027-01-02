@@ -2,8 +2,8 @@
 <meta charset="utf-8">
 <title>Prototype</title>
 <script>
-  // Wadah iframe prototype kode (spec-code-prototype). CSP halaman utama web client melarang skrip inline dan ikut
-  // diwarisi srcdoc, jadi dokumen prototype (dengan CSP-nya sendiri) ditulis ke halaman ber-origin opaque ini.
+  // Code prototype iframe container (spec-code-prototype). The web client main page CSP forbids inline scripts and is also
+  // inherited by srcdoc, so the prototype document (with its own CSP) is written into this opaque origin page.
   addEventListener('message', (e) => {
     if (e.source !== parent || parent === window || !e.data || typeof e.data.lakarHtml !== 'string') return;
     document.open();

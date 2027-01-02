@@ -1,24 +1,24 @@
-// Helper murni uji paritas piksel ekspor kode (spec kode-4): ambang R5, simulasi bundler CSS modules (scoping kelas +
-// urutan CSS mengikuti urutan evaluasi impor ESM), halaman ekspor, dan mutasi dokumen/berkas untuk tes. Tanpa IO.
-// Bagian yang butuh Chromium, Tailwind, dan React ada di `tests/codegen-parity.test.ts`.
+// Pure helpers of the code export pixel parity test (kode-4 spec): R5 threshold, CSS modules bundler simulation (class scoping +
+// CSS order following ESM import evaluation order), export page, and document/file mutations for tests. No IO.
+// The parts needing Chromium, Tailwind, and React are in `tests/codegen-parity.test.ts`.
 
-/** Selisih kanal maksimum per piksel (0..255) yang masih dianggap sama (antialias dan pembulatan subpiksel). */
+/** Maximum channel difference per pixel (0..255) still counted as equal (antialiasing and subpixel rounding). */
 export const PARITY_TOLERANCE = 24;
-/** Rasio piksel berbeda (> toleransi) maksimum terhadap luas yang dibandingkan: di bawah 1% (R5). */
+/** Maximum ratio of differing pixels (> tolerance) to the compared area: below 1% (R5). */
 export const PARITY_MAX_RATIO = 0.01;
 
-/** Lulus ambang R5: rasio piksel berbeda (terhadap luas) < 1%. */
+/** Passes the R5 limit: ratio of differing pixels to the area < 1%. */
 export const withinParity = (ratio: number): boolean => Number.isFinite(ratio) && ratio >= 0 && ratio < PARITY_MAX_RATIO;
 
 export type ExportFile = { path: string; contents: string };
 
-/** Baris aturan modul CSS keluaran codegen: `.kelas {` atau `.kelas::after {`. */
+/** Rule line of a codegen CSS module: `.class {` or `.class::after {`. */
 const RULE_LINE = /^(\s*)\.([A-Za-z_][\w-]*)(::after)? \{$/;
 
 /**
- * Scoping CSS modules seperti bundler: setiap selektor kelas `.nama` diganti `.<scoped(nama)>`. Hanya baris
- * selektor yang disentuh (nilai seperti `0.5` atau `url(a.png)` tidak), karena modul codegen hanya memuat aturan
- * kelas datar. Baris aturan dengan bentuk lain → Error (format modul berubah, helper harus diperbarui).
+ * CSS modules scoping like a bundler: every class selector `.name` is replaced with `.<scoped(name)>`. Only selector
+ * lines are touched (values like `0.5` or `url(a.png)` are not), because codegen modules only hold flat class
+ * rules. A rule line of another shape → Error (the module format changed, the helper must be updated).
  */
 export function scopeCssModule(css: string, scoped: (name: string) => string): string {
   return css
@@ -27,13 +27,13 @@ export function scopeCssModule(css: string, scoped: (name: string) => string): s
       if (!line.endsWith('{')) return line;
       if (/^@media \(max-width: \d+(?:\.\d+)?px\) \{$/.test(line)) return line;
       const m = RULE_LINE.exec(line);
-      if (!m) throw new Error(`scopeCssModule: selektor tak dikenal ${JSON.stringify(line)}`);
+      if (!m) throw new Error(`scopeCssModule: unknown selector ${JSON.stringify(line)}`);
       return `${m[1]}.${scoped(m[2]!)}${m[3] ?? ''} {`;
     })
     .join('\n');
 }
 
-/** Nama kelas di modul CSS (urut kemunculan, unik). */
+/** Class names in a CSS module (order of appearance, unique). */
 export function cssModuleClasses(css: string): string[] {
   const out = new Set<string>();
   for (const line of css.split('\n')) {
@@ -56,9 +56,9 @@ const joinPath = (fromFile: string, spec: string): string => {
 };
 
 /**
- * Urutan modul CSS di bundle: urutan evaluasi impor ESM dari `entry` (depth-first, impor diproses berurutan,
- * modul yang sudah dikunjungi dilewati), sama dengan urutan CSS yang ditulis Vite/webpack. Impor tanpa ekstensi
- * dicari sebagai `.tsx`.
+ * CSS module order in the bundle: ESM import evaluation order from `entry` (depth-first, imports processed in order,
+ * visited modules skipped), the same CSS order Vite/webpack write. An import without an extension
+ * is looked up as `.tsx`.
  */
 export function cssModuleOrder(files: readonly ExportFile[], entry: string): string[] {
   const byPath = new Map(files.map((f) => [f.path, f.contents]));
@@ -72,7 +72,7 @@ export function cssModuleOrder(files: readonly ExportFile[], entry: string): str
       return;
     }
     const src = byPath.get(path);
-    if (src === undefined) throw new Error(`cssModuleOrder: berkas ${path} tidak ada`);
+    if (src === undefined) throw new Error(`cssModuleOrder: file ${path} does not exist`);
     for (const m of src.matchAll(IMPORT_LINE)) {
       const target = joinPath(path, m[1]!);
       visit(target.endsWith('.css') ? target : `${target}.tsx`);
@@ -84,7 +84,7 @@ export function cssModuleOrder(files: readonly ExportFile[], entry: string): str
 
 export type PageFace = { family: string; weight: number; style: 'normal' | 'italic'; url: string; unicodeRange?: string | undefined };
 
-/** `@font-face` setara dengan FontFace yang didaftarkan render (`fonts.ts`: woff2, weight, style, unicode-range). */
+/** `@font-face` equivalent to the FontFace the render registers (`fonts.ts`: woff2, weight, style, unicode-range). */
 export function fontFaceCss(faces: readonly PageFace[]): string {
   return faces
     .map(
@@ -96,8 +96,8 @@ export function fontFaceCss(faces: readonly PageFace[]): string {
 }
 
 /**
- * Halaman ekspor: gaya dasar sama dengan halaman harness render (`html,body{margin:0;padding:0;background:transparent}`),
- * lalu font dan CSS aplikasi, lalu markup komponen di `#root`. `wrapper` (opsional) membungkus markup.
+ * Export page: same base styles as the render harness page (`html,body{margin:0;padding:0;background:transparent}`),
+ * then fonts and app CSS, then the component markup in `#root`. `wrapper` (optional) wraps the markup.
  */
 export function exportPageHtml(opts: { css: string; fonts: string; body: string; wrapperStyle?: string | undefined }): string {
   const body = opts.wrapperStyle === undefined ? opts.body : `<div id="wrap" style="${opts.wrapperStyle}">${opts.body}</div>`;
@@ -111,14 +111,14 @@ export function exportPageHtml(opts: { css: string; fonts: string; body: string;
 type Json = unknown;
 
 /**
- * Salinan dokumen tanpa lapisan fill `mesh` (codegen melewatinya dengan warning `mesh-fill`): acuan render untuk
- * board ber-mesh dibandingkan dengan apa yang memang diekspor. Menelusuri semua kunci `fills` (node, override).
+ * A document copy without `mesh` fill layers (codegen skips them with a `mesh-fill` warning): the reference render for
+ * boards with mesh is compared with what is really exported. Walks every `fills` key (node, override).
  */
 export function withoutMeshFills<T>(doc: T): T {
   return withoutFillTypes(doc, ['mesh']);
 }
 
-/** Salinan dokumen tanpa fill bertipe `types` (acuan target yang melewati fill itu dengan warning). */
+/** A document copy without fills of type `types` (reference for targets that skip that fill with a warning). */
 export function withoutFillTypes<T>(doc: T, types: readonly string[]): T {
   const walk = (v: Json): Json => {
     if (Array.isArray(v)) return v.map(walk);
@@ -132,15 +132,15 @@ export function withoutFillTypes<T>(doc: T, types: readonly string[]): T {
   return walk(doc) as T;
 }
 
-/** Id instance sintetis acuan ekspor master (tidak dipakai fixture). */
+/** Synthetic instance id for the master export reference (not used by fixtures). */
 export const DEFAULT_INSTANCE_ID = 'CgParDf1';
 
 /**
- * Acuan ekspor master: komponen hasil ekspor = master dengan props default, sedangkan master di canvas tampil
- * sebagai node tersimpan (bind `visible` dan nilai default lain tidak diterapkan pada master itu sendiri). Salinan
- * dokumen ini menyisipkan instance default master sebagai anak pertama parent master (posisi awal parent tetap
- * bilangan bulat; di sebelah node hug, lebar pecahan menggeser antialias), sehingga konteks
- * tata letaknya sama. Master tidak ditemukan → Error.
+ * Master export reference: the exported component = the master with default props, while a master on canvas is shown
+ * as a stored node (bind `visible` and other default values are not applied to the master itself). This document
+ * copy inserts a default instance of the master as the first child of the master parent (the parent start position stays
+ * an integer; next to a hug node, a fractional width would shift antialiasing), so the layout
+ * context is the same. Master not found → Error.
  */
 export function withDefaultInstance<T>(doc: T, masterId: string): T {
   const next = structuredClone(doc) as { pages: { children: unknown[] }[] };
@@ -153,11 +153,11 @@ export function withDefaultInstance<T>(doc: T, masterId: string): T {
     }
     return list.some((n) => Array.isArray((n as { children?: unknown }).children) && visit((n as { children: unknown[] }).children));
   };
-  if (!next.pages.some((p) => visit(p.children))) throw new Error(`withDefaultInstance: master ${masterId} tidak ada`);
+  if (!next.pages.some((p) => visit(p.children))) throw new Error(`withDefaultInstance: master ${masterId} does not exist`);
   return next as T;
 }
 
-/** Salinan dokumen dengan nilai token diganti (`value` dan, bila ada, `modes`). Token tak dikenal → Error. */
+/** A document copy with token values replaced (`value` and, when present, `modes`). Unknown token → Error. */
 export function withTokenValues<T extends { tokens?: Record<string, { value: unknown; modes?: Record<string, unknown> }> }>(
   doc: T,
   values: Record<string, { value: unknown; modes?: Record<string, unknown> }>,
@@ -165,7 +165,7 @@ export function withTokenValues<T extends { tokens?: Record<string, { value: unk
   const next = structuredClone(doc);
   for (const [name, v] of Object.entries(values)) {
     const t = next.tokens?.[name];
-    if (!t) throw new Error(`withTokenValues: token ${name} tidak ada`);
+    if (!t) throw new Error(`withTokenValues: token ${name} does not exist`);
     t.value = v.value;
     if (v.modes) t.modes = { ...t.modes, ...v.modes };
   }
@@ -173,10 +173,10 @@ export function withTokenValues<T extends { tokens?: Record<string, { value: unk
 }
 
 /**
- * Regresi sengaja pada keluaran (untuk membuktikan tes paritas sensitif): padding shorthand dibuang, yaitu baris
- * `padding: …;` di modul CSS dan kelas `p-[…]` di TSX Tailwind (diganti `p-[0px]`). Codegen selalu menulis padding
- * sebagai shorthand (`frameDecls`); longhand tidak disentuh. Mengembalikan berkas baru dan jumlah yang dibuang
- * (pemanggil memastikan > 0, jadi perubahan format padding membuat tes gagal, bukan lulus diam-diam).
+ * Deliberate output regression (to prove the parity test is sensitive): padding shorthands are dropped, i.e. the
+ * `padding: …;` lines in CSS modules and `p-[…]` classes in Tailwind TSX (replaced by `p-[0px]`). Codegen always writes padding
+ * as a shorthand (`frameDecls`); longhands are not touched. Returns the new files and the number dropped
+ * (the caller ensures > 0, so a padding format change makes the test fail instead of passing silently).
  */
 export function dropPadding(files: readonly ExportFile[]): { files: ExportFile[]; removed: number } {
   let removed = 0;

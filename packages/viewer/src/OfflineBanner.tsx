@@ -1,6 +1,6 @@
-// Banner saat lakard tidak bisa dihubungi (desain "Viewer — Desktop — Offline"): merah, perintah restart, Retry.
-// Workspace cloud (spec-viewer-cloud-parity): tanpa perintah systemctl — workspace dikelola Lakar Cloud; status cloud
-// diambil dari `/status` terakhir yang berhasil (`knownCloudStatus`), karena `/status` gagal saat offline.
+// Banner when lakard cannot be reached ("Viewer — Desktop — Offline" design): red, restart command, Retry.
+// Cloud workspace (spec-viewer-cloud-parity): without the systemctl command — Lakar Cloud manages the workspace; cloud status
+// is taken from the last successful `/status` (`knownCloudStatus`), because `/status` fails offline.
 import { useState } from 'react';
 import { connection } from './api';
 import { knownCloudStatus, useCloudWorkspace } from './cloudWorkspace';
@@ -18,7 +18,7 @@ export function OfflineBanner() {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      // clipboard tidak tersedia (konteks tidak aman): abaikan
+      // clipboard unavailable (insecure context): ignore
     }
   };
   if (cloud) {

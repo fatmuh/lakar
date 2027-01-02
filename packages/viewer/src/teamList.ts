@@ -1,5 +1,5 @@
-// Daftar tim akun ini (spec-teams), dibagi sidebar, menu file, dan halaman tim. Dimuat saat pertama dipakai, lalu
-// dimuat ulang oleh pemanggil (`refreshTeams`) dan setiap kali status sign-in berubah (stream `/viewer/events`).
+// This account's team list (spec-teams), shared by the sidebar, file menu, and team pages. Loaded on first use, then
+// reloaded by callers (`refreshTeams`) and whenever the sign-in status changes (`/viewer/events` stream).
 import { useEffect, useSyncExternalStore } from 'react';
 import { activityHub } from './activity';
 import { api, ApiError, OfflineError, type TeamList, type TeamRole } from './api';
@@ -9,7 +9,7 @@ let state: TeamList | undefined;
 let seq = 0;
 const listeners = new Set<() => void>();
 
-/** Muat ulang daftar tim. Gagal sementara (sync server tak terjangkau) → daftar terakhir dipertahankan. */
+/** Reload the team list. Transient failure (sync server unreachable) → the last list is kept. */
 export function refreshTeams(): Promise<void> {
   const mine = ++seq;
   return api.listTeams().then(
@@ -22,10 +22,10 @@ export function refreshTeams(): Promise<void> {
   );
 }
 
-/** Sync server punya fitur tim (daftar dimuat ulang dulu); tidak terjawab → dianggap ada. */
+/** The sync server has the team feature (list reloaded first); no answer → assumed to have it. */
 export const teamsAvailable = (): Promise<boolean> => refreshTeams().then(() => state?.available !== false);
 
-/** Khusus tes: lupakan daftar. */
+/** Tests only: forget the list. */
 export function resetTeams(): void {
   seq++;
   state = undefined;
@@ -36,7 +36,7 @@ function subscribe(l: () => void): () => void {
   return () => listeners.delete(l);
 }
 
-/** Daftar tim; undefined selama belum pernah terjawab. */
+/** Team list; undefined while never answered. */
 export function useTeams(): TeamList | undefined {
   const value = useSyncExternalStore(subscribe, () => state);
   useEffect(() => {
@@ -50,15 +50,15 @@ export function useTeams(): TeamList | undefined {
   return value;
 }
 
-/** Peran yang boleh menambah dan mengubah file tim. */
+/** Roles that may add and change team files. */
 export const canEditTeam = (role: TeamRole): boolean => role !== 'viewer';
 
 export const ROLE_TEXT: Record<TeamRole, string> = { owner: 'Owner', editor: 'Can edit', viewer: 'Can view' };
 
-/** Aksi tim untuk memilih teks error. */
+/** Team action for picking the error text. */
 export type TeamOp = 'create' | 'join' | 'addFile' | 'openFile' | 'file' | 'manage' | 'member' | 'load';
 
-/** Pesan error tim dalam bahasa Inggris (pesan server/lakard berbahasa Indonesia tidak boleh tampil di UI). */
+/** Team error messages in English (raw server/lakard messages must not show in the UI). */
 export function teamErrorText(e: unknown, op: TeamOp): string {
   if (e instanceof OfflineError || !(e instanceof ApiError)) return errorText(e);
   switch (e.code) {
@@ -79,13 +79,13 @@ export function teamErrorText(e: unknown, op: TeamOp): string {
       return op === 'manage' || op === 'member' ? 'Only the team owner can do this.' : 'You don’t have permission to do this in this team.';
     case 'CONFLICT':
       if (op === 'join') return 'This invite is for a different Lakar server than the one you’re signed in to.';
-      // Retryable = file terus disunting selama dipindah; sisanya file yang memang bukan milik lokal.
+      // Retryable = the file kept being edited while moving; the rest are files that are not local.
       if (op === 'addFile') return e.extra.retryable === true ? 'This file kept changing while it was being moved. Wait for the edits to finish, then try again.' : 'Only your own files can be moved to a team.';
       return 'This changed in another window. Reload and try again.';
     case 'VERSION_MISMATCH':
       return 'This file was made with a newer version of Lakar. Update Lakar to open it.';
     case 'SCHEMA_INVALID':
-      // Nama file selalu sah saat dipindah, jadi penolakan di sini berarti versi dokumen dan cloud berbeda.
+      // The name is always valid when moving, so a rejection here means the document and cloud versions differ.
       if (op === 'addFile') return 'Lakar Cloud runs a different version than this app, so it can’t take this file yet. Update Lakar, or try again later.';
       if (op === 'file') return 'That name isn’t valid. Use 1 to 200 characters.';
       return op === 'create' || op === 'manage' ? 'That name isn’t valid. Use 1 to 80 characters.' : 'Lakar rejected this request. Reload and try again.';

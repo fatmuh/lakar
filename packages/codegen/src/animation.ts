@@ -1,7 +1,10 @@
-// Ekspor animasi v17 ke CSS produksi strict zero-JS. Trigger inView tidak punya padanan CSS murni,
-// jadi jatuh ke load dengan komentar; trigger prototype (khusus editor/Present) dilewati dengan warning.
+// Export of v17 animations to strict zero-JS production CSS. The inView trigger has no pure CSS equivalent,
+// so it falls back to load with a comment; prototype triggers (editor/Present only) are skipped with a warning.
+// Exports with v26 motion differ: CSS still does what it can (hover transitions, scroll timelines), and a small script
+// file follows the cursor, smooths scrolling, and starts `inView` animations.
 import { ANIMATION_PRESETS, type AnyNode, type KeyframesDef, type LayerAnimation, type LakarDocument } from '@lakar/schema';
-import { compileAnimationCss } from '@lakar/render';
+import { compileAnimationCss, motionSpecs, type MotionSpec } from '@lakar/render';
+import { isRich } from './motion.js';
 import type { CodegenWarning } from './tree.js';
 
 function rewrite(n: AnyNode, warnings: CodegenWarning[], inView: { value: boolean }): AnyNode {
@@ -23,7 +26,7 @@ function rewrite(n: AnyNode, warnings: CodegenWarning[], inView: { value: boolea
   return out as AnyNode;
 }
 
-/** CSS animasi untuk subtree ekspor; kosong bila tidak ada yang bisa diekspor. */
+/** Animation CSS for the export subtree; empty when nothing can be exported. */
 export function exportAnimationCss(doc: LakarDocument, node: AnyNode): { css: string; warnings: CodegenWarning[] } {
   const warnings: CodegenWarning[] = [];
   const inView = { value: false };
@@ -38,12 +41,58 @@ export function exportAnimationCss(doc: LakarDocument, node: AnyNode): { css: st
   return { css: `${comment}${compiled.css}\n`, warnings };
 }
 
-/** Perspective animasi pertama pada node (compiler menggabungkannya ke transform statis). */
+/** Name of the script file, without its extension. */
+export const MOTION_FILE = 'lakar-motion';
+
+export type MotionExport = { css: string; warnings: CodegenWarning[]; specs: MotionSpec[] };
+
+/**
+ * Stylesheet and script input for an export with v26 motion, or undefined when it has none. `node` is the exported
+ * layer and `components` the looks of each React component next to it; `ids` are the layer ids that were really
+ * written, so a layer that became part of a component is described once, by that component.
+ */
+export function exportMotion(doc: LakarDocument, node: AnyNode, components: readonly AnyNode[], ids: ReadonlySet<string>): MotionExport | undefined {
+  if (!isRich(doc, node)) return undefined;
+  const keyframes = doc.keyframes as Readonly<Record<string, KeyframesDef>> | undefined;
+  const warnings: CodegenWarning[] = [];
+  const css: string[] = [];
+  const specs: MotionSpec[] = [];
+  const rules = new Set<string>();
+  const done = new Set<string>();
+  for (const root of [node, ...components]) {
+    const kept = written(root, ids, done, warnings);
+    const compiled = compileAnimationCss(kept, { keyframes, presets: ANIMATION_PRESETS, mode: 'present', strokeAfter: true, scrollTimelines: true });
+    for (const w of compiled.warnings) warnings.push({ code: 'prop-unsupported', nodeId: w.nodeId, message: w.message });
+    // Shared keyframes and the reduced-motion block repeat per root; one of each is enough.
+    for (const line of compiled.css.split('\n')) {
+      if (!line || rules.has(line)) continue;
+      rules.add(line);
+      css.push(line);
+    }
+    specs.push(...motionSpecs(kept, keyframes, ANIMATION_PRESETS, { inView: true, native: true }));
+  }
+  return { css: css.length ? `${css.join('\n')}\n` : '', warnings, specs };
+}
+
+/** The tree with only the animations that reach the exported code and were not described yet (`done`). */
+function written(n: AnyNode, ids: ReadonlySet<string>, done: Set<string>, warnings: CodegenWarning[]): AnyNode {
+  const out: Record<string, unknown> = { ...(n as Record<string, unknown>) };
+  const all = ids.has(n.id) && !done.has(n.id) ? (n.animations ?? []) : [];
+  if (all.length) done.add(n.id);
+  const animations = all.filter((a) => a.trigger !== 'prototype');
+  if (animations.length < all.length) warnings.push({ code: 'prop-unsupported', nodeId: n.id, message: `Prototype-triggered animation on ${n.name} is skipped in production export.` });
+  if (animations.length) out.animations = animations;
+  else delete out.animations;
+  if ('children' in n) out.children = n.children.map((c) => written(c as AnyNode, ids, done, warnings));
+  return out as AnyNode;
+}
+
+/** Perspective of the first animation on the node (the compiler merges it into the static transform). */
 export function animationPerspective(_doc: LakarDocument | undefined, n: AnyNode): number | undefined {
   return (n.animations ?? []).map((a) => a.perspective).find((v): v is number => typeof v === 'number');
 }
 
-/** Peringatan Flutter: animasi belum direpresentasikan dan sengaja dihilangkan, bukan menggagalkan ekspor. */
+/** Flutter warning: animations are not represented yet and are left out on purpose rather than failing the export. */
 export function flutterAnimationWarnings(_doc: LakarDocument, node: AnyNode): CodegenWarning[] {
   const out: CodegenWarning[] = [];
   const walk = (n: AnyNode) => {

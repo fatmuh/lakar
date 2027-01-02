@@ -1,4 +1,4 @@
-// Skema dokumen Lakar v7 (AD-2, AD-11, AD-12, AD-13, AD-14, AD-15, AD-16). Satu sumber kebenaran; tanpa IO.
+// Lakar document schema v7 (AD-2, AD-11, AD-12, AD-13, AD-14, AD-15, AD-16). One source of truth; no IO.
 import { z } from 'zod';
 import { LakarDocument, NodeInput } from './nodes.js';
 
@@ -30,7 +30,7 @@ export * from './selection.js';
 export * from './tokens.js';
 export * from './version.js';
 
-/** JSON Schema (draft 2020-12) yang dihasilkan dari zod — bukan ditulis tangan (AD-2). */
+/** JSON Schema (draft 2020-12) generated from zod, not written by hand (AD-2). */
 export function jsonSchemas(): { document: Record<string, unknown>; node: Record<string, unknown> } {
   return {
     document: z.toJSONSchema(LakarDocument) as Record<string, unknown>,

@@ -1,5 +1,5 @@
-// Model baca prototype (v18): graf flow antar-board dan pencocokan name-path untuk smart-animate.
-// Murni: tanpa IO; input tidak dimutasi. Analisis sengaja melaporkan SCC, bukan enumerasi semua siklus.
+// Prototype read model (v18): flow graph between boards and name-path matching for smart-animate.
+// Pure: no IO; input not mutated. The analysis reports SCCs on purpose, not an enumeration of all cycles.
 import { resolveDocument } from './resolve.js';
 import type { Interaction, LakarDocument } from './nodes.js';
 import type { ResolvedDocument } from './tokens.js';
@@ -15,7 +15,7 @@ type NodeEntry = {
 
 const childrenOf = (n: NodeEntry): NodeEntry[] => [...(n.children ?? []), ...Object.values(n.slots ?? {}).flat()] as NodeEntry[];
 
-/** Indeks id → node untuk dokumen tersimpan/ter-resolve, termasuk isi slot instance. */
+/** Index id → node for a stored/resolved document, including instance slot content. */
 export function prototypeNodeIndex(root: { pages: readonly { children: readonly unknown[] }[] }): Map<string, NodeEntry> {
   const m = new Map<string, NodeEntry>();
   const walk = (n: NodeEntry) => {
@@ -26,7 +26,7 @@ export function prototypeNodeIndex(root: { pages: readonly { children: readonly 
   return m;
 }
 
-/** Interaksi pada alamat node, termasuk interaksi yang disimpan pada root instance terluar. Dedupe per id. */
+/** Interactions at a node address, including interactions stored on the outermost instance root. Deduped per id. */
 export function prototypeInteractionsAt(resolved: ReadonlyMap<string, NodeEntry>, stored: ReadonlyMap<string, NodeEntry>, id: string): Interaction[] {
   const out = [...(resolved.get(id)?.interactions ?? [])];
   const s = stored.get(id.split('/')[0]!);
@@ -61,7 +61,7 @@ export type PrototypeFlowAnalysis = {
 
 const unique = (list: Iterable<string>): string[] => [...new Set(list)];
 
-/** SCC Tarjan kecil/deterministik; self-loop dilaporkan sebagai cycle satu anggota. */
+/** Small deterministic Tarjan SCC; a self-loop is reported as a one-member cycle. */
 function stronglyConnectedCycles(nodes: readonly string[], edges: readonly PrototypeEdge[]): string[][] {
   const adj = new Map(nodes.map((n) => [n, [] as string[]]));
   for (const e of edges) if (adj.has(e.fromBoardId) && adj.has(e.toBoardId)) adj.get(e.fromBoardId)!.push(e.toBoardId);
@@ -100,7 +100,7 @@ function stronglyConnectedCycles(nodes: readonly string[], edges: readonly Proto
   return out;
 }
 
-/** Analisis graf prototype pada dokumen tersimpan. Edge target hilang dilaporkan sebagai dangling, bukan fatal. */
+/** Analyzes the prototype graph of a stored document. Edges to missing targets are reported as dangling, not fatal. */
 export function analyzePrototypeFlows(doc: LakarDocument): PrototypeFlowAnalysis {
   const resolved = resolveDocument(doc);
   const rIndex = prototypeNodeIndex(resolved);
@@ -198,8 +198,8 @@ export type PrototypeLayerMatching = { matches: PrototypeLayerMatch[]; unmatched
 const pathKey = (path: readonly string[]) => JSON.stringify(path);
 
 /**
- * Indeks layer satu board untuk smart-animate. Root board memakai token `<root>`; keturunan memakai nama layer,
- * dengan suffix `#2`, `#3`, … untuk nama duplikat di antara sibling. Path adalah array sehingga `/` pada nama aman.
+ * Layer index of one board for smart-animate. The board root uses the token `<root>`; descendants use layer names,
+ * with suffix `#2`, `#3`, … for duplicate names among siblings. The path is an array so `/` in names is safe.
  */
 export function prototypeLayerIndex(board: NodeEntry): PrototypeLayerIndex {
   const entries: PrototypeLayerEntry[] = [{ id: board.id, name: board.name ?? board.id, path: ['<root>'], node: board }];
@@ -219,7 +219,7 @@ export function prototypeLayerIndex(board: NodeEntry): PrototypeLayerIndex {
   return { byPath: new Map(entries.map((e) => [pathKey(e.path), e])), entries };
 }
 
-/** Cocokkan layer dua board satu-ke-satu berdasarkan name-path. Path yang tidak sama persis tidak pernah di-morph. */
+/** Matches layers of two boards one to one by name path. Paths that are not exactly equal are never morphed. */
 export function matchPrototypeLayers(fromBoard: NodeEntry, toBoard: NodeEntry): PrototypeLayerMatching {
   const a = prototypeLayerIndex(fromBoard);
   const b = prototypeLayerIndex(toBoard);
@@ -234,7 +234,7 @@ export function matchPrototypeLayers(fromBoard: NodeEntry, toBoard: NodeEntry): 
   return { matches, unmatchedFrom, unmatchedTo: b.entries.filter((e) => !matchedTo.has(e)) };
 }
 
-/** Board ter-resolve ber-id; helper kecil untuk player agar tidak mengulang flatMap. */
+/** Resolved board with its id; small helper for the player so it does not repeat the flatMap. */
 export function resolvedBoard(doc: ResolvedDocument, boardId: string): NodeEntry | undefined {
   for (const p of doc.pages) for (const b of p.children) if ((b as NodeEntry).id === boardId && b.type === 'board') return b as NodeEntry;
   return undefined;

@@ -1337,7 +1337,7 @@ class _RenderLakarGrid extends RenderBox
     }
     final gaps = gap * math.max(0, n - 1);
     final sum = () => base.fold<double>(0, (a, b) => a + b) + gaps;
-    // Maximize: tumbuhkan track non-fr menuju batasnya memakai ruang bebas (tanpa batas → sampai max-content).
+    // Maximize: grow non-fr tracks towards their limit with the free space (no limit → up to max-content).
     var freeSpace = available == null ? double.infinity : available - sum();
     while (freeSpace > 1e-6) {
       final grow = [for (var i = 0; i < n; i++) if (flex[i] == 0 && limit[i] - base[i] > 1e-6) i];
@@ -1352,7 +1352,7 @@ class _RenderLakarGrid extends RenderBox
       freeSpace -= used;
       if (freeSpace.isInfinite) break;
     }
-    // fr: bagi sisa ruang sesuai faktor; track yang base-nya lebih besar dari bagiannya tetap pada base.
+    // fr: split the remaining space by factor; a track whose base is larger than its share stays at the base.
     final totalFr = flex.fold<double>(0, (a, b) => a + b);
     if (totalFr > 0 && available != null) {
       final fixed = [for (var i = 0; i < n; i++) if (flex[i] == 0) i];
@@ -1379,7 +1379,7 @@ class _RenderLakarGrid extends RenderBox
         }
       }
     } else if (stretchAuto && available != null) {
-      // justify/align-content normal: track ber-max auto meregang membagi sisa ruang.
+      // normal justify/align-content: auto-max tracks stretch to share the remaining space.
       final autos = [for (var i = 0; i < n; i++) if (tracks[i]._hi.kind == _TrackKind.auto) i];
       final rest = available - sum();
       if (autos.isNotEmpty && rest > 0) {

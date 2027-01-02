@@ -12,6 +12,16 @@ It runs as the `lakard` systemd user service (`tools/lakard/install-service.sh`)
 - `startDaemon`, `buildServer`, `loadConfig` (`~/.config/lakar/config.toml` + `LAKAR_*` env).
 - `RenderPool`, `ChromiumRenderer`, `FontRegistry`, `DocStore`, `inspectFit`, `locateNode`.
 
+## Import from URL: site scripts
+
+`import_scripts` in `config.toml`, or `LAKAR_IMPORT_SCRIPTS`: `auto` (default), `on` or `off`. Site scripts run in a
+Chromium of their own that has no network; every file goes through `fetchPublic`. `auto` runs them only when Chromium's
+process sandbox works on this machine; otherwise the page is read without its scripts. `on` runs them even without that
+sandbox.
+
+`node scripts/import-fidelity.mjs <url…>` (after `pnpm build`) imports pages and measures how many pixels differ from the
+original. It writes the original, the import and the difference as pictures, to `import-fidelity/` unless `--out` is given.
+
 ## Cloud mode (AD-C3)
 
 Every env variable below is optional and read only from the environment (not `config.toml`). Without them the behaviour is

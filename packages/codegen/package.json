@@ -20,6 +20,10 @@
       "types": "./dist/capture.d.ts",
       "default": "./dist/capture.js"
     },
+    "./capture-motion/*": {
+      "types": "./dist/capture-motion/*.d.ts",
+      "default": "./dist/capture-motion/*.js"
+    },
     "./prototype": {
       "types": "./dist/prototype/index.d.ts",
       "default": "./dist/prototype/index.js"

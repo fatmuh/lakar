@@ -1,6 +1,7 @@
 # @lakar/skills
 
-Reads Lakar's skills: Markdown files `skills/<name>.md` for the `read_skill` tool. The skill text is written separately; `api.md` is generated from `@lakar/exec`.
+Reads Lakar's skills: Markdown files `skills/<name>.md` for the `read_skill` tool. The skill text is written separately, in
+English; `api.md` is generated from `@lakar/exec`.
 
 - **Core:** `core` (fast workflow, prelude, principles, summary + `process:` block, archetypes, tokens in brief, structure).
 - **Process:** `design-process` (cheap orientation, brief before changes, small steps, exact values, six-lens review, fix in
@@ -12,12 +13,16 @@ Reads Lakar's skills: Markdown files `skills/<name>.md` for the `read_skill` too
 - **Selection flow:** `selection` (work from the nodes the user selected in the viewer: responsive variants, consistency
   check); read only when the request refers to a selection, outside the per-screen load.
 - **Optional** (`OPTIONAL_SKILLS`, outside the per-screen load): `break-ui` (fill a board copy with worst-case data, report what
-  breaks), `variants` (N variations in different directions), `export-code` (design → code/tokens); rules only, without tested examples.
+  breaks), `variants` (N variations in different directions), `export-code` (design → code/tokens), all rules only, and
+  `motion` (animation, hover, scroll and pointer effects, copying motion from a site; with tested recipes).
 
 Loading rules (MCP instructions + `read_skill` description): `design-process` once per session + core + 8 domains + 1 screen
 type, read in parallel in one turn; the total per screen type (without `design-process`) ≤ 9,600 tokens (iteration 6; 11,500
 before; over the limit → tighten the text, don't raise it). Each rule is taught in exactly one skill; numbers that `check`
 reports with their fix are not repeated in the skills.
+
+Layer names in the skills are English (`Section /`, `Extra /`, `KPI / Value`). Boards made with the older Indonesian names
+(`Seksi /`, `Ekstra /`, `KPI / Nilai`) are still recognized by `check`.
 
 - **Related decisions:** AD-11 (`read_skill`), AD-12 (api.md from code).
 - **Dependency direction:** depends on no other `@lakar/*` package.
@@ -49,7 +54,7 @@ in the text agents read.
   - [zeke/swiss-design](https://github.com/zeke/swiss-design): MIT License.
 - `accessibility.md`: [WCAG 2.2](https://www.w3.org/TR/WCAG22/) (W3C) thresholds (text contrast 1.4.3 as a reference, `check`
   reports the numbers; non-text contrast 1.4.11, target size 2.5.5 for 44 px, use of color 1.4.1), restated in our own words
-  together with DESIGN.md §Ambang kontras.
+  together with the contrast thresholds in DESIGN.md.
 - `writing.md`: slop copy signs and punctuation from the ui-skills principles above; banned phrases = DESIGN.md.
 - `break-ui.md`, `variants.md`, the cohesion lines of `ui.md`, the table format and the "Whole" question of `review.md`: adapted
   from [emilkowalski/skills](https://github.com/emilkowalski/skills) (MIT License, © 2026 Emil Kowalski), commit `64eb3de`; license

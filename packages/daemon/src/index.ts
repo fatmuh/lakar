@@ -39,7 +39,7 @@ export {
   type BrowserCandidate,
 } from './chromium.js';
 export { FontRegistry, FONT_PACKAGES, type FontFamilyEntry } from './fonts.js';
-export { rasterType, readAsset, writeAsset, readAssetMeta, imageSize, type AssetMeta } from './assets.js';
+export { assetType, fontType, rasterType, readAsset, writeFontAsset, writeAsset, readAssetMeta, imageSize, type AssetMeta } from './assets.js';
 export { PhotoService, type PhotoServiceOptions, type PhotoStatus, type SearchResponse } from './photos/service.js';
 export { SafeNet, NetError, isBlockedIp, DEFAULT_ALLOWLIST, type HostAllowlist, type SafeNetOptions } from './photos/net.js';
 export { DocStore } from './store.js';

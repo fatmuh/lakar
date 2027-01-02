@@ -19,7 +19,7 @@ import {
 
 const board = {
   type: 'board',
-  name: 'Beranda',
+  name: 'Home',
   x: 0,
   y: 0,
   width: 1440,
@@ -62,8 +62,8 @@ const valid: Record<string, Record<string, unknown>> = {
   },
   text: {
     type: 'text',
-    name: 'Judul',
-    content: 'Halo',
+    name: 'Title',
+    content: 'Hello',
     family: 'Inter',
     weight: 600,
     style: 'italic',
@@ -78,7 +78,7 @@ const valid: Record<string, Record<string, unknown>> = {
     opacity: 1,
     shadows: [{ x: 0, y: 1, blur: 2, color: '#00000033' }],
   },
-  rect: { type: 'rect', name: 'Garis', width: 'fill', height: 1, fills: [{ type: 'solid', color: '#E5E5E5' }], radius: { $token: 'rounded.md' } },
+  rect: { type: 'rect', name: 'Line', width: 'fill', height: 1, fills: [{ type: 'solid', color: '#E5E5E5' }], radius: { $token: 'rounded.md' } },
   ellipse: { type: 'ellipse', name: 'Cincin', width: 48, height: 48, startDeg: 0, sweepDeg: -270, inner: 0.8, stroke: { color: '#111111', width: 2, align: 'center' } },
   path: { type: 'path', name: 'Gelombang', d: 'M0 0 L24 24', viewBox: [0, 0, 24, 24], width: 24, height: 24, fills: [{ type: 'solid', color: '#111111' }] },
   icon: { type: 'icon', name: 'Icon / lucide / arrow-right', icon: 'arrow-right', lib: 'lucide', version: '1.74.0', size: 20, color: '#111111', strokeWidth: 1.5, filled: false, position: 'absolute', x: 4, y: 4 },
@@ -90,12 +90,12 @@ const issueOf = (input: unknown) => {
   return zodToLakarError(r.error!, 'add');
 };
 
-describe('katalog v1', () => {
-  it('NODE_TYPES tertutup: 8 tipe (v5 menambah instance)', () => {
+describe('catalog v1', () => {
+  it('NODE_TYPES is closed: 8 types (v5 adds instance)', () => {
     expect([...NODE_TYPES]).toEqual(['board', 'frame', 'text', 'rect', 'ellipse', 'path', 'icon', 'instance']);
   });
 
-  it.each(Object.entries(valid))('contoh valid: %s', (_t, input) => {
+  it.each(Object.entries(valid))('valid example: %s', (_t, input) => {
     const r = NodeInput.safeParse(input);
     expect(r.success, JSON.stringify(r.error?.issues)).toBe(true);
   });
@@ -107,55 +107,55 @@ describe('katalog v1', () => {
     ['icon', { type: 'icon', name: 'I', icon: 'x', lib: 'lucide', size: 16, x: 1 }],
     ['text', { type: 'text', name: 'T', content: 'a', size: 12, x: 1 }],
     ['frame', { type: 'frame', name: 'F', y: 1 }],
-  ])('x/y pada %s flow → SCHEMA_INVALID + XY_HINT', (_t, input) => {
+  ])('x/y on a flow %s →  SCHEMA_INVALID + XY_HINT', (_t, input) => {
     const e = issueOf(input);
     expect(e).toBeInstanceOf(LakarError);
     expect(e.code).toBe('SCHEMA_INVALID');
     expect(e.hint).toBe(XY_HINT);
   });
 
-  it('slug simple-icons ber-underscore lolos; huruf besar/awalan _ ditolak', () => {
+  it('simple-icons slugs with underscores pass; uppercase/leading _ refused', () => {
     const icon = (name: string) => ({ type: 'icon', name: 'I', icon: name, lib: 'simple-icons', size: 16 });
     expect(NodeInput.safeParse(icon('hive_blockchain')).success).toBe(true);
     expect(NodeInput.safeParse(icon('_x')).success).toBe(false);
     expect(NodeInput.safeParse(icon('Github')).success).toBe(false);
   });
 
-  it('x/y pada node absolute lolos (semua tipe anak)', () => {
+  it('x/y on an absolute node passes (all child types)', () => {
     expect(NodeInput.safeParse({ type: 'ellipse', name: 'E', position: 'absolute', x: 4, y: 4 }).success).toBe(true);
     expect(NodeInput.safeParse({ type: 'rect', name: 'R', position: 'absolute', x: 4 }).success).toBe(true);
   });
 
-  it('XY_HINT diprioritaskan di atas hint warna', () => {
+  it('XY_HINT takes priority over the colour hint', () => {
     expect(issueOf({ type: 'rect', name: 'R', x: 4, fills: [{ type: 'solid', color: 'red' }] }).hint).toBe(XY_HINT);
   });
 
   it.each([
-    ['text color nama', { type: 'text', name: 'T', content: 'a', size: 12, color: 'red' }],
+    ['text color by name', { type: 'text', name: 'T', content: 'a', size: 12, color: 'red' }],
     ['fill rgba', { type: 'rect', name: 'R', fills: [{ type: 'solid', color: 'rgba(0,0,0,1)' }] }],
-    ['stroke hex pendek', { type: 'rect', name: 'R', stroke: { color: '#FFF', width: 1, align: 'inside' } }],
+    ['short stroke hex', { type: 'rect', name: 'R', stroke: { color: '#FFF', width: 1, align: 'inside' } }],
     ['shadow rgba', { type: 'rect', name: 'R', shadows: [{ x: 0, y: 0, blur: 1, color: 'rgba(0,0,0,.1)' }] }],
     ['stop gradien', { type: 'frame', name: 'F', fills: [{ type: 'linear', angle: 0, stops: [{ offset: 0, color: 'blue' }, { offset: 1, color: '#000000' }] }] }],
-  ])('warna non-hex (%s) → SCHEMA_INVALID + hint warna', (_l, input) => {
+  ])('non-hex colour (%s) → SCHEMA_INVALID + colour hint', (_l, input) => {
     const e = issueOf(input);
     expect(e.code).toBe('SCHEMA_INVALID');
     expect(e.hint).toBe(COLOR_HINT);
   });
 
-  it.each([{ type: 'image', name: 'I' }, { type: 'group', name: 'G' }, { name: 'tanpa type' }])('tipe di luar katalog %j → hint katalog', (input) => {
+  it.each([{ type: 'image', name: 'I' }, { type: 'group', name: 'G' }, { name: 'no type' }])('type outside the catalog %j → catalog hint', (input) => {
     const e = issueOf(input);
     expect(e.code).toBe('SCHEMA_INVALID');
     expect(e.hint).toBe(CATALOG_HINT);
     expect(e.hint).toContain('board | frame | text | rect | ellipse | path | icon');
   });
 
-  it('tipe fill asing → SCHEMA_INVALID tanpa hint katalog node', () => {
+  it('unknown fill type → SCHEMA_INVALID without the node catalog hint', () => {
     const e = issueOf({ type: 'rect', name: 'R', fills: [{ type: 'gradient', stops: [] }] });
     expect(e.code).toBe('SCHEMA_INVALID');
     expect(e.hint).not.toBe(CATALOG_HINT);
   });
 
-  it('kunci x asing di dalam ref token → bukan XY_HINT', () => {
+  it('a stray x key inside a token ref → not XY_HINT', () => {
     const e = issueOf({ type: 'rect', name: 'R', width: { $token: 'a', x: 1 } });
     expect(e.code).toBe('SCHEMA_INVALID');
     expect(e.hint).not.toBe(XY_HINT);
@@ -165,29 +165,29 @@ describe('katalog v1', () => {
     ['ellipse inner 1.5', { type: 'ellipse', name: 'E', inner: 1.5 }],
     ['ellipse inner 1', { type: 'ellipse', name: 'E', inner: 1 }],
     ['ellipse sweepDeg 400', { type: 'ellipse', name: 'E', sweepDeg: 400 }],
-    ['ellipse radius (tidak ada)', { type: 'ellipse', name: 'E', radius: 4 }],
+    ['ellipse radius (does not exist)', { type: 'ellipse', name: 'E', radius: 4 }],
     ['path viewBox w=0', { type: 'path', name: 'P', d: 'M0 0', viewBox: [0, 0, 0, 24] }],
-    ['path d kosong', { type: 'path', name: 'P', d: '', viewBox: [0, 0, 24, 24] }],
-    ['path viewBox 3 angka', { type: 'path', name: 'P', d: 'M0 0', viewBox: [0, 0, 24] }],
-    ['kunci asing', { type: 'rect', name: 'R', foo: 1 }],
-    ['text fills (tidak ada)', { type: 'text', name: 'T', content: 'a', size: 12, fills: [] }],
-    ['text weight 450', { type: 'text', name: 'T', content: 'a', size: 12, weight: 450 }],
+    ['empty path d', { type: 'path', name: 'P', d: '', viewBox: [0, 0, 24, 24] }],
+    ['path viewBox with 3 numbers', { type: 'path', name: 'P', d: 'M0 0', viewBox: [0, 0, 24] }],
+    ['unknown key', { type: 'rect', name: 'R', foo: 1 }],
+    ['text stroke (not textStroke)', { type: 'text', name: 'T', content: 'a', size: 12, stroke: { color: '#000000', width: 1, align: 'inside' } }],
+    ['text weight 1001', { type: 'text', name: 'T', content: 'a', size: 12, weight: 1001 }],
     ['opacity 2', { type: 'rect', name: 'R', opacity: 2 }],
-    ['blend asing', { type: 'rect', name: 'R', blend: 'add' }],
+    ['unknown blend', { type: 'rect', name: 'R', blend: 'add' }],
     ['stroke sides berulang', { type: 'rect', name: 'R', stroke: { color: '#000000', width: 1, align: 'inside', sides: ['top', 'top'] } }],
-    ['stroke sides kosong', { type: 'rect', name: 'R', stroke: { color: '#000000', width: 1, align: 'inside', sides: [] } }],
+    ['empty stroke sides', { type: 'rect', name: 'R', stroke: { color: '#000000', width: 1, align: 'inside', sides: [] } }],
     ['gradien 1 stop', { type: 'rect', name: 'R', fills: [{ type: 'linear', angle: 0, stops: [{ offset: 0, color: '#000000' }] }] }],
-    ['image assetId bukan hash', { type: 'rect', name: 'R', fills: [{ type: 'image', assetId: 'foto.png', fit: 'cover' }] }],
-    ['radial center di luar 0..1', { type: 'rect', name: 'R', fills: [{ type: 'radial', center: [2, 0], stops: [{ offset: 0, color: '#000000' }, { offset: 1, color: '#000000' }] }] }],
-    ['icon lib asing', { type: 'icon', name: 'I', icon: 'x', lib: 'phosphor', size: 16 }],
-    ['icon nama tidak kanonik', { type: 'icon', name: 'I', icon: 'Arrow Right', lib: 'lucide', size: 16 }],
-    ['icon tanpa field icon', { type: 'icon', name: 'Icon / lucide / x', lib: 'lucide', size: 16 }],
-    ['width string asing', { type: 'rect', name: 'R', width: 'auto' }],
-    ['token nama asing', { type: 'rect', name: 'R', width: { $token: 'Spacing.MD' } }],
-    ['token dengan kunci lain', { type: 'rect', name: 'R', width: { $token: 'a', x: 1 } }],
+    ['image assetId is not a hash', { type: 'rect', name: 'R', fills: [{ type: 'image', assetId: 'photo.png', fit: 'cover' }] }],
+    ['radial radius 0', { type: 'rect', name: 'R', fills: [{ type: 'radial', radius: 0, stops: [{ offset: 0, color: '#000000' }, { offset: 1, color: '#000000' }] }] }],
+    ['unknown icon lib', { type: 'icon', name: 'I', icon: 'x', lib: 'phosphor', size: 16 }],
+    ['icon name not canonical', { type: 'icon', name: 'I', icon: 'Arrow Right', lib: 'lucide', size: 16 }],
+    ['icon without the icon field', { type: 'icon', name: 'Icon / lucide / x', lib: 'lucide', size: 16 }],
+    ['unknown width string', { type: 'rect', name: 'R', width: 'auto' }],
+    ['unknown token name', { type: 'rect', name: 'R', width: { $token: 'Spacing.MD' } }],
+    ['token with another key', { type: 'rect', name: 'R', width: { $token: 'a', x: 1 } }],
     ['board clip false', { ...board, clip: false }],
-    ['padding 3 nilai', { type: 'frame', name: 'F', padding: [1, 2, 3] }],
-  ])('ditolak SCHEMA_INVALID: %s', (_l, input) => {
+    ['padding with 3 values', { type: 'frame', name: 'F', padding: [1, 2, 3] }],
+  ])('refused with SCHEMA_INVALID: %s', (_l, input) => {
     expect(issueOf(input).code).toBe('SCHEMA_INVALID');
   });
 });
@@ -233,13 +233,13 @@ const fullDoc = () =>
     },
   );
 
-describe('dokumen dan token', () => {
-  it('dokumen lengkap dengan tokens dan ketujuh tipe lolos', () => {
+describe('document and tokens', () => {
+  it('a full document with tokens and all seven types passes', () => {
     expect(() => fullDoc()).not.toThrow();
   });
 
-  it('dokumen tracer lama (tanpa clip/fills/tokens) tetap lolos', () => {
-    // Isi dokumen tracer v1; versi file dinaikkan oleh migrasi identitas 1→2 (@lakar/core, diuji di migrate.test.ts).
+  it('the old tracer document (without clip/fills/tokens) still passes', () => {
+    // Content of the v1 tracer document; the file version is raised by the 1→2 identity migration (@lakar/core, tested in migrate.test.ts).
     const tracer = {
       schemaVersion: SCHEMA_VERSION,
       id: 'Dddddddd',
@@ -258,7 +258,7 @@ describe('dokumen dan token', () => {
               height: 844,
               screen: 'mobile',
               id: 'Bbbbbbbb',
-              children: [{ type: 'text', name: 'Judul', content: 'Halo dari Lakar', size: 32, id: 'Tttttttt' }],
+              children: [{ type: 'text', name: 'Title', content: 'Hello from Lakar', size: 32, id: 'Tttttttt' }],
             },
           ],
         },
@@ -267,20 +267,20 @@ describe('dokumen dan token', () => {
     expect(LakarDocument.safeParse(tracer).success).toBe(true);
   });
 
-  it('node tersimpan: tipe asing dalam frame ditolak dengan path terdalam', () => {
+  it('stored node: an unknown type inside a frame is refused with the deepest path', () => {
     const r = BoardNode.safeParse({ ...board, id: 'Bbbbbbbb', children: [{ type: 'frame', name: 'F', id: 'Ffffffff', children: [{ type: 'image', name: 'I', id: 'Iiiiiiii' }] }] });
     expect(r.success).toBe(false);
-    const e = zodToLakarError(r.error!, 'dokumen');
+    const e = zodToLakarError(r.error!, 'document');
     expect(e.message).toContain('children.0.children.0.type');
     expect(e.hint).toBe(CATALOG_HINT);
   });
 
-  it('nama token tidak valid di peta tokens ditolak', () => {
-    expect(() => doc([{ id: 'Pppppppp', name: 'P', children: [] }], { 'Bukan Nama': { type: 'spacing', value: 1 } })).toThrow();
+  it('an invalid token name in the tokens map is refused', () => {
+    expect(() => doc([{ id: 'Pppppppp', name: 'P', children: [] }], { 'Not A Name': { type: 'spacing', value: 1 } })).toThrow();
     expect(() => doc([{ id: 'Pppppppp', name: 'P', children: [] }], { 'a.b': { type: 'fontFamily', value: '' } })).toThrow();
   });
 
-  it('referensi token tersimpan apa adanya; resolveTokens mengganti dengan nilai tanpa memutasi input', () => {
+  it('token references are stored as they are; resolveTokens replaces them with values without mutating the input', () => {
     const d = fullDoc();
     const before = structuredClone(d);
     const text = ((d.pages[0]!.children[0] as BoardNode).children[0] as { children: { color?: unknown }[] }).children[0]!;
@@ -301,14 +301,14 @@ describe('dokumen dan token', () => {
     expect(frame.children[1]).toMatchObject({ radius: 8 });
   });
 
-  it('findTokenRefs melaporkan path dan nama', () => {
+  it('findTokenRefs reports path and name', () => {
     expect(findTokenRefs({ a: [{ c: { $token: 'x.y' } }], b: { $token: 'z' } })).toEqual([
       { path: ['a', 0, 'c'], token: 'x.y' },
       { path: ['b'], token: 'z' },
     ]);
   });
 
-  it('token tidak dikenal → TOKEN_UNKNOWN, semua nama dilaporkan + saran', () => {
+  it('unknown token → TOKEN_UNKNOWN, every name reported + suggestions', () => {
     const d = fullDoc();
     const frame = (d.pages[0]!.children[0] as BoardNode).children[0] as { gap?: unknown; minWidth?: unknown };
     frame.gap = { $token: 'spacing.3' };
@@ -326,12 +326,12 @@ describe('dokumen dan token', () => {
     }
   });
 
-  it('token tidak dikenal tanpa tokens sama sekali → TOKEN_UNKNOWN', () => {
+  it('unknown token with no tokens at all → TOKEN_UNKNOWN', () => {
     const d = doc([{ id: 'Pppppppp', name: 'P', children: [{ ...board, id: 'Bbbbbbbb', fills: [{ type: 'solid', color: { $token: 'colors.bg' } }], children: [] }] }]);
     expect(() => resolveTokens(d)).toThrow(expect.objectContaining({ code: 'TOKEN_UNKNOWN' }));
   });
 
-  it('token salah tipe (angka di slot warna) → SCHEMA_INVALID menyebut path dan token', () => {
+  it('token of the wrong type (number in a colour slot) → SCHEMA_INVALID names path and token', () => {
     const d = fullDoc();
     d.tokens!['colors.text-primary'] = { type: 'spacing', value: 16 };
     try {
@@ -345,9 +345,9 @@ describe('dokumen dan token', () => {
     }
   });
 
-  it('token string di slot angka → SCHEMA_INVALID', () => {
+  it('string token in a number slot → SCHEMA_INVALID', () => {
     const d = fullDoc();
-    d.tokens!['type.h1.size'] = { type: 'fontFamily', value: 'besar' };
+    d.tokens!['type.h1.size'] = { type: 'fontFamily', value: 'big' };
     expect(() => resolveTokens(d)).toThrow(expect.objectContaining({ code: 'SCHEMA_INVALID' }));
   });
 });
@@ -356,20 +356,20 @@ describe('jsonSchemas', () => {
   const { document, node } = jsonSchemas();
   const text = JSON.stringify(node);
 
-  it('memuat kedelapan tipe node', () => {
+  it('includes all eight node types', () => {
     for (const t of NODE_TYPES) expect(text).toContain(`"const":"${t}"`);
     const docText = JSON.stringify(document);
     for (const t of NODE_TYPES) expect(docText).toContain(`"const":"${t}"`);
   });
 
-  it('objek strict → additionalProperties:false', () => {
+  it('strict objects → additionalProperties:false', () => {
     expect(document.additionalProperties).toBe(false);
     const variants = (node as { oneOf?: { additionalProperties?: unknown }[]; anyOf?: { additionalProperties?: unknown }[] }).oneOf ?? (node as { anyOf: { additionalProperties?: unknown }[] }).anyOf;
     expect(variants).toHaveLength(NODE_TYPES.length);
     for (const v of variants) expect(v.additionalProperties).toBe(false);
   });
 
-  it('memuat bentuk referensi $token', () => {
+  it('includes the $token reference shape', () => {
     expect(text).toContain('"$token"');
     expect(text).toMatch(/"required":\["\$token"\]/);
   });

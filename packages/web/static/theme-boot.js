@@ -1,5 +1,5 @@
-// Tema sebelum CSS/JS modul dimuat (tanpa kedip terang); aturan sama dengan viewer src/theme.ts.
-// File terpisah (bukan inline) supaya CSP app.lakar.dev bisa melarang script inline.
+// Theme before module CSS/JS load (no light flash); same rules as viewer src/theme.ts.
+// A separate file (not inline) so the app.lakar.dev CSP can forbid inline scripts.
 (function () {
   var pref = 'system';
   try {

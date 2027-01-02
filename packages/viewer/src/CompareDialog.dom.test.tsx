@@ -1,13 +1,13 @@
-// Dialog "Compare with current" (spec-design-batch item 3, desain kT7CL + L9M0S6): aksi Compare entri lama membuka
-// dialog; ringkasan jumlah, daftar board, daftar perubahan, pane screenshot (GET screenshot?rev=&board=), state
-// E_NO_SNAPSHOT, identik → Restore nonaktif, ⌘/Ctrl+Enter memulihkan.
+// "Compare with current" dialog (spec-design-batch item 3, design kT7CL + L9M0S6): an old entry's Compare action opens
+// the dialog; count summary, board list, change list, screenshot pane (GET screenshot?rev=&board=), state
+// E_NO_SNAPSHOT, identical → Restore disabled, ⌘/Ctrl+Enter restores.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { HistoryPanel } from './HistoryPanel';
 import { dom, fail, renderUi } from './test/dom';
 import type { HistoryEntry } from './api';
 
-// Slug unik per tes: cache revisi/screenshot api adalah singleton modul per file tes.
+// Unique slug per test: the api revision/screenshot cache is a module singleton per test file.
 let SLUG = 'doc';
 let n = 0;
 const ENTRIES: HistoryEntry[] = [
@@ -31,7 +31,7 @@ function setup(revs: Record<number, unknown>, shot: (rev: number) => Response | 
 
 const openCompare = async () => {
   const title = await screen.findByText('Tightened headline tracking');
-  // Aksi entri lama tampil saat entri di-hover (desain L9M0S6 kartu a).
+  // Old entry actions show on hover (design L9M0S6 card a).
   expect(screen.getAllByRole('button', { name: 'Compare' })).toHaveLength(1);
   fireEvent.mouseEnter(title.closest('.history-entry')!);
   const compare = screen.getAllByRole('button', { name: 'Compare' }).find((b) => b.getAttribute('aria-haspopup') === 'dialog')!;
@@ -40,7 +40,7 @@ const openCompare = async () => {
 };
 
 describe('CompareDialog', () => {
-  it('jumlah tambah/ubah/hapus, daftar board, daftar perubahan; pane memuat GET screenshot?rev=&board=', async () => {
+  it('added/changed/removed counts, board list, change list; the pane loads GET screenshot?rev=&board=', async () => {
     setup({
       2: doc(2, [board([{ id: 'T1', type: 'text', name: 'Headline', letterSpacing: -0.2 }, { id: 'P1', type: 'rect', name: 'Placeholder' }])]),
       3: doc(3, [board([{ id: 'T1', type: 'text', name: 'Headline', letterSpacing: -0.5 }, { id: 'C1', type: 'frame', name: 'Card', children: [] }])]),
@@ -57,7 +57,7 @@ describe('CompareDialog', () => {
     expect(shots.map((r) => `${r.query.get('rev')}:${r.query.get('board')}`).sort()).toEqual(['2:B1', '3:B1']);
   });
 
-  it('snapshot tidak ada (E_NO_SNAPSHOT) → "No snapshot for rev n"; jumlah tetap tampil', async () => {
+  it('missing snapshot (E_NO_SNAPSHOT) → "No snapshot for rev n"; counts still show', async () => {
     setup(
       { 2: doc(2, [board([])]), 3: doc(3, [board([{ id: 'X', type: 'rect', name: 'X' }])]) },
       (rev) => {
@@ -70,7 +70,7 @@ describe('CompareDialog', () => {
     expect(within(dlg).getByText(/^\+1 added$/)).toBeTruthy();
   });
 
-  it('render gagal → "Couldn’t render rev n" + Retry memuat ulang', async () => {
+  it('render fails → "Couldn’t render rev n" + Retry reloads', async () => {
     let calls = 0;
     setup({ 2: doc(2, [board([])]), 3: doc(3, [board([{ id: 'X', type: 'rect', name: 'X' }])]) }, (rev) => {
       if (rev === 2 && calls++ === 0) throw fail('RENDER_FAILED', 503);
@@ -81,7 +81,7 @@ describe('CompareDialog', () => {
     await waitFor(() => expect(dlg.querySelectorAll('.compare-shot img')).toHaveLength(2));
   });
 
-  it('identik dengan dokumen kini → Restore nonaktif ("Already current"); selain itu ⌘/Ctrl+Enter memulihkan', async () => {
+  it('identical to the current document → Restore disabled ("Already current"); otherwise ⌘/Ctrl+Enter restores', async () => {
     const same = doc(2, [board([])]);
     const first = setup({ 2: same, 3: { ...same, rev: 3 } });
     const dlg = await openCompare();
@@ -99,7 +99,7 @@ describe('CompareDialog', () => {
     expect(screen.queryByRole('dialog', { name: 'Compare with current' })).toBeNull();
   });
 
-  it('tombol C pada entri lama terfokus membuka dialog', async () => {
+  it('key C on a focused old entry opens the dialog', async () => {
     setup({ 2: doc(2, [board([])]), 3: doc(3, [board([])]) });
     await screen.findByText('Tightened headline tracking');
     const entry = screen.getByText('Tightened headline tracking').closest('[role="button"]') as HTMLElement;

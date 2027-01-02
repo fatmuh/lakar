@@ -1,8 +1,8 @@
-// Version history (paritas Figma): daftar versi, bukan setiap revisi. Tampil: Current version, versi bernama (judul +
-// deskripsi, dibuat lewat "Save version" atau dari autosave), dan checkpoint autosave — revisi terakhir sebelum jeda
-// diam AUTOSAVE_IDLE_MS (30 menit); revisi lain digabung ke versi di atasnya ("N changes"). Data dari
-// GET /viewer/docs/:slug/history. Klik versi → pratinjau di kanvas; Compare (versi terkini: inline vs versi sebelumnya;
-// lainnya: dialog Compare with current), Restore (konfirmasi di Viewer), Name/Edit info, Delete version.
+// Version history (Figma parity): a list of versions, not every revision. Shown: Current version, named versions (title +
+// description, made with "Save version" or from an autosave), and autosave checkpoints — the last revision before an
+// idle gap of AUTOSAVE_IDLE_MS (30 minutes); other revisions are merged into the version above ("N changes"). Data from
+// GET /viewer/docs/:slug/history. Click a version → preview on the canvas; Compare (current version: inline against the previous one;
+// others: the Compare with current dialog), Restore (confirmed in Viewer), Name/Edit info, Delete version.
 import { useEffect, useState } from 'react';
 import type { LakarDocument } from '@lakar/schema';
 import { harnessColor, harnessLabel, whoOf } from './activity';
@@ -20,10 +20,10 @@ export const timeOf = (at: string) => {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 };
 
-/** Jumlah pasangan Before/After yang ditampilkan per Compare. */
+/** Number of Before/After pairs shown per Compare. */
 const COMPARE_MAX = 3;
 
-/** Penulis unik sebuah versi (label harness, atau sesi) dalam urutan kemunculan. */
+/** Unique authors of a version (harness label, or session) in order of appearance. */
 function authorsOf(revs: readonly HistoryEntry[]): { label: string; color: string }[] {
   const seen = new Map<string, string>();
   for (const e of revs) {
@@ -34,7 +34,7 @@ function authorsOf(revs: readonly HistoryEntry[]): { label: string; color: strin
   return [...seen].map(([label, color]) => ({ label, color }));
 }
 
-/** Dialog Save version / Edit version info: judul wajib (≤100) + deskripsi opsional (≤1000). */
+/** Save version / Edit version info dialog: required title (≤100) + optional description (≤1000). */
 export function VersionDialog({
   heading,
   initialTitle = '',
@@ -115,26 +115,26 @@ export function HistoryPanel({
   saveRequest,
 }: {
   slug: string;
-  /** Rev dokumen terkini. */
+  /** Current document rev. */
   rev: number;
-  /** Rev yang sedang dipratinjau di kanvas. */
+  /** Rev being previewed on the canvas. */
   previewRev?: number | undefined;
-  /** Pratinjau entri (versi lama) atau kembali ke terkini (`undefined`). */
+  /** Preview an entry (old version) or return to current (`undefined`). */
   onPreview: (entry: HistoryEntry | undefined) => void;
   onRestore: (entry: HistoryEntry) => void;
-  /** Tombol Save version aktif (false: pratinjau/offline/read-only). */
+  /** Save version button enabled (false: preview/offline/read-only). */
   canSave?: boolean;
-  /** Berubah → buka dialog Save version (pintasan ⌥⌘S dari Viewer). */
+  /** Changes → open the Save version dialog (⌥⌘S shortcut from Viewer). */
   saveRequest?: number | undefined;
 }) {
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [comparing, setComparing] = useState<number | undefined>(undefined);
-  // Dialog "Compare with current" (spec-design-batch item 3): versi lama vs dokumen kini.
+  // "Compare with current" dialog (spec-design-batch item 3): old version vs current document.
   const [vsCurrent, setVsCurrent] = useState<HistoryEntry | undefined>(undefined);
-  // Versi yang di-hover/terfokus: aksinya tampil.
+  // Hovered/focused version: its actions show.
   const [hot, setHot] = useState<number | undefined>(undefined);
-  // Dialog judul + deskripsi: `save` = versi baru di rev terkini; `edit` = beri/ubah info versi di rev itu.
+  // Title + description dialog: `save` = new version at the current rev; `edit` = set/change version info at that rev.
   const [dialog, setDialog] = useState<{ mode: 'save' } | { mode: 'edit'; entry: HistoryEntry } | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState<string | undefined>(undefined);
@@ -154,7 +154,7 @@ export function HistoryPanel({
     if (saveRequest === undefined || !canSave) return;
     setDialogError(undefined);
     setDialog({ mode: 'save' });
-    // Hanya permintaan baru yang membuka dialog.
+    // Only a new request opens the dialog.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saveRequest]);
 
@@ -246,7 +246,7 @@ export function HistoryPanel({
   return (
     <div className="history">
       <div className="history-toolbar">
-        {/* Judul "Version history" sudah ada di tab panel; toolbar cukup jumlah versi + Save version. */}
+        {/* The "Version history" title is already on the panel tab; the toolbar only needs the version count + Save version. */}
         <span className="history-toolbar-title">
           {items.length} {items.length === 1 ? 'version' : 'versions'}
         </span>
@@ -304,7 +304,7 @@ export function HistoryPanel({
                         k.preventDefault();
                         select();
                       } else if ((k.key === 'c' || k.key === 'C') && !k.metaKey && !k.ctrlKey && !k.altKey && !current && readable) {
-                        // C pada versi terfokus membuka Compare with current.
+                        // C on a focused version opens Compare with current.
                         k.preventDefault();
                         setVsCurrent(e);
                       }
@@ -322,7 +322,7 @@ export function HistoryPanel({
                     {e.versionDescription ? (
                       <div className="history-description">{e.versionDescription}</div>
                     ) : (
-                      // Versi tanpa deskripsi: ringkasan perubahan terakhir (deskripsi revisi dari agen/editor).
+                      // Version without a description: summary of the last change (revision description from the agent/editor).
                       <div className="history-summary" title={item.revs.map((r) => r.description).join('\n')}>
                         {e.description}
                       </div>
@@ -399,7 +399,7 @@ export function HistoryPanel({
 
 type CompareState = { state: 'loading' } | { state: 'ok'; changes: BoardChange[] } | { state: 'error'; message: string };
 
-/** Thumbnail Before/After untuk board yang berubah antara `pair.before` dan `pair.after`. */
+/** Before/After thumbnails for boards changed between `pair.before` and `pair.after`. */
 function ComparePanel({ slug, pair }: { slug: string; pair: { before?: number; after: number } }) {
   const [st, setSt] = useState<CompareState>({ state: 'loading' });
   useEffect(() => {

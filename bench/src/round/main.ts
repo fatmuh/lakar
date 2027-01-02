@@ -1,6 +1,6 @@
-// Perintah `round --round <uji-k|n> [--dry-run] [--resume]`: satu putaran semua prompt protokol (`promptIds`, A–E),
-// Lakar vs pen.dev, lalu juri buta 3× per prompt, lalu `bench/round-<round>.md|json` dan laporan skor (`scoreReportBase`: `bench/score-<id>` atau
-// `bench/round-<n>/score-<id>` untuk putaran resmi ≥ 2).
+// The `round --round <uji-k|n> [--dry-run] [--resume]` command: one round of all protocol prompts (`promptIds`, A–E),
+// Lakar vs pen.dev, then a blind judge 3× per prompt, then `bench/round-<round>.md|json` and the score reports (`scoreReportBase`: `bench/score-<id>` or
+// `bench/round-<n>/score-<id>` for official rounds ≥ 2).
 import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { G0_RULES, LAKAR_VERSION, SCHEMA_VERSION, errorMessage } from '@lakar/schema';
@@ -43,7 +43,7 @@ import { lakarReconnect, pendevReconnect } from './reconnect.js';
 import { isOfficialRound, OFFICIAL_CODE_PATHS, renderRoundJson, renderRoundMarkdown, renderScoreJson, renderScoreMarkdown, ROUND_ID, type FrozenVersions, type JudgeTextInfo, type PhotoProbe, type RoundPrompt, type RoundReport, type RoundRun } from './report.js';
 import { aggregateScores, decide, decideG0, decideG1, G1_PROMPTS, lakarGate, NO_VALID_REPS, technicalScores, type G1PromptInput } from './score.js';
 
-/** Urutan run putaran: per prompt protokol pen.dev lalu Lakar (A-pen.dev, A-Lakar, B-pen.dev, …). */
+/** Run order of a round: per protocol prompt, pen.dev then Lakar (A-pen.dev, A-Lakar, B-pen.dev, …). */
 export function roundOrder(promptIds: readonly PromptId[]): [PromptId, Tool][] {
   return promptIds.flatMap((p): [PromptId, Tool][] => [
     [p, 'pendev'],
@@ -51,7 +51,7 @@ export function roundOrder(promptIds: readonly PromptId[]): [PromptId, Tool][] {
   ]);
 }
 
-/** Putaran G1 (R3/R7 mekanis + `decideG1`): protokol memuat semua prompt A–E. Putaran A/B lama tetap G0. */
+/** G1 round (mechanical R3/R7 + `decideG1`): the protocol holds all prompts A–E. Old A/B rounds stay G0. */
 export function isG1Protocol(promptIds: readonly string[]): boolean {
   return G1_PROMPTS.every((p) => promptIds.includes(p));
 }
@@ -67,82 +67,82 @@ export { claudeSemver };
 export type OfficialFreezeInput = {
   /** `git status --porcelain -- <OFFICIAL_CODE_PATHS>`. */
   porcelainCode: string;
-  /** Prompt putaran (`promptIds` protokol). */
+  /** Prompts of the round (the protocol's `promptIds`). */
   promptIds: readonly string[];
-  /** Hash per prompt saat ini (`promptHashes(protocol)`). */
+  /** Current hash per prompt (`promptHashes(protocol)`). */
   promptHashes: Record<string, string>;
   model: string;
   claude: string;
   pendevDesktop: string | undefined;
-  /** Baseline pen.dev per prompt (`loadBaselines`): prompt tanpa baseline sah = masalah. */
+  /** pen.dev baseline per prompt (`loadBaselines`): a prompt without a valid baseline = a problem. */
   baselines: BaselineIndex;
-  /** `/status` lakard: startedAt, fonts, pool, schemaVersion (f), photos (g). */
+  /** lakard `/status`: startedAt, fonts, pool, schemaVersion (f), photos (g). */
   lakard: Pick<LakardStatus, 'startedAt' | 'fonts' | 'pool' | 'schemaVersion' | 'photos'> | undefined;
-  /** mtime (ms) file terbaru di `packages/*\/dist`. */
+  /** mtime (ms) of the newest file in `packages/*\/dist`. */
   newestDistMtimeMs: number | undefined;
-  /** (c) dicek hanya sesudah restart wajib (sebelum restart / dry-run: lakard memang boleh lebih tua dari build). */
+  /** (c) is checked only after the required restart (before the restart or in a dry-run, lakard may be older than the build). */
   checkLakardFresh: boolean;
-  /** (e) versi rubrik + sha256 teks juri saat ini, dibandingkan dengan `bench/rubric/rubric.json`. */
+  /** (e) current rubric version + judge text sha256, compared with `bench/rubric/rubric.json`. */
   judgeText: JudgeTextInfo;
   rubric: RubricJson | undefined;
 };
 
 /**
- * Cek pembekuan putaran resmi (murni). Setiap masalah → Abort sebelum run apa pun.
- * (a) kode bersih, (b) per prompt: baseline ada, hash prompt/model/claude/pen.dev = baseline yang mencakup prompt itu
- * (C9: tidak di-upgrade/downgrade; baseline tanpa `promptHashes` = masalah),
- * (c) lakard startedAt > mtime dist terbaru (sesudah restart), (d) font lengkap dan pool siap,
- * (e) sha256 teks juri dan versi rubrik = `bench/rubric/rubric.json` (snapshot tracked),
- * (f) `schemaVersion` lakard = `SCHEMA_VERSION` bench, (g) penyedia foto lakard = `unsplash` (key Unsplash terpasang, keputusan Adam plan 1.24).
+ * Freeze check for official rounds (pure). Any problem → Abort before any run.
+ * (a) clean code, (b) per prompt: a baseline exists, and the prompt hash/model/claude/pen.dev = the baseline that covers that prompt
+ * (C9: no upgrade or downgrade; a baseline without `promptHashes` = a problem),
+ * (c) lakard startedAt > newest dist mtime (after the restart), (d) fonts complete and pool ready,
+ * (e) judge text sha256 and rubric version = `bench/rubric/rubric.json` (tracked snapshot),
+ * (f) lakard `schemaVersion` = bench `SCHEMA_VERSION`, (g) lakard photo provider = `unsplash` (Unsplash key installed, Adam's decision in plan 1.24).
  */
 export function officialFreezeProblems(i: OfficialFreezeInput): string[] {
   const out: string[] = [];
-  if (i.porcelainCode) out.push(`kode tidak beku: git status --porcelain -- ${OFFICIAL_CODE_PATHS.join(' ')} tidak kosong:\n${i.porcelainCode}`);
+  if (i.porcelainCode) out.push(`code is not frozen: git status --porcelain -- ${OFFICIAL_CODE_PATHS.join(' ')} is not empty:\n${i.porcelainCode}`);
   out.push(...baselineProblems(i.baselines, { promptHashes: i.promptHashes, model: i.model, claude: i.claude, pendevDesktop: i.pendevDesktop ?? null }, i.promptIds));
-  if (!i.lakard) out.push('lakard /status tidak terbaca');
+  if (!i.lakard) out.push('could not read lakard /status');
   else {
     if (i.checkLakardFresh) {
       const started = Date.parse(i.lakard.startedAt);
-      if (i.newestDistMtimeMs === undefined) out.push('packages/*/dist tidak ada: build belum dijalankan');
+      if (i.newestDistMtimeMs === undefined) out.push('packages/*/dist does not exist: the build has not run');
       else if (!(started > i.newestDistMtimeMs))
-        out.push(`lakard basi: startedAt ${i.lakard.startedAt} tidak lebih baru dari file dist terbaru ${new Date(i.newestDistMtimeMs).toISOString()}`);
+        out.push(`lakard is stale: startedAt ${i.lakard.startedAt} is not newer than the newest dist file ${new Date(i.newestDistMtimeMs).toISOString()}`);
     }
-    if (!i.lakard.fonts) out.push('fonts tidak ada di /status');
-    else if (i.lakard.fonts.missing.length) out.push(`font hilang: ${i.lakard.fonts.missing.join(', ')}`);
-    if (!((i.lakard.pool?.ready ?? 0) >= 1)) out.push(`pool render belum siap (ready=${i.lakard.pool?.ready ?? '?'})`);
-    if (i.lakard.schemaVersion !== SCHEMA_VERSION) out.push(`schemaVersion lakard ${i.lakard.schemaVersion ?? '(tidak ada)'} ≠ ${SCHEMA_VERSION} (bench)`);
+    if (!i.lakard.fonts) out.push('no fonts in /status');
+    else if (i.lakard.fonts.missing.length) out.push(`missing fonts: ${i.lakard.fonts.missing.join(', ')}`);
+    if (!((i.lakard.pool?.ready ?? 0) >= 1)) out.push(`render pool is not ready (ready=${i.lakard.pool?.ready ?? '?'})`);
+    if (i.lakard.schemaVersion !== SCHEMA_VERSION) out.push(`lakard schemaVersion ${i.lakard.schemaVersion ?? '(none)'} ≠ ${SCHEMA_VERSION} (bench)`);
     if (i.lakard.photos?.provider !== EXPECTED_PHOTO_PROVIDER)
-      out.push(`penyedia foto lakard ${i.lakard.photos?.provider ?? '(tidak ada di /status)'} ≠ ${EXPECTED_PHOTO_PROVIDER} (keputusan Adam plan 1.24: key Unsplash terpasang)`);
+      out.push(`lakard photo provider ${i.lakard.photos?.provider ?? '(not in /status)'} ≠ ${EXPECTED_PHOTO_PROVIDER} (Adam's decision in plan 1.24: Unsplash key installed)`);
   }
-  out.push(...rubricShaProblems({ version: i.judgeText.rubricVersion, sha: i.judgeText.textSha256 }, i.rubric).map((p) => `rubrik juri: ${p}`));
+  out.push(...rubricShaProblems({ version: i.judgeText.rubricVersion, sha: i.judgeText.textSha256 }, i.rubric).map((p) => `judge rubric: ${p}`));
   return out;
 }
 
-/** Penyedia foto yang wajib aktif di putaran resmi (g). */
+/** The photo provider that must be active in official rounds (g). */
 export const EXPECTED_PHOTO_PROVIDER = 'unsplash';
-/** Probe rate limit foto sebelum run berbayar: kueri netral (tidak terkait prompt A/B). */
+/** Photo rate limit probe before paid runs: a neutral query (unrelated to prompts A/B). */
 export const PHOTO_PROBE = { query: 'mountain lake landscape', limit: 3, preview: true } as const;
 
 /**
- * Masalah hasil probe foto (murni). Lulus bila penyedia `unsplash`, ≥ 1 hasil, dan `fallbackReason` tidak diawali
- * `unsplash-`. Error → masalah. Tanpa retry otomatis (plan 1.18, penyedia plan 1.24).
+ * Problems in the photo probe result (pure). Passes when the provider is `unsplash`, there is ≥ 1 result, and `fallbackReason` does not
+ * start with `unsplash-`. Error → a problem. No automatic retry (plan 1.18, provider from plan 1.24).
  */
 export function photoProbeProblems(r: { res: PhotoSearchResult } | { error: string }): string[] {
-  if ('error' in r) return [`probe foto gagal: ${r.error}`];
+  if ('error' in r) return [`photo probe failed: ${r.error}`];
   const out: string[] = [];
   const { res } = r;
-  if (res.provider !== EXPECTED_PHOTO_PROVIDER) out.push(`probe foto: penyedia ${res.provider} ≠ ${EXPECTED_PHOTO_PROVIDER}${res.fallbackReason ? ` (fallbackReason ${res.fallbackReason})` : ''}`);
-  else if (res.fallbackReason?.startsWith(`${EXPECTED_PHOTO_PROVIDER}-`)) out.push(`probe foto: fallbackReason ${res.fallbackReason}`);
-  if (!res.results.length) out.push('probe foto: 0 hasil');
+  if (res.provider !== EXPECTED_PHOTO_PROVIDER) out.push(`photo probe: provider ${res.provider} ≠ ${EXPECTED_PHOTO_PROVIDER}${res.fallbackReason ? ` (fallbackReason ${res.fallbackReason})` : ''}`);
+  else if (res.fallbackReason?.startsWith(`${EXPECTED_PHOTO_PROVIDER}-`)) out.push(`photo probe: fallbackReason ${res.fallbackReason}`);
+  if (!res.results.length) out.push('photo probe: 0 results');
   return out;
 }
 
-/** Awal path laporan skor (relatif repo): putaran resmi ≥ 2 → `bench/round-<n>/score-`; putaran 1 dan uji → `bench/score-`. */
+/** Start of the score report path (relative to the repo): official rounds ≥ 2 → `bench/round-<n>/score-`; round 1 and trial rounds (uji) → `bench/score-`. */
 export function scoreReportBase(round: string): string {
   return isOfficialRound(round) && Number(round) >= 2 ? `bench/round-${round}/score-` : 'bench/score-';
 }
 
-/** Dir `packages/<nama>/dist` yang ada (nama terurut). */
+/** Existing `packages/<name>/dist` dirs (sorted by name). */
 export function distDirs(): [string, string][] {
   return readdirSync(PACKAGES_DIR)
     .sort()
@@ -156,108 +156,109 @@ export function newestDistMtime(): number | undefined {
 }
 
 /**
- * Salin strip Lakar ke `bench/round-<n>/` secara eksklusif: tujuan sudah ada dengan isi sama → dilewati (resume);
- * isi beda → error (tidak pernah menimpa).
+ * Copy a Lakar strip to `bench/round-<n>/` exclusively: the target exists with the same contents → skipped (resume);
+ * different contents → error (never overwrites).
  */
-export function copyPngExclusive(src: string, dest: string): 'disalin' | 'identik' {
+export function copyPngExclusive(src: string, dest: string): 'copied' | 'identical' {
   if (existsSync(dest)) {
-    if (sha256(readFileSync(dest)) === sha256(readFileSync(src))) return 'identik';
-    throw new Error(`${dest} sudah ada dengan isi berbeda; tidak ditimpa`);
+    if (sha256(readFileSync(dest)) === sha256(readFileSync(src))) return 'identical';
+    throw new Error(`${dest} already exists with different contents; not overwritten`);
   }
   mkdirSync(join(dest, '..'), { recursive: true });
   copyFileSync(src, dest, constants.COPYFILE_EXCL);
-  return 'disalin';
+  return 'copied';
 }
 
 export type RoundArgs = { round: string; dryRun: boolean; resume: boolean };
 
-/** Argumen CLI (murni). `undefined` + pesan = pemakaian salah (exit 64). */
+/** CLI arguments (pure). `undefined` + a message = wrong usage (exit 64). */
 export function parseRoundArgs(args: readonly string[]): { ok: true; value: RoundArgs } | { ok: false; error: string } {
   let round: string | undefined;
   let dryRun = false;
   let resume = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
-    if (a === '--') continue; // `pnpm bench:round -- --round …` meneruskan `--` apa adanya
+    if (a === '--') continue; // `pnpm bench:round -- --round …` passes `--` through as is
     if (a === '--round') round = args[++i];
     else if (a.startsWith('--round=')) round = a.slice('--round='.length);
     else if (a === '--dry-run') dryRun = true;
     else if (a === '--resume') resume = true;
-    else return { ok: false, error: `argumen tidak dikenal: ${a}` };
+    else return { ok: false, error: `unknown argument: ${a}` };
   }
-  if (round === undefined) return { ok: false, error: '--round wajib (uji-<k> untuk putaran uji, angka untuk putaran resmi)' };
-  if (!ROUND_ID.test(round)) return { ok: false, error: `ID putaran ${JSON.stringify(round)} tidak cocok ${ROUND_ID.source}` };
+  if (round === undefined) return { ok: false, error: '--round is required (uji-<k> for a trial round, a number for an official round)' };
+  if (!ROUND_ID.test(round)) return { ok: false, error: `round ID ${JSON.stringify(round)} does not match ${ROUND_ID.source}` };
   return { ok: true, value: { round, dryRun, resume } };
 }
 
 /**
- * Penjaga awal putaran (murni): round md sudah ada tanpa --resume → 64; masalah baseline per prompt (belum diukur,
- * hash prompt ≠ baseline, file tanpa `promptHashes`) → 1 untuk semua putaran non-dry-run (dry-run hanya mencetak).
+ * Guards at the start of a round (pure): the round md exists without --resume → 64; baseline problems per prompt (not measured yet,
+ * prompt hash ≠ baseline, file without `promptHashes`) → 1 for every non-dry-run round (a dry-run only prints them).
  */
 export function roundStartProblem(i: { mdExists: boolean; resume: boolean; dryRun: boolean; baselineProblems?: readonly string[] }): { exitCode: 64 | 1; message: string } | undefined {
-  if (i.mdExists && !i.resume && !i.dryRun) return { exitCode: 64, message: 'round md sudah ada; pakai --resume untuk melanjutkan putaran ini' };
+  if (i.mdExists && !i.resume && !i.dryRun) return { exitCode: 64, message: 'the round md already exists; use --resume to continue this round' };
   if (!i.dryRun && i.baselineProblems?.length)
-    return { exitCode: 1, message: `baseline pen.dev per prompt tidak sah (butuh pendev-baseline untuk prompt ini):\n  ${i.baselineProblems.join('\n  ')}` };
+    return { exitCode: 1, message: `invalid pen.dev baseline per prompt (pendev-baseline is needed for these prompts):\n  ${i.baselineProblems.join('\n  ')}` };
   return undefined;
 }
 
-/** Status akhir putaran (murni): fatal (run/juri invalid/aborted) atau .pen lama berubah/hilang → dibatalkan (exit 1). */
+/** Final status of a round (pure): fatal (run/judge invalid/aborted) or existing .pen files changed/missing → dibatalkan (cancelled, exit 1). */
 export function roundOutcome(i: {
   fatal: string | undefined;
   pen: { changed: string[]; removed: string[] };
   allRuns: boolean;
-  /** Semua prompt yang bisa dinilai (kedua run punya strip) punya ulangan juri lengkap. Prompt tanpa strip diputuskan tanpa juri. */
+  /** Every prompt that can be judged (both runs have a strip) has complete judge repetitions. Prompts without a strip are decided without the judge. */
   allReps: boolean;
-  /** Run dengan PNG ≠ ukuran board/frame (bukan skala 1) → exit 3 seperti seri baseline. */
+  /** Runs whose PNG ≠ the board/frame size (not at scale 1) → exit 3, as in the baseline series. */
   pngScaleMismatch?: string[];
 }): { status: RoundReport['status']; reasons: string[]; exitCode: number } {
   const reasons: string[] = [];
-  if (i.fatal) reasons.push(`dihentikan: ${i.fatal}`);
-  if (i.pen.changed.length || i.pen.removed.length) reasons.push(`.pen lama berubah/hilang: ${[...i.pen.changed, ...i.pen.removed].join(', ')}`);
+  if (i.fatal) reasons.push(`stopped: ${i.fatal}`);
+  if (i.pen.changed.length || i.pen.removed.length) reasons.push(`existing .pen files changed/missing: ${[...i.pen.changed, ...i.pen.removed].join(', ')}`);
   if (reasons.length) return { status: 'dibatalkan', reasons, exitCode: 1 };
   const mm = i.pngScaleMismatch ?? [];
   const mmReason = mm.length ? [`png_scale_mismatch: ${mm.join(', ')}`] : [];
   if (i.allRuns && i.allReps) return { status: 'lengkap', reasons: mmReason, exitCode: mm.length ? 3 : 0 };
-  return { status: 'tidak lengkap', reasons: ['run atau ulangan juri belum lengkap', ...mmReason], exitCode: 2 };
+  return { status: 'tidak lengkap', reasons: ['runs or judge repetitions are incomplete', ...mmReason], exitCode: 2 };
 }
 
 /**
- * Run tersimpan yang dipakai apa adanya (C8): `success`/`failed`, dan `invalid` karena `dokumen lama`
- * (agen sudah bekerja penuh; tidak diulang untuk memilih hasil). Hanya gagal-setup sebelum agen bekerja
- * (`aborted`, init tidak valid) yang boleh dijalankan lagi lewat `--resume`.
+ * Stored runs that are used as is (C8): `success`/`failed`, and `invalid` because of `dokumen lama` (an old document; the stored
+ * reason text) — the agent already did all its work, so it is not repeated to pick a result. Only setup failures before the agent worked
+ * (`aborted`, invalid init) may run again through `--resume`.
  */
 export function isFinalRun(rec: Pick<RunRecord, 'status' | 'reason'>): boolean {
   return rec.status === 'success' || rec.status === 'failed' || (rec.status === 'invalid' && /^dokumen lama/.test(rec.reason ?? ''));
 }
 
-/** Baseline md5 `.pen` putaran: snapshot `pen-before-*.json` paling awal (nama ber-stamp terurut), atau `current`. */
+/** The round's `.pen` md5 baseline: the earliest `pen-before-*.json` snapshot (stamped names, sorted), or `current`. */
 export function penBaseline(files: readonly string[], read: (f: string) => Record<string, string>, current: Record<string, string>): { baseline: Record<string, string>; from: string | undefined } {
   const first = [...files].filter((f) => /^pen-before-.*\.json$/.test(f)).sort()[0];
   return first ? { baseline: read(first), from: first } : { baseline: current, from: undefined };
 }
 
-/** Teks yang tidak boleh memuat frasa juri (C7): protokol, skill, server MCP, prompt agen hasil render. */
+/** Texts that must not contain judge phrases (C7): protocol, skills, MCP server, rendered agent prompts. */
 export function c7Targets(protocol: Protocol): { name: string; text: string }[] {
   const out: { name: string; text: string }[] = [];
   for (const f of PROTOCOL_FILES) out.push({ name: `bench/protocol/${f}`, text: readFileSync(join(PROTOCOL_DIR, f), 'utf8') });
   if (existsSync(SKILLS_DIR)) for (const f of readdirSync(SKILLS_DIR).filter((x) => x.endsWith('.md')).sort()) out.push({ name: `packages/skills/skills/${f}`, text: readFileSync(join(SKILLS_DIR, f), 'utf8') });
   out.push({ name: 'packages/mcp/src/server.ts', text: readFileSync(MCP_SERVER_TS, 'utf8') });
-  for (const id of protocol.config.promptIds) out.push({ name: `prompt agen ${id} (hasil render)`, text: renderPrompt(id, protocol) });
+  // `agent prompt` is asserted by tests/judge-c7.test.ts.
+  for (const id of protocol.config.promptIds) out.push({ name: `agent prompt ${id} (rendered)`, text: renderPrompt(id, protocol) });
   return out;
 }
 
 export type JudgeTexts = Record<string, { text: string; secret: string; sha256: string; rubricVersion: string | undefined }>;
 
-/** Versi rubrik + sha256 per prompt dari teks juri yang disiapkan. */
+/** Rubric version + sha256 per prompt from the prepared judge texts. */
 export function judgeTextInfo(texts: JudgeTexts): JudgeTextInfo {
   const versions = [...new Set(Object.values(texts).map((t) => t.rubricVersion))];
   return { rubricVersion: versions[0], textSha256: Object.fromEntries(Object.entries(texts).map(([id, t]) => [id, t.sha256])) };
 }
 
-/** Teks juri per prompt (default: semua `promptIds`) + penjaga kebocoran dan C7. Gagal → Abort sebelum spawn apa pun. */
+/** Judge text per prompt (default: all `promptIds`) + the leak and C7 guards. Failure → Abort before anything is spawned. */
 export function prepareJudgeTexts(protocol: Protocol, ids: readonly string[] = protocol.config.promptIds): JudgeTexts {
-  if (!existsSync(DESIGN_MD_PATH)) throw new Abort(`DESIGN.md tidak ada (${DESIGN_MD_PATH}); teks juri tidak bisa dibangun`);
-  if (!existsSync(GOLDEN_SET_PATH)) throw new Abort(`golden-set.md tidak ada (${GOLDEN_SET_PATH})`);
+  if (!existsSync(DESIGN_MD_PATH)) throw new Abort(`DESIGN.md does not exist (${DESIGN_MD_PATH}); the judge text cannot be built`);
+  if (!existsSync(GOLDEN_SET_PATH)) throw new Abort(`golden-set.md does not exist (${GOLDEN_SET_PATH})`);
   const design = readFileSync(DESIGN_MD_PATH, 'utf8');
   const golden = readFileSync(GOLDEN_SET_PATH, 'utf8');
   const out: JudgeTexts = {};
@@ -265,15 +266,15 @@ export function prepareJudgeTexts(protocol: Protocol, ids: readonly string[] = p
   for (const id of ids as readonly PromptId[]) {
     const t = buildJudgeText(design, golden, id, protocol.prompts[id]);
     const leaks = judgeLeaks(t.text);
-    if (leaks.length) throw new Abort(`teks juri ${id} bocor: ${leaks.join('; ')}`);
+    if (leaks.length) throw new Abort(`judge text ${id} leaks: ${leaks.join('; ')}`);
     const c7 = judgeC7Problems(t.secret, targets);
-    if (c7.length) throw new Abort(`C7 juri ${id} gagal:\n  ${c7.join('\n  ')}`);
+    if (c7.length) throw new Abort(`judge C7 ${id} failed:\n  ${c7.join('\n  ')}`);
     out[id] = { ...t, sha256: sha256(t.text) };
   }
   return out;
 }
 
-/** Transkrip + cap waktu dari dir run (stream.jsonl + timing.json). */
+/** Transcript + timestamps from the run dir (stream.jsonl + timing.json). */
 export function loadTimedLines(dir: string): TimedLine[] {
   const sf = join(dir, 'stream.jsonl');
   const tf = join(dir, 'timing.json');
@@ -284,48 +285,48 @@ export function loadTimedLines(dir: string): TimedLine[] {
   return raw.map((line, i) => ({ t: timing[i]?.t ?? 0, line: line.replace(/\r$/, '') }));
 }
 
-/** Daftar prompt untuk teks: "A dan B", "A, B, C, D, dan E". */
+/** Prompt list for text: "A and B", "A, B, C, D, and E". */
 export function promptList(ids: readonly string[]): string {
-  return ids.length <= 2 ? ids.join(' dan ') : `${ids.slice(0, -1).join(', ')}, dan ${ids.at(-1)}`;
+  return ids.length <= 2 ? ids.join(' and ') : `${ids.slice(0, -1).join(', ')}, and ${ids.at(-1)}`;
 }
 
-/** Konvensi putaran (dicatat di laporan); baris urutan dan pembekuan diturunkan dari prompt protokol. */
+/** Round conventions (written in the report); the order and freeze lines are derived from the protocol prompts. */
 export function conventionFor(promptIds: readonly PromptId[]): string[] {
   const order = roundOrder(promptIds)
     .map(([p, t]) => `${p}-${t === 'pendev' ? 'pen.dev' : 'Lakar'}`)
     .join(', ');
   return [
-    'ID putaran dicek dengan `^(uji-[1-9]\\d*|[1-9]\\d*)$`: `uji-<k>` = putaran uji, angka polos = putaran resmi (story 16).',
-    `Satu putaran = ${promptList(promptIds)}, urutan run ${order}, lalu juri 3× per prompt. Satu run per alat per prompt; run tidak diulang untuk memilih hasil (C8).`,
+    'Round IDs are checked with `^(uji-[1-9]\\d*|[1-9]\\d*)$`: `uji-<k>` = a trial round, a plain number = an official round (story 16).',
+    `One round = ${promptList(promptIds)}, run order ${order}, then the judge 3× per prompt. One run per tool per prompt; runs are not repeated to pick a result (C8).`,
     ...CONVENTION_REST,
     ...(isG1Protocol(promptIds)
       ? [
-          'Baseline pen.dev per prompt (`bench/baseline-pendev.json` + `bench/baseline-pendev-<IDS>-<tanggal>.json`, baseline terbaru per prompt menang): hash per prompt (pembungkus + config tanpa `promptIds` + teks prompt) wajib sama untuk semua putaran non-dry-run; prompt tanpa baseline = abort sebelum run.',
-          'Putaran G1 (A–E): gerbang Lakar menambah R3/R7 mekanis dari temuan layout_check final per ID aturan (R3 = 0 atau R7 = 0 → gerbang gagal); keputusan putaran `decideG1`.',
+          'pen.dev baseline per prompt (`bench/baseline-pendev.json` + `bench/baseline-pendev-<IDS>-<date>.json`, the newest baseline per prompt wins): the hash per prompt (wrapper + config without `promptIds` + prompt text) must be the same for every non-dry-run round; a prompt without a baseline = abort before any run.',
+          'G1 rounds (A–E): the Lakar gate adds mechanical R3/R7 from the final layout_check findings per rule ID (R3 = 0 or R7 = 0 → the gate fails); the round decision is `decideG1`.',
         ]
       : []),
   ];
 }
 
 const CONVENTION_REST = [
-  'Putaran yang md-nya sudah ada ditolak kecuali `--resume`. `--resume` memakai ulang run `success`/`failed` dan ulangan juri yang sudah selesai; run `aborted`/`invalid` (gagal-setup) dipindah ke `<key>.prev-<stamp>` dan dijalankan lagi, dan dicatat sebagai percobaan sebelumnya.',
-  'Sebelum run, dokumen Lakar yang dibuat/dibuka agen di putaran bench lain (`run.json` → `lakar.slug`/`lakar.opened`; run terhenti tanpa `run.json` lewat `docs-before.json` + `lakar-docs.jsonl`/`stream.jsonl`; slug di `docs-before.json` run itu tidak dihitung) dipindah dari dataDir lakard ke `bench/runs/lakar-archive/<round>-<stamp>/`, lalu lakard di-restart (salinan dokumen di memori), agar slug pilihan agen tidak bentrok (`dokumen lama`). Dokumen non-bench tidak disentuh; pembungkus dan prompt tidak berubah.',
-  'Versi beku dicatat sekali di awal putaran (`frozen.json`); `--resume` memakainya dan melaporkan perbedaan.',
-  'Artefak di `bench/runs/rounds/<round>/` (gitignored): dir run per `<prompt>-<alat>`, strip `<prompt>-<alat>.png`, dan `judge/<prompt>/rep-<k>/` (pemetaan X/Y, transkrip juri).',
-  'Putaran resmi (ID angka) dibekukan ketat sebelum run: `git status --porcelain` kode produk + harness kosong; per prompt hash prompt, model, Claude Code, dan pen.dev desktop = baseline pen.dev yang mencakup prompt itu; lakard selalu di-restart dan `startedAt` harus lebih baru dari file `packages/*/dist` terbaru; font lengkap dan pool siap; sha256 teks juri = `bench/rubric/rubric.json`; `schemaVersion` lakard = bench; penyedia foto `unsplash`. Sesudah restart lakard, satu probe `POST /photos/search` (kueri netral, tanpa retry otomatis) wajib dijawab Unsplash dengan ≥ 1 hasil; gagal → abort sebelum `frozen.json` dan run. Strip Lakar disalin ke `bench/round-<n>/` (tracked); strip dan `.pen` pen.dev tetap lokal di `bench/runs/` (EULA). Putaran resmi ≥ 2 menulis skor ke `bench/round-<n>/score-<prompt>.md|json`; putaran 1 dan uji ke `bench/score-<prompt>.md|json`.',
+  'A round whose md already exists is refused without `--resume`. `--resume` reuses `success`/`failed` runs and finished judge repetitions; `aborted`/`invalid` runs (setup failures) are moved to `<key>.prev-<stamp>`, run again, and are listed as earlier attempts.',
+  'Before the runs, Lakar documents that agents created or opened in other bench rounds (`run.json` → `lakar.slug`/`lakar.opened`; interrupted runs without `run.json` through `docs-before.json` + `lakar-docs.jsonl`/`stream.jsonl`; slugs in that run\'s `docs-before.json` do not count) are moved from the lakard dataDir to `bench/runs/lakar-archive/<round>-<stamp>/`, then lakard is restarted (it keeps copies of documents in memory), so the slugs an agent picks do not clash (`dokumen lama`). Non-bench documents are not touched; the wrapper and prompts do not change.',
+  'The frozen versions are recorded once at the start of the round (`frozen.json`); `--resume` uses them and reports the differences.',
+  'Artifacts in `bench/runs/rounds/<round>/` (gitignored): a run dir per `<prompt>-<tool>`, the strip `<prompt>-<tool>.png`, and `judge/<prompt>/rep-<k>/` (X/Y mapping, judge transcript).',
+  'Official rounds (numeric ID) are strictly frozen before the runs: `git status --porcelain` of the product + harness code is empty; per prompt, the prompt hash, model, Claude Code and pen.dev desktop = the pen.dev baseline that covers that prompt; lakard is always restarted and `startedAt` must be newer than the newest `packages/*/dist` file; fonts complete and pool ready; judge text sha256 = `bench/rubric/rubric.json`; lakard `schemaVersion` = bench; photo provider `unsplash`. After lakard restarts, one `POST /photos/search` probe (neutral query, no automatic retry) must be answered by Unsplash with ≥ 1 result; failure → abort before `frozen.json` and the runs. Lakar strips are copied to `bench/round-<n>/` (tracked); pen.dev strips and `.pen` files stay local in `bench/runs/` (EULA). Official rounds ≥ 2 write scores to `bench/round-<n>/score-<prompt>.md|json`; round 1 and trial rounds to `bench/score-<prompt>.md|json`.',
 ];
 
 const DEFINITIONS = [
-  'Waktu (AD-13): `wall` = cap waktu monotonic saat baris event `result` diterima − cap waktu event stdout pertama, sama untuk kedua alat. Offset tool_use/tool_result dan spawn → event pertama hanya diagnostik.',
-  'Gerbang waktu memakai median baseline pen.dev prompt itu (baseline terbaru yang mencakupnya, `bench/baseline-pendev*.json`): Lakar ≤ 1,5 × median baseline. Rasio Lakar/pen.dev putaran ini dilaporkan saja.',
-  'Operasi harness setelah `result` di luar waktu: pen.dev `save` + salin `.pen` + Export `{scale:1}`; Lakar sesi HTTP sendiri → `/docs/open` → `/boards` → `/layout-check` → `/export {scale:1}` per board. Agen yang memanggil save/export sendiri ikut terhitung (alur normal alat).',
-  'Reconnect Lakar: lakard restart (pid/startedAt/`NRestarts` systemd user berubah), halaman Chromium dibuat ulang (`pool.recreated` naik), atau tool_result `is_error` berisi `RENDER_FAILED`, `VERSION_MISMATCH`, "lakard tidak menjawab", atau pola putus transport. Reconnect pen.dev: `NRestarts`/`ActiveEnterTimestamp` pen-desktop berubah, atau tool_result `is_error` berpola putus transport (not connected, disconnect, connection closed, ECONNREFUSED/ECONNRESET/EPIPE, socket hang up, MCP error -32000). Error snippet biasa bukan reconnect. Dilaporkan terpisah, tidak dikurangkan dari waktu.',
-  'Emoji: (a) di nilai string input tool_use agen (Emoji_Presentation, atau pictographic + VS16; © ® ™ dikecualikan; glyph LC-01b dihitung terpisah), (b) temuan LC-01a/LC-01b layout_check (Lakar saja; pen.dev tidak dilint, EULA), (c) emoji terlihat menurut juri (median).',
-  'Normalisasi PNG: board/frame top-level (urutan dokumen) dikomposit di atas #808080, ditumpuk vertikal berjarak 48 px #808080, di-encode ulang RGB hanya IHDR/IDAT/IEND. Juri menerima tile lebar penuh (tinggi ≤ 1000 untuk lebar > 600, ≤ 1568 untuk lebih sempit) + satu overview sisi panjang ≤ 1568.',
-  'Juri: `claude -p --input-format stream-json` tanpa tool/MCP (init wajib `tools=[]`, `mcp_servers=[]`), satu pesan berisi teks juri + gambar berlabel netral; label X/Y diacak per ulangan dengan `crypto` dan kedua penugasan wajib muncul. Jawaban JSON divalidasi ketat; tidak valid → 1 percobaan ulang, lalu `failed`.',
+  'Time (AD-13): `wall` = monotonic timestamp when the `result` event line arrives − timestamp of the first stdout event, the same for both tools. The tool_use/tool_result offsets and spawn → first event are diagnostics only.',
+  'The time gate uses the pen.dev baseline median of that prompt (the newest baseline that covers it, `bench/baseline-pendev*.json`): Lakar ≤ 1.5 × baseline median. The Lakar/pen.dev ratio of this round is only reported.',
+  'Harness work after `result` is outside the time: pen.dev `save` + copying the `.pen` + Export `{scale:1}`; Lakar\'s own HTTP session → `/docs/open` → `/boards` → `/layout-check` → `/export {scale:1}` per board. An agent that calls save/export itself has that time counted (the normal flow of the tool).',
+  'Lakar reconnects: lakard restarted (pid/startedAt/systemd user `NRestarts` changed), the Chromium page was created again (`pool.recreated` went up), or a tool_result with `is_error` contains `RENDER_FAILED`, `VERSION_MISMATCH`, "lakard tidak menjawab", or a broken transport pattern. pen.dev reconnects: pen-desktop `NRestarts`/`ActiveEnterTimestamp` changed, or a tool_result with `is_error` matches a broken transport pattern (not connected, disconnect, connection closed, ECONNREFUSED/ECONNRESET/EPIPE, socket hang up, MCP error -32000). Ordinary snippet errors are not reconnects. Reported separately, not subtracted from the time.',
+  'Emoji: (a) in the string values of the agent\'s tool_use input (Emoji_Presentation, or pictographic + VS16; © ® ™ excluded; LC-01b glyphs counted separately), (b) LC-01a/LC-01b layout_check findings (Lakar only; pen.dev is not linted, EULA), (c) emoji visible to the judge (median).',
+  'PNG normalisation: top-level boards/frames (document order) are composited on #808080, stacked vertically 48 px apart on #808080, and encoded again as RGB with only IHDR/IDAT/IEND. The judge gets full-width tiles (height ≤ 1000 for widths > 600, ≤ 1568 for narrower ones) + one overview with its long side ≤ 1568.',
+  'Judge: `claude -p --input-format stream-json` without tools/MCP (init must have `tools=[]`, `mcp_servers=[]`), one message with the judge text + neutrally labelled images; X/Y labels are shuffled per repetition with `crypto` and both assignments must appear. The JSON answer is validated strictly; invalid → 1 retry, then `failed`.',
 ];
 
-/** Field versi beku yang dibandingkan saat `--resume` (tanggal dan pid/startedAt lakard boleh berbeda karena restart). */
+/** Frozen version fields compared on `--resume` (the date and the lakard pid/startedAt may differ because of a restart). */
 export function frozenDrift(first: FrozenVersions, now: FrozenVersions): string[] {
   const pick = (f: FrozenVersions) => ({
     head: f.head,
@@ -350,21 +351,21 @@ export function frozenDrift(first: FrozenVersions, now: FrozenVersions): string[
   });
   const a = pick(first);
   const b = pick(now);
-  return (Object.keys(a) as (keyof typeof a)[]).filter((k) => a[k] !== b[k]).map((k) => `${k}: ${a[k] || '(kosong)'} → ${b[k] || '(kosong)'}`);
+  return (Object.keys(a) as (keyof typeof a)[]).filter((k) => a[k] !== b[k]).map((k) => `${k}: ${a[k] || '(empty)'} → ${b[k] || '(empty)'}`);
 }
 
 /**
- * Status run saat harness melempar error (C8): bila claude sudah dijalankan (transkrip ada), run final `failed`,
- * bukan `aborted` yang boleh diulang lewat `--resume`.
+ * Run status when the harness throws (C8): if claude already ran (a transcript exists), the run is final as `failed`,
+ * not `aborted`, which may be repeated through `--resume`.
  */
 export function harnessErrorStatus(agentRan: boolean): 'failed' | 'aborted' {
   return agentRan ? 'failed' : 'aborted';
 }
 
-/** Tunggu lakard hidup lagi setelah restart: pid baru dan pool render siap (≤ 90 dtk). */
+/** Wait for lakard to come back after a restart: a new pid and a ready render pool (≤ 90 s). */
 export async function waitLakard(client: LakardClient, oldPid: number, timeoutMs = 90_000): Promise<LakardStatus> {
   const until = Date.now() + timeoutMs;
-  let last = 'belum menjawab';
+  let last = 'no answer yet';
   while (Date.now() < until) {
     try {
       const st = await client.status();
@@ -375,7 +376,7 @@ export async function waitLakard(client: LakardClient, oldPid: number, timeoutMs
     }
     await sleep(500);
   }
-  throw new Abort(`lakard tidak siap ${timeoutMs / 1000} dtk setelah restart (${last})`);
+  throw new Abort(`lakard is not ready ${timeoutMs / 1000} s after the restart (${last})`);
 }
 
 export function runRecordPath(dir: string): string {
@@ -384,7 +385,7 @@ export function runRecordPath(dir: string): string {
 
 export type StoredRun = RunRecord & { lakar?: RoundRun['record']['lakar']; pendevSystemd?: { before: SystemdInfo; after: SystemdInfo } };
 
-/** Bangun RoundRun dari dir run (dipakai juga saat --resume). */
+/** Build a RoundRun from the run dir (also used on --resume). */
 export function roundRunFrom(roundDir: string, key: string, prompt: string, tool: Tool, rec: StoredRun, previous: string[]): RoundRun {
   const dir = join(roundDir, key);
   const lines = loadTimedLines(dir);
@@ -407,7 +408,7 @@ export function roundRunFrom(roundDir: string, key: string, prompt: string, tool
   };
 }
 
-/** Strip PNG dari frame/board run (urutan dokumen). Ditulis ke `<roundDir>/<key>.png`. */
+/** PNG strip from the run's frames/boards (document order). Written to `<roundDir>/<key>.png`. */
 export function writeStrip(roundDir: string, run: RoundRun): DesignImages | undefined {
   const pngs = run.record.frames.flatMap((f) => (f.png ? [join(REPO_ROOT, f.png)] : []));
   if (!pngs.length || pngs.length !== run.record.frames.length) return undefined;
@@ -418,12 +419,12 @@ export function writeStrip(roundDir: string, run: RoundRun): DesignImages | unde
   return judgeImages(strip);
 }
 
-/** Predikat pakai-ulang ulangan juri tersimpan di `round` (`--resume`): semua kecuali `invalid`. */
+/** Predicate for reusing stored judge repetitions in `round` (`--resume`): all except `invalid`. */
 export const ROUND_JUDGE_REUSE = (old: JudgeRepRecord): boolean => old.status !== 'invalid';
 
 /**
- * `judge/<P>/judge-text.md` tersimpan di dir putaran yang isinya berbeda dari teks juri saat ini (mis. rubrik naik
- * versi sejak putaran dimulai). Murni (hanya baca); path relatif terhadap `roundDir`.
+ * Stored `judge/<P>/judge-text.md` files in the round dir whose contents differ from the current judge text (e.g. the rubric moved to a
+ * new version since the round started). Pure (read only); paths relative to `roundDir`.
  */
 export function staleJudgeTexts(roundDir: string, judgeTexts: Readonly<Record<string, { text: string }>>): string[] {
   return Object.entries(judgeTexts)
@@ -433,39 +434,39 @@ export function staleJudgeTexts(roundDir: string, judgeTexts: Readonly<Record<st
 }
 
 /**
- * Tulis teks juri ke `<jdir>/judge-text.md` (eksklusif): belum ada → ditulis; identik → dilewati (resume);
- * berbeda → error (teks juri berubah di tengah putaran).
+ * Write the judge text to `<jdir>/judge-text.md` (exclusively): missing → written; identical → skipped (resume);
+ * different → error (the judge text changed in the middle of a round).
  */
-export function writeJudgeTextExclusive(jdir: string, text: string): 'ditulis' | 'identik' {
+export function writeJudgeTextExclusive(jdir: string, text: string): 'written' | 'identical' {
   const f = join(jdir, 'judge-text.md');
   mkdirSync(jdir, { recursive: true });
   if (existsSync(f)) {
-    if (readFileSync(f, 'utf8') === text) return 'identik';
-    throw new Error(`${relative(REPO_ROOT, f)} sudah ada dengan isi berbeda (teks juri berubah sejak awal); tidak ditimpa`);
+    if (readFileSync(f, 'utf8') === text) return 'identical';
+    throw new Error(`${relative(REPO_ROOT, f)} already exists with different contents (the judge text changed since the start); not overwritten`);
   }
   writeFileSync(f, text, { flag: 'wx' });
-  return 'ditulis';
+  return 'written';
 }
 
 export type JudgePromptInput = {
   prompt: string;
-  /** Dir juri prompt ini (`…/judge/<P>`). */
+  /** Judge dir of this prompt (`…/judge/<P>`). */
   jdir: string;
   text: string;
   images: Record<Tool, DesignImages>;
   emptyMcpConfig: string;
   config: ProtocolConfig;
   forbiddenCwdRoot: string;
-  /** Ulangan tersimpan yang dipakai ulang; selebihnya dipindah ke `rep-<k>.prev-<stamp>` dan dijalankan lagi. */
+  /** Stored repetitions to reuse; the rest are moved to `rep-<k>.prev-<stamp>` and run again. */
   reuse: (r: JudgeRepRecord) => boolean;
-  /** Untuk tes: program pengganti `claude`. */
+  /** For tests: a program that stands in for `claude`. */
   command?: string;
   prefixArgs?: string[];
 };
 
 /**
- * Juri buta 3× untuk satu prompt (dipakai `round` dan `rejudge`): teks juri disalin ke `judge-text.md`, penugasan X/Y
- * acak `crypto` disimpan sekali (`assignments.json`), lalu ulangan dijalankan/dipakai ulang. Ulangan `invalid` → berhenti.
+ * Blind judge 3× for one prompt (used by `round` and `rejudge`): the judge text is copied to `judge-text.md`, the X/Y assignments
+ * shuffled with `crypto` are stored once (`assignments.json`), then the repetitions run or are reused. An `invalid` repetition → stop.
  */
 export async function judgePrompt(i: JudgePromptInput): Promise<{ reps: JudgeRepRecord[]; fatal: string | undefined }> {
   writeJudgeTextExclusive(i.jdir, i.text);
@@ -482,7 +483,7 @@ export async function judgePrompt(i: JudgePromptInput): Promise<{ reps: JudgeRep
     const repFile = join(repDir, 'rep.json');
     if (existsSync(repFile)) {
       const old = JSON.parse(readFileSync(repFile, 'utf8')) as JudgeRepRecord;
-      // Ulangan `ok` dari rubrik lama (kriteria kurang, mis. tanpa R9/R10) tidak dipakai ulang: dijalankan lagi dengan teks saat ini.
+      // An `ok` repetition from an old rubric (missing criteria, e.g. no R9/R10) is not reused: it runs again with the current text.
       const coversCriteria = old.status !== 'ok' || (['X', 'Y'] as const).every((l) => JUDGE_CRITERIA.every((c) => old.verdict?.[l]?.[c] !== undefined));
       if (i.reuse(old) && coversCriteria) {
         reps.push(old);
@@ -492,7 +493,7 @@ export async function judgePrompt(i: JudgePromptInput): Promise<{ reps: JudgeRep
     } else if (existsSync(repDir)) renameSync(repDir, `${repDir}.prev-${stamp()}`);
     const mapping = assignments[k - 1]!;
     const blocks = buildJudgeBlocks(i.text, { X: i.images[mapping.X], Y: i.images[mapping.Y] });
-    log(`juri ${i.prompt} ulangan ${k}: mulai`);
+    log(`judge ${i.prompt} repetition ${k}: start`);
     const rep = await runJudgeRep({
       prompt: i.prompt,
       rep: k,
@@ -505,16 +506,16 @@ export async function judgePrompt(i: JudgePromptInput): Promise<{ reps: JudgeRep
       ...(i.command ? { command: i.command } : {}),
       ...(i.prefixArgs ? { prefixArgs: i.prefixArgs } : {}),
     });
-    log(`juri ${i.prompt} ulangan ${k}: ${rep.status}${rep.retried ? ' (diulang 1×)' : ''}, $${rep.costUsd.toFixed(3)}`);
+    log(`judge ${i.prompt} repetition ${k}: ${rep.status}${rep.retried ? ' (retried 1×)' : ''}, $${rep.costUsd.toFixed(3)}`);
     reps.push(rep);
-    if (rep.status === 'invalid') return { reps, fatal: `juri ${i.prompt} ulangan ${k} invalid: ${rep.attempts.at(-1)?.problems.join('; ')}` };
+    if (rep.status === 'invalid') return { reps, fatal: `judge ${i.prompt} repetition ${k} invalid: ${rep.attempts.at(-1)?.problems.join('; ')}` };
   }
   return { reps, fatal: undefined };
 }
 
 /**
- * Probe rate limit foto (putaran resmi, bukan dry-run): satu `POST /photos/search` lewat sesi `LakardClient` baru.
- * Masalah → Abort (tanpa retry otomatis; percobaan ulang manual hanya sebelum run, plan 1.21).
+ * Photo rate limit probe (official rounds, not dry-run): one `POST /photos/search` through a new `LakardClient` session.
+ * A problem → Abort (no automatic retry; a manual retry is only allowed before the runs, plan 1.21).
  */
 export async function runPhotoProbe(client = new LakardClient()): Promise<PhotoProbe> {
   const t0 = Date.now();
@@ -527,12 +528,12 @@ export async function runPhotoProbe(client = new LakardClient()): Promise<PhotoP
   }
   const ms = Date.now() - t0;
   const problems = photoProbeProblems(r);
-  if (problems.length) throw new Abort(`probe foto sebelum run gagal (${ms} ms; tanpa retry otomatis, belum ada run): ${problems.join('; ')}`);
+  if (problems.length) throw new Abort(`the photo probe before the runs failed (${ms} ms; no automatic retry, nothing has run yet): ${problems.join('; ')}`);
   const res = (r as { res: PhotoSearchResult }).res;
   return { query: PHOTO_PROBE.query, provider: res.provider, ...(res.fallbackReason ? { fallbackReason: res.fallbackReason } : {}), results: res.results.length, ms };
 }
 
-/** Masukan `decideG1` per prompt dari hasil putaran (murni): keputusan, rasio waktu gerbang, emoji Lakar (a)/(b)/(c). */
+/** `decideG1` input per prompt from the round results (pure): decision, gate time ratio, Lakar emoji (a)/(b)/(c). */
 export function g1Input(p: RoundPrompt): G1PromptInput {
   const lakar = p.runs.lakar;
   return {
@@ -550,7 +551,7 @@ export function g1Input(p: RoundPrompt): G1PromptInput {
 export async function roundMain(argv: string[]): Promise<number> {
   const parsed = parseRoundArgs(argv);
   if (!parsed.ok) {
-    console.error(`round: ${parsed.error}\npakai: node bench/dist/cli.js round --round <uji-k|n> [--dry-run] [--resume]`);
+    console.error(`round: ${parsed.error}\nusage: node bench/dist/cli.js round --round <uji-k|n> [--dry-run] [--resume]`);
     return 64;
   }
   const { round, dryRun, resume } = parsed.value;
@@ -561,7 +562,7 @@ export async function roundMain(argv: string[]): Promise<number> {
     return early.exitCode;
   }
 
-  // ---------- preflight gabungan ----------
+  // ---------- combined preflight ----------
   const pre: Preflight = preflight();
   const { protocol } = pre;
   const cfg = protocol.config;
@@ -572,7 +573,7 @@ export async function roundMain(argv: string[]): Promise<number> {
   const startBaselineProblems = baselineProblems(baselines, { promptHashes: hashes }, cfg.promptIds);
   const hashProblem = roundStartProblem({ mdExists: false, resume, dryRun, baselineProblems: startBaselineProblems });
   if (hashProblem) throw new Abort(hashProblem.message);
-  log(startBaselineProblems.length ? `baseline per prompt: ${startBaselineProblems.join('; ')} (dry-run: hanya dicetak)` : `hash per prompt = baseline (${cfg.promptIds.join(', ')})`);
+  log(startBaselineProblems.length ? `baseline per prompt: ${startBaselineProblems.join('; ')} (dry-run: only printed)` : `hash per prompt = baseline (${cfg.promptIds.join(', ')})`);
   const client = new LakardClient();
   let status: LakardStatus | undefined;
   try {
@@ -581,7 +582,7 @@ export async function roundMain(argv: string[]): Promise<number> {
     throw new Abort(`lakard: ${errorMessage(e)}`);
   }
   const lp = lakarPreflightProblems(status, mcpServerNames());
-  if (lp.length) throw new Abort(`preflight Lakar: ${lp.join('; ')}`);
+  if (lp.length) throw new Abort(`Lakar preflight: ${lp.join('; ')}`);
   log(`lakard ${status.version} (schema ${status.schemaVersion}), pool ready ${status.pool?.ready}; .mcp.json = [lakar]`);
   const judgeTexts = prepareJudgeTexts(protocol);
   const judgeInfo = judgeTextInfo(judgeTexts);
@@ -589,10 +590,10 @@ export async function roundMain(argv: string[]): Promise<number> {
   const roundDir = join(RUNS_ROOT, 'rounds', round);
   const stale = staleJudgeTexts(roundDir, judgeTexts);
   const staleMessage = stale.length
-    ? `teks juri berbeda dari yang tersimpan di putaran ${round} (${stale.map((f) => relative(REPO_ROOT, join(roundDir, f))).join(', ')}): ulangan juri lama tidak bisa dilanjutkan dengan teks ini; mulai putaran baru, atau nilai ulang strip putaran ini dengan \`rejudge --from ${round} --label <label>\``
+    ? `the judge text differs from the one stored in round ${round} (${stale.map((f) => relative(REPO_ROOT, join(roundDir, f))).join(', ')}): the old judge repetitions cannot continue with this text; start a new round, or judge the strips of this round again with \`rejudge --from ${round} --label <label>\``
     : undefined;
-  log('teks juri: tanpa nama alat/path; C7 juri lulus (protokol, skill, server MCP, prompt agen)');
-  log(`rubrik juri: versi ${judgeInfo.rubricVersion ?? '1 (tanpa baris versi)'}; ${Object.entries(judgeInfo.textSha256).map(([id, x]) => `sha256 ${id} ${x.slice(0, 12)}…`).join(', ')}`);
+  log('judge texts: no tool names or paths; judge C7 passes (protocol, skills, MCP server, agent prompts)');
+  log(`judge rubric: version ${judgeInfo.rubricVersion ?? '1 (no version line)'}; ${Object.entries(judgeInfo.textSha256).map(([id, x]) => `sha256 ${id} ${x.slice(0, 12)}…`).join(', ')}`);
   const head = git(REPO_ROOT, ['rev-parse', 'HEAD']);
   const porcelain = gitPorcelain(REPO_ROOT, ['packages', 'tools', '.mcp.json']);
   const official = isOfficialRound(round);
@@ -614,98 +615,98 @@ export async function roundMain(argv: string[]): Promise<number> {
   });
 
   const emptyMcpPath = join(RUNS_ROOT, 'rounds', round, 'judge', 'mcp-empty.json');
-  const argvFor = (mcp: string, allowed: string, prompt = '<prompt hasil render>') => shellQuote(['claude', ...buildArgs({ prompt, config: cfg, mcpConfig: mcp, allowedTools: allowed })]);
+  const argvFor = (mcp: string, allowed: string, prompt = '<rendered prompt>') => shellQuote(['claude', ...buildArgs({ prompt, config: cfg, mcpConfig: mcp, allowedTools: allowed })]);
   const judgeArgv = shellQuote(['claude', ...buildJudgeArgs(cfg.model, relative(REPO_ROOT, emptyMcpPath))]);
   const order = roundOrder(cfg.promptIds);
-  console.log(`round ${round}\nprotocolHash ${protocol.hash} (info; penjaga = hash per prompt)`);
-  console.log(`rencana: ${cfg.promptIds.length} prompt (${cfg.promptIds.join(', ')}), ${order.length} run (${order.map(([p, t]) => `${p}-${t}`).join(', ')}) + juri ${JUDGE_REPS}× per prompt; keputusan ${g1 ? 'G1 (`decideG1`, gerbang + R3/R7 mekanis)' : 'G0 (`decideG0`)'}`);
+  console.log(`round ${round}\nprotocolHash ${protocol.hash} (info; the guard = the hash per prompt)`);
+  console.log(`plan: ${cfg.promptIds.length} prompts (${cfg.promptIds.join(', ')}), ${order.length} runs (${order.map(([p, t]) => `${p}-${t}`).join(', ')}) + judge ${JUDGE_REPS}× per prompt; decision ${g1 ? 'G1 (`decideG1`, gate + mechanical R3/R7)' : 'G0 (`decideG0`)'}`);
   for (const p of cfg.promptIds) {
     const b = baseOf(p);
-    console.log(`hash prompt ${p} ${hashes[p]}: ${b ? `baseline ${b.source} (${b.date}) ${b.promptHash === hashes[p] ? '= baseline' : `≠ baseline ${b.promptHash}`}; median ${b.medianWallMs === undefined ? '–' : (b.medianWallMs / 1000).toFixed(1)} dtk` : 'baseline belum diukur'}`);
+    console.log(`prompt ${p} hash ${hashes[p]}: ${b ? `baseline ${b.source} (${b.date}) ${b.promptHash === hashes[p] ? '= baseline' : `≠ baseline ${b.promptHash}`}; median ${b.medianWallMs === undefined ? '–' : (b.medianWallMs / 1000).toFixed(1)} s` : 'baseline not measured yet'}`);
   }
-  for (const b of baselines.superseded) console.log(`baseline tergantikan: ${b.prompt} di ${b.source} (${b.date})`);
-  for (const x of baselines.incomplete) console.log(`baseline tidak lengkap (tidak dipakai): ${x}`);
-  if (startBaselineProblems.length) console.log(`MASALAH baseline per prompt (non-dry-run → abort sebelum run):\n  ${startBaselineProblems.join('\n  ')}`);
-  console.log(`C7 agen: lulus; C7 juri: lulus\ngit HEAD ${head}; porcelain packages/tools/.mcp.json: ${porcelain ? `TIDAK KOSONG\n${porcelain}` : 'kosong'}`);
+  for (const b of baselines.superseded) console.log(`superseded baseline: ${b.prompt} in ${b.source} (${b.date})`);
+  for (const x of baselines.incomplete) console.log(`incomplete baseline (not used): ${x}`);
+  if (startBaselineProblems.length) console.log(`PROBLEMS with the baseline per prompt (non-dry-run → abort before any run):\n  ${startBaselineProblems.join('\n  ')}`);
+  console.log(`agent C7: pass; judge C7: pass\ngit HEAD ${head}; porcelain packages/tools/.mcp.json: ${porcelain ? `NOT EMPTY\n${porcelain}` : 'empty'}`);
   for (const p of cfg.promptIds) {
     const rendered = renderPrompt(p, protocol);
-    console.log(`\n=== ${p}: argv Lakar ===\n${argvFor(LAKAR_MCP_CONFIG, LAKAR_ALLOWED_TOOLS, rendered)}`);
-    console.log(`=== ${p}: argv pen.dev ===\n${argvFor(PENDEV_MCP_CONFIG, PENDEV_ALLOWED_TOOLS, rendered)}`);
+    console.log(`\n=== ${p}: Lakar argv ===\n${argvFor(LAKAR_MCP_CONFIG, LAKAR_ALLOWED_TOOLS, rendered)}`);
+    console.log(`=== ${p}: pen.dev argv ===\n${argvFor(PENDEV_MCP_CONFIG, PENDEV_ALLOWED_TOOLS, rendered)}`);
   }
-  console.log(`\n=== argv juri (stdin: satu pesan stream-json teks + gambar) ===\n${judgeArgv}`);
+  console.log(`\n=== judge argv (stdin: one stream-json message with text + images) ===\n${judgeArgv}`);
   const shaProblems = rubricShaProblems({ version: judgeInfo.rubricVersion, sha: judgeInfo.textSha256 }, rubric);
-  console.log(`\nrubrik juri: versi ${judgeInfo.rubricVersion ?? '1 (tanpa baris versi)'}; ${Object.entries(judgeInfo.textSha256).map(([id, x]) => `sha256 ${id} ${x}`).join('; ')}; bench/rubric/rubric.json: ${shaProblems.length ? `BERBEDA (${shaProblems.join('; ')})` : 'sama'}`);
-  console.log(`\nenv tambahan: ${JSON.stringify(cfg.env)}; dibuang: ${buildEnv(process.env, cfg).scrubbed.join(', ') || '-'}`);
-  console.log(`\nkonvensi putaran:\n${conventionFor(cfg.promptIds).map((c) => `- ${c}`).join('\n')}`);
-  // Dokumen Lakar buatan putaran bench lain: dipindah ke arsip bench sebelum run agar slug pilihan agen tidak bentrok
-  // (`dokumen lama` → invalid). Dokumen non-bench tidak disentuh.
+  console.log(`\njudge rubric: version ${judgeInfo.rubricVersion ?? '1 (no version line)'}; ${Object.entries(judgeInfo.textSha256).map(([id, x]) => `sha256 ${id} ${x}`).join('; ')}; bench/rubric/rubric.json: ${shaProblems.length ? `DIFFERENT (${shaProblems.join('; ')})` : 'same'}`);
+  console.log(`\nextra env: ${JSON.stringify(cfg.env)}; removed: ${buildEnv(process.env, cfg).scrubbed.join(', ') || '-'}`);
+  console.log(`\nround conventions:\n${conventionFor(cfg.promptIds).map((c) => `- ${c}`).join('\n')}`);
+  // Lakar documents made by other bench rounds: moved to the bench archive before the runs so the slugs an agent picks do not clash
+  // (`dokumen lama` → invalid). Non-bench documents are not touched.
   const archiveDir = join(RUNS_ROOT, 'lakar-archive', `${round}-${stamp()}`);
   const archiveSources = benchLakarSources([join(RUNS_ROOT, 'rounds'), join(RUNS_ROOT, 'practice'), join(RUNS_ROOT, 'practice-effects'), join(RUNS_ROOT, 'practice-polish')], { root: join(RUNS_ROOT, 'rounds'), id: round });
   const archivePlan = planLakarArchive(status.dataDir, [...new Set(archiveSources.map((x) => x.slug))], archiveDir);
-  console.log(`\narsip dokumen Lakar bench lama (sebelum run, lalu restart lakard): ${describeLakarArchive(status!.dataDir, archivePlan, archiveSources)}`);
+  console.log(`\narchive of old bench Lakar documents (before the runs, then restart lakard): ${describeLakarArchive(status!.dataDir, archivePlan, archiveSources)}`);
   const preFreeze = official ? officialFreezeProblems(freezeInput(status, false)) : [];
   if (official) {
     const distMs = newestDistMtime();
     const fresh = distMs !== undefined && Date.parse(status.startedAt) > distMs;
     console.log(
-      `\nputaran resmi: cek pembekuan\n` +
-        `- git status --porcelain -- ${OFFICIAL_CODE_PATHS.join(' ')}: ${porcelainCode ? `TIDAK KOSONG\n${porcelainCode}` : 'kosong'}\n` +
-        `- claude ${claudeSemver(pre.claudeVersion)}; pen.dev desktop ${penDesktopVersion() ?? '?'}; model ${cfg.model}; baseline per prompt: ${cfg.promptIds.map((p) => { const b = baseOf(p); return b ? `${p} claude ${b.claude ?? '?'}/pen.dev ${b.pendevDesktop ?? '?'}/model ${b.model ?? '?'}/hash ${b.promptHash === hashes[p] ? '=' : '≠'}` : `${p} belum diukur`; }).join('; ')}\n` +
-        `- font missing: ${JSON.stringify(status.fonts?.missing ?? null)}; pool ready ${status.pool?.ready ?? '?'}\n` +
-        `- schemaVersion lakard ${status.schemaVersion} (bench ${SCHEMA_VERSION}); penyedia foto ${status.photos?.provider ?? '(tidak ada di /status)'} (wajib ${EXPECTED_PHOTO_PROVIDER}), key ${status.photos?.keyFile ?? '?'}\n` +
-        `- rencana: restart lakard (wajib untuk putaran resmi${archivePlan.length ? ', sesudah arsip' : ''}), lalu startedAt harus > mtime dist terbaru ${distMs === undefined ? '(dist tidak ada)' : new Date(distMs).toISOString()} (lakard sekarang: startedAt ${status.startedAt}, ${fresh ? 'sudah lebih baru' : 'lebih tua; restart akan memuat build ini'})\n` +
-        `- rencana probe foto (sesudah restart lakard, sebelum frozen.json/run): satu POST /photos/search ${JSON.stringify(PHOTO_PROBE)} lewat sesi baru; wajib penyedia ${EXPECTED_PHOTO_PROVIDER}, ≥ 1 hasil, fallbackReason bukan ${EXPECTED_PHOTO_PROVIDER}-*; gagal → abort tanpa retry${dryRun ? ' (dry-run: tidak dijalankan)' : ''}\n` +
-        `- masalah: ${preFreeze.length ? `\n  ${preFreeze.join('\n  ')}` : 'tidak ada'}`,
+      `\nofficial round: freeze check\n` +
+        `- git status --porcelain -- ${OFFICIAL_CODE_PATHS.join(' ')}: ${porcelainCode ? `NOT EMPTY\n${porcelainCode}` : 'empty'}\n` +
+        `- claude ${claudeSemver(pre.claudeVersion)}; pen.dev desktop ${penDesktopVersion() ?? '?'}; model ${cfg.model}; baseline per prompt: ${cfg.promptIds.map((p) => { const b = baseOf(p); return b ? `${p} claude ${b.claude ?? '?'}/pen.dev ${b.pendevDesktop ?? '?'}/model ${b.model ?? '?'}/hash ${b.promptHash === hashes[p] ? '=' : '≠'}` : `${p} not measured yet`; }).join('; ')}\n` +
+        `- missing fonts: ${JSON.stringify(status.fonts?.missing ?? null)}; pool ready ${status.pool?.ready ?? '?'}\n` +
+        `- lakard schemaVersion ${status.schemaVersion} (bench ${SCHEMA_VERSION}); photo provider ${status.photos?.provider ?? '(not in /status)'} (required: ${EXPECTED_PHOTO_PROVIDER}), key ${status.photos?.keyFile ?? '?'}\n` +
+        `- plan: restart lakard (required for official rounds${archivePlan.length ? ', after archiving' : ''}), then startedAt must be > the newest dist mtime ${distMs === undefined ? '(no dist)' : new Date(distMs).toISOString()} (lakard now: startedAt ${status.startedAt}, ${fresh ? 'already newer' : 'older; the restart will load this build'})\n` +
+        `- photo probe plan (after lakard restarts, before frozen.json/runs): one POST /photos/search ${JSON.stringify(PHOTO_PROBE)} through a new session; needs provider ${EXPECTED_PHOTO_PROVIDER}, ≥ 1 result, fallbackReason not ${EXPECTED_PHOTO_PROVIDER}-*; failure → abort without retry${dryRun ? ' (dry-run: not done)' : ''}\n` +
+        `- problems: ${preFreeze.length ? `\n  ${preFreeze.join('\n  ')}` : 'none'}`,
     );
   }
-  // Restart pen-desktop: sekali sesudah run pen.dev terakhir pemanggilan ini, sebelum strip/juri.
-  console.log(`\nrestart pen-desktop: sekali sesudah run pen.dev terakhir pemanggilan ini (bila ada run pen.dev yang dijalankan), sebelum strip/juri; tunggu active + MCP pencil menjawab (maks ${PEN_DESKTOP_RESTART_TIMEOUT_MS / 1000} dtk); hasil dicatat di laporan${dryRun ? ' (dry-run: tidak dijalankan)' : ''}`);
-  if (staleMessage) console.log(`\nMASALAH: ${staleMessage}`);
+  // pen-desktop restart: once after the last pen.dev run of this invocation, before strips/judging.
+  console.log(`\npen-desktop restart: once after the last pen.dev run of this invocation (if any pen.dev run happened), before strips/judging; wait for active + the pencil MCP to answer (max ${PEN_DESKTOP_RESTART_TIMEOUT_MS / 1000} s); the result goes in the report${dryRun ? ' (dry-run: not done)' : ''}`);
+  if (staleMessage) console.log(`\nPROBLEM: ${staleMessage}`);
   if (dryRun) return 0;
   if (staleMessage) throw new Abort(staleMessage);
-  if (preFreeze.length) throw new Abort(`putaran resmi tidak beku:\n  ${preFreeze.join('\n  ')}`);
-  if (porcelain) throw new Abort(`produk tidak beku: git status --porcelain -- packages tools .mcp.json tidak kosong:\n${porcelain}`);
+  if (preFreeze.length) throw new Abort(`the official round is not frozen:\n  ${preFreeze.join('\n  ')}`);
+  if (porcelain) throw new Abort(`the product is not frozen: git status --porcelain -- packages tools .mcp.json is not empty:\n${porcelain}`);
   const archiveNotes: string[] = [];
   let photoProbe: PhotoProbe | undefined;
-  // Putaran resmi: restart lakard wajib (juga saat rencana arsip kosong), agar lakard memuat build saat ini. Satu restart saja.
+  // Official round: restarting lakard is required (even when the archive plan is empty), so lakard loads the current build. One restart only.
   if (archivePlan.length || official) {
     if (archivePlan.length) {
       applyLakarArchive(archivePlan);
-      log(`arsip: ${archivePlan.length} entri dokumen bench lama dipindah ke ${relative(REPO_ROOT, archiveDir)}`);
+      log(`archive: ${archivePlan.length} old bench document entries moved to ${relative(REPO_ROOT, archiveDir)}`);
     }
-    log('restart lakard');
+    log('restarting lakard');
     const oldPid = status.pid;
     restartUserUnit(LAKARD_UNIT);
     status = await waitLakard(client, oldPid);
     const lp2 = lakarPreflightProblems(status, mcpServerNames());
-    if (lp2.length) throw new Abort(`preflight Lakar sesudah restart: ${lp2.join('; ')}`);
+    if (lp2.length) throw new Abort(`Lakar preflight after the restart: ${lp2.join('; ')}`);
     if (official) {
       const post = officialFreezeProblems(freezeInput(status, true));
-      if (post.length) throw new Abort(`putaran resmi tidak beku sesudah restart lakard:\n  ${post.join('\n  ')}`);
-      log(`lakard di-restart dari build saat ini (startedAt ${status.startedAt}); cek pembekuan resmi lulus`);
+      if (post.length) throw new Abort(`the official round is not frozen after restarting lakard:\n  ${post.join('\n  ')}`);
+      log(`lakard restarted from the current build (startedAt ${status.startedAt}); the official freeze check passes`);
       photoProbe = await runPhotoProbe();
-      log(`probe foto: ${photoProbe.provider}, ${photoProbe.results} hasil, ${photoProbe.ms} ms${photoProbe.fallbackReason ? `, fallbackReason ${photoProbe.fallbackReason}` : ''}`);
+      log(`photo probe: ${photoProbe.provider}, ${photoProbe.results} results, ${photoProbe.ms} ms${photoProbe.fallbackReason ? `, fallbackReason ${photoProbe.fallbackReason}` : ''}`);
     }
     archiveNotes.push(
       archivePlan.length
-        ? `Sebelum run: dokumen Lakar buatan putaran bench lain dipindah ke \`${relative(REPO_ROOT, archiveDir)}\` (${[...new Set(archivePlan.map((x) => x.slug))].join(', ')}), lalu lakard di-restart (pid ${oldPid} → ${status.pid}) agar slug agen tidak bentrok dengan dokumen lama. Restart ini sebelum run, jadi bukan reconnect.`
-        : `Sebelum run: lakard di-restart (pid ${oldPid} → ${status.pid}, wajib untuk putaran resmi) agar memuat build saat ini; arsip dokumen kosong. Restart ini sebelum run, jadi bukan reconnect.`,
+        ? `Before the runs: Lakar documents made by other bench rounds were moved to \`${relative(REPO_ROOT, archiveDir)}\` (${[...new Set(archivePlan.map((x) => x.slug))].join(', ')}), then lakard was restarted (pid ${oldPid} → ${status.pid}) so the agent's slugs do not clash with old documents. This restart was before the runs, so it is not a reconnect.`
+        : `Before the runs: lakard was restarted (pid ${oldPid} → ${status.pid}, required for official rounds) to load the current build; there was nothing to archive. This restart was before the runs, so it is not a reconnect.`,
     );
   }
 
-  // ---------- putaran ----------
+  // ---------- round ----------
   mkdirSync(join(roundDir, 'judge'), { recursive: true });
   if (!existsSync(emptyMcpPath)) writeFileSync(emptyMcpPath, EMPTY_MCP);
-  // Resume: baseline .pen = snapshot paling awal putaran ini, agar perubahan di pemanggilan sebelumnya tetap terdeteksi.
+  // Resume: the .pen baseline = the earliest snapshot of this round, so changes from an earlier invocation are still detected.
   const penNow = md5PenFiles();
   const pb = penBaseline(readdirSync(roundDir), (f) => JSON.parse(readFileSync(join(roundDir, f), 'utf8')), penNow);
   const penBefore = pb.baseline;
   writeFileSync(join(roundDir, `pen-before-${stamp()}.json`), `${JSON.stringify(penNow, null, 1)}\n`);
-  log(`md5 ${Object.keys(penBefore).length} file .pen lama dicatat${pb.from ? ` (baseline dari ${pb.from})` : ''}`);
+  log(`md5 ${Object.keys(penBefore).length} existing .pen files recorded${pb.from ? ` (baseline from ${pb.from})` : ''}`);
   const notes: string[] = [...archiveNotes];
   const mcpVersionFile = join(roundDir, 'pendev-mcp-version.txt');
   const serverVersion: { v?: string } = existsSync(mcpVersionFile) ? { v: readFileSync(mcpVersionFile, 'utf8').trim() } : {};
-  // Versi beku dicatat sekali di awal putaran (sebelum run); --resume memakai catatan itu dan melaporkan perbedaannya.
+  // The frozen versions are recorded once at the start of the round (before the runs); --resume uses that record and reports the differences.
   const frozenNow: FrozenVersions = {
     head,
     porcelain,
@@ -728,7 +729,7 @@ export async function roundMain(argv: string[]): Promise<number> {
     icons: status.icons ?? {},
     skills: Object.fromEntries(readdirSync(SKILLS_DIR).filter((f) => f.endsWith('.md')).sort().map((f) => [f, sha256(readFileSync(join(SKILLS_DIR, f)))])),
     g0Rules: JSON.stringify(G0_RULES),
-    checkDist: existsSync(CHECK_DIST) ? sha256Dir(CHECK_DIST) : 'tidak ada',
+    checkDist: existsSync(CHECK_DIST) ? sha256Dir(CHECK_DIST) : 'none',
     pendevDesktop: penDesktopVersion(),
     pendevMcp: undefined,
     judge: { model: cfg.model, argv: judgeArgv, rubricVersion: judgeInfo.rubricVersion, textSha256: judgeInfo.textSha256 },
@@ -739,7 +740,7 @@ export async function roundMain(argv: string[]): Promise<number> {
   if (existsSync(frozenFile)) {
     frozenFirst = JSON.parse(readFileSync(frozenFile, 'utf8'));
     const drift = frozenDrift(frozenFirst.frozen, frozenNow);
-    notes.push(`Laporan dibuat ulang ${startedIso} (--resume); versi beku dan tanggal dari awal putaran ${frozenFirst.date}.${drift.length ? ` Berbeda saat --resume: ${drift.join('; ')}.` : ' Tidak ada perbedaan versi saat --resume.'}`);
+    notes.push(`Report generated again ${startedIso} (--resume); frozen versions and date are from the start of the round ${frozenFirst.date}.${drift.length ? ` Different on --resume: ${drift.join('; ')}.` : ' No version differences on --resume.'}`);
   } else {
     frozenFirst = { date: startedIso, frozen: frozenNow };
     writeFileSync(frozenFile, `${JSON.stringify(frozenFirst, null, 1)}\n`, { flag: 'wx' });
@@ -759,7 +760,7 @@ export async function roundMain(argv: string[]): Promise<number> {
     if (existsSync(runRecordPath(dir))) {
       const rec = JSON.parse(readFileSync(runRecordPath(dir), 'utf8')) as StoredRun;
       if (isFinalRun(rec)) {
-        log(`${key}: dipakai ulang (${rec.status})`);
+        log(`${key}: reused (${rec.status})`);
         if (rec.uri) prevUris.push(rec.uri);
         runs.set(key, roundRunFrom(roundDir, key, p, tool, rec, previous));
         if (rec.status === 'invalid') {
@@ -770,16 +771,16 @@ export async function roundMain(argv: string[]): Promise<number> {
       }
     }
     if (existsSync(dir)) {
-      if (!resume) throw new Abort(`${relative(REPO_ROOT, dir)} sudah ada tanpa hasil selesai; pakai --resume`);
+      if (!resume) throw new Abort(`${relative(REPO_ROOT, dir)} already exists without a finished result; use --resume`);
       const moved = `${dir}.prev-${stamp()}`;
       renameSync(dir, moved);
       previous.push(relative(REPO_ROOT, moved));
-      log(`${key}: percobaan sebelumnya dipindah ke ${relative(REPO_ROOT, moved)}`);
+      log(`${key}: previous attempt moved to ${relative(REPO_ROOT, moved)}`);
     }
     const runId = `${round}-${key}`;
     const prompt = renderPrompt(p, protocol);
     let rec: StoredRun;
-    log(`${key}: mulai`);
+    log(`${key}: start`);
     if (tool === 'pendev') {
       const before = systemdShow('pen-desktop', false);
       pendevRan++;
@@ -803,17 +804,17 @@ export async function roundMain(argv: string[]): Promise<number> {
     runs.set(key, roundRunFrom(roundDir, key, p, tool, rec, previous));
     if (rec.status === 'aborted' || rec.status === 'invalid') {
       fatal = `${key} ${rec.status}: ${rec.reason}`;
-      log(`putaran berhenti: ${fatal}`);
+      log(`round stopped: ${fatal}`);
       break;
     }
   }
 
-  // ---------- restart pen-desktop: sesudah run pen.dev terakhir, sebelum strip/juri ----------
+  // ---------- restart pen-desktop: after the last pen.dev run, before strips/judging ----------
   const step = await penDesktopRestartStep({
     pendevRan,
     file: join(roundDir, 'pen-desktop-restart.json'),
     restart: () => {
-      log('restart pen-desktop (sesudah run pen.dev terakhir)');
+      log('restarting pen-desktop (after the last pen.dev run)');
       return restartPenDesktopAfterSeries(
         penDesktopRestartDeps(async () => {
           const c = await PencilClient.connect(pre.server);
@@ -828,16 +829,16 @@ export async function roundMain(argv: string[]): Promise<number> {
   });
   const penDesktopRestart: PenDesktopRestart | string = step.result;
   if (step.ran && typeof penDesktopRestart !== 'string') {
-    log(`restart pen-desktop: ${penDesktopRestart.ok ? 'berhasil' : 'GAGAL'} (${(penDesktopRestart.ms / 1000).toFixed(1)} dtk; ${penDesktopRestart.detail})`);
-    if (!penDesktopRestart.ok) notes.push(`Restart pen-desktop GAGAL: ${penDesktopRestart.detail}. Juri tetap dijalankan.`);
+    log(`pen-desktop restart: ${penDesktopRestart.ok ? 'succeeded' : 'FAILED'} (${(penDesktopRestart.ms / 1000).toFixed(1)} s; ${penDesktopRestart.detail})`);
+    if (!penDesktopRestart.ok) notes.push(`pen-desktop restart FAILED: ${penDesktopRestart.detail}. Judging still ran.`);
   }
 
-  // ---------- strip + juri ----------
+  // ---------- strips + judging ----------
   const results: RoundPrompt[] = [];
   const judgeablePrompts = new Set<string>();
   const pngCopies = new Map<string, string>();
   let judgeCost = 0;
-  // Aturan ukuran mengikat dari versi rubrik yang dibekukan putaran ini (laporan lama yang di-render ulang tetap persis).
+  // Binding size rule from the rubric version frozen for this round (old reports rendered again stay exact).
   const sizeRule = sizeRuleFor(frozenFirst.frozen.judge?.rubricVersion);
   for (const p of cfg.promptIds) {
     const r: Partial<Record<Tool, RoundRun>> = { lakar: runs.get(`${p}-lakar`), pendev: runs.get(`${p}-pendev`) };
@@ -849,9 +850,9 @@ export async function roundMain(argv: string[]): Promise<number> {
         const im = writeStrip(roundDir, run);
         if (im) images[t] = im;
       } catch (e) {
-        notes.push(`strip ${run.key} gagal: ${errorMessage(e)}`);
+        notes.push(`strip ${run.key} failed: ${errorMessage(e)}`);
       }
-      // Putaran resmi: strip Lakar disalin ke bench/round-<n>/ (tracked). Strip/.pen pen.dev tetap lokal (EULA).
+      // Official round: Lakar strips are copied to bench/round-<n>/ (tracked). pen.dev strips/.pen files stay local (EULA).
       if (official && t === 'lakar' && run.strip) {
         const dest = join(BENCH_ROOT, `round-${round}`, `${run.key}.png`);
         try {
@@ -859,15 +860,15 @@ export async function roundMain(argv: string[]): Promise<number> {
           log(`PNG ${relative(REPO_ROOT, dest)}: ${how}`);
           pngCopies.set(run.key, relative(REPO_ROOT, dest));
         } catch (e) {
-          // Tidak menimpa: putaran dibatalkan (juri tidak dijalankan), laporan dan penjaga .pen tetap ditulis.
-          fatal ??= `PNG Lakar ${run.key}: ${errorMessage(e)}`;
-          log(`putaran berhenti: ${fatal}`);
+          // No overwriting: the round is cancelled (the judge does not run), but the report and the .pen guard are still written.
+          fatal ??= `Lakar PNG ${run.key}: ${errorMessage(e)}`;
+          log(`round stopped: ${fatal}`);
         }
       }
     }
     const lakarRec = r.lakar?.record;
     const sizeProblems = lakarRec?.lakar ? boardSizeProblems(p, lakarRec.lakar.boards, sizeRule) : [];
-    // Putaran G1: R3/R7 mekanis dari temuan layout_check final board Lakar (G0/latihan tidak menghitungnya).
+    // G1 round: mechanical R3/R7 from the final layout_check findings on the Lakar board (G0/practice do not count them).
     const technical = g1 && lakarRec ? (lakarRec.lakar?.layout ? technicalScores(lakarRec.lakar.layout.findings) : null) : undefined;
     const gate = lakarRec
       ? lakarGate({ promptId: p, layoutGate: lakarRec.lakar?.layout?.summary.gate, sizeProblems, wallMs: lakarRec.wallMs, baselineMedianMs: baseOf(p)?.medianWallMs, ...(technical !== undefined ? { technical } : {}) })
@@ -893,27 +894,27 @@ export async function roundMain(argv: string[]): Promise<number> {
       reps = j.reps;
       fatal ??= j.fatal;
     } catch (e) {
-      // Laporan dan penjaga .pen tetap jalan walau tahap juri gagal (run desain berbayar sudah selesai).
-      fatal = `juri ${p}: harness: ${errorMessage(e)}`;
-      log(`putaran berhenti: ${fatal}`);
+      // The report and the .pen guard still run when the judge phase fails (the paid design runs are already done).
+      fatal = `judge ${p}: harness: ${errorMessage(e)}`;
+      log(`round stopped: ${fatal}`);
     }
-    // Ulangan juri yang tidak dipakai (init tidak valid, atau terputus sebelum rep.json) tetap tercatat di laporan.
+    // Judge repetitions that were not used (invalid init, or interrupted before rep.json) are still listed in the report.
     const jdirAll = join(roundDir, 'judge', p);
     const prevReps = existsSync(jdirAll) ? readdirSync(jdirAll).filter((d) => /^rep-\d+\.prev-/.test(d)).sort() : [];
-    if (prevReps.length) notes.push(`Juri ${p}: percobaan ulangan sebelumnya tidak dipakai (init tidak valid atau terputus sebelum rep.json): ${prevReps.map((d) => `\`${relative(REPO_ROOT, join(jdirAll, d))}\``).join(', ')}.`);
+    if (prevReps.length) notes.push(`Judge ${p}: earlier repetition attempts not used (invalid init or interrupted before rep.json): ${prevReps.map((d) => `\`${relative(REPO_ROOT, join(jdirAll, d))}\``).join(', ')}.`);
     judgeCost += reps.reduce((s, x) => s + x.costUsd, 0);
     const score = reps.length ? aggregateScores(p, reps) : undefined;
     const decided = !r.lakar
-      ? { decision: 'tidak dapat dinilai' as const, why: 'run Lakar tidak dijalankan (putaran berhenti lebih awal)' }
+      ? { decision: 'tidak dapat dinilai' as const, why: 'the Lakar run did not happen (the round stopped early)' }
       : decide({
-          gate: gate ?? { ok: false, reasons: ['run Lakar tidak ada'], timeRatio: undefined },
+          gate: gate ?? { ok: false, reasons: ['there is no Lakar run'], timeRatio: undefined },
           lakarRunOk: lakarRec?.status === 'success',
           pendevRunOk: r.pendev?.record.status === 'success',
           score,
           pendevBrief: { sizeProblems: pendevSizeProblems },
         });
-    // Juri dilewati karena putaran berhenti: alasannya itu, bukan "tidak ada ulangan juri yang valid".
-    const decision = judgeSkipped && !reps.length && decided.why === NO_VALID_REPS ? { ...decided, why: `juri tidak dijalankan: putaran dihentikan (${fatal})` } : decided;
+    // The judge was skipped because the round stopped: that is the reason, not "no valid judge repetition".
+    const decision = judgeSkipped && !reps.length && decided.why === NO_VALID_REPS ? { ...decided, why: `judging did not run: the round was stopped (${fatal})` } : decided;
     results.push({
       prompt: p,
       scoreReport: `${scoreReportBase(round)}${p}.md`,
@@ -929,7 +930,7 @@ export async function roundMain(argv: string[]): Promise<number> {
     });
   }
 
-  // ---------- penjaga .pen + status ----------
+  // ---------- .pen guard + status ----------
   const penAfter = md5PenFiles();
   const cmp = comparePenHashes(penBefore, penAfter);
   const allRuns = order.every(([p, t]) => runs.has(`${p}-${t}`));
@@ -938,8 +939,8 @@ export async function roundMain(argv: string[]): Promise<number> {
   const outcome = roundOutcome({ fatal, pen: cmp, allRuns, allReps, pngScaleMismatch: mismatch });
   const roundStatus = outcome.status;
   const statusReasons = outcome.reasons;
-  const failedReps = results.flatMap((x) => x.score?.reps.filter((y) => y.status !== 'ok').map((y) => `${x.prompt} ulangan ${y.rep} ${y.status}`) ?? []);
-  if (failedReps.length) notes.push(`Ulangan juri tidak valid (tidak diganti): ${failedReps.join(', ')}.`);
+  const failedReps = results.flatMap((x) => x.score?.reps.filter((y) => y.status !== 'ok').map((y) => `${x.prompt} repetition ${y.rep} ${y.status}`) ?? []);
+  if (failedReps.length) notes.push(`Invalid judge repetitions (not replaced): ${failedReps.join(', ')}.`);
 
   const frozen: FrozenVersions = { ...frozenFirst.frozen, pendevMcp: serverVersion.v };
   if (status.version !== LAKAR_VERSION || status.schemaVersion !== SCHEMA_VERSION) notes.push(`lakard ${status.version}/${status.schemaVersion} ≠ bench ${LAKAR_VERSION}/${SCHEMA_VERSION}`);
@@ -965,12 +966,12 @@ export async function roundMain(argv: string[]): Promise<number> {
       (['lakar', 'pendev'] as const).map((t) => {
         const run = x.runs[t];
         const key = `${x.prompt}-${t}`;
-        if (!run?.strip) return { prompt: x.prompt, tool: t, path: undefined, status: run ? 'strip tidak ada' : 'run tidak dijalankan' };
-        if (t === 'pendev') return { prompt: x.prompt, tool: t, path: run.strip.path, status: `lokal, tidak di-commit (EULA); \`.pen\` di \`${run.dir}/\`` };
+        if (!run?.strip) return { prompt: x.prompt, tool: t, path: undefined, status: run ? 'no strip' : 'not run' };
+        if (t === 'pendev') return { prompt: x.prompt, tool: t, path: run.strip.path, status: `local, not committed (EULA); \`.pen\` in \`${run.dir}/\`` };
         const copy = pngCopies.get(key);
         return copy
-          ? { prompt: x.prompt, tool: t, path: copy, status: `tracked, di-commit bersama laporan (salinan \`${run.strip.path}\`)` }
-          : { prompt: x.prompt, tool: t, path: run.strip.path, status: official ? 'lokal; salinan ke bench/round-<n>/ gagal' : 'lokal (putaran uji, gitignored)' };
+          ? { prompt: x.prompt, tool: t, path: copy, status: `tracked, committed with the report (copy of \`${run.strip.path}\`)` }
+          : { prompt: x.prompt, tool: t, path: run.strip.path, status: official ? 'local; copying to bench/round-<n>/ failed' : 'local (trial round, gitignored)' };
       }),
     ),
     judgeCostUsd: judgeCost,
@@ -986,6 +987,6 @@ export async function roundMain(argv: string[]): Promise<number> {
     writeFileSync(`${scoreBase}${p.prompt}.json`, renderScoreJson(round, p));
     log(`${p.prompt}: ${p.decision.decision} (${p.decision.why})`);
   }
-  log(`laporan: ${relative(REPO_ROOT, mdPath)} (${roundStatus})`);
+  log(`report: ${relative(REPO_ROOT, mdPath)} (${roundStatus})`);
   return outcome.exitCode;
 }

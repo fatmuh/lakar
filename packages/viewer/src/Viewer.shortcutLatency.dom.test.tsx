@@ -1,9 +1,9 @@
-// spec-shortcut-latency: jalur shortcut tanpa jeda serial dan tanpa toast sukses.
-// - Ctrl+C menulis text/plain (envelope $lakar) segera, tidak menunggu ekspor PNG 2x daemon (terukur ±0,8–1 dtk);
-//   PNG menyusul sebagai tulis kedua (teks + PNG), dan dilewati bila sudah ada copy lain sesudahnya.
-// - Ctrl+X menghapus segera (tanpa ekspor PNG) dan tanpa toast "Deleted …".
-// - Paste layer Lakar sendiri tanpa yang dibuang: senyap (tanpa toast "Undo paste").
-// - Ctrl+Z beruntun selama undo sebelumnya masih dikirim diantrekan, bukan dibuang.
+// spec-shortcut-latency: shortcut paths without serial delays and without success toasts.
+// - Ctrl+C writes text/plain ($lakar envelope) right away, without waiting for the daemon's 2x PNG export (measured ±0.8–1 s);
+//   the PNG follows as a second write (text + PNG), and is skipped if another copy happened after.
+// - Ctrl+X deletes right away (without PNG export) and without a "Deleted …" toast.
+// - Pasting Lakar's own layers with nothing dropped: silent (no "Undo paste" toast).
+// - Repeated Ctrl+Z while the previous undo is still being sent is queued, not dropped.
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { dom, renderUi } from './test/dom';
@@ -12,7 +12,7 @@ import { Viewer } from './Viewer';
 
 const PNG = new Uint8Array([137, 80, 78, 71]);
 
-/** `ClipboardItem` belum ada di jsdom: mencatat map mime → blob yang diberikan konstruktor. */
+/** jsdom has no `ClipboardItem` yet: records the mime → blob map given to the constructor. */
 class FakeClipboardItem {
   constructor(readonly data: Record<string, Blob>) {}
   get types() {
@@ -25,7 +25,7 @@ function clipboard() {
   const prev = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard');
   Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { write, writeText: vi.fn(async () => {}) } });
   vi.stubGlobal('ClipboardItem', FakeClipboardItem);
-  // jsdom: document.hasFocus() bisa false tanpa jendela aktif; tulis PNG susulan mensyaratkan fokus.
+  // jsdom: document.hasFocus() can be false without an active window; the follow-up PNG write requires focus.
   const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   onTestFinished(() => {
     focus.mockRestore();
@@ -35,7 +35,7 @@ function clipboard() {
   return write;
 }
 
-/** Promise yang dilepas manual (menahan respons route palsu). */
+/** Manually released promise (holds a fake route response). */
 function gate() {
   let open!: () => void;
   const p = new Promise<void>((r) => (open = r));
@@ -57,7 +57,7 @@ function paste(text: string) {
 }
 
 describe('Viewer — latensi shortcut', () => {
-  it('Ctrl+C: text/plain ditulis sebelum ekspor PNG selesai, PNG menyusul sebagai tulis kedua, tanpa toast', async () => {
+  it('Ctrl+C: text/plain is written before the PNG export finishes, the PNG follows as a second write, no toast', async () => {
     const d = dom().daemon;
     d.on('GET', `/viewer/docs/${SLUG}`, () => ({ doc: makeDoc(1) }));
     d.on('GET', `/viewer/docs/${SLUG}/history`, () => ({ entries: [] }));
@@ -73,7 +73,7 @@ describe('Viewer — latensi shortcut', () => {
     await v.user.click(layer(CARD)!);
 
     ctrl('c');
-    // Ekspor masih tertahan, tapi teks sudah di clipboard.
+    // The export is still held, but the text is already on the clipboard.
     await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
     expect(types(write, 0)).toEqual(['text/plain']);
     const text = await (write.mock.calls[0]![0] as unknown as FakeClipboardItem[])[0]!.data['text/plain']!.text();
@@ -86,7 +86,7 @@ describe('Viewer — latensi shortcut', () => {
     expect(screen.queryByText(/^Copied/)).toBeNull();
   });
 
-  it('Ctrl+C lalu copy lain sebelum PNG tiba: tulis PNG susulan dilewati (tidak menimpa clipboard)', async () => {
+  it('Ctrl+C then another copy before the PNG arrives: the follow-up PNG write is skipped (does not overwrite the clipboard)', async () => {
     const d = dom().daemon;
     d.on('GET', `/viewer/docs/${SLUG}`, () => ({ doc: makeDoc(1) }));
     d.on('GET', `/viewer/docs/${SLUG}/history`, () => ({ entries: [] }));
@@ -102,7 +102,7 @@ describe('Viewer — latensi shortcut', () => {
     await v.user.click(layer(CARD)!);
     ctrl('c');
     await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
-    // Copy asli (mis. dari kolom teks) sesudahnya.
+    // A native copy (e.g. from a text field) afterwards.
     act(() => {
       document.body.dispatchEvent(new Event('copy', { bubbles: true }));
     });
@@ -111,7 +111,7 @@ describe('Viewer — latensi shortcut', () => {
     expect(write).toHaveBeenCalledTimes(1);
   });
 
-  it('Ctrl+X: hapus dikirim segera tanpa ekspor PNG dan tanpa toast "Deleted"', async () => {
+  it('Ctrl+X: delete is sent right away without PNG export and without a "Deleted" toast', async () => {
     const d = dom().daemon;
     let rev = 1;
     d.on('GET', `/viewer/docs/${SLUG}`, () => ({ doc: rev === 1 ? makeDoc(1) : { ...makeDoc(2), pages: [{ ...makeDoc(2).pages[0]!, children: [{ ...(makeDoc(2).pages[0]!.children[0] as object), children: [] }] }] } }));
@@ -136,7 +136,7 @@ describe('Viewer — latensi shortcut', () => {
     expect(screen.queryByText(/^Deleted/)).toBeNull();
   });
 
-  it('paste layer Lakar tanpa yang dibuang: senyap; Ctrl+Z beruntun selama undo berjalan diantrekan', async () => {
+  it('pasting Lakar layers with nothing dropped: silent; repeated Ctrl+Z while an undo runs is queued', async () => {
     const d = dom().daemon;
     const pasted: Extra[] = [];
     let rev = 1;
@@ -148,7 +148,7 @@ describe('Viewer — latensi shortcut', () => {
       rev++;
       return { slug: SLUG, rev, created: [{ id: n.id, name: n.name, path: [] }], inverse: [{ op: 'remove', id: n.id }], refs: {}, nodeId: n.id, report: { kind: 'lakar', layers: 1, autoLayout: 0, texts: 0, dropped: [] } };
     });
-    // Undo ditahan sampai dilepas: Ctrl+Z kedua/ketiga ditekan selama yang pertama masih dikirim.
+    // The undo is held until released: Ctrl+Z is pressed a second/third time while the first is still being sent.
     const undo = gate();
     d.on('POST', `/viewer/docs/${SLUG}/ops`, async (req) => {
       await undo.p;

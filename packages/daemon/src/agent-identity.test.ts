@@ -1,5 +1,5 @@
-// Identitas agen (spec-canvas-agent-effects): header `x-lakar-agent` saat POST /sessions → field opsional `agent`
-// pada event session dan call. Klien tanpa header mendapat bentuk event lama (AD-4).
+// Agent identity (spec-canvas-agent-effects): header `x-lakar-agent` on POST /sessions → optional field `agent`
+// on session and call events. Clients without the header get the old event shape (AD-4).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -19,7 +19,7 @@ afterAll(async () => {
 });
 
 describe('agentOf', () => {
-  it('ASCII tampak ≤ 64 dipangkas; kosong, terlalu panjang, non-ASCII, atau array → undefined', () => {
+  it('visible ASCII ≤ 64 is trimmed; empty, too long, non-ASCII, or array → undefined', () => {
     expect(agentOf({ 'x-lakar-agent': ' claude-code ' })).toBe('claude-code');
     expect(agentOf({ 'x-lakar-agent': 'Zed Agent' })).toBe('Zed Agent');
     expect(agentOf({ 'x-lakar-agent': 'x'.repeat(64) })).toBe('x'.repeat(64));
@@ -32,7 +32,7 @@ describe('agentOf', () => {
 });
 
 describe('POST /sessions + x-lakar-agent', () => {
-  it('header → agent di event session dan call; tanpa header → tanpa field agent', async () => {
+  it('header → agent on session and call events; no header → no agent field', async () => {
     const dataDir = await mkdtemp(join(root, 'data-'));
     const { app, activity } = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render: fakeRender });
     const events: ActivityEvent[] = [];
@@ -58,15 +58,15 @@ describe('POST /sessions + x-lakar-agent', () => {
   });
 });
 
-// spec-design-batch item 4 (desain faoGf "Where does the model name come from?"): header opsional x-lakar-model.
+// spec-design-batch item 4 (design faoGf "Where does the model name come from?"): optional header x-lakar-model.
 describe('POST /sessions + x-lakar-model', () => {
-  it('modelOf: pola yang sama dengan agentOf', () => {
+  it('modelOf: same pattern as agentOf', () => {
     expect(modelOf({ 'x-lakar-model': ' Opus 5.5 ' })).toBe('Opus 5.5');
     expect(modelOf({})).toBeUndefined();
     expect(modelOf({ 'x-lakar-model': 'x'.repeat(65) })).toBeUndefined();
   });
 
-  it('header → model di event session; tanpa header → tanpa field model (bentuk lama)', async () => {
+  it('header → model on the session event; no header → no model field (old shape)', async () => {
     const dataDir = await mkdtemp(join(root, 'data-'));
     const { app, activity } = buildServer({ config: { ...baseConfig, port: 0, dataDir }, render: fakeRender });
     const events: ActivityEvent[] = [];

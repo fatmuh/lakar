@@ -5,8 +5,8 @@ import { DEVICE_PRESETS, type DevicePreset } from './devicePresets';
 import { Icon } from './icons';
 
 /**
- * Panel preset Frame di sidebar kanan selama tool Frame aktif (paritas Figma: daftar ukuran Phone/Tablet/Desktop di
- * panel kanan, bukan popover di kanvas). Grup bisa dilipat; grup Custom + dialog Custom size tampil inline di panel.
+ * Frame preset panel in the right sidebar while the Frame tool is active (Figma parity: Phone/Tablet/Desktop size list in the
+ * right panel, not a canvas popover). Foldable groups; the Custom group + Custom size dialog show inline in the panel.
  */
 export function FramePresetsPanel({ onPick, onToast }: { onPick: (preset: DevicePreset) => void; onToast?: ((t: ToastState) => void) | undefined }) {
   const customPresets = useCustomPresets();

@@ -1,10 +1,10 @@
 <!doctype html>
-<!-- Layar mulai Lakar desktop: menunggu lakard (sidecar) siap, lalu membuka viewer http://127.0.0.1:<port>/app/.
-     Menampilkan pesan jelas bila Chrome/Edge sistem tidak ada atau daemon gagal start. Jendela tanpa dekorasi native
-     (Windows/Linux) atau title bar Overlay (macOS): strip judul ber-drag-region dengan tombol jendela sendiri.
-     Visual mengikuti design/desktop-splash.pen: glow radial + grid titik di latar, kartu bergradasi dengan ubin
-     logo, bar progress indeterminate, state gagal (garis aksen merah + blok log berkepala OUTPUT) dan no-browser
-     (aksen amber) dalam dua tema. Token baru berawalan --splash-*; hex mentah hanya untuk ujung gradasi alpha-nol. -->
+<!-- Lakar desktop start screen: waits for lakard (the sidecar) to be ready, then opens the viewer http://127.0.0.1:<port>/app/.
+     Shows a clear message when the system has no Chrome/Edge or the daemon failed to start. The window has no native
+     decorations (Windows/Linux) or an Overlay title bar (macOS): a title strip with a drag region and its own window buttons.
+     The visuals follow design/desktop-splash.pen: radial glow + dot grid in the background, a gradient card with the logo
+     tile, an indeterminate progress bar, a failed state (red accent line + log block headed OUTPUT) and a no-browser state
+     (amber accent), in two themes. New tokens start with --splash-*; raw hex is used only for alpha-zero gradient ends. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -21,21 +21,21 @@
         --accent: #3b82f6;
         --danger: #dc2626;
         --warning: #b45309;
-        /* Token --splash-* dari desktop-splash.pen (nilai tema light). */
-        --splash-on-accent: #ffffff; /* teks & ikon di atas aksen/ubin logo (pengganti #fff) */
-        --splash-surface-top: #ffffff; /* stop atas gradasi kartu */
-        --splash-edge: #ffffffff; /* highlight inset 1px di tepi atas kartu & tombol primer */
-        --splash-shadow: #18181b24; /* dua lapis bayangan kartu */
-        --splash-glow: #3b82f61f; /* glow radial di belakang kartu */
-        --splash-logo-from: #5ea3ff; /* stop awal gradasi ubin logo */
-        --splash-logo-to: #2563eb; /* stop akhir gradasi ubin logo */
-        --splash-logo-glow: #3b82f64d; /* bayangan lembut ubin logo */
-        --splash-danger-tint: #dc26261a; /* chip + glow state gagal */
-        --splash-warning-tint: #b453091a; /* chip + glow state no-browser */
-        --splash-grid: #18181b0f; /* titik grid latar */
+        /* --splash-* tokens from desktop-splash.pen (light theme values). */
+        --splash-on-accent: #ffffff; /* text & icons on the accent/logo tile (replaces #fff) */
+        --splash-surface-top: #ffffff; /* top stop of the card gradient */
+        --splash-edge: #ffffffff; /* 1px inset highlight on the top edge of the card & primary button */
+        --splash-shadow: #18181b24; /* the card's two shadow layers */
+        --splash-glow: #3b82f61f; /* radial glow behind the card */
+        --splash-logo-from: #5ea3ff; /* start stop of the logo tile gradient */
+        --splash-logo-to: #2563eb; /* end stop of the logo tile gradient */
+        --splash-logo-glow: #3b82f64d; /* soft shadow of the logo tile */
+        --splash-danger-tint: #dc26261a; /* chip + glow of the failed state */
+        --splash-warning-tint: #b453091a; /* chip + glow of the no-browser state */
+        --splash-grid: #18181b0f; /* background grid dots */
       }
-      /* prefers-color-scheme mengikuti tema native jendela, yang diatur main.rs dari pilihan Settings viewer
-         (Light/Dark; System = ikut OS). Warna --bg sama dengan window_background di main.rs. */
+      /* prefers-color-scheme follows the native window theme, which main.rs sets from the viewer's Settings choice
+         (Light/Dark; System = follow the OS). The --bg color matches window_background in main.rs. */
       @media (prefers-color-scheme: dark) {
         :root {
           --bg: #111113;
@@ -45,7 +45,7 @@
           --muted: #a1a1aa;
           --danger: #f87171;
           --warning: #fbbf24;
-          /* Nilai tema dark token --splash-*. */
+          /* Dark theme values of the --splash-* tokens. */
           --splash-surface-top: #1e1e23;
           --splash-edge: #ffffff14;
           --splash-shadow: #000000a6;
@@ -56,8 +56,8 @@
           --splash-grid: #ffffff0a;
         }
       }
-      /* Warna glow efektif; show() menukarnya lewat kelas body.error/.warn. @property memungkinkan
-         cross-fade 400ms; browser tanpa dukungan menukar warna seketika (tetap benar). */
+      /* Effective glow color; show() swaps it through the body.error/.warn classes. @property allows a
+         400ms cross-fade; browsers without support swap the color instantly (still correct). */
       @property --splash-glow-current {
         syntax: '<color>';
         inherits: true;
@@ -70,8 +70,8 @@
         color: var(--text);
         font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
         display: grid;
-        /* Padding atas ≥ tinggi titlebar (44px) agar kartu tak tertutup tombol jendela saat konten
-           bisa di-scroll; selisih atas-bawah 48px menempatkan pusat kartu 24px di atas tengah viewport. */
+        /* Top padding ≥ the titlebar height (44px) so the window buttons never cover the card when the content
+           can scroll; the 48px top/bottom difference puts the card center 24px above the viewport center. */
         padding: 44px 24px 92px;
         overflow-y: auto;
         --splash-glow-current: var(--splash-glow);
@@ -79,7 +79,7 @@
       }
       body.error { --splash-glow-current: var(--splash-danger-tint); }
       body.warn { --splash-glow-current: var(--splash-warning-tint); }
-      /* Glow radial lembut + grid titik 24px yang memudar di tepi; keduanya di belakang .card dan .titlebar. */
+      /* Soft radial glow + a 24px dot grid that fades at the edges; both sit behind .card and .titlebar. */
       body::before,
       body::after {
         content: '';
@@ -88,8 +88,8 @@
         z-index: 0;
         pointer-events: none;
       }
-      /* Ukuran ellipse di spec adalah diameter shape di .pen; CSS memakai radius (setengahnya).
-         Glow 960x640 → radius 480x320; field grid ±450x300. */
+      /* Ellipse sizes in the spec are shape diameters in the .pen; CSS uses radii (half).
+         Glow 960x640 → radius 480x320; grid field ±450x300. */
       body::before {
         background: radial-gradient(ellipse 480px 320px at 50% 46%, var(--splash-glow-current), transparent);
       }
@@ -99,8 +99,8 @@
         -webkit-mask-image: radial-gradient(ellipse 450px 300px at 50% 46%, #000, transparent 90%);
         mask-image: radial-gradient(ellipse 450px 300px at 50% 46%, #000, transparent 90%);
       }
-      /* Kartu dipusat secara optik via padding asimetris body (lihat di atas); margin auto tetap
-         aman saat konten melebihi viewport — tidak ada transform yang meniadakan padding scroll. */
+      /* The card is optically centered through the body's asymmetric padding (see above); auto margins stay
+         safe when the content is taller than the viewport: no transform cancels the scroll padding. */
       .card {
         position: relative;
         z-index: 1;
@@ -121,7 +121,7 @@
       }
       .card.error, .card.warn { gap: 20px; }
       @media (max-width: 599px) { .card { padding: 24px; } }
-      /* Garis aksen 2px di tepi atas kartu state gagal/no-browser: tumbuh dari tengah 420ms. */
+      /* 2px accent line on the top edge of the card in the failed/no-browser states: grows from the center in 420ms. */
       .card.error::before,
       .card.warn::before {
         content: '';
@@ -134,7 +134,7 @@
         animation: splash-accent 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
       }
       .card.warn::before { background: linear-gradient(90deg, transparent, var(--warning), transparent); }
-      /* Konten state baru: fade + naik 4px selama 220ms, berjenjang 40ms mengikuti urutan DOM. */
+      /* New state content: fade + rise 4px over 220ms, staggered 40ms in DOM order. */
       .card.error #problem, .card.warn #problem { animation: splash-rise 220ms cubic-bezier(0.16, 1, 0.3, 1) both; }
       .card.error .log, .card.warn .log { animation: splash-rise 220ms cubic-bezier(0.16, 1, 0.3, 1) 40ms both; }
       .card.error #logfile, .card.warn #logfile { animation: splash-rise 220ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both; }
@@ -154,7 +154,7 @@
         place-items: center;
         color: var(--splash-on-accent);
       }
-      /* Flare radial lembut di kiri-atas ubin logo. */
+      /* Soft radial flare at the top left of the logo tile. */
       .logo::before {
         content: '';
         position: absolute;
@@ -173,7 +173,7 @@
       h1 { margin: 0; }
       p { margin: 0; color: var(--muted); }
 
-      /* overflow: klip bleed segmen progress tepat di ujung track tanpa memotong glow vertikalnya. */
+      /* overflow: clips the progress segment exactly at the track ends without cutting its vertical glow. */
       .status { display: grid; gap: 12px; overflow: hidden; }
       .status h1 { font-size: 14px; font-weight: 500; color: var(--text); }
       .progress { position: relative; height: 3px; border-radius: 999px; background: var(--border); }
@@ -240,7 +240,7 @@
         white-space: pre-wrap;
         word-break: break-word;
       }
-      /* Fade bawah hanya saat masih ada baris di bawah lipatan (kelas .scrollable dari syncScrollFade). */
+      /* Bottom fade only while there are more lines below the fold (.scrollable class from syncScrollFade). */
       .log.scrollable pre#message {
         -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
         mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
@@ -253,7 +253,7 @@
         color: var(--muted);
         word-break: break-all;
       }
-      /* Ikon file disejajarkan ke tengah baris teks pertama. */
+      /* The file icon is aligned to the middle of the first text line. */
       #logfile .ico { display: flex; align-items: center; height: 1.55em; flex: none; }
       #logfile svg { width: 12px; height: 12px; }
 
@@ -312,14 +312,14 @@
       .window-btn.close:hover { background: var(--danger); color: var(--splash-on-accent); }
       .window-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
-      /* Ikon konten (lucide, stroke). */
+      /* Content icons (lucide, stroke). */
       .ic { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
       @keyframes splash-progress { from { transform: translateX(-100%); } to { transform: translateX(263%); } }
       @keyframes splash-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
       @keyframes splash-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
       @keyframes splash-accent { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-      /* prefers-reduced-motion: semua animasi/transisi mati; segmen progress diam di tengah (kiri 31%, lebar 38%). */
+      /* prefers-reduced-motion: all animations/transitions off; the progress segment rests in the middle (left 31%, width 38%). */
       @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after { animation: none !important; transition: none !important; }
         .progress::after { left: 31%; }
@@ -368,7 +368,7 @@
       const invoke = window.__TAURI__?.core?.invoke;
       const $ = (id) => document.getElementById(id);
 
-      // Tombol jendela (Windows/Linux); macOS memakai traffic lights native → hanya padding kiri.
+      // Window buttons (Windows/Linux); macOS uses the native traffic lights → left padding only.
       const win = window.__TAURI__?.window?.getCurrentWindow?.();
       if (win) {
         if (/Mac/.test(navigator.userAgent)) {
@@ -384,16 +384,16 @@
       }
       let target = '';
 
-      // Versi aplikasi di tagline ("Design with agents · vX.Y"); bagian versi disembunyikan bila IPC tidak ada.
+      // App version in the tagline ("Design with agents · vX.Y"); the version part is hidden when IPC is not available.
       if (window.__TAURI__?.app?.getVersion) {
         window.__TAURI__.app.getVersion().then((v) => { $('ver').textContent = ' · v' + v; }).catch(() => {});
       }
 
-      // Baris log lolos-HTML; baris berpenanda "fatal" diwarnai merah mengikuti desain.
+      // Log lines are HTML-escaped; lines marked "fatal" are colored red, as in the design.
       const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
-      // Fade bawah blok log hanya tampak saat masih ada baris di bawah lipatan: dihitung ulang saat
-      // konten dirender, saat pengguna scroll, dan saat ukuran jendela berubah (wrap ikut berubah).
+      // The log block's bottom fade shows only while there are more lines below the fold: recomputed when
+      // content renders, when the user scrolls, and when the window is resized (wrapping changes too).
       function syncScrollFade() {
         const msg = $('message');
         const more = msg.scrollHeight > msg.clientHeight + 1;
@@ -407,12 +407,12 @@
         const failed = state.phase === 'failed';
         const noBrowser = state.phase === 'no-browser';
         const problem = failed || noBrowser;
-        // .hint (di dalam #starting) selalu mengikuti blok starting.
+        // .hint (inside #starting) always follows the starting block.
         $('starting').hidden = problem;
         $('problem').hidden = !problem;
         $('actions').hidden = !problem;
         $('continue').hidden = !noBrowser;
-        // #retry satu-satunya aksi saat gagal → tampil primer.
+        // #retry is the only action on failure → shown as primary.
         $('retry').classList.toggle('primary', failed);
         $('card').className = 'card ' + (failed ? 'error' : noBrowser ? 'warn' : '');
         document.body.className = failed ? 'error' : noBrowser ? 'warn' : '';
@@ -426,13 +426,13 @@
         }
         const lines = [state.message, ...(failed ? state.log.slice(-15) : [])].filter(Boolean);
         $('log').hidden = lines.length === 0 || !problem;
-        // "last 15 lines" hanya bermakna bila memang ada baris log.
+        // "last 15 lines" only makes sense when there are log lines.
         $('logcount').hidden = !failed || state.log.length === 0;
         const msg = $('message');
         msg.innerHTML = lines
           .map((l) => (/\bfatal/i.test(l) ? '<span class="err">' + esc(l) + '</span>' : esc(l)))
           .join('\n');
-        // Baris terbaru (umumnya "fatal") ada di bawah → mulai dari posisi paling bawah.
+        // The newest line (usually "fatal") is at the bottom → start scrolled all the way down.
         msg.scrollTop = msg.scrollHeight;
         syncScrollFade();
         $('logfile').hidden = !failed || !state.logFile;

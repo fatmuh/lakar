@@ -1,12 +1,12 @@
-// Transport dokumen ops untuk MCP `lakar --server` (spec-collab-cloud story 4): "FileTransport yang hidup".
-// Route tool yang sama dengan mode file dipetakan ke dokumen replika yang dipelihara klien sync; bedanya
-// SEMUA tulis diekspresikan sebagai `DocOp[]` lalu diserahkan ke `backend.commit(build)` — `build` adalah
-// thunk yang membangun payload ops pada replika TERKINI (termasuk kirim ulang pasca-rejected+resync),
-// bukan replay payload basi. Backend (SyncClient) mengirim ops ke room sync server dan menerapkannya ke
-// replika setelah `ack`.
-// Komentar dan halaman bukan node: mutasinya dijalankan pada salinan replika, hasilnya dikirim sebagai op
-// level-dokumen `setComments`/`insertPage` (op baru di schema ops.ts — payload utuh, replay deterministik).
-// Tool yang butuh render/jaringan/viewer → NOT_SUPPORTED sama seperti mode file.
+// Ops document transport for MCP `lakar --server` (spec-collab-cloud story 4): a "live FileTransport".
+// The same tool routes as file mode are mapped onto a replica document kept by the sync client; the difference is that
+// EVERY write is expressed as `DocOp[]` and handed to `backend.commit(build)` — `build` is a
+// thunk that builds the ops payload on the LATEST replica (resends after rejected+resync included),
+// not a replay of a stale payload. The backend (SyncClient) sends the ops to the room sync server and applies them to
+// the replica after the `ack`.
+// Comments and pages are not nodes: their mutations run on a copy of the replica and the result is sent as the
+// document-level op `setComments`/`insertPage` (new ops in the ops.ts schema — full payload, deterministic replay).
+// Tools that need render/network/viewer → NOT_SUPPORTED, same as file mode.
 import { randomUUID } from 'node:crypto';
 import { touchedRoots } from '@lakar/check';
 import { DocumentLocks, IdAllocator, applyOps, recordOps, transact } from '@lakar/core';
@@ -55,6 +55,7 @@ import {
   type Mutate,
 } from './comments.js';
 import { notFound } from './errors.js';
+import { fontFileMissing } from './font-files.js';
 import { INSPECT_DEPTH_DEFAULT, WIP_PREFIX, inspectFit, locateNode, openCommentCounts } from './inspect.js';
 import { defaultPageName } from './pages.js';
 import { ANIMATION_DESCRIPTION, ANIMATION_HINT, AnimationBody, AnimationPresetsBody, KEYFRAMES_DESCRIPTION, KEYFRAMES_HINT, KeyframesBody, animationOps, keyframesOps } from './animation-ops.js';
@@ -79,72 +80,72 @@ import {
 import { activePageIndex, logExecute, noteWrite, recallFailed, rememberFailed, setActiveDoc, type Session } from './sessions.js';
 import { ignoredStylesAfter } from './ignored-styles.js';
 
-/** Parser impor CSS variables / DTCG untuk `importCssVariables`/`importDtcgTokens` di execute (sama dengan daemon). */
+/** CSS variables / DTCG import parser for `importCssVariables`/`importDtcgTokens` in execute (same as the daemon). */
 const CSS_VARIABLES = { parse: parseCssVariables };
 const DTCG = { parse: parseDtcgTokens };
 
-/** Target respons tulis: sama dengan `targetOf` di server.ts (slug = nama). */
+/** Target of a write response: same as `targetOf` in server.ts (slug = name). */
 const targetOf = (slug: string, doc: LakarDocument) => ({ slug, name: slug, boardIds: doc.pages.flatMap((p) => p.children.filter((b) => b.type === 'board').map((b) => b.id)) });
 
-/** Hint seragam untuk fitur yang hanya ada di lakard (render, jaringan, seleksi viewer). */
-const NEED_DAEMON_HINT = 'tool ini butuh lakard (render/jaringan/viewer); jalankan `lakard` lalu pakai MCP tanpa --server';
+/** Uniform hint for features that only exist in lakard (render, network, viewer selection). */
+const NEED_DAEMON_HINT = 'this tool needs lakard (render/network/viewer); run `lakard` and use MCP without --server';
 
-const notSupported = (what: string) => new LakarError('NOT_SUPPORTED', `${what} tidak bisa jalan di mode server (lakar --server)`, { hint: NEED_DAEMON_HINT });
+const notSupported = (what: string) => new LakarError('NOT_SUPPORTED', `${what} cannot run in server mode (lakar --server)`, { hint: NEED_DAEMON_HINT });
 
-/** Hasil satu commit ops yang diterapkan backend (replika sesudah ack). */
+/** Result of one ops commit applied by the backend (replica after the ack). */
 export type DocCommitOutcome = {
-  /** Dokumen tersimpan sesudah commit (rev baru). */
+  /** Stored document after the commit (new rev). */
   doc: LakarDocument;
-  /** Op invers commit (ID final — dipakai undo agen). */
+  /** Inverse ops of the commit (final IDs — used by agent undo). */
   inverse: DocOp[];
-  /** Entri `created` commit (ID final dari commit ber-seed). */
+  /** `created` entry of the commit (final IDs from the seeded commit). */
   created: CreatedEntry[];
-  /** Ref lokal op → ID final (`refs` hasil applyOps). */
+  /** Local op ref → final ID (`refs` from applyOps). */
   refs: Record<string, string>;
 };
 
-/** Payload satu commit ops: op mentah + deskripsi riwayat. */
+/** Payload of one ops commit: raw ops + history description. */
 export type CommitPayload = { ops: DocOp[]; description: string };
 
 /**
- * Pembangun payload commit: dipanggil backend pada replika TERKINI setiap kali ops akan dikirim —
- * termasuk kirim ulang pasca-`rejected`+resync — sehingga op turunan-konten (`setComments`, hasil
- * execute, `insertPage` ber-ID mint) selalu dibangun dari dokumen segar dan tidak menimpa edit peer
- * yang mendarat selama resync. Mengembalikan `null` = tidak ada yang perlu ditulis pada dokumen ini
- * (commit selesai tanpa rev baru, outcome = replika apa adanya). Boleh async (mis. preview execute).
+ * Commit payload builder: called by the backend on the LATEST replica every time ops are about to be sent —
+ * resends after `rejected`+resync included — so content-derived ops (`setComments`, execute
+ * results, `insertPage` with minted IDs) are always built from a fresh document and do not overwrite peer edits
+ * that landed during the resync. Returning `null` = nothing to write on this document
+ * (the commit finishes without a new rev, outcome = the replica as is). May be async (e.g. execute preview).
  */
 export type CommitBuild = (doc: LakarDocument) => CommitPayload | null | Promise<CommitPayload | null>;
 
 /**
- * Backend untuk `DocTransport`: sumber dokumen tersimpan + cara men-commit ops. Diisi `SyncClient`
- * (replika + kirim `{type:'ops'}` ke room sync server); sengaja minimal supaya backend lain bisa
- * memakai mesin route yang sama kelak.
+ * Backend for `DocTransport`: the source of the stored document + how to commit ops. Filled by `SyncClient`
+ * (replica + send `{type:'ops'}` to the room sync server); deliberately minimal so another backend can
+ * use the same route engine later.
  */
 export type DocTransportBackend = {
-  /** Dokumen tersimpan terkini (replika). Boleh melempar bila belum siap — diteruskan ke pemanggil. */
+  /** Latest stored document (replica). May throw when not ready yet — passed on to the caller. */
   doc(): LakarDocument;
-  /** Slug yang dilaporkan di respons (identitas dokumen, mis. `doc.id`). */
+  /** Slug reported in responses (document identity, e.g. `doc.id`). */
   slug(): string;
-  /** Commit satu batch `DocOp` sebagai satu revisi; payload dibangun `build` per basis kirim. */
+  /** Commit one `DocOp` batch as one revision; the payload is built by `build` per send base. */
   commit(build: CommitBuild): Promise<DocCommitOutcome>;
 };
 
 export type DocTransportOptions = {
-  /** Nama klien untuk entri riwayat dan penulis komentar (default `lakar-mcp`). */
+  /** Client name for history entries and comment author (default `lakar-mcp`). */
   client?: string;
-  /** Katalog ikon (default `IconCatalog.load()` pada pemakaian pertama). */
+  /** Icon catalog (default `IconCatalog.load()` on first use). */
   icons?: IconCatalogPort<string, IconGlyph>;
-  /** Direktori file skill untuk `/skills/read` (default `SKILLS_DIR`). */
+  /** Skill file directory for `/skills/read` (default `SKILLS_DIR`). */
   skillsDir?: string;
-  /** Batas waktu snippet execute (default `DEFAULT_TIMEOUT_MS` exec). */
+  /** Execute snippet time limit (default exec `DEFAULT_TIMEOUT_MS`). */
   execTimeoutMs?: number;
-  /** Batas memori snippet execute (default `DEFAULT_MEMORY_BYTES` exec). */
+  /** Execute snippet memory limit (default exec `DEFAULT_MEMORY_BYTES`). */
   execMemoryBytes?: number;
 };
 
 /**
- * Mesin route transport ops: `call(path, body)` dengan bentuk `ApiResult` yang sama dengan `DaemonClient`.
- * Paritas `FileTransport` untuk semua route non-render; persistensi sepenuhnya lewat `DocTransportBackend`.
+ * Ops transport route engine: `call(path, body)` with the same `ApiResult` shape as `DaemonClient`.
+ * Parity with `FileTransport` for all non-render routes; persistence goes entirely through `DocTransportBackend`.
  */
 export class DocTransport {
   readonly #backend: DocTransportBackend;
@@ -156,7 +157,7 @@ export class DocTransport {
   readonly #execMemoryBytes: number;
   readonly #iconsOpt: IconCatalogPort<string, IconGlyph> | undefined;
   #icons: IconCatalogPort<string, IconGlyph> | undefined;
-  /** Penyedia nama harness agen (diset `setAgent` sesudah initialize MCP). */
+  /** Agent harness name provider (set by `setAgent` after MCP initialize). */
   #agentFn: (() => string | undefined) | undefined;
 
   constructor(backend: DocTransportBackend, options: DocTransportOptions = {}) {
@@ -176,7 +177,7 @@ export class DocTransport {
     };
   }
 
-  /** Sambungkan nama harness agen (sudah disanitasi pemanggil) — dipakai penulis komentar + field `agent` riwayat. */
+  /** Connect the agent harness name (already sanitized by the caller) — used by comment author + history `agent` field. */
   setAgent(provider: () => string | undefined): void {
     this.#agentFn = provider;
   }
@@ -185,28 +186,28 @@ export class DocTransport {
     return this.#backend.slug();
   }
 
-  /** Dokumen tersimpan terkini dari backend (replika). */
+  /** Latest stored document from the backend (replica). */
   #doc(): LakarDocument {
     return this.#backend.doc();
   }
 
-  /** Mode server: tepat satu dokumen (room) — otomatis aktif pada pemakaian pertama (open_doc otomatis). */
+  /** Server mode: exactly one document (the room) — active automatically on first use (automatic open_doc). */
   #active(): string {
     if (this.#session.activeSlug !== this.slug) setActiveDoc(this.#session, this.slug);
     return this.slug;
   }
 
-  /** Katalog ikon malas (pemakaian pertama). */
+  /** Lazy icon catalog (first use). */
   #iconCatalog(): IconCatalogPort<string, IconGlyph> {
     return (this.#icons ??= this.#iconsOpt ?? IconCatalog.load());
   }
 
   /**
-   * Panggil route tool dalam bentuk `ApiResult` (sama dengan `DaemonClient.call`): LakarError →
-   * `{ok:false,error}` berkode sama; error tak terduga → EXEC_ERROR.
+   * Call a tool route in `ApiResult` form (same as `DaemonClient.call`): LakarError →
+   * `{ok:false,error}` with the same code; unexpected errors → EXEC_ERROR.
    */
   async call<T>(path: string, body: unknown): Promise<ApiResult<T>> {
-    // Nama agen baru tersedia sesudah initialize MCP — diperbarui pada setiap panggilan.
+    // The agent name is only available after MCP initialize — refreshed on every call.
     const agent = this.#agentFn?.();
     if (agent) this.#session.agent = agent;
     try {
@@ -216,7 +217,7 @@ export class DocTransport {
       if (e instanceof LakarError) return { ok: false, error: e.toBody() };
       return {
         ok: false,
-        error: { code: 'EXEC_ERROR', message: `kesalahan internal transport server: ${errorMessage(e)}`, hint: 'coba lagi; periksa log lakar', retryable: true },
+        error: { code: 'EXEC_ERROR', message: `internal server transport error: ${errorMessage(e)}`, hint: 'try again; check the lakar log', retryable: true },
       };
     }
   }
@@ -285,23 +286,23 @@ export class DocTransport {
   }
 
   // -------------------------------------------------------------------------
-  // Dokumen
+  // Documents
   // -------------------------------------------------------------------------
 
-  /** open_doc: menandai room sebagai dokumen aktif sesi (slug lain → NOT_FOUND). */
+  /** open_doc: marks the room as the session's active document (other slug → NOT_FOUND). */
   async #openDoc(rawBody: unknown): Promise<unknown> {
     const body = this.#parse(OpenBody, rawBody, OPEN_HINT);
     const slug = this.slug;
-    // Paritas daemon/FileTransport: slug tidak valid → SCHEMA_INVALID (bukan NOT_FOUND dokumen lain).
+    // Daemon/FileTransport parity: invalid slug → SCHEMA_INVALID (not NOT_FOUND for another document).
     if (body.slug !== undefined && !SLUG_PATTERN.test(body.slug)) {
-      throw new LakarError('SCHEMA_INVALID', `slug tidak valid: ${JSON.stringify(body.slug)}`, {
-        hint: `slug harus cocok pola ${SLUG_PATTERN.source} (huruf kecil, angka, tanda hubung; maks 64)`,
+      throw new LakarError('SCHEMA_INVALID', `invalid slug: ${JSON.stringify(body.slug)}`, {
+        hint: `slug must match the pattern ${SLUG_PATTERN.source} (lowercase letters, digits, hyphens; at most 64)`,
       });
     }
     if (body.slug !== undefined && body.slug !== slug) {
       throw notFound(
-        `dokumen ${body.slug} tidak ada di mode server`,
-        `mode server terkunci ke room ini (slug ${JSON.stringify(slug)}) — jalankan MCP tanpa --server lewat lakard untuk dokumen lain`,
+        `document ${body.slug} does not exist in server mode`,
+        `server mode is locked to this room (slug ${JSON.stringify(slug)}) — run MCP without --server through lakard for other documents`,
       );
     }
     const s = this.#active();
@@ -314,23 +315,23 @@ export class DocTransport {
       source: body.slug !== undefined ? 'slug' : 'server',
       target: targetOf(s, doc),
       viewerOpen: false,
-      hint: "mode server: slice langsung terlihat di semua peer room. Tanpa renderer, board height:'hug' tidak terukur (height 0) dan place(w,'hug')/place({near}) bisa menumpuk board — atur x/y eksplisit",
+      hint: "server mode: slices show up on all room peers right away. Without a renderer, height:'hug' boards are not measured (height 0) and place(w,'hug')/place({near}) can stack boards — set x/y explicitly",
     };
   }
 
-  /** list_documents: daftar satu entri — room ini. */
+  /** list_documents: a single-entry list — this room. */
   async #documents(rawBody: unknown): Promise<unknown> {
-    this.#parse(ListDocumentsBody, rawBody ?? undefined, 'kirim {} (tanpa argumen)');
+    this.#parse(ListDocumentsBody, rawBody ?? undefined, 'send {} (no arguments)');
     const slug = this.#active();
     const doc = this.#doc();
     const documents = [{ slug, name: slug, rev: doc.rev, updatedAt: new Date().toISOString(), open: false, focused: false, active: true as const }];
     return { documents, focused: null, active: slug };
   }
 
-  /** list_boards: seperti daemon tetapi tanpa render — board `height:'hug'` belum terukur → height 0. */
+  /** list_boards: like the daemon but without render — `height:'hug'` boards are not measured → height 0. */
   async #boards(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    this.#parse(BoardsBody, rawBody ?? undefined, 'kirim {} (tanpa argumen)');
+    this.#parse(BoardsBody, rawBody ?? undefined, 'send {} (no arguments)');
     const stored = this.#doc();
     const resolved = resolveDocument(stored);
     const boards = resolved.pages.flatMap((p) =>
@@ -342,7 +343,7 @@ export class DocTransport {
         x: b.x,
         y: b.y,
         width: b.width,
-        // Board hug: tinggi terukur butuh render — di mode server selalu belum terukur (0 + heightMode).
+        // Hug board: measuring the height needs render — in server mode it is always unmeasured (0 + heightMode).
         height: typeof b.height === 'number' ? b.height : 0,
         ...(b.height === 'hug' ? { heightMode: 'hug' as const } : {}),
         ...(b.expectedSize ? { expectedSize: b.expectedSize } : {}),
@@ -353,28 +354,28 @@ export class DocTransport {
     return { docId: stored.id, slug, rev: stored.rev, boards, ...freeNodesField(resolved) };
   }
 
-  /** inspect: properti tersimpan + anak sampai depth — tanpa `bounds` (butuh render). */
+  /** inspect: stored properties + children down to depth — without `bounds` (needs render). */
   async #inspect(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(InspectBody, rawBody, `kirim {id, depth?} (depth 0–6, default ${INSPECT_DEPTH_DEFAULT})`);
+    const body = this.#parse(InspectBody, rawBody, `send {id, depth?} (depth 0–6, default ${INSPECT_DEPTH_DEFAULT})`);
     const stored = this.#doc();
     const hit = locateNode(stored, body.id);
-    // Paritas daemon: akar halaman pemiliknya harus ada (board atau node bebas v20); selain itu → NOT_FOUND yang sama.
+    // Daemon parity: the owning page root must exist (board or v20 free node); otherwise → the same NOT_FOUND.
     if (!hit || !findRoot(resolveDocument(stored), hit.board.id)) {
-      throw notFound(`node ${body.id} tidak ada di dokumen ${slug}`, 'pakai ID dari created[] execute atau list_boards');
+      throw notFound(`node ${body.id} does not exist in document ${slug}`, 'use an ID from execute created[] or list_boards');
     }
-    // Bounds butuh render — mode server mengirim pohon apa adanya (tanpa `bounds`).
+    // Bounds need render — server mode sends the tree as is (without `bounds`).
     const fit = inspectFit(hit.node, new Map(), body.depth ?? INSPECT_DEPTH_DEFAULT, undefined, openCommentCounts(stored));
     return { docId: stored.id, rev: stored.rev, boardId: hit.board.id, node: fit.node, ...(fit.truncated ? { truncated: true, depth: fit.depth } : {}) };
   }
 
   // -------------------------------------------------------------------------
-  // Halaman (paritas agent-pages.ts; tulis lewat op level-dokumen insertPage)
+  // Pages (parity with agent-pages.ts; writes through the document-level op insertPage)
   // -------------------------------------------------------------------------
 
   async #pages(rawBody: unknown): Promise<unknown> {
     this.#active();
-    this.#parse(z.object({}).strict(), rawBody, 'kirim {} (tanpa argumen)');
+    this.#parse(z.object({}).strict(), rawBody, 'send {} (no arguments)');
     const doc = this.#doc();
     const i = activePageIndex(this.#session, doc);
     return { docId: doc.id, rev: doc.rev, pages: doc.pages.map(pageSummary), active: pageSummary(doc.pages[i]!, i) };
@@ -382,7 +383,7 @@ export class DocTransport {
 
   async #switchPage(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(SwitchBody, rawBody, 'kirim {page} (nama atau id halaman dari list_pages)');
+    const body = this.#parse(SwitchBody, rawBody, 'send {page} (page name or id from list_pages)');
     const doc = this.#doc();
     const { page, index } = resolvePageRef(doc, body.page.trim(), slug);
     const previousId = doc.pages[activePageIndex(this.#session, doc)]!.id;
@@ -392,13 +393,13 @@ export class DocTransport {
 
   async #createPage(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(PageCreateBody, rawBody, 'kirim {name?} (1–100 karakter; kosongkan untuk "Page N")');
+    const body = this.#parse(PageCreateBody, rawBody, 'send {name?} (1–100 characters; omit for "Page N")');
     const data = await this.#locks.run(slug, async () => {
       const doc = this.#doc();
       const name = body.name ?? defaultPageName(doc.pages);
-      // ID halaman + index di-mint klien pada replika terkini dan dibawa utuh di payload insertPage —
-      // replay deterministik tanpa seed. Retry pasca-resync me-mint ulang supaya ID tidak menabrak
-      // halaman yang dibuat peer selama jeda.
+      // Page ID + index are minted by the client on the latest replica and carried whole in the insertPage payload —
+      // deterministic replay without a seed. A retry after resync mints again so the ID does not collide with
+      // a page a peer created in the meantime.
       let pageId = '';
       let index = doc.pages.length;
       const outcome = await this.#backend.commit((base) => {
@@ -415,7 +416,7 @@ export class DocTransport {
 
   async #pageTree(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(TreeBody, rawBody, `kirim {page?, depth?} (page = nama/id halaman; depth 0–6, default ${INSPECT_DEPTH_DEFAULT})`);
+    const body = this.#parse(TreeBody, rawBody, `send {page?, depth?} (page = page name/id; depth 0–6, default ${INSPECT_DEPTH_DEFAULT})`);
     const doc = this.#doc();
     const resolved = resolveDocument(doc);
     const { page, index } =
@@ -437,11 +438,11 @@ export class DocTransport {
   }
 
   // -------------------------------------------------------------------------
-  // Animasi v17 (ops dibangun ulang pada replika terkini oleh backend.commit)
+  // Animation v17 (ops rebuilt on the latest replica by backend.commit)
   // -------------------------------------------------------------------------
 
   #animationPresets(rawBody: unknown): unknown {
-    this.#parse(AnimationPresetsBody, rawBody ?? {}, 'kirim {} (tanpa argumen)');
+    this.#parse(AnimationPresetsBody, rawBody ?? {}, 'send {} (no arguments)');
     return { presets: Object.values(ANIMATION_PRESETS) };
   }
 
@@ -458,7 +459,7 @@ export class DocTransport {
     const body = parseAddIcons(rawBody);
     const before = this.#doc().rev;
     let last!: ReturnType<typeof prepareAddIcons>;
-    // Dibangun ulang pada replika terkini setiap kali op dikirim (nama ikon bisa baru saja dipakai peer).
+    // Rebuilt on the latest replica every time the op is sent (a peer may just have used the icon name).
     const doc = await this.#locks.run(slug, async () => {
       const outcome = await this.#backend.commit((d) => (last = prepareAddIcons(d, body)));
       noteWrite(this.#session, outcome.doc.id, before);
@@ -486,15 +487,15 @@ export class DocTransport {
   }
 
   // -------------------------------------------------------------------------
-  // Komentar (paritas comments.ts; mutasi pada salinan → op setComments)
+  // Comments (parity with comments.ts; mutation on a copy → setComments op)
   // -------------------------------------------------------------------------
 
   /**
-   * Commit pola `run` route komentar: kunci → thunk mutate → op `setComments` utuh → `backend.commit`
-   * → noteWrite. Mutator dijalankan ulang oleh backend pada replika TERKINI setiap kali ops dikirim
-   * (setComments adalah replace array penuh — payload basi akan menimpa komentar peer yang mendarat
-   * selama resync). `extra` respons diambil dari build terakhir (yang benar-benar terkirim).
-   * `changed:false` → thunk null → commit selesai tanpa rev baru.
+   * Commit with the comment route's `run` pattern: lock → mutate thunk → whole `setComments` op → `backend.commit`
+   * → noteWrite. The backend reruns the mutator on the LATEST replica every time ops are sent
+   * (setComments replaces the full array — a stale payload would overwrite peer comments that landed
+   * during the resync). The response `extra` comes from the last build (the one actually sent).
+   * `changed:false` → null thunk → the commit finishes without a new rev.
    */
   async #commit<T>(mutate: Mutate<T>): Promise<{ slug: string; rev: number } & T> {
     const slug = this.slug;
@@ -517,7 +518,7 @@ export class DocTransport {
 
   async #comments(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(CommentListBody, rawBody, 'kirim {status?, pageId?, kind?} (semua opsional)');
+    const body = this.#parse(CommentListBody, rawBody, 'send {status?, pageId?, kind?} (all optional)');
     const doc = this.#doc();
     const open = (doc.comments ?? []).filter((t) => t.status === 'open').length;
     return { docId: doc.id, slug, rev: doc.rev, total: (doc.comments ?? []).length, open, threads: filterThreads(doc, body) };
@@ -525,30 +526,30 @@ export class DocTransport {
 
   async #commentCreate(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(CommentCreateBody, rawBody, 'kirim {text, nodeId} (pin di layer) atau {text, x, y, pageId?} (titik bebas)');
+    const body = this.#parse(CommentCreateBody, rawBody, 'send {text, nodeId} (pin on a layer) or {text, x, y, pageId?} (free point)');
     return this.#commit(mutateCreate(slug, body, authorFor(this.#session), (doc) => activePageIndex(this.#session, doc)));
   }
 
   async #commentReply(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(ReplyBody, rawBody, 'kirim {threadId, text}');
+    const body = this.#parse(ReplyBody, rawBody, 'send {threadId, text}');
     return this.#commit(mutateReply(slug, body, authorFor(this.#session)));
   }
 
   async #commentResolve(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(ResolveBody, rawBody, 'kirim {threadId, resolved?} (default true)');
+    const body = this.#parse(ResolveBody, rawBody, 'send {threadId, resolved?} (default true)');
     return this.#commit(mutateResolve(slug, body.threadId, body.resolved ?? true));
   }
 
   async #commentDelete(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
-    const body = this.#parse(DeleteBody, rawBody, 'kirim {threadId}');
+    const body = this.#parse(DeleteBody, rawBody, 'send {threadId}');
     return this.#commit(mutateDelete(slug, body.threadId));
   }
 
   // -------------------------------------------------------------------------
-  // Audit desain (paritas analyze.ts; baca-saja pada dokumen tersimpan)
+  // Design audit (parity with analyze.ts; read-only on the stored document)
   // -------------------------------------------------------------------------
 
   async #analyze<B extends { boardId?: string }>(rawBody: unknown, schema: z.ZodType<B>, hint: string, run: (doc: LakarDocument, body: B) => Record<string, unknown>): Promise<unknown> {
@@ -560,7 +561,7 @@ export class DocTransport {
   }
 
   // -------------------------------------------------------------------------
-  // Execute (paritas route /execute; snippet → DocOp[] via recordOps → backend.commit)
+  // Execute (parity with the /execute route; snippet → DocOp[] via recordOps → backend.commit)
   // -------------------------------------------------------------------------
 
   async #execute(rawBody: unknown): Promise<unknown> {
@@ -568,26 +569,26 @@ export class DocTransport {
     const session = this.#session;
     const body = this.#parse(ExecuteBody, rawBody, EXECUTE_BODY_HINT);
     if (body.code !== undefined && body.editId !== undefined) {
-      throw new LakarError('SCHEMA_INVALID', 'kirim code ATAU editId, bukan keduanya', {
-        hint: 'snippet baru → {code, description}; perbaikan snippet gagal → {editId, edits:[{find, replace}]}',
+      throw new LakarError('SCHEMA_INVALID', 'send code OR editId, not both', {
+        hint: 'new snippet → {code, description}; repair of a failed snippet → {editId, edits:[{find, replace}]}',
       });
     }
     if (body.code === undefined && body.editId === undefined) {
-      throw new LakarError('SCHEMA_INVALID', 'code atau editId wajib', { hint: EXECUTE_BODY_HINT });
+      throw new LakarError('SCHEMA_INVALID', 'code or editId is required', { hint: EXECUTE_BODY_HINT });
     }
     if (body.edits !== undefined && body.editId === undefined) {
-      throw new LakarError('SCHEMA_INVALID', 'edits hanya berlaku bersama editId', { hint: 'kirim {editId, edits:[{find, replace}]} dengan editId dari error execute sebelumnya' });
+      throw new LakarError('SCHEMA_INVALID', 'edits only applies together with editId', { hint: 'send {editId, edits:[{find, replace}]} with the editId from an earlier execute error' });
     }
 
-    // 1. Resolusi kode (editId → snippet gagal + edits berurutan).
+    // 1. Resolve the code (editId → failed snippet + edits in order).
     let code: string;
     let description: string | undefined;
     if (body.editId !== undefined) {
       const prev = recallFailed(session, body.editId);
       if (!prev) {
         throw notFound(
-          `editId ${body.editId} tidak dikenal di sesi ini`,
-          'editId hanya berlaku di sesi yang sama dan hilang saat proses berhenti; kirim ulang snippet lengkap: execute({code, description})',
+          `editId ${body.editId} is unknown in this session`,
+          'editId only works in the same session and is lost when the process stops; resend the full snippet: execute({code, description})',
         );
       }
       code = applyEdits(prev.code, body.edits ?? []);
@@ -597,39 +598,39 @@ export class DocTransport {
       description = body.description;
     }
 
-    // Gagal setelah kode diketahui: simpan snippet, beri editId agar bisa diperbaiki tanpa mengirim ulang.
+    // Failure after the code is known: keep the snippet and give it an editId so it can be repaired without resending.
     const failWith = (err: LakarError, rev: number, extraHint?: string): LakarError => {
       const editId = rememberFailed(session, { code, description });
       logExecute(session, { at: new Date().toISOString(), description: description ?? '', ok: false, code: err.code, rev });
-      const repair = `perbaiki tanpa mengirim ulang kode: execute({editId:'${editId}', edits:[{find:'<potongan lama persis>', replace:'<pengganti>'}]})`;
+      const repair = `repair without resending the code: execute({editId:'${editId}', edits:[{find:'<exact old piece>', replace:'<replacement>'}]})`;
       const hint = [err.hint, extraHint ?? repair].filter(Boolean).join('; ');
       return new LakarError(err.code, err.message, { hint, retryable: err.retryable, editId });
     };
 
-    // 2. Validasi description.
+    // 2. Validate description.
     const docNow = this.#doc();
     const problem = descriptionProblem(description);
     if (problem) {
-      throw failWith(new LakarError('SCHEMA_INVALID', problem, { hint: DESCRIPTION_EXAMPLE }), docNow.rev, 'kirim ulang tanpa kode: execute({editId, description})');
+      throw failWith(new LakarError('SCHEMA_INVALID', problem, { hint: DESCRIPTION_EXAMPLE }), docNow.rev, 'resend without the code: execute({editId, description})');
     }
     const label = description!.trim();
 
-    // 3. `photo('<ref>')` butuh layanan foto stok daemon (jaringan + cache) — tidak ada di mode server.
+    // 3. `photo('<ref>')` needs the daemon's stock photo service (network + cache) — not available in server mode.
     const refs = photoRefsInCode(code);
     if (refs.length) {
       throw failWith(
-        new LakarError('NOT_SUPPORTED', `photo() butuh impor foto stok yang hanya berjalan di lakard (ref: ${refs.join(', ')})`, {
-          hint: 'jalankan execute ini lewat lakard (MCP tanpa --server), atau ganti photo() dengan blok warna/assetId lokal',
+        new LakarError('NOT_SUPPORTED', `photo() needs the stock photo import, which only runs in lakard (ref: ${refs.join(', ')})`, {
+          hint: 'run this execute through lakard (MCP without --server), or replace photo() with a color block/local assetId',
         }),
         docNow.rev,
       );
     }
 
-    // 4. Snippet → ops pada replika (recordOps), lalu commit ops ke backend (server yang menerapkannya).
+    // 4. Snippet → ops on the replica (recordOps), then commit the ops to the backend (the server applies them).
     return this.#locks.run(slug, async () => {
       const doc = this.#doc();
-      // Pembangun preview+ops pada satu objek replika. Preview lokal memakai IdAllocator default:
-      // doc hasilnya HANYA untuk validasi/dryRun — ID final datang dari commit ber-seed di backend.
+      // Builds preview+ops on one replica object. The local preview uses the default IdAllocator:
+      // the resulting doc is ONLY for validation/dryRun — final IDs come from the seeded commit in the backend.
       const buildOne = async (fresh: LakarDocument) => {
         const activePageId = fresh.pages[activePageIndex(session, fresh)]!.id;
         const preview = await transact(fresh, { sessionId: session.id, description: label }, async (tx) => {
@@ -647,7 +648,7 @@ export class DocTransport {
           return { run, ops, localRefs };
         });
         const { run, ops, localRefs } = preview.value;
-        // Gerbang pra-commit tanpa render: ikon di board tersentuh harus dikenal katalog (sama dengan daemon).
+        // Pre-commit gate without render: icons on touched boards must be known to the catalog (same as the daemon).
         if (ops.length) {
           const before = resolveDocument(fresh);
           const after = resolveDocument(preview.doc);
@@ -662,9 +663,9 @@ export class DocTransport {
         }
         return { run, ops, localRefs, preview, ignoredStyles: ignoredStylesAfter(preview.doc, preview.updates) };
       };
-      // Cache per objek replika (WeakMap: replika diganti utuh saat apply/welcome). Broadcast yang
-      // mendarat selama preview/commit memindahkan replika ke objek baru → build ulang di sana
-      // (re-run snippet + gerbang ikon), TIDAK me-replay ops basi di atas base baru.
+      // Cached per replica object (WeakMap: the replica is swapped whole on apply/welcome). A broadcast that
+      // lands during preview/commit moves the replica to a new object → rebuild there
+      // (rerun snippet + icon gate), do NOT replay stale ops on a new base.
       const cache = new WeakMap<LakarDocument, ReturnType<typeof buildOne>>();
       const build = (fresh: LakarDocument) => {
         let p = cache.get(fresh);
@@ -682,7 +683,7 @@ export class DocTransport {
         throw e;
       }
       const { run, ops, preview } = first;
-      // Tanpa op (snippet baca-saja): tidak ada revisi baru — identik `committed.entry === null` di mode file.
+      // No ops (read-only snippet): no new revision — same as `committed.entry === null` in file mode.
       if (ops.length === 0) {
         if (body.dryRun === true) {
           return {
@@ -710,7 +711,7 @@ export class DocTransport {
         };
       }
       if (body.dryRun === true) {
-        // Perubahan dihitung pada preview (ID lokal — dryRun spekulatif, tidak di-commit ke mana pun).
+        // Changes computed on the preview (local IDs — a speculative dryRun, committed nowhere).
         return {
           docId: doc.id,
           slug,
@@ -725,7 +726,7 @@ export class DocTransport {
           ...(run.logs.length ? { logs: run.logs.join('\n') } : {}),
         };
       }
-      // Build terakhir yang benar-benar dikirim backend (bisa rebuild pada replika lebih segar saat retry).
+      // The last build actually sent by the backend (may be rebuilt on a fresher replica on retry).
       let sent = first;
       let outcome;
       try {
@@ -740,7 +741,7 @@ export class DocTransport {
       }
       const sentRun = sent.run;
       const ignoredStyles = ignoredStylesAfter(outcome.doc, sent.preview.updates, sent.localRefs, outcome.refs);
-      // Hook tulis agen tunggal: langkah undo (invers ber-ID final) + dasar visual_diff (sama dengan route daemon).
+      // Single agent write hook: undo step (inverse with final IDs) + visual_diff baseline (same as the daemon routes).
       this.#steps.onAgentWrite(session, outcome.doc.id, doc.rev, outcome.doc.rev, outcome.inverse, label);
       session.keep = sentRun.keep;
       logExecute(session, { at: new Date().toISOString(), description: label, ok: true, rev: outcome.doc.rev });
@@ -758,7 +759,7 @@ export class DocTransport {
   }
 
   // -------------------------------------------------------------------------
-  // Ikon + skill + ekspor kode
+  // Icons + skills + code export
   // -------------------------------------------------------------------------
 
   async #iconSearch(rawBody: unknown): Promise<unknown> {
@@ -768,7 +769,7 @@ export class DocTransport {
   }
 
   async #skillRead(rawBody: unknown): Promise<unknown> {
-    const body = this.#parse(SkillBody, rawBody ?? undefined, `kirim {name?}; name salah satu: ${SKILL_NAMES.join(', ')}`);
+    const body = this.#parse(SkillBody, rawBody ?? undefined, `send {name?}; name is one of: ${SKILL_NAMES.join(', ')}`);
     const skills = listSkills(this.#skillsDir);
     if (body?.name === undefined) return { skills };
     const content = await readSkill(body.name, this.#skillsDir);
@@ -776,14 +777,14 @@ export class DocTransport {
       const available = skills.filter((x) => x.available).map((x) => x.name);
       const retired = Object.hasOwn(RETIRED_SKILLS, body.name) ? `: ${RETIRED_SKILLS[body.name as keyof typeof RETIRED_SKILLS]}` : '';
       throw notFound(
-        `skill ${JSON.stringify(body.name)} tidak ada${retired}`,
-        `skill dikenal: ${SKILL_NAMES.join(', ')}; tersedia: ${available.length ? available.join(', ') : '-'}`,
+        `skill ${JSON.stringify(body.name)} does not exist${retired}`,
+        `known skills: ${SKILL_NAMES.join(', ')}; available: ${available.length ? available.join(', ') : '-'}`,
       );
     }
     return { name: body.name, content };
   }
 
-  /** export_code (codegen murni — tanpa render; paritas route `/viewer/export-code`). */
+  /** export_code (pure codegen — no render; parity with the `/viewer/export-code` route). */
   async #exportCode(rawBody: unknown): Promise<unknown> {
     const slug = this.#active();
     const body = this.#parse(ExportCodeBody, rawBody ?? {}, EXPORT_CODE_HINT);
@@ -797,9 +798,9 @@ export class DocTransport {
       return { docId: stored.id, slug, rev: stored.rev, id: null, name: null, target, files, warnings: [] };
     }
     const id = body.id ?? stored.pages[0]?.children[0]?.id;
-    if (!id) throw notFound(`dokumen ${slug} belum punya board`, 'buat board dulu lewat execute');
+    if (!id) throw notFound(`document ${slug} has no board yet`, 'create a board first with execute');
     const hit = id.includes('/') ? undefined : locateNode(stored, id);
-    if (!id.includes('/') && !hit) throw notFound(`node ${id} tidak ada di dokumen ${slug}`, 'pakai ID dari created[] execute atau list_boards');
+    if (!id.includes('/') && !hit) throw notFound(`node ${id} does not exist in document ${slug}`, 'use an ID from execute created[] or list_boards');
     const opts: CodeExportOptions = {
       nodeId: id,
       target,
@@ -809,10 +810,10 @@ export class DocTransport {
     };
     const result = generateCode(stored, { ...opts, icons: exportGlyphs(stored, opts, this.#iconCatalog()) });
     const files = result.files.map((f) => ({ path: f.path, contents: f.contents, bytes: Buffer.byteLength(f.contents, 'utf8') }));
-    return { docId: stored.id, slug, rev: stored.rev, id, name: hit?.node.name ?? id, target, files, warnings: result.warnings };
+    return { docId: stored.id, slug, rev: stored.rev, id, name: hit?.node.name ?? id, target, files, warnings: [...result.warnings, ...(result.fontFiles ?? []).map(fontFileMissing)] };
   }
 
-  /** export_svg (vectorToSvg murni — tanpa render; paritas route `/viewer/export-svg`). */
+  /** export_svg (pure vectorToSvg — no render; parity with the `/viewer/export-svg` route). */
   #exportSvg(rawBody: unknown): unknown {
     const slug = this.#active();
     const body = this.#parse(ExportSvgBody, rawBody ?? {}, EXPORT_SVG_HINT);
@@ -820,7 +821,7 @@ export class DocTransport {
   }
 
   // -------------------------------------------------------------------------
-  // Undo/redo agen (paritas agent-undo.ts; setiap langkah = satu commit ops)
+  // Agent undo/redo (parity with agent-undo.ts; each step = one ops commit)
   // -------------------------------------------------------------------------
 
   async #undoRedo(dir: 'undo' | 'redo', rawBody: unknown): Promise<unknown> {
@@ -838,22 +839,22 @@ export class DocTransport {
       const ds = this.#steps.of(session, current.id);
       const stack = ds?.[dir] ?? [];
       if (!ds || stack.length === 0) {
-        throw new LakarError('NOT_FOUND', `tidak ada langkah sesi ini untuk di-${dir} di dokumen ${slug}`, {
+        throw new LakarError('NOT_FOUND', `no step of this session to ${dir} in document ${slug}`, {
           hint:
             dir === 'undo'
-              ? `undo hanya mencakup execute/paste sesi ini pada dokumen aktif sejak proses berjalan (bukan langkah peer atau agen lain); ${FIX_FORWARD}`
-              : 'redo hanya mengulang langkah yang baru di-undo sesi ini; execute/paste baru mengosongkan redo',
+              ? `undo only covers this session's execute/paste on the active document since the process started (not steps by peers or other agents); ${FIX_FORWARD}`
+              : 'redo only repeats steps this session just undid; a new execute/paste empties redo',
         });
       }
       if (current.rev !== ds.head) {
-        // Tanpa akses riwayat room di sini: siapa penulis rev berikutnya tidak bisa disebutkan.
+        // No room history access here: the author of the next rev cannot be named.
         this.#steps.drop(session, current.id);
-        throw new LakarError('CONFLICT', `${dir} ditolak: peer lain mengedit dokumen ${slug} sesudah langkah terakhir sesi ini; dokumen kini rev ${current.rev}`, {
-          hint: `agen tidak pernah membatalkan edit pengguna atau sesi lain; ${FIX_FORWARD}`,
+        throw new LakarError('CONFLICT', `${dir} rejected: another peer edited document ${slug} after this session's last step; the document is now at rev ${current.rev}`, {
+          hint: `an agent never undoes edits by the user or another session; ${FIX_FORWARD}`,
         });
       }
       if (n > stack.length) {
-        throw new LakarError('NOT_FOUND', `hanya ${stack.length} langkah yang bisa di-${dir}, diminta ${n}`, { hint: `${dir} {steps:${stack.length}} atau kurang` });
+        throw new LakarError('NOT_FOUND', `only ${stack.length} ${dir} steps available, ${n} requested`, { hint: `${dir} {steps:${stack.length}} or fewer` });
       }
       const done: { description: string; rev: number }[] = [];
       const boards = new Set<string>();
@@ -862,16 +863,16 @@ export class DocTransport {
         for (let i = 0; i < n; i++) {
           const step = stack[stack.length - 1]!;
           const outcome = await this.#backend.commit(async (base) => {
-            // Paritas daemon (agent-undo.ts): preview-apply op langkah pada replika, lalu ikon di
-            // board tersentuh diverifikasi katalog SEBELUM ops dikirim. Dicek ulang saat rebuild
-            // pasca-resync (basis baru bisa membuat apply/cek ikon berbeda hasilnya).
+            // Daemon parity (agent-undo.ts): preview-apply the step ops on the replica, then icons on
+            // touched boards are verified against the catalog BEFORE ops are sent. Rechecked on a rebuild
+            // after resync (a new base can change the apply/icon check result).
             const preview = await transact(base, { sessionId: session.id, description: `${Verb}: ${step.description}` }, (tx) => applyOps(tx, step.ops));
             const before = resolveDocument(base);
             const after = resolveDocument(preview.doc);
             for (const id of touchedRoots(before, after)) assertIconRefs(this.#iconCatalog(), after, rootIconRefs(after, id));
             return { ops: step.ops, description: `${Verb}: ${step.description}` };
           });
-          // Board tersentuh untuk respons (paritas): hitung dari dokumen sebelum/sesudah commit.
+          // Touched boards for the response (parity): computed from the document before/after the commit.
           const before = resolveDocument(doc);
           const after = resolveDocument(outcome.doc);
           for (const b of touchedRoots(before, after)) boards.add(b);
@@ -906,8 +907,8 @@ export class DocTransport {
 }
 
 /**
- * Terapkan satu batch ops pada `doc` dengan kontrak deterministik protokol sync (seed + stempel commit):
- * dipakai `SyncClient` untuk menerapkan ops broadcast DAN ops sendiri (seed/`at` dari `ack`/`ops`).
+ * Apply one ops batch to `doc` under the sync protocol's deterministic contract (seed + commit stamp):
+ * used by `SyncClient` to apply broadcast ops AND its own ops (seed/`at` from `ack`/`ops`).
  */
 export async function applySeeded(doc: LakarDocument, ops: DocOp[], seed: string, at: string, sessionId: string, description: string): Promise<DocCommitOutcome> {
   const committed = await transact(

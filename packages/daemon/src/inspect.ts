@@ -1,20 +1,20 @@
-// Bahan endpoint baca (story 12): cari node di dokumen, daftar board, dan pohon `inspect` dengan bounds.
+// Material for read endpoints (story 12): find nodes in the document, list boards, and the `inspect` tree with bounds.
 import type { BoardMeasure } from '@lakar/ports';
 
-/** Node minimal yang dipakai di sini (struktural: berlaku untuk dokumen tersimpan maupun ter-resolve). */
+/** Minimal node used here (structural: applies to stored and resolved documents). */
 type AnyTree = { id: string; name: string; children?: readonly AnyTree[] };
 type DocLike<B extends AnyTree> = { pages: readonly { id: string; name: string; children: readonly B[] }[] };
 
-/** Batas JSON `node` inspect; lebih besar → depth diturunkan sampai muat (`truncated: true`). */
+/** JSON limit of the inspect `node`; larger → depth is lowered until it fits (`truncated: true`). */
 export const INSPECT_MAX_BYTES = 32 * 1024;
 export const INSPECT_DEPTH_DEFAULT = 2;
 export const INSPECT_DEPTH_MAX = 6;
-/** Prefiks nama board yang masih dikerjakan. */
+/** Name prefix of boards still being worked on. */
 export const WIP_PREFIX = '[WIP] ';
 
 /**
- * Jumlah thread komentar tak terselesaikan (`status:'open'`) per node yang di-pin (spec-collab-backlog-gaps):
- * dipakai `get_page_tree`/`inspect` untuk `commentCount` aditif. Pin bebas (tanpa `nodeId`) tidak dihitung.
+ * Number of unresolved comment threads (`status:'open'`) per pinned node (spec-collab-backlog-gaps):
+ * used by `get_page_tree`/`inspect` for the additive `commentCount`. Free pins (no `nodeId`) are not counted.
  */
 export function openCommentCounts(doc: { comments?: readonly { nodeId?: string; status: string }[] | undefined }): Map<string, number> {
   const out = new Map<string, number>();
@@ -24,7 +24,7 @@ export function openCommentCounts(doc: { comments?: readonly { nodeId?: string; 
 
 export type Located<B extends AnyTree> = { board: B; node: AnyTree; pageName: string };
 
-/** Node `id` (board atau keturunannya) beserta board pemiliknya. */
+/** Node `id` (board or descendant) with its owning board. */
 export function locateNode<B extends AnyTree>(doc: DocLike<B>, id: string): Located<B> | undefined {
   const walk = (n: AnyTree): AnyTree | undefined => {
     if (n.id === id) return n;
@@ -45,20 +45,20 @@ export function locateNode<B extends AnyTree>(doc: DocLike<B>, id: string): Loca
 
 export type BoundsTuple = [number, number, number, number];
 
-/** Bounds bulat relatif board dari hasil ukur: board = [0,0,w,h]. */
+/** Rounded bounds relative to the board from measurement: board = [0,0,w,h]. */
 export function boundsMap(boardId: string, m: BoardMeasure): Map<string, BoundsTuple> {
   const out = new Map<string, BoundsTuple>([[boardId, [0, 0, Math.round(m.width), Math.round(m.height)]]]);
   for (const n of m.nodes) if (!out.has(n.id)) out.set(n.id, [Math.round(n.x), Math.round(n.y), Math.round(n.width), Math.round(n.height)]);
   return out;
 }
 
-/** Properti tersimpan (token apa adanya) + bounds + anak bersarang sampai `depth` (lebih dalam → childCount). */
+/** Stored properties (tokens as is) + bounds + nested children down to `depth` (deeper → childCount). */
 function inspectTree(node: AnyTree, bounds: ReadonlyMap<string, BoundsTuple>, depth: number, comments: ReadonlyMap<string, number>): Record<string, unknown> {
   const { children, ...props } = node;
   const out: Record<string, unknown> = { ...props };
   const b = bounds.get(node.id);
   if (b) out.bounds = b;
-  // Aditif: hanya bila ada thread komentar terbuka di node ini.
+  // Additive: only when this node has open comment threads.
   const c = comments.get(node.id);
   if (c) out.commentCount = c;
   if (Array.isArray(children)) {
@@ -68,7 +68,7 @@ function inspectTree(node: AnyTree, bounds: ReadonlyMap<string, BoundsTuple>, de
   return out;
 }
 
-/** Pohon inspect yang muat `maxBytes` (depth diturunkan bila perlu). `comments` = {@link openCommentCounts}. */
+/** Inspect tree that fits `maxBytes` (depth lowered when needed). `comments` = {@link openCommentCounts}. */
 export function inspectFit(
   node: AnyTree,
   bounds: ReadonlyMap<string, BoundsTuple>,
@@ -81,5 +81,5 @@ export function inspectFit(
     if (d === 0 || Buffer.byteLength(JSON.stringify(tree)) <= maxBytes) return { node: tree, depth: d, truncated: d < depth };
   }
   /* c8 ignore next */
-  throw new Error('tidak terjangkau');
+  throw new Error('unreachable');
 }

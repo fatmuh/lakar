@@ -1,22 +1,22 @@
-// Sesi (AD-17): POST /sessions → sessionId, dikirim di header X-Lakar-Session.
-// Per sesi daemon menyimpan `keep` snippet, snippet gagal (editId, LRU), dan log panggilan execute.
+// Sessions (AD-17): POST /sessions → sessionId, sent in the X-Lakar-Session header.
+// Per session the daemon keeps the snippet `keep`, failed snippets (editId, LRU), and the execute call log.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { PALETTE_KEEP_KEYS } from '@lakar/exec';
 import { LakarError, type ErrorCode, type FindingSummary, type LakarDocument } from '@lakar/schema';
 
-/** Jumlah snippet gagal yang diingat per sesi (LRU). */
+/** Number of failed snippets remembered per session (LRU). */
 const FAILED_MAX = 20;
-/** Jumlah entri log execute per sesi. */
+/** Number of execute log entries per session. */
 const SESSION_LOG_MAX = 200;
 
 /**
- * Hint NO_ACTIVE_DOC untuk semua tool berdokumen (spec-agent-open-doc). Sesudah daemon restart klien MCP mendapat sesi
- * baru tanpa pin: lanjutkan lewat slug dari `target` sebelumnya, bukan `open_doc {}` yang bisa mendarat di dokumen lain.
+ * NO_ACTIVE_DOC hint for all document tools (spec-agent-open-doc). After a daemon restart the MCP client gets a new
+ * session without a pin: continue with the slug from the earlier `target`, not `open_doc {}` which could land on another document.
  */
 export const NO_ACTIVE_DOC_HINT =
-  'untuk melanjutkan dokumen yang sama (mis. sesudah daemon restart) panggil open_doc {slug} dengan slug dari target respons sebelumnya; selain itu open_doc {} untuk dokumen yang terbuka di aplikasi Lakar';
+  'to continue the same document (e.g. after a daemon restart) call open_doc {slug} with the slug from the target of an earlier response; otherwise open_doc {} for the document open in the Lakar app';
 
-/** Sesi tidak ada/tidak dikenal. Ditandai struktural agar HTTP 401 tidak bergantung pada teks pesan. */
+/** No/unknown session. Marked structurally so HTTP 401 does not depend on the message text. */
 export class UnknownSessionError extends LakarError {}
 
 export type FailedSnippet = { code: string; description?: string };
@@ -26,9 +26,9 @@ export type ExecuteLogEntry = {
   ok: boolean;
   code?: ErrorCode;
   rev: number;
-  /** Durasi render + check board tersentuh (ms); tidak ada bila tidak ada check. */
+  /** Duration of render + check of touched boards (ms); absent when there was no check. */
   checkMs?: number;
-  /** Ringkasan temuan check execute ini. */
+  /** Summary of this execute's check findings. */
   summary?: FindingSummary;
 };
 
@@ -36,40 +36,40 @@ export type Session = {
   id: string;
   activeSlug?: string;
   /**
-   * ID halaman aktif sesi (story 9.2): target default `add(null,…)`, `children(null)`, dan `place()` di execute.
-   * Tidak ada → halaman pertama. Diisi `switch_page`/`create_page`, dikosongkan saat pindah dokumen (`setActiveDoc`),
-   * dan divalidasi di setiap pemakaian (halaman terhapus → NOT_FOUND + nilai dibersihkan).
+   * Session's active page ID (story 9.2): default target of `add(null,…)`, `children(null)`, and `place()` in execute.
+   * Absent → first page. Set by `switch_page`/`create_page`, cleared when switching documents (`setActiveDoc`),
+   * and validated on every use (deleted page → NOT_FOUND + value cleared).
    */
   activePage?: string;
   createdAt: string;
-  /** Aktivitas terakhir (permintaan bersesi apa pun). */
+  /** Last activity (any request with the session). */
   lastAt?: string;
-  /** Jumlah panggilan execute (sukses + gagal), tidak terpotong seperti `log`. */
+  /** Number of execute calls (success + failure), not truncated like `log`. */
   executes: number;
-  /** Klien yang membuat sesi (mis. `lakar-mcp`), bila dikirim. */
+  /** Client that created the session (e.g. `lakar-mcp`), if sent. */
   client?: string;
-  /** Harness agen di balik klien (MCP `clientInfo.name`, mis. `claude-code`), dari header `x-lakar-agent`. */
+  /** Agent harness behind the client (MCP `clientInfo.name`, e.g. `claude-code`), from header `x-lakar-agent`. */
   agent?: string;
-  /** Model agen (opsional), dari header `x-lakar-model` (spec-design-batch item 4). */
+  /** Agent model (optional), from header `x-lakar-model` (spec-design-batch item 4). */
   model?: string;
-  /** `keep` snippet; diganti hanya oleh execute sukses. */
+  /** Snippet `keep`; replaced only by a successful execute. */
   keep: Record<string, unknown>;
-  /** editId → snippet gagal (urutan sisip = urutan LRU). */
+  /** editId → failed snippet (insertion order = LRU order). */
   failed: Map<string, FailedSnippet>;
   log: ExecuteLogEntry[];
   /**
-   * Rev dasar visual_diff per id dokumen (stabil saat rename): `first` = rev sebelum tulis pertama sesi ini,
-   * `last` = rev sebelum tulis terakhirnya (execute atau paste agen). Belum ada tulis → tidak ada entri.
+   * visual_diff base rev per document id (stable across rename): `first` = rev before this session's first write,
+   * `last` = rev before its last write (agent execute or paste). No write yet → no entry.
    */
   bases?: Map<string, { first: number; last: number }>;
 };
 
 const ALNUM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
-/** Byte di atas batas ini dibuang (rejection sampling): 248 = 4 × 62, jadi setiap karakter sama peluangnya. */
+/** Bytes above this limit are discarded (rejection sampling): 248 = 4 × 62, so every character is equally likely. */
 const UNBIASED_LIMIT = 256 - (256 % ALNUM.length);
 
-/** editId 8 karakter acak [A-Za-z0-9], tanpa bias modulo. */
+/** Random 8-character [A-Za-z0-9] editId, without modulo bias. */
 function newEditId(): string {
   let s = '';
   while (s.length < 8) {
@@ -80,7 +80,7 @@ function newEditId(): string {
   return s;
 }
 
-/** Simpan snippet gagal; kembalikan editId baru. Entri tertua dibuang di atas `FAILED_MAX`. */
+/** Keep a failed snippet; return a new editId. The oldest entry is dropped above `FAILED_MAX`. */
 export function rememberFailed(session: Session, snippet: FailedSnippet): string {
   let id = newEditId();
   while (session.failed.has(id)) id = newEditId();
@@ -89,7 +89,7 @@ export function rememberFailed(session: Session, snippet: FailedSnippet): string
   return id;
 }
 
-/** Ambil snippet gagal dan tandai baru dipakai (LRU). */
+/** Take a failed snippet and mark it recently used (LRU). */
 export function recallFailed(session: Session, editId: string): FailedSnippet | undefined {
   const hit = session.failed.get(editId);
   if (hit) {
@@ -100,38 +100,38 @@ export function recallFailed(session: Session, editId: string): FailedSnippet | 
 }
 
 /**
- * Jadikan `slug` dokumen aktif sesi (open_doc). Pindah ke dokumen lain menghapus palet helper bawaan
- * (`keep.C`/`keep.FONT`, spec-skeleton-live-build) supaya palet dokumen sebelumnya tidak bocor; isi `keep` lain
- * (milik agen) tetap. Membuka ulang dokumen yang sama tidak mengubah apa pun.
+ * Make `slug` the session's active document (open_doc). Moving to another document removes the built-in helper palette
+ * (`keep.C`/`keep.FONT`, spec-skeleton-live-build) so the previous document's palette does not leak; the rest of `keep`
+ * (the agent's own) stays. Reopening the same document changes nothing.
  */
 export function setActiveDoc(session: Pick<Session, 'activeSlug' | 'activePage' | 'keep'>, slug: string): void {
   if (session.activeSlug !== slug) {
     const keep = { ...session.keep };
     for (const k of PALETTE_KEEP_KEYS) delete keep[k];
     session.keep = keep;
-    // ID halaman milik dokumen lama; sesi baru mulai dari halaman pertama.
+    // The page ID belongs to the old document; a new session starts on the first page.
     delete session.activePage;
   }
   session.activeSlug = slug;
 }
 
 /**
- * Indeks halaman aktif sesi di `doc` (default 0). Halaman yang tersimpan sudah dihapus → NOT_FOUND dan nilai
- * `activePage` dibersihkan, jadi panggilan berikutnya kembali ke halaman pertama.
+ * Index of the session's active page in `doc` (default 0). Stored page already deleted → NOT_FOUND and
+ * `activePage` is cleared, so the next call goes back to the first page.
  */
 export function activePageIndex(session: Pick<Session, 'activePage'>, doc: Pick<LakarDocument, 'id' | 'pages'>): number {
   if (session.activePage === undefined) return 0;
   const i = doc.pages.findIndex((p) => p.id === session.activePage);
   if (i === -1) {
     delete session.activePage;
-    throw new LakarError('NOT_FOUND', `halaman aktif sesi sudah tidak ada di dokumen ${doc.id}`, {
-      hint: 'halaman mungkin dihapus dari aplikasi; pilih lagi dengan switch_page — tanpa switch, halaman pertama yang dipakai',
+    throw new LakarError('NOT_FOUND', `the session's active page no longer exists in document ${doc.id}`, {
+      hint: 'the page may have been deleted in the app; pick again with switch_page — without switching, the first page is used',
     });
   }
   return i;
 }
 
-/** Catat tulis agen di dokumen `docId` yang berangkat dari rev `fromRev` (bahan default visual_diff). */
+/** Record an agent write on document `docId` that started from rev `fromRev` (source of the visual_diff default). */
 export function noteWrite(session: Pick<Session, 'bases'>, docId: string, fromRev: number): void {
   session.bases ??= new Map();
   const prev = session.bases.get(docId);
@@ -145,8 +145,8 @@ export function logExecute(session: Session, entry: ExecuteLogEntry): void {
 }
 
 /**
- * Field penulis untuk entri riwayat sebuah sesi: `client` dan `agent` hanya bila ada (entri tanpa keduanya = bentuk
- * lama). Dipakai execute dan paste agen supaya History/"Last agent" tetap tahu harness-nya setelah restart.
+ * Author fields of a session's history entry: `client` and `agent` only when present (an entry without both = old
+ * shape). Used by agent execute and paste so History/"Last agent" still knows the harness after a restart.
  */
 export function authorOf(session: Pick<Session, 'client' | 'agent'>): { client?: string; agent?: string } {
   return { ...(session.client ? { client: session.client } : {}), ...(session.agent ? { agent: session.agent } : {}) };
@@ -172,18 +172,18 @@ export class Sessions {
   get count(): number {
     return this.#map.size;
   }
-  /** Sesi urut aktivitas terbaru (`lastAt` atau `createdAt`), maks `limit`. */
+  /** Sessions by most recent activity (`lastAt` or `createdAt`), max `limit`. */
   recent(limit: number): Session[] {
     const at = (s: Session) => s.lastAt ?? s.createdAt;
     return [...this.#map.values()].sort((a, b) => (at(a) < at(b) ? 1 : at(a) > at(b) ? -1 : 0)).slice(0, limit);
   }
-  /** Semua sesi (urutan pembuatan), tanpa efek samping. */
+  /** All sessions (creation order), without side effects. */
   all(): Session[] {
     return [...this.#map.values()];
   }
   /**
-   * Alihkan `activeSlug` setiap sesi yang menunjuk `from` ke `to` (rename), atau kosongkan bila `to`
-   * undefined (archive/delete: agen lalu mendapat NO_ACTIVE_DOC). Mengembalikan jumlah sesi yang diubah.
+   * Redirect `activeSlug` of every session pointing at `from` to `to` (rename), or clear it when `to` is
+   * undefined (archive/delete: the agent then gets NO_ACTIVE_DOC). Returns the number of sessions changed.
    */
   retarget(from: string, to: string | undefined): number {
     let n = 0;
@@ -195,22 +195,22 @@ export class Sessions {
     }
     return n;
   }
-  /** Sesi dengan id penuh, tanpa efek samping. */
+  /** Session by full id, without side effects. */
   byId(id: string): Session | undefined {
     return this.#map.get(id);
   }
-  /** Sesi dari header tanpa efek samping (tidak mengubah `lastAt`, tidak melempar). */
+  /** Session from headers without side effects (does not change `lastAt`, does not throw). */
   peek(header: string | string[] | undefined): Session | undefined {
     const id = Array.isArray(header) ? header[0] : header;
     return id ? this.#map.get(id) : undefined;
   }
-  /** Sesi dari header; tidak ada/tidak dikenal → NOT_FOUND (HTTP 401) agar klien membuat sesi baru. */
+  /** Session from headers; missing/unknown → NOT_FOUND (HTTP 401) so the client creates a new session. */
   require(header: string | string[] | undefined): Session {
     const id = Array.isArray(header) ? header[0] : header;
     const s = id ? this.#map.get(id) : undefined;
     if (!s) {
-      throw new UnknownSessionError('NOT_FOUND', id ? `sesi ${id} tidak dikenal (daemon mungkin di-restart)` : 'header X-Lakar-Session tidak ada', {
-        hint: 'buat sesi baru dengan POST /sessions lalu panggil open_doc lagi',
+      throw new UnknownSessionError('NOT_FOUND', id ? `unknown session ${id} (the daemon may have restarted)` : 'header X-Lakar-Session is missing', {
+        hint: 'create a new session with POST /sessions, then call open_doc again',
       });
     }
     s.lastAt = new Date().toISOString();

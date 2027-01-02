@@ -1,4 +1,4 @@
-// Halaman awal dan pengaturan: cara pakai, dan izin gambar dari situs lain (bisa dicabut lagi).
+// Welcome and settings page: how to use it, and the permission for images from other sites (can be revoked again).
 import { ALL_SITES } from './messages';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -19,7 +19,7 @@ toggle.addEventListener('click', () => {
 });
 void chrome.permissions.contains(ALL_SITES).then(show);
 void chrome.commands.getAll().then((all) => {
-  // "Alt+Shift+L" di Windows/Linux, "⌥⇧L" di Mac.
+  // "Alt+Shift+L" on Windows/Linux, "⌥⇧L" on Mac.
   const key = all.find((c) => c.name === '_execute_action')?.shortcut;
   if (key) $('shortcut').append(' or press ', keys(key.includes('+') ? key.split('+') : [...key]));
 });
