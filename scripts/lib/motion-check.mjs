@@ -58,7 +58,7 @@ const KIND = { load: ['load'], stop: ['inView'], back: ['scroll'], hover: ['hove
  * approximated are counted apart (`load~`). Distances are of the movement (how far each has come
  * from its place at rest), so a layout that is a pixel off does not count twice.
  */
-export async function compareMotion(browser, { payload, imported, truth }, player, { width = 1440, height = 900, limit = 400 } = {}) {
+export async function compareMotion(browser, { payload, imported, truth }, player, { width = 1440, height = 900, limit = 400, /** The tree before its repeated parts became components. */ whole } = {}) {
   const doc = await documentOf(imported);
   const boardId = doc.pages[0].children[0].id;
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
@@ -87,7 +87,11 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
     }
   };
   walk(doc.pages[0].children[0], false);
-  for (const [ref, list] of imported.elements ?? []) ids.set(ref, list);
+  // Layers that are part of an instance now have other names on the board; the tree is the same.
+  const now = new Map();
+  const pair = (a, b) => { now.set(a.id, b.id); (a.children ?? []).forEach((c, i) => b.children?.[i] && pair(c, b.children[i])); };
+  if (whole) pair(whole, doc.pages[0].children[0]);
+  for (const [ref, list] of imported.elements ?? []) ids.set(ref, whole ? list.map((id) => now.get(id) ?? id) : list);
   await page.evaluate(({ doc, boardId }) => {
     const root = document.getElementById('r');
     const mount = (mode) => Player.mountBoard(doc, boardId, root, { assetBase: '/assets/', presets: Player.ANIMATION_PRESETS, animationMode: mode });

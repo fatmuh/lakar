@@ -46,6 +46,22 @@ export function ringOf(el: Element, axis: 0 | 1): Ring | undefined {
   return { by, items, room, turned: moved.some((v) => Math.abs(v) > 1.5) };
 }
 
+/**
+ * When each thing of a ring jumps, as a part of the lap: as it leaves the window or, when it is out of sight already,
+ * halfway to where it is needed at the other side. undefined = the row does not look like one.
+ */
+export function turnsOf({ items, by, room }: Pick<Ring, 'by' | 'room'> & { items: readonly { from: number; to: number }[] }, go: number): number[] | undefined {
+  const out: number[] = [];
+  for (const i of items) {
+    const gone = go < 0 ? i.to : room - i.from;
+    const needed = go < 0 ? i.from + by - room : by - i.to;
+    if (gone > by + 2 || (gone < 0 && needed < -2)) return undefined;
+    const way = gone >= 0 ? gone : needed / 2;
+    out.push(Math.round(Math.min(0.9999, Math.max(1e-5, way / by)) * 1e6) / 1e6);
+  }
+  return out;
+}
+
 const placeOf = (m: string): [number, number] => {
   const n = m.split(' ').map(Number);
   return n.length === 16 ? [n[12]!, n[13]!] : n.length === 6 ? [n[4]!, n[5]!] : [0, 0];

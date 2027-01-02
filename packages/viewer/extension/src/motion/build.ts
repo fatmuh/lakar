@@ -7,7 +7,7 @@ import { follow, wayTo, type HoverResult, type Timing } from './hover';
 import { FRAME, type Kept, type Moment, type Recording } from './record';
 import { channelsOf, flip, merge, near, type Channel, type Frame, type How, type Origin, type OutStep } from './shape';
 import { Judge, Replay, type Part, type Played, type Sample } from './replay';
-import { repeatOf, ringOf, steady, type Ring } from './strip';
+import { repeatOf, ringOf, steady, turnsOf, type Ring } from './strip';
 import { numbers, readLook, sizeOf, tolerance, type Values, type Which } from './style';
 
 const px = (s: string) => Number.parseFloat(s) || 0;
@@ -172,8 +172,11 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
     return out;
   };
 
+  /** Things of a row that jump ahead one by one: the row says when. */
+  const inRing = new Set<Element>();
+  for (const el of rec.endless) for (const axis of [0, 1] as const) if (el.isConnected && rec.tracks.has(el)) for (const i of ringOf(el, axis)?.items ?? []) inRing.add(i.el);
   for (const { el, list } of rec.tracks.values()) {
-    if (!el.isConnected || rec.endless.has(el) || settled.length < 3) continue;
+    if (!el.isConnected || rec.endless.has(el) || inRing.has(el) || settled.length < 3) continue;
     const start = settled[0]!.t;
     if (!list.some((m) => m.t > start && m.t <= settled.at(-1)!.end)) continue;
     const ys: number[] = [];
@@ -420,8 +423,6 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
   };
   /** Rows whose things jump ahead one by one, with those things. */
   const rings = new Map<Element, HTMLElement[]>();
-  const inRing = new Set<Element>();
-  for (const el of rec.endless) for (const axis of [0, 1] as const) if (el.isConnected && rec.tracks.has(el)) for (const i of ringOf(el, axis)?.items ?? []) inRing.add(i.el);
   const endlessOf = (n: number, el: Element, c: Channel, end: number, trigger: 'load' | 'inView', origin?: Origin) => {
     const all = even(c.points, end);
     // The opening may be different from what goes on for ever: look for the repetition in the later part.
@@ -517,7 +518,8 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
       // It ran whenever it was on screen: the longest run tells most.
       let best: { a: number; b: number; i: number } | undefined;
       rec.phases.forEach((p, i) => {
-        if (!seen(p) || !list.some((m) => m.t > p.t && m.t <= p.end)) return;
+        // The first look at the next stop is written down as the last one here.
+        if (!seen(p) || list.filter((m) => m.t > p.t && m.t < p.end - 1).length < 3) return;
         const b = runEnd(list, p.t);
         if (!best || b - p.t > best.b - best.a) best = { a: p.t, b, i };
       });
@@ -718,7 +720,9 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
   rec.log('built');
   if (rec.tell) for (const el of loops) if (el.isConnected && el.childElementCount && [...byTarget.keys()].filter((r) => parts.some((p) => p.ref === r && p.loops)).length) console.log(`LKLOOP ${rec.ref(el)} ${names(el)} ${rec.endless.has(el)} holds ${[...measured.keys()].filter((e) => el.contains(e)).length}`);
   const replay = new Replay(parts, { width: innerWidth, height: innerHeight });
-  for (const [ref, list] of byTarget) if (replay.parts.has(ref)) replay.plays.set(ref, list as Played[]);
+  // The jumps of the things in a row are right when the row is.
+  const turning = new Set([...rings.values()].flat().map((e) => rec.ref(e)));
+  for (const [ref, list] of byTarget) if (replay.parts.has(ref) && !turning.has(ref)) replay.plays.set(ref, list as Played[]);
   const byRef = new Map([...measured].map(([el, ref]) => [ref, el]));
   new Judge(replay, rec.truth as Sample[]).settle((ref, a, off) => {
     if (rec.tell) console.log(`LKGONE ${ref} ${a.trigger} ${names(byRef.get(ref)!)} [${a.phase ?? ''} ${a.delayMs ?? 0}+${a.durationMs ?? 0} ${a.iterations ?? ''}] ${Math.round(off.px)} px ${off.o.toFixed(2)} of ${Math.round(off.far)}, ${off.n} samples: ${JSON.stringify(a.steps).slice(0, 160)}`);
@@ -730,7 +734,7 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
     if (a) places.get(ref)!.plays = a.phase!;
   }
   rec.log('checked');
-  for (const ref of byTarget.keys()) if (replay.parts.has(ref)) byTarget.set(ref, replay.plays.get(ref) as Draft[]);
+  for (const ref of byTarget.keys()) if (replay.parts.has(ref) && !turning.has(ref)) byTarget.set(ref, replay.plays.get(ref) as Draft[]);
   // The jumps only make sense in a row that runs.
   for (const [el, items] of rings) if (!byTarget.get(rec.ref(el))?.some((a) => a.iterations === 'infinite')) for (const i of items) byTarget.delete(rec.ref(i));
 
@@ -761,21 +765,6 @@ export function buildRecording(rec: Recording, hover: HoverResult, part?: Elemen
 }
 
 const none = { span: 0, go: 1 } as { span: number; ring?: Ring; go: number };
-/**
- * When each thing of a ring jumps, as a part of the lap: as it leaves the window or, when it is out of sight already,
- * halfway to where it is needed at the other side. undefined = the row does not look like one.
- */
-export function turnsOf({ items, by, room }: Pick<Ring, 'by' | 'room'> & { items: readonly { from: number; to: number }[] }, go: number): number[] | undefined {
-  const out: number[] = [];
-  for (const i of items) {
-    const gone = go < 0 ? i.to : room - i.from;
-    const needed = go < 0 ? i.from + by - room : by - i.to;
-    if (gone > by + 2 || (gone < 0 && needed < -2)) return undefined;
-    const way = gone >= 0 ? gone : needed / 2;
-    out.push(Math.round(Math.min(0.9999, Math.max(1e-5, way / by)) * 1e6) / 1e6);
-  }
-  return out;
-}
 /** How long a steadily moving row takes until it looks as it did at the start; 0 = it never does, or is not steady. */
 function lapOf(el: Element, run: readonly Point[], c: Channel): { span: number; ring?: Ring; go: number } {
   const fit = fitSteps(run, c.tol, { linear: true, max: 2 });
