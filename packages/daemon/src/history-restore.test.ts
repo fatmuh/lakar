@@ -370,7 +370,7 @@ describe('POST /viewer/docs/:slug/restore', () => {
   });
 });
 
-describe('snapshot ikut kelola file', () => {
+describe('snapshots follow file management', () => {
   it('rename moves the folder; duplicate does not copy; archive/unarchive move to archive/.snapshots; delete removes', async () => {
     const t = await setup();
     try {

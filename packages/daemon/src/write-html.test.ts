@@ -123,7 +123,7 @@ describe('write_html translator', () => {
     expect(r.report.dropped.some((d) => d.name === 'color' && d.reason.includes('type spacing'))).toBe(true);
   });
 
-  it('tag/deklarasi unsupported menghasilkan dropped terstruktur per kejadian', () => {
+  it('an unsupported tag/declaration gives a structured dropped entry per occurrence', () => {
     const r = importWriteHtml('<script>x</script><div style="float:left;transform:scale(2);position:fixed"><table><tr><td>x</td></tr></table></div>');
     expect(r.report.dropped).toEqual(
       expect.arrayContaining([

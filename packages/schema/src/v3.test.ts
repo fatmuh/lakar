@@ -1,4 +1,4 @@
-// Skema v3 (epic model-dokumen story 2, AD-11): token bertipe, slot table, mode tema.
+// Schema v3 (epic model-dokumen story 2, AD-11): typed tokens, table slots, theme modes.
 import { describe, expect, it } from 'vitest';
 import {
   LENGTH_TOKEN_TYPES,
@@ -45,7 +45,7 @@ const err = (fn: () => unknown): LakarError => {
     expect(e).toBeInstanceOf(LakarError);
     return e as LakarError;
   }
-  return expect.unreachable('seharusnya melempar') as never;
+  return expect.unreachable('should throw') as never;
 };
 const bgOf = (d: ReturnType<typeof resolveTokens>, i: number) => ((d.pages[0]!.children[i] as ResolvedBoardNode).fills![0] as { color: string }).color;
 
@@ -67,7 +67,7 @@ describe('schema v3: typed tokens', () => {
     ['fontSize', 16],
     ['lineHeight', 1.5],
     ['letterSpacing', -0.02],
-  ])('lolos: %s = %j', (type, value) => {
+  ])('accepts: %s = %j', (type, value) => {
     expect(TokenDef.safeParse({ type, value }).success).toBe(true);
     expect(isTokenValueOf(type as never, value)).toBe(true);
   });
@@ -116,8 +116,8 @@ describe('schema v3: modes', () => {
     ['tokenModes duplikat', { tokenModes: ['light', 'light'] }, [board('Bbbbbbb1')]],
     ['invalid mode name', { tokenModes: ['Light', 'dark'] }, [board('Bbbbbbb1')]],
     ['mode name > 32 characters', { tokenModes: ['a'.repeat(33), 'dark'] }, [board('Bbbbbbb1')]],
-    ['modes token tak terdaftar', { tokenModes: ['light', 'sepia'] }, [board('Bbbbbbb1')]],
-    ['themeMode tak terdaftar', modes, [board('Bbbbbbb1', { themeMode: 'sepia' })]],
+    ['unregistered token modes', { tokenModes: ['light', 'sepia'] }, [board('Bbbbbbb1')]],
+    ['unregistered themeMode', modes, [board('Bbbbbbb1', { themeMode: 'sepia' })]],
     ['modes without tokenModes', {}, [board('Bbbbbbb1')]],
   ])('%s → refused', (_l, extra, boards) => {
     expect(LakarDocument.safeParse(docOf(extra, boards)).success).toBe(false);

@@ -69,7 +69,7 @@ describe('ignoredStylesForUpdates', () => {
     ]);
   });
 
-  it('gridColumn/gridRow: parent non-grid → parent-not-grid; item absolut → absolute-item', () => {
+  it('gridColumn/gridRow: parent non-grid → parent-not-grid; absolute item → absolute-item', () => {
     const row = frame('Frame001', 'row', [rect('Rect0001')]);
     const grid = frame('Frame002', 'grid', [rect('Rect0002', { position: 'absolute', x: 4, y: 4 }), rect('Rect0003')]);
     const out = evaluate([row, grid], [

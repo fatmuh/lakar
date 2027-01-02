@@ -89,7 +89,7 @@ describe('POST /viewer/docs/:slug/share', () => {
     expect((await t.app.inject({ method: 'GET', url: '/status' })).statusCode).toBe(200);
   });
 
-  it('service down (fetch reject / HTTP error) → EXPORT_FAILED terpetakan, status ≥500 retryable', async () => {
+  it('service down (fetch reject / HTTP error) → mapped EXPORT_FAILED, status ≥500 retryable', async () => {
     const t = await setup();
     const slug = await t.create('Down');
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
@@ -151,7 +151,7 @@ const shareMeta = (over: Record<string, unknown> = {}) => ({
 const okJson = (data: unknown) => new Response(JSON.stringify({ ok: true, data }), { status: 200, headers: { 'content-type': 'application/json' } });
 
 describe('proxy share /viewer/*', () => {
-  it('GET /viewer/docs/:slug/shares: filter slug + petakan url /s/; env unset → configured:false', async () => {
+  it('GET /viewer/docs/:slug/shares: filters by slug + maps url /s/; env unset → configured:false', async () => {
     const t = await setup();
     const slug = await t.create('My Landing');
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');

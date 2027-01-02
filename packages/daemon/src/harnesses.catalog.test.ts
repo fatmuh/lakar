@@ -122,7 +122,7 @@ describe.each([
     await t.app.close();
   });
 
-  it.each(fixtures)('$id: install → installed+matches → uninstall → not-installed → revert memulihkan', async (f) => {
+  it.each(fixtures)('$id: install → installed+matches → uninstall → not-installed → revert restores', async (f) => {
     const t = await setup(platform);
     await mkdir(join(t.home, f.marker), { recursive: true });
     const file = join(t.home, f.config);

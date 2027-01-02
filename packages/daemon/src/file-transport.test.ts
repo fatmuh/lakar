@@ -66,7 +66,7 @@ describe('FileTransport: start', () => {
 });
 
 describe('FileTransport: session, status, open_doc', () => {
-  it('/sessions no-op; /status menandai transport file', async () => {
+  it('/sessions no-op; /status marks the file transport', async () => {
     const { file, slug } = await fixture('status-doc');
     const t = transport(file);
     const s = await t.call<{ sessionId: string }>('/sessions', {});
@@ -416,7 +416,7 @@ describe('FileTransport: undo/redo', () => {
   });
 
   it('steps beyond the stack → NOT_FOUND', async () => {
-    const { file } = await fixture('undo-lebih');
+    const { file } = await fixture('undo-extra');
     const t = transport(file);
     await t.call('/execute', { code: `add(null,{type:'board',name:'B',x:0,y:0,width:10,height:10,screen:'app'})`, description: 'just one test step' });
     const r = await t.call('/viewer/undo', { steps: 5 });
@@ -452,7 +452,7 @@ describe('FileTransport: cross-process write gate', () => {
   });
 
   it('file deleted after load → list_documents/execute NOT_FOUND (not EXEC_ERROR)', async () => {
-    const { file } = await fixture('terhapus');
+    const { file } = await fixture('deleted');
     const t = transport(file);
     await t.call('/boards', {});
     await rm(file);

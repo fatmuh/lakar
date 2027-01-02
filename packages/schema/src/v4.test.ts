@@ -59,7 +59,7 @@ describe('schema v4: grid', () => {
     ['line 0', { start: 0 }],
     ['end + span', { span: 2, end: 4 }],
     ['span 0', { span: 0 }],
-    ['pecahan', { start: 1.5 }],
+    ['fractional', { start: 1.5 }],
     ['unknown key', { start: 1, area: 'a' }],
   ])('invalid placement: %s', (_l, p) => {
     expect(GridPlacement.safeParse(p).success).toBe(false);

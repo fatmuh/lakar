@@ -1,5 +1,5 @@
 // Shared content rules (banned phrases LC-19) for check and the MCP descriptions. No IO.
-// Source = DESIGN.md "Frasa terlarang" (per language) and, for `en`, the `writing.md` skill ("Banned phrases (whole words)" line);
+// Source = DESIGN.md banned phrases (per language) and, for `en`, the `writing.md` skill ("Banned phrases (whole words)" line);
 // `tests/content-rules.test.ts` keeps them in step. The check rules import the lists from here, they do not copy them.
 
 /** Banned phrases per language, in the same order as DESIGN.md. Matched ignoring case, as whole words. */

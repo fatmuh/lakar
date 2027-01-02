@@ -33,6 +33,10 @@ const flutterAvailable = spawnSync(FLUTTER, ['--version'], { encoding: 'utf8' })
  */
 const FLUTTER_KNOWN: Readonly<Record<string, { maxRatio: number; reason: string }>> = {
   'v2-fill-efek Galeri fill (BrdFx001)': { maxRatio: 0.1, reason: 'fill siblings with different padding (flutter-approximated warning): Expanded splits evenly' },
+  'v26-web-page-styles Web page styles (V26Brd01)': {
+    maxRatio: 0.225,
+    reason: 'one layer per v26 style; clip shapes, multi-layer masks, tiled gradients, dashed strokes and exact image sizes have no Flutter equivalent (each layer has its flutter-unsupported/flutter-approximated warning; Linux 21.3%)',
+  },
   'v6-ikon-vektor Ikon / zigzag (BrdZig01)': { maxRatio: 0.04, reason: 'flutter_svg does not apply stroke-dashoffset (flutter-approximated warning)' },
   'landing Landing / Mobile gelap (BrdLnd02)': { maxRatio: 0.025, reason: 'Skia vs Chromium glyph rasterization of light text on a dark background (antialiased edges; Linux 1.9%)' },
   'v7-html-paste Card sample (Sv0jOb4h)': { maxRatio: 0.02, reason: 'antialiased glyph and stroke edges, Skia vs Chromium on Linux (1.3%; macOS < 1%)' },
@@ -207,7 +211,7 @@ describe.skipIf(!flutterAvailable || !browserInstalled)('flutter parity: corpus 
       writeFileSync(join(FLUTTER_OUT, `${safe}.flutter.png`), exp);
       if (r.diff) writeFileSync(join(FLUTTER_OUT, `${safe}.diff.png`), Buffer.from(r.diff, 'base64'));
     }
-    expect(ok, `${c.label}: ${(ratio * 100).toFixed(3)}% piksel berbeda (ambang < ${(max * 100).toFixed(2)}%) ${r.reason ?? ''}${known ? ` — known: ${known.reason}` : ''}`).toBe(true);
+    expect(ok, `${c.label}: ${(ratio * 100).toFixed(3)}% of pixels differ (limit < ${(max * 100).toFixed(2)}%) ${r.reason ?? ''}${known ? ` — known: ${known.reason}` : ''}`).toBe(true);
     if (known && ratio < PARITY_MAX_RATIO) console.warn(`${c.label} now passes R5; remove it from FLUTTER_KNOWN`);
   }, 60_000);
 });

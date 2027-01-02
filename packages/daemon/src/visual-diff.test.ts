@@ -21,7 +21,7 @@ function raster(w: number, h: number, rects: [number, number, number, number, [n
   return { width: w, height: h, channels: 4, pixels: rgba };
 }
 
-describe('visual diff: logika piksel', () => {
+describe('visual diff: pixel logic', () => {
   it('identical → 0 pixels, ratio 0, no regions', () => {
     const a = raster(100, 80, [[10, 10, 20, 20, [0, 0, 0]]]);
     const d = diffRasters(a, raster(100, 80, [[10, 10, 20, 20, [0, 0, 0]]]));
@@ -69,7 +69,7 @@ describe('visual diff: logika piksel', () => {
     expect(diffRasters(null, null)).toMatchObject({ area: [0, 0, 0, 0], changed: 0, changedRatio: 0 });
   });
 
-  it('clip (lingkup node) membatasi area; rasio relatif area', () => {
+  it('clip (node scope) limits the area; ratio is relative to the area', () => {
     const d = diffRasters(raster(200, 100), raster(200, 100, [[0, 0, 10, 10, [0, 0, 0]], [150, 50, 10, 10, [0, 0, 0]]]), [140, 40, 40, 40]);
     expect(d.area).toEqual([140, 40, 40, 40]);
     expect(d.changed).toBe(100);

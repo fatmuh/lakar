@@ -54,7 +54,7 @@ async function server(extra: Partial<DaemonConfig> = {}, port = 0) {
   return buildServer({ config: { ...baseConfig, port, dataDir, ...extra }, render: fakeRender });
 }
 
-describe('config cloud mode (env saja)', () => {
+describe('config cloud mode (env only)', () => {
   it('defaults without new env: host 127.0.0.1, no cloud field', () => {
     const c = loadConfig({});
     expect(c.host).toBe(HOST);
@@ -139,7 +139,7 @@ describe('config cloud mode (env saja)', () => {
     expect(connectHost('localhost')).toBe('localhost');
   });
 
-  it('bearerToken (skema case-insensitive) + tokenMatches constant-time', () => {
+  it('bearerToken (case-insensitive scheme) + tokenMatches constant-time', () => {
     expect(bearerToken(`Bearer ${TOKEN}`)).toBe(TOKEN);
     expect(bearerToken(`bearer ${TOKEN}`)).toBe(TOKEN);
     expect(bearerToken(`BEARER  ${TOKEN} `)).toBe(TOKEN);
@@ -218,7 +218,7 @@ describe('token workspace', () => {
   });
 });
 
-describe('origin publik', () => {
+describe('public origin', () => {
   it('LAKAR_PUBLIC_ORIGIN exactly → allowed; old loopback origins stay; foreign origin / other port / other scheme → 403', async () => {
     const { app } = await server({ publicOrigin: 'https://app.lakar.dev' }, 7466);
     try {
@@ -248,7 +248,7 @@ describe('origin publik', () => {
     }
   });
 
-  it('origin publik + token: gateway (Bearer + Origin publik) lolos keduanya', async () => {
+  it('public origin + token: gateway (Bearer + public Origin) passes both', async () => {
     const { app } = await server({ publicOrigin: 'https://app.lakar.dev', workspaceToken: TOKEN });
     try {
       const r = await app.inject({ method: 'POST', url: '/viewer/docs', payload: { name: 'Via Gateway' }, headers: { origin: 'https://app.lakar.dev', authorization: `Bearer ${TOKEN}` } });
@@ -366,7 +366,7 @@ describe('identitas build (LAKAR_BUILD_VERSION / LAKAR_BUILD_COMMIT)', () => {
   });
 });
 
-describe('startDaemon menolak bind', () => {
+describe('startDaemon refuses to bind', () => {
   it('direct config: 0.0.0.0 without token / short token → reject before listen', async () => {
     const dataDir = await mkdtemp(join(root, 'start-'));
     await expect(startDaemon({ ...baseConfig, host: '0.0.0.0', port: 0, dataDir })).rejects.toThrow(/LAKAR_WORKSPACE_TOKEN/);
@@ -375,7 +375,7 @@ describe('startDaemon menolak bind', () => {
 
   it('lakard LAKAR_HOST=0.0.0.0 with a too short token → exit 1 + message naming LAKAR_WORKSPACE_TOKEN', async () => {
     const dataDir = await mkdtemp(join(root, 'main-'));
-    const env: NodeJS.ProcessEnv = { ...process.env, LAKAR_HOST: '0.0.0.0', LAKAR_PORT: '0', LAKAR_DATA_DIR: dataDir, LAKAR_WORKSPACE_TOKEN: 'pendek' };
+    const env: NodeJS.ProcessEnv = { ...process.env, LAKAR_HOST: '0.0.0.0', LAKAR_PORT: '0', LAKAR_DATA_DIR: dataDir, LAKAR_WORKSPACE_TOKEN: 'short' };
     const child = spawn(process.execPath, [mainJs], { env });
     let stderr = '';
     child.stderr.on('data', (c) => (stderr += c));

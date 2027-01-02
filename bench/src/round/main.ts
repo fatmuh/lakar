@@ -242,8 +242,8 @@ export function c7Targets(protocol: Protocol): { name: string; text: string }[] 
   for (const f of PROTOCOL_FILES) out.push({ name: `bench/protocol/${f}`, text: readFileSync(join(PROTOCOL_DIR, f), 'utf8') });
   if (existsSync(SKILLS_DIR)) for (const f of readdirSync(SKILLS_DIR).filter((x) => x.endsWith('.md')).sort()) out.push({ name: `packages/skills/skills/${f}`, text: readFileSync(join(SKILLS_DIR, f), 'utf8') });
   out.push({ name: 'packages/mcp/src/server.ts', text: readFileSync(MCP_SERVER_TS, 'utf8') });
-  // `prompt agen` is asserted by tests/judge-c7.test.ts.
-  for (const id of protocol.config.promptIds) out.push({ name: `prompt agen ${id} (hasil render)`, text: renderPrompt(id, protocol) });
+  // `agent prompt` is asserted by tests/judge-c7.test.ts.
+  for (const id of protocol.config.promptIds) out.push({ name: `agent prompt ${id} (rendered)`, text: renderPrompt(id, protocol) });
   return out;
 }
 

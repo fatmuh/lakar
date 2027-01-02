@@ -1,4 +1,4 @@
-// Banned phrases in check (`@lakar/schema` content-rules.ts) = DESIGN.md "Frasa terlarang"; the English ones = skill writing.md.
+// Banned phrases in check (`@lakar/schema` content-rules.ts) = DESIGN.md banned phrases; the English ones = skill writing.md.
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';

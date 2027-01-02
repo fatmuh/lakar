@@ -30,7 +30,7 @@ describe('C7 juri', () => {
     const design = readFileSync(DESIGN_MD_PATH, 'utf8');
     const golden = readFileSync(GOLDEN_SET_PATH, 'utf8');
     const targets = c7Targets(protocol);
-    expect(targets.map((t) => t.name)).toEqual(expect.arrayContaining(['bench/protocol/wrapper.txt', 'packages/skills/skills/core.md', 'packages/mcp/src/server.ts', 'prompt agen A (hasil render)']));
+    expect(targets.map((t) => t.name)).toEqual(expect.arrayContaining(['bench/protocol/wrapper.txt', 'packages/skills/skills/core.md', 'packages/mcp/src/server.ts', 'agent prompt A (rendered)']));
     for (const id of protocol.config.promptIds) {
       const t = buildJudgeText(design, golden, id, protocol.prompts[id]);
       expect(judgeLeaks(t.text)).toEqual([]);

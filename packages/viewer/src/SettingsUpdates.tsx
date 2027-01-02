@@ -167,7 +167,7 @@ function UpdateChannelPicker({ s }: { s: UpdateState }) {
   );
 }
 
-/** Select "Download updates" (komponen Input mode select): Automatically / Ask me first. */
+/** Select "Download updates" (Input component in select mode): Automatically / Ask me first. */
 function UpdatePolicySelect() {
   const [policy, setPolicy] = useState<UpdatePolicy>(() => getUpdatePolicy());
   return (

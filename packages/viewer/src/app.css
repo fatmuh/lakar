@@ -6406,7 +6406,7 @@ button.panel-tab:hover {
   }
 }
 
-/* ---- Activity (Viewer — Desktop — Activity; komponen Tool Call Row) ---- */
+/* ---- Activity (Viewer — Desktop — Activity; Tool Call Row component) ---- */
 .spin {
   animation: spin 0.9s linear infinite;
 }

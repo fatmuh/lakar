@@ -48,7 +48,7 @@ async function rejects(p: Promise<unknown>): Promise<LakarError> {
     expect(e).toBeInstanceOf(LakarError);
     return e as LakarError;
   }
-  return expect.unreachable('seharusnya melempar') as never;
+  return expect.unreachable('should throw') as never;
 }
 
 type Raw = Record<string, any>;

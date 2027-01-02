@@ -166,7 +166,7 @@ function lengthList(list: readonly unknown[]): string | undefined {
   return v.every((x) => x !== undefined) ? v.join(' ') : undefined;
 }
 
-/** radius angka | [tl,tr,br,bl] → `border-radius`. */
+/** radius number | [tl,tr,br,bl] → `border-radius`. */
 export function radiusCss(r: unknown): string | undefined {
   return Array.isArray(r) ? lengthList(r) : lengthCss(r);
 }
@@ -218,7 +218,7 @@ export function letterSpacingCss(v: unknown): string | undefined {
 /** lineHeight → `px` (not a ratio); token → var(). */
 export const lineHeightCss = (v: unknown): string | undefined => lengthCss(v);
 
-/** fontWeight angka → `600`; token → var(). */
+/** fontWeight number → `600`; token → var(). */
 export function fontWeightCss(v: unknown): string | undefined {
   if (isNum(v)) return String(v);
   if (isTokenRef(v)) return tokenVar(v);

@@ -446,9 +446,9 @@ describe('@lakar/mcp', () => {
     expect(fake.seen.findLast((s) => s.path === '/comments/delete')!.body).toEqual({ threadId: 'Ttttttt1' });
 
     // Mailbox fix (spec-comment-to-fix): fix_comment → /comments/fix; an explicit slug is forwarded (close without open_doc).
-    const fix = await c.callTool({ name: 'fix_comment', arguments: { threadId: 'Ttttttt1', outcome: 'done', note: 'padding diperbaiki' } });
-    expect(JSON.parse((fix.content as any)[0].text).fixRequest).toMatchObject({ status: 'done', agent: 'claude-code', note: 'padding diperbaiki' });
-    expect(fake.seen.findLast((s) => s.path === '/comments/fix')!.body).toEqual({ threadId: 'Ttttttt1', outcome: 'done', note: 'padding diperbaiki' });
+    const fix = await c.callTool({ name: 'fix_comment', arguments: { threadId: 'Ttttttt1', outcome: 'done', note: 'padding fixed' } });
+    expect(JSON.parse((fix.content as any)[0].text).fixRequest).toMatchObject({ status: 'done', agent: 'claude-code', note: 'padding fixed' });
+    expect(fake.seen.findLast((s) => s.path === '/comments/fix')!.body).toEqual({ threadId: 'Ttttttt1', outcome: 'done', note: 'padding fixed' });
     await c.callTool({ name: 'fix_comment', arguments: { threadId: 'Ttttttt1', outcome: 'failed', slug: 'b' } });
     expect(fake.seen.findLast((s) => s.path === '/comments/fix')!.body).toEqual({ threadId: 'Ttttttt1', outcome: 'failed', slug: 'b' });
 
@@ -1169,7 +1169,7 @@ describe.skipIf(!browserInstalled)('layout_check with real lakard responses', ()
   it('execute fixture → summary + 6 lines without info; layout_check → 1 summary + 6 lines with the same IDs + 1 info line, product rule language', async () => {
     const c = await connect(proxyUrl);
     expect((await c.callTool({ name: 'open_doc', arguments: { slug: 'mcp-check' } })).isError).toBeFalsy();
-    const e = await c.callTool({ name: 'execute', arguments: { code: FIXTURE, description: 'fixture enam aturan check' } });
+    const e = await c.callTool({ name: 'execute', arguments: { code: FIXTURE, description: 'fixture for six check rules' } });
     expect(e.isError, (e.content as any)[0].text).toBeFalsy();
     const eLines = ((e.content as any)[0].text as string).split('\n');
     expect(JSON.parse(eLines[0]!)).toMatchObject({ rev: 1, bounds: expect.any(Object) });

@@ -10,10 +10,10 @@ const text = (extra: object) => ({ type: 'text', name: 'T', content: 'abc', size
 
 describe('schema v26', () => {
   it.each([
-    ['filter berurutan', rect({ filters: [{ type: 'brightness', value: 1.2 }, { type: 'hueRotate', value: -40 }, { type: 'dropShadow', x: 0, y: 2, blur: 4, color: '#00000080' }], backdropFilters: [{ type: 'saturate', value: 1.8 }] })],
+    ['filters in order', rect({ filters: [{ type: 'brightness', value: 1.2 }, { type: 'hueRotate', value: -40 }, { type: 'dropShadow', x: 0, y: 2, blur: 4, color: '#00000080' }], backdropFilters: [{ type: 'saturate', value: 1.8 }] })],
     ['inset clip mixing px and fractions', rect({ clipPath: { type: 'inset', top: 0, right: { pct: 0.5 }, bottom: 0, left: 4, radius: 8 } })],
-    ['potongan poligon', rect({ clipPath: { type: 'polygon', points: [[0, 0], [{ pct: 1 }, 0], [{ pct: 0.5 }, { pct: 1.2 }]] } })],
-    ['mask berlapis', rect({ mask: { layers: [{ type: 'linear', angle: 90, stops }, { type: 'image', assetId: sha, fit: 'contain' }], composite: 'intersect' } })],
+    ['polygon clip', rect({ clipPath: { type: 'polygon', points: [[0, 0], [{ pct: 1 }, 0], [{ pct: 0.5 }, { pct: 1.2 }]] } })],
+    ['layered mask', rect({ mask: { layers: [{ type: 'linear', angle: 90, stops }, { type: 'image', assetId: sha, fit: 'contain' }], composite: 'intersect' } })],
     ['2D and 3D transform', rect({ transform: { matrix: [1, 0, 0.2, 1, 0, 0], origin: [0, { pct: 1 }] } })],
     ['repeating gradient with a tile size', rect({ fills: [{ type: 'radial', radius: [0.5, 1.5], center: [0.5, 1.2], stops, repeating: true, space: 'oklab', placement: { size: [24, 24], position: [{ pct: 0.5 }, 0], repeat: 'both' } }] })],
     ['dashed line', rect({ stroke: { color: '#000000', width: 1, align: 'inside', style: 'dashed' } })],

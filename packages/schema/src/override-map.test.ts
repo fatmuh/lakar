@@ -1,4 +1,4 @@
-// Aljabar override internal + carry by name-path + subtree reset (spec-override-engine fase 1).
+// Internal override algebra + carry by name-path + subtree reset (spec-override-engine phase 1).
 import { describe, expect, it } from 'vitest';
 import {
   ROOT_NAME_PATH,

@@ -9,7 +9,7 @@ const codeOf = (fn: () => unknown): string => {
     expect(e).toBeInstanceOf(LakarError);
     return (e as LakarError).code;
   }
-  return expect.unreachable('seharusnya melempar') as never;
+  return expect.unreachable('should throw') as never;
 };
 
 /** Fake 1→2→3 chain: v2 adds `meta`, v3 renames `meta.note` → `meta.notes`. */
@@ -74,7 +74,7 @@ describe('migrateDocument', () => {
     ['null', null],
     ['no schemaVersion', { id: 'Dddddddd' }],
     ['versi 0', { schemaVersion: 0 }],
-    ['versi pecahan', { schemaVersion: 1.5 }],
+    ['fractional version', { schemaVersion: 1.5 }],
     ['versi string', { schemaVersion: '1' }],
   ])('%s → SCHEMA_INVALID', (_l, raw) => {
     expect(codeOf(() => migrateDocument(raw))).toBe('SCHEMA_INVALID');

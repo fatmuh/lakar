@@ -33,7 +33,7 @@ describe('frozen practice prompts', () => {
 
   it('(a) sha256 of prompts.json = the frozen constant; different content is rejected by the loader', () => {
     expect(sha256(readFileSync(PRACTICE_PROMPTS_PATH))).toBe(PRACTICE_PROMPTS_SHA256);
-    expect(() => loadPracticePrompts(PRACTICE_PROMPTS_PATH, '0'.repeat(64))).toThrow(/prompt latihan berubah/);
+    expect(() => loadPracticePrompts(PRACTICE_PROMPTS_PATH, '0'.repeat(64))).toThrow(/practice prompts changed/);
     expect(prompts.map((p) => p.id)).toEqual(['P1', 'P2', 'P3', 'P4']);
     expect(practicePromptProblems(prompts)).toEqual([]);
     for (const p of prompts) expect(p.text.endsWith(` ${CLOSING_SENTENCE}`), p.id).toBe(true);
@@ -76,8 +76,8 @@ describe('frozen effect prompts (P5/P6)', () => {
 
   it('(a) sha256 of effects/prompts.json = the frozen constant; ids P5/P6; standard closing sentence', () => {
     expect(sha256(readFileSync(EFFECT_PROMPTS_PATH))).toBe(EFFECT_PROMPTS_SHA256);
-    expect(() => loadPracticePrompts(EFFECT_PROMPTS_PATH, '0'.repeat(64))).toThrow(/prompt latihan berubah/);
-    expect(() => loadPracticePrompts(EFFECT_PROMPTS_PATH)).toThrow(/prompt latihan berubah/);
+    expect(() => loadPracticePrompts(EFFECT_PROMPTS_PATH, '0'.repeat(64))).toThrow(/practice prompts changed/);
+    expect(() => loadPracticePrompts(EFFECT_PROMPTS_PATH)).toThrow(/practice prompts changed/);
     expect(prompts.map((p) => p.id)).toEqual(['P5', 'P6']);
     for (const p of prompts) expect(EFFECT_ID.test(p.id), p.id).toBe(true);
     expect(practicePromptProblems(prompts)).toEqual([]);
@@ -123,7 +123,7 @@ describe('frozen polish prompts (P7–P9)', () => {
 
   it('(a) sha256 of polish/prompts.json = the frozen constant; ids P7–P9; standard closing sentence', () => {
     expect(sha256(readFileSync(POLISH_PROMPTS_PATH))).toBe(POLISH_PROMPTS_SHA256);
-    expect(() => loadPracticePrompts(POLISH_PROMPTS_PATH)).toThrow(/prompt latihan berubah/);
+    expect(() => loadPracticePrompts(POLISH_PROMPTS_PATH)).toThrow(/practice prompts changed/);
     expect(prompts.map((p) => p.id)).toEqual(['P7', 'P8', 'P9']);
     for (const p of prompts) expect(POLISH_ID.test(p.id), p.id).toBe(true);
     expect(practicePromptProblems(prompts)).toEqual([]);

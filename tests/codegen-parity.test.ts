@@ -374,7 +374,7 @@ describe.skipIf(!browserInstalled)('codegen: pixel parity of the export against 
   );
 
   it.each(TARGETS)('deliberate regression in the css.ts mapping used by codegen (%s: frameDecls without padding) makes parity fail', async (target) => {
-    const c: Case = { label: `landing regresi pemetaan ${target}`, doc: docOf('landing'), nodeId: 'BrdLnd01', target, components: true };
+    const c: Case = { label: `landing mapping regression ${target}`, doc: docOf('landing'), nodeId: 'BrdLnd01', target, components: true };
     regress.dropFramePadding = true;
     try {
       const r = await runCase(c);
@@ -387,7 +387,7 @@ describe.skipIf(!browserInstalled)('codegen: pixel parity of the export against 
   }, 60_000);
 
   it.each(TARGETS)('deliberate regression in the output (%s: padding dropped from files) makes parity fail', async (target) => {
-    const c: Case = { label: `landing regresi padding ${target}`, doc: docOf('landing'), nodeId: 'BrdLnd01', target, components: true };
+    const c: Case = { label: `landing padding regression ${target}`, doc: docOf('landing'), nodeId: 'BrdLnd01', target, components: true };
     let removed = 0;
     const r = await runCase(c, (files) => {
       const d = dropPadding(files);

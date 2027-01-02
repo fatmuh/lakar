@@ -27,7 +27,7 @@ function doc(children: AnyNode[], extra: AnyNode = {}, board: AnyNode = {}): Lak
 
 const file = (r: { files: { path: string; contents: string }[] }, path: string) => r.files.find((f) => f.path === path)!.contents;
 
-/** Elemen pohon berdasarkan id node. */
+/** Tree elements by node id. */
 function find(e: CodeElement, id: string): CodeElement | undefined {
   if (e.nodeId === id && !e.svgChild) return e;
   for (const c of e.children) {

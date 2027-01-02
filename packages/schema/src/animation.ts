@@ -8,7 +8,7 @@ export const KEYFRAME_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** v26: 512 (importing web pages brings many motions); before that 128. */
 export const KEYFRAMES_MAX = 512;
 export const KEYFRAME_STEPS_MAX = 100;
-/** v26: 16; sebelumnya 8. */
+/** v26: 16; 8 before that. */
 export const LAYER_ANIMATIONS_MAX = 16;
 export const ANIMATION_TIME_MAX = 600_000;
 export const ANIMATION_STEPS_MAX = 1000;
@@ -40,7 +40,7 @@ export const KeyframeProps = z
     opacity: z.number().finite().min(0).max(1).optional(),
     /** Translation in px `[x,y]` (not percent or unit strings). */
     translate: z.tuple([Finite, Finite]).optional(),
-    /** Angka = derajat sumbu z; objek = sumbu 3D + derajat. */
+    /** Number = degrees around the z axis; object = 3D axis + degrees. */
     rotate: z.union([Finite, RotateAxisAngle]).optional(),
     /** Uniform factor or `[x,y]`; 0 and negative are allowed for mathematical flips. */
     scale: z.union([Finite, z.tuple([Finite, Finite])]).optional(),
@@ -180,7 +180,7 @@ export const LayerAnimation = z
     pointer: AnimationPointer.optional(),
     /** v26: `add` = added to other animations on the same property (cursor motion on the x + y axes). */
     composition: z.enum(['replace', 'add']).optional(),
-    /** v26: titik tumpu rotate/scale/skew; default tengah. */
+    /** v26: pivot of rotate/scale/skew; the centre by default. */
     origin: z.tuple([Length, Length]).optional(),
   })
   .strict()

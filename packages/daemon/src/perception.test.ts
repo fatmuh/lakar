@@ -370,7 +370,7 @@ describe('/pages/tree peningkatan (spec-perceptual-parity P1)', () => {
   });
 });
 
-describe('get_selection alamat komposit (hygiene spec-perceptual-parity)', () => {
+describe('get_selection composite address (hygiene spec-perceptual-parity)', () => {
   it('deep selection of instance content is no longer missing', async () => {
     const t = await setup();
     const slug = await t.create('Sel1');

@@ -98,7 +98,7 @@ describe('epic paste-vektor Done-when: import → edit points → export', () =>
       const r2 = await t.post(`/viewer/docs/${t.slug}/ops`, { ops: [{ op: 'update', id: path.id, patch: p2 }], description: 'Change point type' });
       expect(r2.statusCode, r2.body).toBe(200);
       expect((await t.doc(t.slug)).rev).toBe(after.rev + 1);
-      // Label riwayat per gestur (spec: "Edit path <name>", "Change point type").
+      // History label per gesture (spec: "Edit path <name>", "Change point type").
       expect((await t.history(t.slug)).slice(-2).map((l) => JSON.parse(l).description)).toEqual(['Edit path Path', 'Change point type']);
 
       // Undo both gestures (inverse ops, reverse order) → the document as it was after the paste.

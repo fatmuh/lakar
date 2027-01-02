@@ -269,7 +269,7 @@ describe('POST /viewer/auth/start', () => {
     }
   });
 
-  it('provider tak diiklankan → 400; cloud tak diset → EXPORT_FAILED; return_to non-loopback → 400', async () => {
+  it('provider not advertised → 400; cloud not set → EXPORT_FAILED; return_to non-loopback → 400', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     vi.stubGlobal('fetch', async () => okJson({ providers: ['email'] }));
@@ -494,7 +494,7 @@ describe('POST /viewer/auth/session', () => {
     return state!;
   };
 
-  it('alur start→state→session: /me Bearer → session.json 0600 + event auth + {signedIn:true,user}; replay → 401', async () => {
+  it('flow start→state→session: /me Bearer → session.json 0600 + event auth + {signedIn:true,user}; replay → 401', async () => {
     const t = await setup();
     vi.stubEnv('LAKAR_CLOUD_URL', 'https://api.example');
     const calls: { url: string; init?: RequestInit }[] = [];

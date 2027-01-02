@@ -6,7 +6,7 @@ const boardIn = () => ({ type: 'board', name: 'Home', x: 0, y: 0, width: 390, he
 const rise: KeyframesDef = { steps: [{ offset: 0, props: { opacity: 0, translate: [0, 24] } }, { offset: 1, props: { opacity: 1, translate: [0, 0] } }] };
 const code = (fn: () => unknown): string => {
   try { fn(); } catch (e) { expect(e).toBeInstanceOf(LakarError); return (e as LakarError).code; }
-  return expect.unreachable('op seharusnya melempar') as never;
+  return expect.unreachable('the op should throw') as never;
 };
 
 function fixture() {

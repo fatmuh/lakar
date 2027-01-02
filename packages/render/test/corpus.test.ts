@@ -80,7 +80,7 @@ describe.skipIf(!browserInstalled)('document corpus: render every page root', ()
     const source = readFileSync(join(SVG_FIXTURES, `${file}.svg`), 'utf8');
     const ref = await renderSvg(source, 96, 96);
     const r = await comparePngs(png!, ref, PARITY_TOL, PARITY_MAX);
-    expect(r.ok, `${file}: ${r.reason ?? ''} rasio ${r.ratio}`).toBe(true);
+    expect(r.ok, `${file}: ${r.reason ?? ''} ratio ${r.ratio}`).toBe(true);
   }, 30_000);
 
   it.each(['BrdBel01', 'BrdCin01', 'BrdZig01', 'BrdLen01'])('v6 vectors: the vectorToSvg export of the frames on board %s renders the same as Lakar', async (boardId) => {
@@ -102,6 +102,6 @@ describe.skipIf(!browserInstalled)('document corpus: render every page root', ()
       for (const key of Object.keys((p.svg as object | undefined) ?? {})) expect(out.svg, `${String(p.id)} svg ${key}`).toContain(` ${key}="`);
     }
     const r = await comparePngs(png!, await renderSvg(out.svg, 96, 96), PARITY_TOL, PARITY_MAX);
-    expect(r.ok, `${boardId}: ${r.reason ?? ''} rasio ${r.ratio}\n${out.svg}`).toBe(true);
+    expect(r.ok, `${boardId}: ${r.reason ?? ''} ratio ${r.ratio}\n${out.svg}`).toBe(true);
   }, 30_000);
 });

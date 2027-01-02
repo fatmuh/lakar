@@ -17,7 +17,7 @@ export type CorpusDoc = {
   version: number;
   /** File name without `.lakar.json`. */
   name: string;
-  /** Path absolut file. */
+  /** Absolute path of the file. */
   path: string;
   /** JSON content as it is (not migrated). */
   raw: Record<string, unknown>;

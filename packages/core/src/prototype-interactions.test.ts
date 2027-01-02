@@ -37,7 +37,7 @@ const code = (fn: () => unknown): string => {
     expect(e).toBeInstanceOf(LakarError);
     return (e as LakarError).code;
   }
-  return expect.unreachable('op seharusnya melempar') as never;
+  return expect.unreachable('the op should throw') as never;
 };
 
 describe('Transaction.setInteractions', () => {

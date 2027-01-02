@@ -285,7 +285,7 @@ describe('get_selection uses the focus', () => {
   });
 });
 
-describe('umur fokus = stream jendela', () => {
+describe('focus lifetime = window stream', () => {
   /** Open stream `/viewer/events?origin=` and wait for `hello`. */
   const stream = async (port: number, origin: string) => {
     const ac = new AbortController();

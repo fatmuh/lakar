@@ -70,7 +70,7 @@ describe('POST /viewer/export-code (export_code)', () => {
     expect(data.files.find((f: { path: string }) => f.path === 'tokens.css').contents).toContain('--colors-brand: #0E7490;');
   });
 
-  it('opsi diteruskan: id node, react-css, tokens:false, typescript:false', async () => {
+  it('options are passed on: node id, react-css, tokens:false, typescript:false', async () => {
     const t = await setup();
     await t.inject('/docs/open', { slug: t.slug }, { 'x-lakar-session': t.sid });
     const r = await t.call({ id: t.hero, target: 'react-css', tokens: false, typescript: false, components: false });
@@ -202,7 +202,7 @@ describe('POST /viewer/export-svg (export_svg)', () => {
     expect(data.dropped).toContain(`${t.star}.type`);
   });
 
-  it('path node → SVG utuh berisi <path d>; text → EXPORT_FAILED; id asing → NOT_FOUND', async () => {
+  it('path node → whole SVG with <path d>; text → EXPORT_FAILED; unknown id → NOT_FOUND', async () => {
     const t = await setup();
     const ops = await t.inject(`/viewer/docs/${t.slug}/ops`, {
       ops: [

@@ -1,4 +1,4 @@
-// Ambang kontras check (`@lakar/schema` contrast-rules.ts) = DESIGN.md "Ambang kontras (WCAG 2.2 AA)" + baris LC-04 Lampiran A.
+// Contrast thresholds in check (`@lakar/schema` contrast-rules.ts) = the contrast table of DESIGN.md + the LC-04 row of Appendix A.
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -8,7 +8,7 @@ import { CONTRAST_MIN, CONTROL_PREFIXES, ICON_GROUP_LABEL_MAX, isLargeText, LARG
 const root = (p: string) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const DESIGN = root('_bmad-output/initiative-lakar/ux-lakar/DESIGN.md');
 
-/** Angka Indonesia ("18,66", "0,5") → number. */
+/** Number with a decimal comma ("18,66", "0,5") → number. */
 const n = (s: string): number => Number(s.replace(',', '.'));
 const cells = (line: string): string[] => line.split('|').slice(1, -1).map((c) => c.trim());
 
@@ -32,7 +32,7 @@ describe.skipIf(!existsSync(DESIGN))('contrast thresholds = DESIGN.md', () => {
   for (let i = start + 1; i < md.length && !md[i]!.startsWith('#'); i++) if (md[i]!.startsWith('| ') && !md[i]!.startsWith('| Elemen')) table.push(cells(md[i]!));
   const row = (re: RegExp) => {
     const r = table.find((c) => re.test(c[0]!));
-    expect(r, `row ${re} in the Ambang kontras table`).toBeDefined();
+    expect(r, `row ${re} in the contrast table`).toBeDefined();
     return r!;
   };
   const ratio = (s: string) => n(/^([\d,.]+):1/.exec(s)![1]!);
@@ -64,9 +64,9 @@ describe.skipIf(!existsSync(DESIGN))('contrast thresholds = DESIGN.md', () => {
     expect(n(/opacity ≥ ([\d,]+)/.exec(scrim[1]!)![1]!)).toBe(SCRIM_MIN_ALPHA);
   });
 
-  it('the LC-04 row of Appendix A uses the same numbers, without "belum dicek"', () => {
+  it('the LC-04 row of Appendix A uses the same numbers, without "not checked yet"', () => {
     const line = md.find((l) => l.startsWith('| LC-04 |'));
-    expect(line, 'LC-04 row of Lampiran A').toBeDefined();
+    expect(line, 'LC-04 row of Appendix A').toBeDefined();
     const how = cells(line!)[3]!;
     const m = /Minimum ([\d.,]+):1, atau ([\d.,]+):1 untuk teks besar \(≥ (\d+)px, atau ≥ ([\d,]+)px dengan berat ≥ (\d+)/.exec(how);
     expect(m, how.slice(0, 200)).not.toBeNull();

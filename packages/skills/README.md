@@ -54,7 +54,7 @@ in the text agents read.
   - [zeke/swiss-design](https://github.com/zeke/swiss-design): MIT License.
 - `accessibility.md`: [WCAG 2.2](https://www.w3.org/TR/WCAG22/) (W3C) thresholds (text contrast 1.4.3 as a reference, `check`
   reports the numbers; non-text contrast 1.4.11, target size 2.5.5 for 44 px, use of color 1.4.1), restated in our own words
-  together with DESIGN.md §Ambang kontras.
+  together with the contrast thresholds in DESIGN.md.
 - `writing.md`: slop copy signs and punctuation from the ui-skills principles above; banned phrases = DESIGN.md.
 - `break-ui.md`, `variants.md`, the cohesion lines of `ui.md`, the table format and the "Whole" question of `review.md`: adapted
   from [emilkowalski/skills](https://github.com/emilkowalski/skills) (MIT License, © 2026 Emil Kowalski), commit `64eb3de`; license

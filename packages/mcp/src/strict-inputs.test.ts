@@ -1,4 +1,4 @@
-// Input strict (spec-mcp-strict-inputs): semua inputSchema tool = z.object().strict() —
+// Strict inputs (spec-mcp-strict-inputs): every tool inputSchema = z.object().strict() —
 // a misspelled or unknown argument key → validation error (not silently stripped).
 import { afterEach, describe, expect, it } from 'vitest';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
@@ -42,7 +42,7 @@ describe('inputSchema strict', () => {
     ['read_skill', { name: 'core', salah_eja: 'x' }, 'salah_eja'],
     ['undo', { step: 2 }, 'step'],
     ['status', { foo: 1 }, 'foo'],
-    ['inspect', { id: 'Abcdef01', kedalaman: 3 }, 'kedalaman'],
+    ['inspect', { id: 'Abcdef01', deepness: 3 }, 'deepness'],
   ])('%s with an unknown key → validation error naming the key', async (tool, args, key) => {
     const c = await connect(await fakeDaemon());
     const r = await c.callTool({ name: tool, arguments: args });

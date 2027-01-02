@@ -29,7 +29,7 @@ describe('categorize', () => {
     expect(categorize(title)).toEqual({ badge, text });
   });
 
-  it.each(['chore: bump', 'ci(release): keep nightlies', 'test(codegen): parity harness', 'tests: more'])('%s disembunyikan', (title) => {
+  it.each(['chore: bump', 'ci(release): keep nightlies', 'test(codegen): parity harness', 'tests: more'])('%s is hidden', (title) => {
     expect(categorize(title)).toBeNull();
   });
 

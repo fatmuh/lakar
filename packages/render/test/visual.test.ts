@@ -103,10 +103,10 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
     expectColor(jam10on270!, WHITE, '10:30 outside the 270° arc');
     expectColor(jam9on180!, WHITE, '9 o clock on the 180° arc = background');
     expectColor(pusat!, WHITE, 'center = background');
-    expectColor(s45!, BLUE, 'tumpukan 45°');
-    expectColor(s135!, GREEN, 'tumpukan 135°');
-    expectColor(s225!, RED, 'tumpukan 225°');
-    expectColor(s315!, WHITE, 'tumpukan 315°');
+    expectColor(s45!, BLUE, 'stack 45°');
+    expectColor(s135!, GREEN, 'stack 135°');
+    expectColor(s225!, RED, 'stack 225°');
+    expectColor(s315!, WHITE, 'stack 315°');
     expectColor(fullCenter!, RED, 'ellipse without an arc is full');
   });
 
@@ -214,7 +214,7 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
       [310, 70],
       [382, 22],
     ]);
-    expectColor(c1!, WHITE, 'radius 24: pojok terpotong');
+    expectColor(c1!, WHITE, 'radius 24: corner cut off');
     expectColor(c4tl!, GREEN, 'radius [0,…]: sharp top left corner');
     expectColor(c4br!, WHITE, 'radius […,40,…]: bottom right corner cut');
     expectColor(clipCorner!, WHITE, 'clip+radius: child cut at the corner');
@@ -596,7 +596,7 @@ describe.skipIf(!browserInstalled)('render visual properties (Chromium, no daemo
       [240 + 100 + 80, 20 + 100], // band at 3 o'clock → filled
       [460 + 10, 20 + 10], // outside the path → white
     ]);
-    expectColor(blobCorner!, WHITE, 'mesh ellipse dipotong lingkaran');
+    expectColor(blobCorner!, WHITE, 'mesh ellipse clipped by the circle');
     expectColor(arcGap!, WHITE, 'mesh arc: empty quadrant');
     expect(luma(arcBand!)).toBeLessThan(200);
     expectColor(pathOutside!, WHITE, 'mesh path cut by the shape');

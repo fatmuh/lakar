@@ -24,7 +24,7 @@ const entry = (rev: number): HistoryEntry => ({ rev, sessionId: 's', description
 const withRev = (doc: LakarDocument, rev: number): LakarDocument => ({ ...doc, rev });
 const tmpFiles = (dir: string) => readdirSync(dir).filter((f) => f.endsWith('.tmp'));
 
-describe('DocStore retensi snapshot per byte', () => {
+describe('DocStore snapshot retention by bytes', () => {
   it('default 200 MB; snapshot folder total over the limit → oldest snapshots dropped, newest always kept', async () => {
     expect(SNAPSHOT_MAX_BYTES).toBe(200 * 1024 * 1024);
     const base = createDocument();
@@ -60,7 +60,7 @@ describe('Autosave checkpoints (30 minute idle pause, Figma parity)', () => {
     expect([...autosaveRevs([], AUTOSAVE_IDLE_MS, 0)]).toEqual([]);
   });
 
-  it('snapshot checkpoint autosave lolos retensi snapshotKeep', async () => {
+  it('an autosave checkpoint snapshot survives snapshotKeep retention', async () => {
     const store = new DocStore(join(root, 'autosave'), { snapshotKeep: 2 });
     const base = createDocument();
     for (let rev = 1; rev <= 2; rev++) await store.commit('d', withRev(base, rev), entry(rev));

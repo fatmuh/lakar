@@ -30,7 +30,7 @@ try {
   const shutdown = (signal: string) => {
     if (closing) return;
     closing = true;
-    console.log(`lakard: ${signal}, berhenti...`);
+    console.log(`lakard: ${signal}, stopping...`);
     const force = setTimeout(() => process.exit(1), 5000);
     force.unref();
     daemon.close().then(

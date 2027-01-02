@@ -61,7 +61,7 @@ describe('config desktop', () => {
     expect(loadConfig({ LAKAR_CONFIG: file, LAKAR_MCP_NODE: '/m' }).mcpNode).toBe('/m');
   });
 
-  it('config.toml: browser_channel, viewer_dir, mcp_entry; env menang', async () => {
+  it('config.toml: browser_channel, viewer_dir, mcp_entry; env wins', async () => {
     const file = join(root, 'config.toml');
     await writeFile(file, 'browser_channel = "msedge"\nviewer_dir = "/v"\nmcp_entry = "/m.js"\n');
     expect(loadConfig({ LAKAR_CONFIG: file })).toMatchObject({ browserChannel: 'msedge', viewerDir: '/v', mcpEntry: '/m.js' });
@@ -73,7 +73,7 @@ describe('config desktop', () => {
   });
 });
 
-describe('browser sistem', () => {
+describe('system browser', () => {
   it('candidate order: chrome/msedge alone; auto → Chrome → Edge → (Linux) system chromium if present', () => {
     expect(browserCandidates('chrome').map((c) => c.channel)).toEqual(['chrome']);
     expect(browserCandidates('msedge').map((c) => c.channel)).toEqual(['msedge']);
@@ -125,19 +125,19 @@ describe('browser sistem', () => {
       size: 2,
       timeoutMs: 1000,
       launch: async () => {
-        throw new BrowserLaunchError(`${BROWSER_NOT_FOUND} (dicoba: Google Chrome)`);
+        throw new BrowserLaunchError(`${BROWSER_NOT_FOUND} (tried: Google Chrome)`);
       },
       openPage: async () => {
         throw new Error('not called');
       },
     });
     await pool.warm();
-    expect(pool.status()).toMatchObject({ ready: 0, lastError: `${BROWSER_NOT_FOUND} (dicoba: Google Chrome)` });
+    expect(pool.status()).toMatchObject({ ready: 0, lastError: `${BROWSER_NOT_FOUND} (tried: Google Chrome)` });
     await pool.close();
   });
 });
 
-describe('alur channel: config → startDaemon → ChromiumRenderer → browser sistem', () => {
+describe('channel flow: config → startDaemon → ChromiumRenderer → system browser', () => {
   it('browserChannel chrome: pool ready (Chrome present) OR lastError starts with BROWSER_NOT_FOUND; not the headless-shell path', async () => {
     const dataDir = join(root, 'flow-data');
     const browsersPath = join(root, 'flow-empty-browsers');
@@ -220,7 +220,7 @@ describe('GET /viewer/connections', () => {
 describe('lakard main: LAKAR_EXIT_ON_STDIN_CLOSE', () => {
   const mainJs = fileURLToPath(new URL('../dist/main.js', import.meta.url));
 
-  it('stdin ditutup → berhenti bersih (exit 0)', async () => {
+  it('stdin closed → clean stop (exit 0)', async () => {
     const tmp = await mkdtemp(join(tmpdir(), 'lakar-main-'));
     const child = spawn(process.execPath, [mainJs], {
       env: { ...process.env, LAKAR_PORT: '0', LAKAR_DATA_DIR: tmp, LAKAR_EXIT_ON_STDIN_CLOSE: '1', LAKAR_BROWSERS_PATH: join(tmp, 'no-browser') },

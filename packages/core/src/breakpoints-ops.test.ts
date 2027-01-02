@@ -84,7 +84,7 @@ const code = (fn: () => unknown): string => {
     expect(e).toBeInstanceOf(LakarError);
     return (e as LakarError).code;
   }
-  return expect.unreachable('op seharusnya melempar') as never;
+  return expect.unreachable('the op should throw') as never;
 };
 const caught = (fn: () => unknown): LakarError => {
   try {
@@ -93,7 +93,7 @@ const caught = (fn: () => unknown): LakarError => {
     expect(e).toBeInstanceOf(LakarError);
     return e as LakarError;
   }
-  return expect.unreachable('op seharusnya melempar') as never;
+  return expect.unreachable('the op should throw') as never;
 };
 const board = (doc: Doc, id: string) => doc.pages[0]!.children.find((b) => b.id === id)! as BoardNode;
 const effective = (doc: Doc, boardId: string, nodeId: string): Raw | undefined => {
@@ -169,11 +169,11 @@ describe('structural writes breakpoint', () => {
   it.each([
     ['add to a breakpoint board', (tx: { add: (p: string | null, n: unknown) => unknown }, ids: { phone: string }) => tx.add(ids.phone, { type: 'rect', name: 'R', width: 10, height: 10 })],
     ['add to a virtual address', (tx: { add: (p: string | null, n: unknown) => unknown }, ids: { phone: string }) => tx.add(`${ids.phone}/Hero0001`, { type: 'rect', name: 'R', width: 10, height: 10 })],
-    ['remove alamat virtual', (tx: { remove: (id: string) => unknown }, ids: { phone: string }) => tx.remove(`${ids.phone}/Title001`)],
-    ['move alamat virtual', (tx: { move: (id: string, p: string | null) => unknown }, ids: { phone: string; base: string }) => tx.move(`${ids.phone}/Title001`, ids.base)],
+    ['remove of a virtual address', (tx: { remove: (id: string) => unknown }, ids: { phone: string }) => tx.remove(`${ids.phone}/Title001`)],
+    ['move of a virtual address', (tx: { move: (id: string, p: string | null) => unknown }, ids: { phone: string; base: string }) => tx.move(`${ids.phone}/Title001`, ids.base)],
     ['move a node into a breakpoint', (tx: { move: (id: string, p: string | null) => unknown }, ids: { phone: string }) => tx.move('Title001', ids.phone)],
-    ['replace alamat virtual', (tx: { replace: (id: string, n: unknown) => unknown }, ids: { phone: string }) => tx.replace(`${ids.phone}/Title001`, { type: 'rect', name: 'R', width: 10, height: 10 })],
-    ['duplicate alamat virtual', (tx: { duplicate: (id: string) => unknown }, ids: { phone: string }) => tx.duplicate(`${ids.phone}/Title001`)],
+    ['replace of a virtual address', (tx: { replace: (id: string, n: unknown) => unknown }, ids: { phone: string }) => tx.replace(`${ids.phone}/Title001`, { type: 'rect', name: 'R', width: 10, height: 10 })],
+    ['duplicate of a virtual address', (tx: { duplicate: (id: string) => unknown }, ids: { phone: string }) => tx.duplicate(`${ids.phone}/Title001`)],
   ])('%s → refusal actionable', (_label, run) => {
     const doc = fixture();
     const e = caught(() => run(beginTransaction(doc, { sessionId: 's' }) as never, { phone: PHONE, base: BASE }));

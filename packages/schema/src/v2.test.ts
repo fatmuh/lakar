@@ -21,14 +21,14 @@ describe('schema v2: effect fills', () => {
 
   it.each([
     ['minimal conic', { type: 'conic', stops }],
-    ['conic lengkap', { type: 'conic', angle: 90, center: [0.5, 0.5], stops }],
+    ['full conic', { type: 'conic', angle: 90, center: [0.5, 0.5], stops }],
     ['minimal noise', { type: 'noise', opacity: 0.08 }],
-    ['noise lengkap', { type: 'noise', opacity: 0.1, size: 2, seed: 7, blend: 'soft-light', mono: false }],
+    ['full noise', { type: 'noise', opacity: 0.1, size: 2, seed: 7, blend: 'soft-light', mono: false }],
     ['mesh 3×2', { type: 'mesh', columns: 3, rows: 2, colors: mesh6 }],
     ['mesh 2×2 + points', { type: 'mesh', columns: 2, rows: 2, colors: mesh6.slice(0, 4), points: [[0, 0], [1, 0.1], [0.1, 1], [0.9, 0.8]] }],
     ['mesh 5×5', { type: 'mesh', columns: 5, rows: 5, colors: Array.from({ length: 25 }, () => '#101010') }],
     ['mesh with a token colour', { type: 'mesh', columns: 2, rows: 2, colors: [{ $token: 'colors.acc' }, '#000000', '#000000', '#000000'] }],
-  ])('lolos: %s', (_l, fill) => {
+  ])('accepts: %s', (_l, fill) => {
     expect(Fill.safeParse(fill).success, JSON.stringify(Fill.safeParse(fill).error?.issues)).toBe(true);
     expect(NodeInput.safeParse(rect([fill])).success).toBe(true);
   });
@@ -42,7 +42,7 @@ describe('schema v2: effect fills', () => {
     ['noise without opacity', { type: 'noise' }],
     ['noise size 0.2', { type: 'noise', opacity: 0.1, size: 0.2 }],
     ['noise size 9', { type: 'noise', opacity: 0.1, size: 9 }],
-    ['noise seed pecahan', { type: 'noise', opacity: 0.1, seed: 1.5 }],
+    ['fractional noise seed', { type: 'noise', opacity: 0.1, seed: 1.5 }],
     ['noise seed 10000', { type: 'noise', opacity: 0.1, seed: 10000 }],
     ['unknown noise blend', { type: 'noise', opacity: 0.1, blend: 'difference' }],
     ['mesh colors ≠ columns×rows', { type: 'mesh', columns: 3, rows: 2, colors: mesh6.slice(0, 5) }],

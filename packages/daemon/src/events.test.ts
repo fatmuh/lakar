@@ -106,7 +106,7 @@ describe('ActivityBus', () => {
     expect(bus.viewerCount).toBe(0);
   });
 
-  it('TOOL_ROUTES memetakan list_documents', () => {
+  it('TOOL_ROUTES maps list_documents', () => {
     expect(TOOL_ROUTES['/viewer/documents']).toBe('list_documents');
   });
 
@@ -395,7 +395,7 @@ function openSse(port: number) {
   const until = async (pred: () => boolean, ms = 3000) => {
     const t0 = Date.now();
     while (!pred()) {
-      if (Date.now() - t0 > ms) throw new Error(`timeout; diterima: ${text()}`);
+      if (Date.now() - t0 > ms) throw new Error(`timeout; received: ${text()}`);
       await new Promise((r) => setTimeout(r, 10));
     }
   };

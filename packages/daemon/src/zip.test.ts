@@ -35,7 +35,7 @@ function unzip(buf: Uint8Array): { path: string; contents: Uint8Array; crc: numb
 
 describe('zipFiles', () => {
   it('crc32 matches zlib', () => {
-    for (const s of ['', 'a', 'Lakar → unduhan', 'x'.repeat(10_000)]) {
+    for (const s of ['', 'a', 'Lakar → download', 'x'.repeat(10_000)]) {
       const b = new TextEncoder().encode(s);
       expect(crc32(b)).toBe(zlibCrc32(b));
     }

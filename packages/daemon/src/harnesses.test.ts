@@ -99,7 +99,7 @@ describe('GET /viewer/connections/harnesses', () => {
     await t.app.close();
   });
 
-  it('config berisi lakar = entri kini → installed + matches:true; entri beda → matches:false', async () => {
+  it('config with lakar = current entry → installed + matches:true; different entry → matches:false', async () => {
     const t = await setup();
     await writeFile(join(t.home, '.claude.json'), JSON.stringify({ mcpServers: { lakar: MCP } }));
     expect(await row(t, 'claude-code')).toMatchObject({ state: 'installed', installed: true, matches: true });
@@ -270,7 +270,7 @@ describe('POST …/install', () => {
     await t.app.close();
   });
 
-  it('codex: header [mcp_servers."lakar"] quoted diganti; dotted-key → failed manual', async () => {
+  it('codex: header [mcp_servers."lakar"] quoted is replaced; dotted-key → failed manual', async () => {
     const t = await setup();
     const dir = join(t.home, '.codex');
     await mkdir(dir, { recursive: true });
@@ -424,7 +424,7 @@ describe('POST …/uninstall and revert', () => {
     await t.app.close();
   });
 
-  it('codex: entri lakar inline-table → installed:true; install/uninstall failed manual, file utuh', async () => {
+  it('codex: inline-table lakar entry → installed:true; install/uninstall failed manual, file untouched', async () => {
     const t = await setup();
     const dir = join(t.home, '.codex');
     await mkdir(dir, { recursive: true });

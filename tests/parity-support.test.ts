@@ -52,8 +52,8 @@ describe('CSS modules', () => {
   });
 
   it('a selector outside the codegen format → Error', () => {
-    expect(() => scopeCssModule('.a .b {\n}\n', (n) => n)).toThrow(/selektor tak dikenal/);
-    expect(() => scopeCssModule('@media (x) {\n}\n', (n) => n)).toThrow(/selektor tak dikenal/);
+    expect(() => scopeCssModule('.a .b {\n}\n', (n) => n)).toThrow(/unknown selector/);
+    expect(() => scopeCssModule('@media (x) {\n}\n', (n) => n)).toThrow(/unknown selector/);
   });
 
   it('cssModuleOrder follows ESM import evaluation order (depth-first, once per module, type imports skipped)', () => {

@@ -64,8 +64,8 @@ export function practicePromptProblems(list: unknown): string[] {
 export function loadPracticePrompts(path = PRACTICE_PROMPTS_PATH, frozenSha = PRACTICE_PROMPTS_SHA256): { prompts: PracticePrompt[]; sha256: string } {
   const raw = readFileSync(path);
   const sha = sha256(raw);
-  // `prompt latihan berubah` is asserted by tests/practice-prompts.test.ts.
-  if (sha !== frozenSha) throw new Error(`prompt latihan berubah: sha256 ${path} ${sha} ≠ frozen ${frozenSha}`);
+  // `practice prompts changed` is asserted by tests/practice-prompts.test.ts.
+  if (sha !== frozenSha) throw new Error(`practice prompts changed: sha256 ${path} ${sha} ≠ frozen ${frozenSha}`);
   const list = JSON.parse(raw.toString('utf8')) as unknown;
   const problems = practicePromptProblems(list);
   if (problems.length) throw new Error(`invalid practice prompts: ${problems.join('; ')}`);

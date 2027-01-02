@@ -105,7 +105,7 @@ describe('POST /viewer/fix-check', () => {
     }
   });
 
-  it('suggestions:true menerapkan saran pertama; codes membatasi aturan', async () => {
+  it('suggestions:true applies the first suggestion; codes limits the rules', async () => {
     const s = await setup();
     try {
       const only = (await s.post('/viewer/fix-check', { codes: ['LC-30'] }, s.sid)).json();

@@ -29,7 +29,7 @@ describe('dependency direction: the real repo', () => {
   it('0 violations', () => {
     const violations = scanWorkspace(packages);
     const report = violations.map((v) => `${v.pkg} [${v.kind}] ${v.specifier} (${v.file})`).join('; ');
-    expect(violations, `pelanggaran arah dependensi: ${report}`).toEqual([]);
+    expect(violations, `dependency direction violations: ${report}`).toEqual([]);
   });
 });
 

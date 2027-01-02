@@ -885,7 +885,7 @@ describe('POST /viewer/docs/:slug/export-file (Export section of the Design tab)
   });
 });
 
-describe('POST /viewer/docs/:slug/export-download (unduhan browser, spec-viewer-export-download)', () => {
+describe('POST /viewer/docs/:slug/export-download (browser download, spec-viewer-export-download)', () => {
   const pngOf = (width: number, height: number): Uint8Array => {
     const b = Buffer.alloc(33);
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(b, 0);

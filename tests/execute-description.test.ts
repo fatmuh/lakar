@@ -10,7 +10,7 @@ describe('execute tool description', () => {
     expect(EXECUTE_DESCRIPTION).toContain(`${name}(`);
   });
 
-  it('mentions keep, console.log, value, editId/edits, dan description of 3–8 words', () => {
+  it('mentions keep, console.log, value, editId/edits, and a description of 3–8 words', () => {
     expect(Object.keys(API_GLOBALS)).toEqual(['keep', 'console']);
     for (const s of ['keep', 'console.log', 'data.value', 'editId', 'edits', '3–8 words']) expect(EXECUTE_DESCRIPTION).toContain(s);
   });

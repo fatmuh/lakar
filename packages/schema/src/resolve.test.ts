@@ -15,7 +15,7 @@ function thrown(fn: () => unknown): LakarError {
     expect(e).toBeInstanceOf(LakarError);
     return e as LakarError;
   }
-  return expect.unreachable('seharusnya melempar') as never;
+  return expect.unreachable('should throw') as never;
 }
 
 const errShape = (e: LakarError) => ({ code: e.code, message: e.message, hint: e.hint });

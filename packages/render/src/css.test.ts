@@ -105,7 +105,7 @@ describe('box', () => {
     expect(paddingCss(undefined)).toBeUndefined();
   });
 
-  it('radius angka | 4-tuple', () => {
+  it('radius number | 4-tuple', () => {
     expect(radiusCss(12)).toBe('12px');
     expect(radiusCss([4, 4, 0, 0])).toBe('4px 4px 0px 0px');
     expect(radiusCss(undefined)).toBeUndefined();

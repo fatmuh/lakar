@@ -71,7 +71,7 @@ const errOf = async (p: Promise<unknown>): Promise<LakarError> => {
 };
 
 describe('SafeNet', () => {
-  it('isBlockedIp: loopback, privat, link-local, CGNAT, ULA, multicast, mapped → diblokir; publik → lolos', () => {
+  it('isBlockedIp: loopback, private, link-local, CGNAT, ULA, multicast, mapped → blocked; public → allowed', () => {
     for (const ip of [
       '127.0.0.1',
       '10.1.2.3',
@@ -216,7 +216,7 @@ describe('PhotoService.search', () => {
     expect(JSON.stringify(r.results)).not.toMatch(/images\.unsplash\.com/);
   });
 
-  it('utm_source mengikuti unsplashAppName', async () => {
+  it('utm_source follows unsplashAppName', async () => {
     const keyFile = join(tmp, `key${++n}`);
     await writeFile(keyFile, `${KEY}\n`);
     await chmod(keyFile, 0o600);
@@ -286,7 +286,7 @@ describe('PhotoService.search', () => {
     expect(fake.requests.filter((x) => x.host === 'api.unsplash.com')).toHaveLength(1);
   });
 
-  it('X-Ratelimit-Remaining 0 → Unsplash dilewati (unsplash-429) sampai reset', async () => {
+  it('X-Ratelimit-Remaining 0 → Unsplash is skipped (unsplash-429) until reset', async () => {
     let now = 1_000_000;
     const keyFile = join(tmp, `key${++n}`);
     await writeFile(keyFile, `${KEY}\n`);
@@ -553,7 +553,7 @@ describe('PhotoService.importRefs', () => {
 
   it.each([
     ['redirect lintas host', PEXELS_CASE.redirectEvil, false],
-    ['HTML berlabel image/jpeg', PEXELS_CASE.html, false],
+    ['HTML labelled image/jpeg', PEXELS_CASE.html, false],
     ['body > 12 MiB (chunked)', PEXELS_CASE.huge, false],
   ] as const)('%s → EXEC_ERROR, no asset file', async (_label, id, retryable) => {
     const { svc, dir } = await service('ok', undefined, 'pexels');

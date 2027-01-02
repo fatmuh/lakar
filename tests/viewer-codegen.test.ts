@@ -61,7 +61,7 @@ describe('insertIntoBoard', () => {
     ['ellipse', { type: 'ellipse', width: 120, height: 120, fills: [{ type: 'solid', color: '#D9D9D9' }] }],
     ['text', { type: 'text', content: 'Text', family: 'Inter', size: 16, color: '#111111' }],
     ['icon', { type: 'icon', lib: 'lucide', icon: 'star', size: 24 }],
-  ])('%s: default spec, lolos skema exec', async (kind, expected) => {
+  ])('%s: default spec, passes the exec schema', async (kind, expected) => {
     const { doc, board } = await baseDoc();
     const { code } = insertIntoBoard(kind, board, 10, 20);
     const r = await run(doc, code);

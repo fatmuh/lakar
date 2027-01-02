@@ -1006,13 +1006,13 @@ describe.skipIf(!browserInstalled)('check G0 (AD-8): execute + /layout-check', (
       out`;
     const r = await call('/execute', { code, description: 'three LC-20 container variants' }, sid);
     expect(r.status, JSON.stringify(r.body.error)).toBe(200);
-    const [panjang, tertutup, tetap] = r.body.data.value as [string, string, string];
+    const [long, covered, fixed] = r.body.data.value as [string, string, string];
     const lc20 = async (boardId: string) =>
       (await call('/layout-check', { boardId }, sid)).body.data.findings.filter((f: { rule: string }) => f.rule === 'LC-20');
     // 8×158 = 1264 > 844: start position (cut by the board) → container not evaluated; Card 4 (y 632–790) is cut by the tab bar.
-    expect((await lc20(panjang)).map((f: { nodeName: string }) => f.nodeName)).toEqual(['Card 4']);
+    expect((await lc20(long)).map((f: { nodeName: string }) => f.nodeName)).toEqual(['Card 4']);
     // 5×158 = 790 > 772 (tab bar y − 8), fully visible → LC-20 on Content.
-    for (const id of [tertutup, tetap]) {
+    for (const id of [covered, fixed]) {
       const f = await lc20(id);
       expect(f).toHaveLength(1);
       expect(f[0]).toMatchObject({ nodeName: 'Content', level: 'error' });

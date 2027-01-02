@@ -283,7 +283,7 @@ describe('rubric v2 (tracked snapshot in bench/rubric/)', () => {
 
   it('(c) C7: no rubric/criteria v2 phrases in the skills, wrapper, rendered prompts or MCP server', () => {
     const targets = c7Targets(protocol);
-    for (const n of ['packages/mcp/src/server.ts', 'bench/protocol/wrapper.txt', 'prompt agen A (hasil render)', 'prompt agen B (hasil render)']) expect(targets.map((t) => t.name)).toContain(n);
+    for (const n of ['packages/mcp/src/server.ts', 'bench/protocol/wrapper.txt', 'agent prompt A (rendered)', 'agent prompt B (rendered)']) expect(targets.map((t) => t.name)).toContain(n);
     expect(targets.some((t) => t.name.startsWith('packages/skills/skills/'))).toBe(true);
     for (const id of Object.keys(RUBRIC!.judgeTextSha256)) {
       const secret = secretOf(readFileSync(join(RUBRIC_V, `judge-text-${id}.md`), 'utf8'));

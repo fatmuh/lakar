@@ -1,5 +1,5 @@
 // Shared LC-04 contrast thresholds for check and the MCP descriptions. No IO.
-// Source = DESIGN.md "Ambang kontras (WCAG 2.2 AA)" and the LC-04 row of Appendix A; `tests/contrast-rules.test.ts`
+// Source = DESIGN.md contrast thresholds (WCAG 2.2 AA) and the LC-04 row of Appendix A; `tests/contrast-rules.test.ts`
 // keeps them in step. The check rules import the numbers from here, they do not copy them.
 
 /** Minimum WCAG 2 contrast ratio per element kind. */

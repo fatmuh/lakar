@@ -13,7 +13,7 @@ const seeded = (seed: number) => {
   return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 0x1_0000_0000);
 };
 
-/** Board B1 (100,100): A, C absolut; Row R (R1..R3); frame F `none` absolut (F1, F2). Board B2 (600,100). */
+/** Board B1 (100,100): A, C absolute; Row R (R1..R3); frame F `none` absolute (F1, F2). Board B2 (600,100). */
 function fixture() {
   const tx = beginTransaction(createDocument(seeded(1)), { sessionId: 's', random: seeded(2) });
   const b1 = tx.add(null, { type: 'board', name: 'Home', x: 100, y: 100, width: 400, height: 300, screen: 'app' });

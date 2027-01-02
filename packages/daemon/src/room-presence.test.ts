@@ -46,7 +46,7 @@ describe('parseServerMessage', () => {
 
 
 describe('rate limiter presence agregat', () => {
-  it('token bucket global menahan bypass rejoin/rotasi peerId', () => {
+  it('the global token bucket stops a bypass by rejoining/rotating peerId', () => {
     let now = 0;
     const rl = new PresenceRateLimiter(() => now);
     for (let i = 0; i < PRESENCE_GLOBAL_BURST_MAX; i++) expect(rl.allow(`p${i}`)).toBe(true);

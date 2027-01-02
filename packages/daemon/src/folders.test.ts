@@ -55,7 +55,7 @@ async function setup(dataDir?: string) {
 }
 
 describe('helper', () => {
-  it('id folder: f + 10 karakter [a-z0-9], acak', () => {
+  it('folder id: f + 10 characters [a-z0-9], random', () => {
     const ids = new Set(Array.from({ length: 50 }, newFolderId));
     expect(ids.size).toBe(50);
     for (const id of ids) expect(id).toMatch(FOLDER_ID_PATTERN);
@@ -170,7 +170,7 @@ describe('move files', () => {
   });
 });
 
-describe('kait route kelola file', () => {
+describe('file management route hooks', () => {
   it('rename a→b in F: b in F, a absent', async () => {
     const t = await setup();
     const f = await t.folder('F');

@@ -79,7 +79,7 @@ const thrown = (fn: () => unknown): LakarError => {
     expect(e).toBeInstanceOf(LakarError);
     return e as LakarError;
   }
-  return expect.unreachable('seharusnya melempar') as never;
+  return expect.unreachable('should throw') as never;
 };
 const at = (doc: { pages: { children: Raw[] }[] }, boardId: string, nodeId: string): Raw | undefined => {
   const board = doc.pages[0]!.children.find((b) => b.id === boardId);

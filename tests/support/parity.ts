@@ -7,7 +7,7 @@ export const PARITY_TOLERANCE = 24;
 /** Maximum ratio of differing pixels (> tolerance) to the compared area: below 1% (R5). */
 export const PARITY_MAX_RATIO = 0.01;
 
-/** Lulus ambang R5: rasio piksel berbeda (terhadap luas) < 1%. */
+/** Passes the R5 limit: ratio of differing pixels to the area < 1%. */
 export const withinParity = (ratio: number): boolean => Number.isFinite(ratio) && ratio >= 0 && ratio < PARITY_MAX_RATIO;
 
 export type ExportFile = { path: string; contents: string };
@@ -27,7 +27,7 @@ export function scopeCssModule(css: string, scoped: (name: string) => string): s
       if (!line.endsWith('{')) return line;
       if (/^@media \(max-width: \d+(?:\.\d+)?px\) \{$/.test(line)) return line;
       const m = RULE_LINE.exec(line);
-      if (!m) throw new Error(`scopeCssModule: selektor tak dikenal ${JSON.stringify(line)}`);
+      if (!m) throw new Error(`scopeCssModule: unknown selector ${JSON.stringify(line)}`);
       return `${m[1]}.${scoped(m[2]!)}${m[3] ?? ''} {`;
     })
     .join('\n');
