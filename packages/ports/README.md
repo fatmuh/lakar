@@ -1,28 +1,28 @@
 # @lakar/ports
 
-Kontrak antarmuka (hexagonal) antara inti dan adaptor: hanya tipe, tanpa implementasi.
+Interface contracts (hexagonal) between the core and its adapters: types only, no implementation.
 
-- **AD terkait:** AD-6 (`RenderPort`: ukur + screenshot board ter-resolve), AD-8 (`BoardMeasure` untuk check),
-  AD-9 (`IconCatalogPort`), AD-18 (`RenderStatus` pool render).
-- **Arah dependensi:** tidak bergantung pada paket `@lakar/*` lain. Tipe dokumen diberikan sebagai parameter
-  generik oleh pemakai.
+- **Related ADs:** AD-6 (`RenderPort`: measure + screenshot a resolved board), AD-8 (`BoardMeasure` for check),
+  AD-9 (`IconCatalogPort`), AD-18 (`RenderStatus` of the render pool).
+- **Dependency direction:** does not depend on any other `@lakar/*` package. The document type is passed as a
+  generic parameter by the caller.
 
-## Ekspor utama
+## Main exports
 
 - `RenderPort<Doc>`, `MeasureOptions` (`allowGlyphs`), `ScreenshotOptions`, `RenderStatus`.
 - `BoardMeasure`, `NodeBounds`, `TextMeasure`.
 - `IconCatalogPort<Lib, Glyph>`, `IconCatalogMatch`.
 
-## Batasan
+## Limits
 
-- Paket IO_FORBIDDEN: tanpa API Node.
-- Hanya kontrak; perubahan di sini menyentuh semua adaptor (daemon, render, icons).
+- IO_FORBIDDEN package: no Node APIs.
+- Contracts only; a change here touches every adapter (daemon, render, icons).
 
-## Tes
+## Tests
 
 ```bash
 /opt/node-26/bin/pnpm build
 /opt/node-26/bin/pnpm exec vitest run packages/ports
 ```
 
-Semua tes repo: `/opt/node-26/bin/pnpm test` (dari root).
+All tests in the repo: `/opt/node-26/bin/pnpm test` (from the root).

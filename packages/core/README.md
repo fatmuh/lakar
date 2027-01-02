@@ -1,28 +1,28 @@
 # @lakar/core
 
-Inti dokumen: allocator ID, transaksi operasi (salinan kerja, rollback penuh), kunci per dokumen, migrasi.
+Document core: ID allocator, operation transactions (working copy, full rollback), per-document locks, migrations.
 
-- **AD terkait:** AD-2 (validasi skema), AD-3 (ID 8 karakter), AD-4 (transaksi: error tak tertangkap =
-  rollback penuh, sukses = satu revisi).
-- **Arah dependensi:** `core → schema`.
+- **Related AD:** AD-2 (schema validation), AD-3 (8-character IDs), AD-4 (transactions: an uncaught error =
+  full rollback, success = one revision).
+- **Dependency direction:** `core → schema`.
 
-## Ekspor utama
+## Main exports
 
-- `createDocument`, `beginTransaction`, `transact`, tipe `Transaction`, `CommitResult`.
+- `createDocument`, `beginTransaction`, `transact`, types `Transaction`, `CommitResult`.
 - `IdAllocator`, `collectIds`, `DocumentLocks`.
 - `migrateDocument`, `parseDocument`, `MIGRATIONS`.
-- `isPlainObject` (guard objek JSON, dipakai juga oleh exec).
+- `isPlainObject` (JSON object guard, also used by exec).
 
-## Batasan
+## Limits
 
-- Paket IO_FORBIDDEN: tanpa API Node; penyimpanan file milik daemon (`DocStore`).
-- Pesan error op (`add`, `update`, …) dilihat agen lewat `execute`; ubah hanya dengan sengaja.
+- An IO_FORBIDDEN package: no Node APIs; file storage belongs to the daemon (`DocStore`).
+- Agents see op error messages (`add`, `update`, …) through `execute`; change them only on purpose.
 
-## Tes
+## Tests
 
 ```bash
 /opt/node-26/bin/pnpm build
 /opt/node-26/bin/pnpm exec vitest run packages/core
 ```
 
-Semua tes repo: `/opt/node-26/bin/pnpm test` (dari root).
+All repo tests: `/opt/node-26/bin/pnpm test` (from the root).

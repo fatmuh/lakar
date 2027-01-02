@@ -1,30 +1,30 @@
 # @lakar/exec
 
-Sandbox snippet `execute`: QuickJS build release sinkron, tanpa fs/jaringan/import, dengan batas waktu dan
-memori, plus permukaan API snippet (`add`, `update`, `find`, `place`, `iconSearch`, `keep`, …).
+`execute` snippet sandbox: synchronous QuickJS release build, without fs/network/import, with time and
+memory limits, plus the snippet API surface (`add`, `update`, `find`, `place`, `iconSearch`, `keep`, …).
 
-- **AD terkait:** AD-7 (snippet, batas, `editId`), AD-12 (`api.md` dihasilkan dari tabel `API`), AD-4
-  (op berjalan di transaksi core).
-- **Arah dependensi:** `exec → core, ports` (schema diimpor langsung; diizinkan lewat closure transitif `tests/dependency-direction.ts`).
+- **Related AD:** AD-7 (snippet, limits, `editId`), AD-12 (`api.md` is generated from the `API` table), AD-4
+  (ops run in a core transaction).
+- **Dependency direction:** `exec → core, ports` (schema imported directly; allowed through the transitive closure in `tests/dependency-direction.ts`).
 
-## Ekspor utama
+## Main exports
 
 - `runSnippet`, `DEFAULT_TIMEOUT_MS`, `DEFAULT_MEMORY_BYTES`, `MAX_OPS`.
 - `API`, `API_GLOBALS`, `API_REFERENCE`, `SNIPPET_GLOBALS`, `renderApiMarkdown`.
-- `HELPERS_JS`, `HELPER_GLOBALS`, `DEFAULT_C`, `DEFAULT_FONT`: helper prelude skill core yang bawaan di setiap snippet (spec-skeleton-live-build), termasuk `Skel`/`Build` untuk placeholder `[Skeleton] `. Palet `Palette(c, font)` ditulis utuh dari nilai bawaan dan dipulihkan dari `keep.C`/`keep.FONT` (daemon menghapusnya saat `open_doc` pindah dokumen); helper saling memanggil lewat nama internal; deklarasi ulang di snippet tetap sah (AD-4).
+- `HELPERS_JS`, `HELPER_GLOBALS`, `DEFAULT_C`, `DEFAULT_FONT`: the built-in skill core prelude helpers in every snippet (spec-skeleton-live-build), including `Skel`/`Build` for `[Skeleton] ` placeholders. The `Palette(c, font)` palette is written whole from the defaults and restored from `keep.C`/`keep.FONT` (the daemon removes it when `open_doc` switches documents); helpers call each other through internal names; redeclaring them in a snippet stays valid (AD-4).
 
-## Batasan
+## Constraints
 
-- `packages/skills/skills/api.md` dihasilkan dari sini: setelah mengubah tabel API jalankan
-  `/opt/node-26/bin/pnpm build && /opt/node-26/bin/node scripts/gen-skill-api.mjs`; tes `tests/skills.test.ts`
-  gagal bila api.md basi.
-- Deskripsi tool MCP `execute` harus menyebut setiap fungsi API (`tests/execute-description.test.ts`).
+- `packages/skills/skills/api.md` is generated from here: after changing the API table run
+  `/opt/node-26/bin/pnpm build && /opt/node-26/bin/node scripts/gen-skill-api.mjs`; the test `tests/skills.test.ts`
+  fails when api.md is stale.
+- The MCP `execute` tool description must mention every API function (`tests/execute-description.test.ts`).
 
-## Tes
+## Tests
 
 ```bash
 /opt/node-26/bin/pnpm build
 /opt/node-26/bin/pnpm exec vitest run packages/exec
 ```
 
-Semua tes repo: `/opt/node-26/bin/pnpm test` (dari root).
+All repo tests: `/opt/node-26/bin/pnpm test` (from the root).
