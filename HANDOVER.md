@@ -2,12 +2,20 @@
 
 Handover notes for continuing in another ADE or IDE. The repo rules and pitfalls are in [AGENTS.md](AGENTS.md).
 
+## Update 2027-01-02 — imports that react to clicks
+
+- **Import from URL as Playable or Both** tries the safe controls of the page in the isolated browser (at most 40, about 20 seconds of the existing budget) and keeps what they do as v27 switches, `stateStyles` and interactions. In-page links become `scrollTo`, other web links `openLink`. The picture of the board is still the one taken before any click. Static imports read none of this.
+- **Never clicked:** anything that could buy, send, sign in or out, delete, share, answer a consent question, or that belongs to a form or does not say what it does. The rules and word lists are in `packages/viewer/extension/src/clicks/safety.ts`; when unsure, the control is left alone and listed in `report.controls.skipped`.
+- How it works: `clicks/explore.ts` clicks and compares, groups controls by what they change (not by markup) and puts the page back; `clicks/build.ts` writes `CaptureData.clicks` (optional, `CAPTURE_VERSION` stays 1); `packages/daemon/src/paste/clicks.ts` treats that as untrusted, lays out each state in the daemon's Chromium and only sets a shift or a size where the layout does not explain it.
+- **Lakar Capture clicks nothing.** `clicks/declared.ts` reads links, `<details>`, tabs and buttons with `aria-controls`, shows each part for a moment through a style sheet and measures it.
+- Limits: a menu closes through its button or its own "Close" surface, not through a click anywhere else; independent parts that shift the same pinned layer do not add up; one copied element (not a whole page) keeps only its links. Plan: `lakar-meta`, `plan-import-clicks.md`.
+
 ## Update 2027-01-02 — boards that change on a click
 
 - **Schema v27:** a board holds `switches` (named states, optional `loop` and `autoMs`), a layer has `stateStyles` (its look, or `hidden`, per state), and interactions know `setSwitch` and `scrollTo`. Carousels, tabs, accordions and menus play in place, on the canvas and in Present; the board is never mounted again. An older app cannot open a v27 file.
 - How it works: the board element carries its states in one attribute (`data-lakar-sw="tabs:1"`), `render/src/state-css.ts` compiles the looks to rules on it, and `render/src/switch-driver.ts` moves it. Helpers that other readers share are in `schema/src/switches.ts`. PNG, SVG, video, checks, the editing canvas and code export show the initial states.
 - Agents set it up through `execute` (new skill `states`); `listFlows()` reports names that do not exist as `missingTargets`.
-- Not there yet: a panel to edit switches (the Prototype panel shows the new actions read-only), switches in exported code (`switch-not-exported` warning), and reading clicks during import. Plan and limits: `lakar-meta`, `plan-interactive-states.md`.
+- Not there yet: a panel to edit switches (the Prototype panel shows the new actions read-only) and switches in exported code (`switch-not-exported` warning). Plan and limits: `lakar-meta`, `plan-interactive-states.md`.
 
 ## Update 2027-01-01 — imports that look like the page, still or playing
 

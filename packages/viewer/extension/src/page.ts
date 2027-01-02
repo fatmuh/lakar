@@ -1,7 +1,9 @@
 // Page reader for Import from URL: the same code as the extension, run by the daemon in an isolated Chromium
 // (`packages/daemon/src/paste/page-capture.ts`). When the page's scripts did not run there, content that waits for a
 // script to appear is opened first.
-import { read, settlePage, showAll } from './capture';
+import { CAPTURE_CONTENT_MAX } from '@lakar/codegen/capture';
+import { pack, read, settlePage, showAll } from './capture';
+import { captureClicks, type Kept } from './clicks/capture';
 import { listOf } from './fonts';
 import type { MotionMode } from '@lakar/codegen/capture';
 import { buildRecording } from './motion/build';
@@ -82,6 +84,8 @@ function nameFonts(names: Generics['names']): void {
 }
 
 let rec: Recording | undefined;
+/** The page as `recordPage` read it, for `tryControls`. */
+let kept: Kept | undefined;
 
 /** Playable import: call before the page's own scripts run. */
 export function startRecording(opts: { truth?: boolean } = {}): void {
@@ -108,9 +112,32 @@ export async function recordPage(opts: { scripts?: boolean; generics?: Generics;
         if (opts.generics) nameFonts(opts.generics.names);
       },
       motion: () => ({ mode: opts.mode, ...buildRecording(r, result) }),
+      onData: (data, made) => {
+        kept = { data, made };
+        return undefined;
+      },
     });
     r.log('read');
     return { payload, text: document.body.innerText.replace(/\s+/g, ' ').trim().length, ...(r.tell ? { truth: r.truth } : {}) };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Whether the page has anything that `tryControls` may want time for. */
+export const hasControls = (): boolean => document.querySelector('button, summary, [role="button"], [role="tab"], [aria-expanded], [aria-controls], [aria-haspopup]') !== null;
+
+/**
+ * After `recordPage`: try the controls of the page that are safe to try, and return the same capture with what they do.
+ * Nothing when there is nothing to add. The page is of no further use afterwards.
+ */
+export async function tryControls(opts: { budget: number }): Promise<{ payload?: string; error?: string }> {
+  if (!rec || !kept) return { error: 'the page was not recorded' };
+  try {
+    const data = await captureClicks(rec, kept, opts.budget, async () => undefined);
+    const payload = data && (await pack(data));
+    rec.log('controls read');
+    return payload && payload.length <= CAPTURE_CONTENT_MAX ? { payload } : {};
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }

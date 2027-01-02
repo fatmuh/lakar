@@ -142,7 +142,7 @@ async function importPlayed(opts: UrlImportRoutesOptions, page: FetchedPage, wid
   const live = await played.finally(() => clearTimeout(late));
   const quiet = still ? await still : live ? undefined : await (standby ?? again());
   if (!live) return { ...quiet!, report: { ...quiet!.report, motion: { exact: 0, approximated: 0, skipped: [{ name: 'page', reason: 'the page could not be played', count: 1 }] }, live: [] } };
-  return quiet ? { ...quiet, report: { ...quiet.report, motion: live.report.motion!, live: live.report.live ?? [] }, playable: live } : live;
+  return quiet ? { ...quiet, report: { ...quiet.report, motion: live.report.motion!, live: live.report.live ?? [], ...(live.report.controls ? { controls: live.report.controls } : {}) }, playable: live } : live;
 }
 
 /**
@@ -218,9 +218,11 @@ function importOps(current: LakarDocument, slug: string, body: UrlImportBody, pa
       x: Math.round(body.x ?? (last ? num(last.x) + num(last.width) + 80 : 0)) + dx,
       y: Math.round(body.y ?? num(last?.y)),
       width,
-      height: Math.max(1, Math.round(from.size?.height ?? 800)),
+      // A page that gets taller when something opens follows its content.
+      height: made?.height === 'hug' ? 'hug' : Math.max(1, Math.round(from.size?.height ?? 800)),
       screen: body.screen ?? screenOf(width),
       fills: made?.fills ?? [{ type: 'solid', color: '#FFFFFF' }],
+      ...(made?.switches ? { switches: made.switches } : {}),
     };
     // The imported root is pinned at the board's top left (0,0): board width = viewport width, so the root fills it.
     const content = made?.children?.[0] ?? from.node;

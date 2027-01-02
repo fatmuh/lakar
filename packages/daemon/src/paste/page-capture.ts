@@ -6,10 +6,18 @@
 // - A page whose scripts hang, leave the page or empty it is read again without scripts.
 // - The reader is the same code as the Lakar Capture extension (`packages/viewer/extension/src/page.ts`). It runs in an
 //   isolated world, out of reach of the page's scripts; what it returns is still untrusted.
+// - When a page is played, its controls are tried once it has been read: only those that change the page itself
+//   (`clicks/safety.ts` there). Whatever a click does, its requests go through the same rules, and the page that was read
+//   before is what counts when it goes wrong.
+import { promisify } from 'node:util';
+import { gunzip, gzip } from 'node:zlib';
 import { MOTION_CLOCK } from '@lakar/codegen/capture-motion/clock';
+import type { CaptureClicks, CaptureData } from '@lakar/codegen/capture';
 import type { Browser, Frame, Page, Request, Route } from 'playwright-core';
 import type { ResourceFetch } from '../url-fetch.js';
 import type { GenericFontFiles } from './generic-fonts.js';
+
+const [unzip, zip] = [promisify(gunzip), promisify(gzip)];
 
 /** Window height when the caller does not know the user's screen. */
 const VIEWPORT_HEIGHT = 900;
@@ -27,6 +35,11 @@ export const SCRIPTS_TIMEOUT_MS = 40_000;
 /** Time for playing a page to record its motion, and what of it is kept for reading the layers afterwards. */
 export const PLAY_TIMEOUT_MS = 82_000;
 const PLAY_READ_MS = 22_000;
+/** After that: time for trying the controls of the page, and what of it playing a page that has some must leave. */
+export const CONTROLS_MS = 20_000;
+const CONTROLS_KEEP_MS = 12_000;
+/** Less than this is not worth starting. */
+const CONTROLS_LEAST_MS = 2_500;
 /** Time for everything together; the browser is closed after it. */
 export const PAGE_CAPTURE_TIMEOUT_MS = 75_000;
 const REST = "style-src * 'unsafe-inline'; img-src * data: blob:; media-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'";
@@ -86,7 +99,7 @@ export type PageCaptureOptions = {
   onTruth?: (samples: unknown) => void;
   /** Fonts that stand in for `system-ui`, `sans-serif` and the like. */
   generics?: GenericFontFiles;
-  /** Called with the page still frozen as it was read, e.g. to take a picture of it. Runs once per attempt: `payload` tells which one was kept. */
+  /** Called with the page still frozen as it was read, e.g. to take a picture of it. Runs once per attempt: `payload` tells which one was kept. With `play` what the controls do is added to it afterwards. */
   onRead?: (page: Page, payload: string) => Promise<void>;
 };
 
@@ -292,14 +305,20 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
   };
   const generics = opts.generics ? { generics: { faces: opts.generics.faces, names: opts.generics.names } } : {};
   if (opts.play) {
-    const budget = Math.max(5000, timeoutMs - (Date.now() - start) - PLAY_READ_MS);
+    // A page without anything to click is played as long as before.
+    const controls = scripts && (await run('LakarCapture.hasControls()')) === true;
+    const spent = () => Date.now() - start;
+    const budget = Math.max(5000, timeoutMs - spent() - PLAY_READ_MS - (controls ? CONTROLS_KEEP_MS : 0));
     const r = (await run(`LakarCapture.recordPage(${JSON.stringify({ scripts, ...generics, mode: opts.play, budget })})`)) as { payload?: unknown; text?: unknown; error?: unknown; truth?: unknown } | undefined;
     if (typeof r?.payload !== 'string') throw new Error(typeof r?.error === 'string' ? r.error : 'the page could not be read');
     const here = await run('location.href');
     if (left || typeof here !== 'string' || originOf(here) !== originOf(page.url)) throw new Error('the page went somewhere else while it played');
     opts.onTruth?.(r.truth);
     await opts.onRead?.(main, r.payload);
-    return { payload: r.payload, text: typeof r.text === 'number' ? r.text : 0, left };
+    const text = typeof r.text === 'number' ? r.text : 0;
+    const share = Math.min(CONTROLS_MS, timeoutMs - spent() - 2000);
+    if (share < CONTROLS_LEAST_MS) return { payload: controls ? await untried(r.payload, 'there was no time left') : r.payload, text, left };
+    return { payload: await tryControls(run, r.payload, share, controls, stop), text, left };
   }
   await run(`(() => { ${opts.reader}\n; globalThis.LakarCapture = LakarCapture; return LakarCapture.openPage(${JSON.stringify({ scripts, ...generics })}); })()`);
   if (scripts) {
@@ -316,6 +335,29 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
   if (typeof here !== 'string' || originOf(here) !== originOf(page.url)) left = true;
   await opts.onRead?.(main, r.payload);
   return { payload: r.payload, text: typeof r.text === 'number' ? r.text : 0, left };
+}
+
+/** The same capture with a note that the controls were not read. */
+async function untried(payload: string, reason: string): Promise<string> {
+  const data = JSON.parse((await unzip(Buffer.from(payload, 'base64'))).toString()) as CaptureData;
+  const clicks: CaptureClicks = { switches: [], added: [], base: {}, images: [], controls: [], links: [], skipped: [{ name: 'the controls of the page', reason, count: 1 }] };
+  return (await zip(JSON.stringify({ ...data, clicks }))).toString('base64');
+}
+
+/** The capture with what the controls of the page do, or as it was when there are none or the page did not survive it. */
+async function tryControls(run: (expression: string) => Promise<unknown>, payload: string, ms: number, controls: boolean, stop: AbortSignal): Promise<string> {
+  const late = new AbortController();
+  // A click can send a script into a loop that never ends: then the page never answers, and is given up.
+  const given = new Promise<undefined>((r) => {
+    const timer = setTimeout(() => r(undefined), ms);
+    for (const s of [late.signal, stop]) s.addEventListener('abort', () => (clearTimeout(timer), r(undefined)), { once: true });
+  });
+  const tried = run(`LakarCapture.tryControls(${JSON.stringify({ budget: Math.max(1500, ms - 1500) })})`).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
+  const r = (await Promise.race([tried, given])) as { payload?: unknown; error?: unknown } | undefined;
+  late.abort();
+  if (typeof r?.error === 'string') console.warn(`lakard: import-url without controls: ${r.error.split('\n', 1)[0]}`);
+  if (typeof r?.payload === 'string') return r.payload;
+  return r && !('error' in r) ? payload : controls ? untried(payload, 'the page stopped answering when they were tried') : payload;
 }
 
 /** A window the page is opening has no frame yet; asking for it throws. */

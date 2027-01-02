@@ -73,6 +73,57 @@ export type CaptureRecording = {
   /** Drawings that keep moving: a still picture stands in for them. */
   live: { ref: string; kind: 'canvas' | 'webgl' | 'video' }[];
 };
+/**
+ * What the page's controls do (plan-import-clicks), in the terms of switches and state looks. Elements are named by
+ * `SnapElement.spot`, in `body` as well as in `added`.
+ */
+export type CaptureLook = {
+  on: string;
+  /** Keyframe values relative to the page as it was read. */
+  props?: Record<string, unknown>;
+  /** How far it moved against the element around it, px. */
+  move?: [x: number, y: number];
+  /** It moved by itself, not because the content around it did. */
+  own?: true;
+  /** Size it has now, px. */
+  size?: [width: number, height: number];
+  hidden?: true;
+  durationMs?: number;
+  delayMs?: number;
+  easing?: unknown;
+};
+/** `adds`: indexes into `added` of the content that only shows here. The first state is the page as it was read. */
+export type CaptureState = { name: string; looks: CaptureLook[]; adds: number[] };
+export type CaptureSwitch = { name: string; kind: 'slides' | 'tabs' | 'open'; states: CaptureState[]; loop?: true; autoMs?: number };
+/** Content that is not on the page as it was read. Its boxes are where it shows, on the page. The times say how it appears. */
+export type CaptureAdded = {
+  parent: string;
+  /** In the flow of `parent`, before this element (nothing: at the end); otherwise it floats. */
+  flow?: true;
+  before?: string;
+  /** It stands in for `before`, which is hidden meanwhile. */
+  instead?: true;
+  /** In the flow: space above it and below it. */
+  space?: [above: number, below: number];
+  durationMs?: number;
+  delayMs?: number;
+  easing?: unknown;
+  body: SnapElement;
+};
+/** `back`: in state `to`, the same control goes to this state instead (it closes what it opened). */
+export type CaptureControl = { on: string; switch: number; to?: number; back?: number; step?: 'next' | 'previous' };
+/** A link to a place on this page (`to`) or to another page (`url`). */
+export type CaptureLink = { on: string; to?: string; url?: string };
+export type CaptureClicks = {
+  switches: CaptureSwitch[];
+  added: CaptureAdded[];
+  /** Like `CaptureData.base` and `images`, for `added`. */
+  base: SnapStyle;
+  images: CaptureImage[];
+  controls: CaptureControl[];
+  links: CaptureLink[];
+  skipped: CaptureSkipped[];
+};
 export type CaptureData = {
   v: typeof CAPTURE_VERSION;
   mode: CaptureMode;
@@ -96,6 +147,8 @@ export type CaptureData = {
   /** The user's choice, with what was recorded for it. Older Lakar versions ignore both and give the still page. */
   motion?: MotionMode;
   recording?: CaptureRecording;
+  /** With `motion`: what the controls do. Older Lakar versions ignore it. */
+  clicks?: CaptureClicks;
 };
 
 const isEl = (n: SnapNode): n is SnapElement => n.k === 'el';

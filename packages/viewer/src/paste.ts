@@ -9,7 +9,7 @@ import { containsPoint, type GeoNode, type Point } from './gesture.js';
 export type PasteDropKind = 'element' | 'attribute' | 'value' | 'request' | 'property' | 'font' | 'layout';
 export type PasteDrop = { kind: PasteDropKind; name: string; count: number; reason?: string; /** Font used instead (`kind: 'font'`). */ with?: string };
 export type SvgPasteReport = { kind: 'svg'; paths: number; kept: string[]; dropped: PasteDrop[] };
-export type HtmlPasteReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: PasteDrop[]; /** Fonts added to the file; `check` = its license is not known to be open. */ fonts?: { family: string; license: 'open' | 'check'; source?: string }[]; /** From the Lakar Capture extension, not HTML code. */ source?: 'capture'; components?: { masters: number; instances: number }; /** Playable import: what became editable motion. */ motion?: { exact: number; approximated: number; skipped: { name: string; reason: string; count: number }[] }; /** Moving drawings kept as a still image. */ live?: { nodeId: string; kind: string }[] };
+export type HtmlPasteReport = { kind: 'html'; layers: number; autoLayout: number; texts: number; images: number; vectors: number; dropped: PasteDrop[]; /** Fonts added to the file; `check` = its license is not known to be open. */ fonts?: { family: string; license: 'open' | 'check'; source?: string }[]; /** From the Lakar Capture extension, not HTML code. */ source?: 'capture'; components?: { masters: number; instances: number }; /** Playable import: what became editable motion. */ motion?: { exact: number; approximated: number; skipped: { name: string; reason: string; count: number }[] }; /** Playable import: what the page's controls do on the board. */ controls?: { working: number; links: number; skipped: { name: string; reason: string; count: number }[] }; /** Moving drawings kept as a still image. */ live?: { nodeId: string; kind: string }[] };
 export type ToolPasteReport = { kind: 'figma' | 'pen' | 'lakar'; layers: number; autoLayout: number; texts: number; images?: number; vectors?: number; dropped: PasteDrop[] };
 export type ImagePasteReport = { kind: 'image'; layers: number; images: number; dropped: PasteDrop[] };
 export type PasteReport = SvgPasteReport | HtmlPasteReport | ToolPasteReport | ImagePasteReport;
@@ -332,7 +332,11 @@ const TOAST_NAMES_MAX = 4;
 
 /** Toast description: "Kept fill-rule, stroke caps and dashes. Not imported: filter, <mask> (no matching property)." */
 export function pasteDescription(r: PasteReport): string {
-  if (r.kind !== 'svg') return pasteMotion(r)?.text ?? htmlKept(r);
+  if (r.kind !== 'svg') {
+    const [motion, clicks] = [pasteMotion(r), pasteClicks(r)];
+    if (!motion) return htmlKept(r);
+    return clicks?.any ? `${motion.any ? `${motion.text} ` : ''}${clicks.text}` : motion.text;
+  }
   const parts: string[] = [];
   const kept = r.kept.map((k) => KEPT_LABELS[k] ?? k);
   if (kept.length) parts.push(`Kept ${joinList(kept)}.`);
@@ -414,19 +418,38 @@ export function fontsToCheck(r: PasteReport): PasteReportItem | undefined {
 }
 
 /** What a playable import made of the site's motion: one sentence, and what does not move (one line per reason). */
-export function pasteMotion(r: PasteReport): { text: string; still: PasteReportItem[] } | undefined {
+export function pasteMotion(r: PasteReport): { text: string; any: boolean; still: PasteReportItem[] } | undefined {
   const m = r.kind === 'html' ? r.motion : undefined;
   if (!m || r.kind !== 'html') return undefined;
   const all = m.exact + m.approximated;
   const live = r.live?.length ?? 0;
-  const reasons = new Map<string, string[]>();
-  for (const s of m.skipped) reasons.set(s.reason, [...(reasons.get(s.reason) ?? []), s.count > 1 ? `${s.count} × ${s.name}` : s.name]);
   return {
+    any: all > 0,
     text: all ? `${plural(all, 'animation')} added${m.approximated ? `, ${m.approximated} of them close to the original` : ''}. Press Play on the board to see ${all === 1 ? 'it' : 'them'}.` : 'No motion was found that Lakar can play.',
     still: [
       ...(live ? [{ icon: 'code' as const, what: plural(live, 'moving drawing'), why: 'Kept as a still image. Ask your agent to rebuild it as live code' }] : []),
-      ...[...reasons].map(([reason, names]) => ({ icon: 'code' as const, what: names.join(', '), why: `${reason.slice(0, 1).toUpperCase()}${reason.slice(1)}` })),
+      ...byReason(m.skipped),
     ],
+  };
+}
+
+/** One line for everything that was left out for the same reason. */
+function byReason(skipped: readonly { name: string; reason: string; count: number }[]): PasteReportItem[] {
+  const reasons = new Map<string, string[]>();
+  for (const s of skipped) reasons.set(s.reason, [...(reasons.get(s.reason) ?? []), s.count > 1 && !s.name.startsWith(`${s.count} `) ? `${s.count} × ${s.name}` : s.name]);
+  return [...reasons].map(([reason, names]) => ({ icon: 'code' as const, what: names.join(', '), why: `${reason.slice(0, 1).toUpperCase()}${reason.slice(1)}` }));
+}
+
+/** What the buttons, tabs, menus and links of a playable import do, and which ones do nothing. */
+export function pasteClicks(r: PasteReport): { text: string; any: boolean; still: PasteReportItem[] } | undefined {
+  const c = r.kind === 'html' ? r.controls : undefined;
+  if (!c) return undefined;
+  const works = [...(c.working ? [plural(c.working, 'control')] : []), ...(c.links ? [plural(c.links, 'link')] : [])];
+  const one = c.working + c.links === 1;
+  return {
+    any: works.length > 0,
+    text: works.length ? `${works.join(' and ')} ${one ? 'works' : 'work'} like on the page. Press Play on the board to try ${one ? 'it' : 'them'}.` : 'No button, tab or menu of the page could be kept.',
+    still: byReason(c.skipped),
   };
 }
 
@@ -475,6 +498,8 @@ export function pasteReportText(r: PasteReport, layer: string): string {
   if (items.length) lines.push(`Not imported (${items.length}):`, ...items.map((i) => `- ${i.what}: ${i.why}`));
   const motion = pasteMotion(r);
   if (motion) lines.push(`Motion: ${motion.text}`, ...motion.still.map((i) => `- ${i.what}: ${i.why}`));
+  const clicks = pasteClicks(r);
+  if (clicks) lines.push(`Clicks: ${clicks.text}`, ...clicks.still.map((i) => `- ${i.what}: ${i.why}`));
   const check = fontsToCheck(r);
   if (check) lines.push(`Fonts to check: ${check.what} (${check.why})`);
   const notes = pasteReportNotes(r);

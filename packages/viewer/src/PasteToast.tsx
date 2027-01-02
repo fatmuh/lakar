@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { copyText } from './Connections';
 import { Icon } from './icons';
-import { fontsToCheck, pasteDescription, pasteMotion, pasteReportNotes, type PasteReportItem, pasteReportDescription, pasteReportItems, pasteReportText, pasteTitle, type PasteReport } from './paste';
+import { fontsToCheck, pasteClicks, pasteDescription, pasteMotion, pasteReportNotes, type PasteReportItem, pasteReportDescription, pasteReportItems, pasteReportText, pasteTitle, type PasteReport } from './paste';
 import { UNDO_SKIPPED_MS } from './UndoSkippedToast';
 
 export type PasteToastState = { key: number; report: PasteReport; layer: string; nodeId?: string | undefined; /** Replacement toast title (URL import: "Imported N layers from host"). */ title?: string; /** Replacement undo action label ("Undo import"). */ undoLabel?: string };
@@ -18,6 +18,27 @@ const Item = ({ it }: { it: PasteReportItem }) => (
       <span className="paste-report-what">{it.what}</span>
       <span className="paste-report-why">{it.why}</span>
     </div>
+  </div>
+);
+
+/** What moves or reacts on the board, with what does not folded below it. */
+const Played = ({ label, text, still, items }: { label: string; text: string; still: string; items: readonly PasteReportItem[] }) => (
+  <div className="paste-report-dropped">
+    <div className="paste-report-label">
+      <span>{label}</span>
+    </div>
+    <p className="undo-skipped-text">{text}</p>
+    {items.length > 0 && (
+      <details className="paste-report-notes">
+        <summary>
+          <Icon name="chevronRight" size={12} />
+          <span>{still}</span>
+        </summary>
+        {items.map((it) => (
+          <Item it={it} key={it.why} />
+        ))}
+      </details>
+    )}
   </div>
 );
 
@@ -40,6 +61,7 @@ export function PasteToast({ toast, onUndo, onClose }: { toast: PasteToastState;
     const check = fontsToCheck(report);
     const notes = pasteReportNotes(report);
     const motion = pasteMotion(report);
+    const clicks = pasteClicks(report);
     return (
       <div className="paste-report canvas-overlay-ui canvas-scroll-ui" role="region" aria-label="Paste report">
         <div className="paste-report-head">
@@ -67,25 +89,8 @@ export function PasteToast({ toast, onUndo, onClose }: { toast: PasteToastState;
               ))}
             </div>
           )}
-          {motion && (
-            <div className="paste-report-dropped">
-              <div className="paste-report-label">
-                <span>Motion</span>
-              </div>
-              <p className="undo-skipped-text">{motion.text}</p>
-              {motion.still.length > 0 && (
-                <details className="paste-report-notes">
-                  <summary>
-                    <Icon name="chevronRight" size={12} />
-                    <span>What does not move</span>
-                  </summary>
-                  {motion.still.map((it) => (
-                    <Item it={it} key={it.why} />
-                  ))}
-                </details>
-              )}
-            </div>
-          )}
+          {motion && <Played label="Motion" still="What does not move" text={motion.text} items={motion.still} />}
+          {clicks && <Played label="Clicks" still="What does nothing when clicked" text={clicks.text} items={clicks.still} />}
           {check && (
             <div className="paste-report-dropped">
               <div className="paste-report-label">

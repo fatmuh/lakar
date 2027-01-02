@@ -54,7 +54,7 @@ export class Recording {
   alike = new Map<Element, Element[]>();
   lost = new Map<string, { reason: string; count: number }>();
   private odd = new WeakMap<Element, Set<string>>();
-  marks = { hover: new Set<Element>(), move: new Set<Element>(), webgl: new Set<Element>(), page: false };
+  marks = { hover: new Set<Element>(), move: new Set<Element>(), click: new Set<Element>(), webgl: new Set<Element>(), page: false };
   endless = new Set<Element>();
   /** Moves while nothing is touched, so nothing waits for it while the pointer is tried out. */
   aside = new Set<Element>();
@@ -146,7 +146,7 @@ export class Recording {
     const what = (e as CustomEvent).detail;
     if (what === 'ready') this.clock = true;
     else if (what === 'page-move') this.marks.page = true;
-    else if (e.target instanceof Element && (what === 'hover' || what === 'move' || what === 'webgl')) this.marks[what as 'hover'].add(e.target);
+    else if (e.target instanceof Element && (what === 'hover' || what === 'move' || what === 'click' || what === 'webgl')) this.marks[what as 'hover'].add(e.target);
   }
 
   get phase(): number {

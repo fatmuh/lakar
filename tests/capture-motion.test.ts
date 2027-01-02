@@ -34,6 +34,18 @@ const INNER = `<!doctype html><html><head><title>Inner</title><style>html,body{h
 </style></head><body><main><section></section><section><div id="late"></div></section></main>
 <script>new IntersectionObserver((all)=>all.forEach((e)=>e.isIntersecting&&e.target.classList.add('in'))).observe(document.getElementById('late'))</script></body></html>`;
 
+/** What a page says about its own controls; any click on it would change its title. */
+const DECLARED = `<!doctype html><html><head><title>Declared</title><style>*{box-sizing:border-box}body{margin:0;font:16px/24px sans-serif;background:#fff}button{border:0;padding:8px 16px;background:#fff}
+  .tab.on{background:#dbeafe}.panel{display:none;padding:16px;background:#dbeafe}.panel.on{display:flex}#menu{display:none;position:absolute;top:40px;left:300px;width:200px;height:90px;background:#eee}
+</style></head><body>
+<button id="open" aria-expanded="false" aria-controls="menu" style="margin-left:300px">Menu</button><div id="menu">In the menu</div>
+<div role="tablist" aria-label="Plans"><button class="tab on" role="tab" aria-selected="true" aria-controls="p1">Month</button><button class="tab" role="tab" aria-selected="false" aria-controls="p2">Year</button><button class="tab" role="tab" aria-selected="false" aria-controls="p3">Made later</button></div>
+<div class="panel on" id="p1">Nine</div><div class="panel" id="p2">Ninety</div><div class="panel" id="p3"></div>
+<details name="q"><summary>First question</summary><p>First answer</p></details><details name="q" open><summary>Second question</summary><p>Second answer</p></details>
+<button id="script">Only a script knows</button><a id="down" href="#end">Down</a><a href="/other">Other</a><p id="end" style="margin-top:900px">End</p>
+<script>const seen=[];for(const t of ['click','pointerdown','toggle','focus'])addEventListener(t,(e)=>{if(e.isTrusted&&t!=='toggle'&&!e.target.closest?.('button,a,summary'))return;seen.push(t);document.title='touched '+seen},true);
+addEventListener('load',()=>setTimeout(()=>{seen.length=0;document.title='Declared'},300))</script></body></html>`;
+
 type Found = { name: string; trigger: string; props: string; durationMs?: number; delayMs?: number; iterations?: unknown };
 type Node = { name: string; children?: Node[]; animations?: ({ keyframesRef: string; trigger?: string } & Partial<Found>)[] };
 
@@ -120,7 +132,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture with motion', (
       clearTimeout(late);
     });
     await page.waitForTimeout(300);
-    const after = await page.evaluate(() => ({ y: scrollY, opacity: getComputedStyle(document.documentElement).opacity, running: document.getAnimations().filter((a) => a.playState === 'running').length, marked: document.querySelectorAll('[data-lakar-h]').length, clock: performance.now() }));
+    const after = await page.evaluate(() => ({ y: scrollY, opacity: getComputedStyle(document.documentElement).opacity, running: document.getAnimations().filter((a) => a.playState === 'running').length, marked: document.querySelectorAll('[data-lakar-h],[data-lakar-shown]').length, title: document.title, html: document.body.innerHTML, clock: performance.now() }));
     const later = await page.evaluate(() => new Promise<number>((r) => setTimeout(() => r(performance.now()), 50)));
     await context.close();
     const payload = readCapture(html)!.payload;
@@ -176,6 +188,32 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture with motion', (
     expect(asked).not.toContain('reload');
     expect(data.mode).toBe('element');
     expect(found).toEqual([expect.objectContaining({ trigger: 'hover', props: 'translate', durationMs: 250, delayMs: 50 })]);
+  }, 60_000);
+
+  it('reads what the page says about its controls without clicking anything', async () => {
+    const { data, imported, after } = await record(`lakarRun('page', 'playable')`, true, DECLARED);
+    expect(after).toMatchObject({ title: 'Declared', marked: 0 });
+    expect(after.html).toContain('<details name="q"><summary>First question</summary>');
+    expect(after.html).toContain('<div class="panel" id="p2">Ninety</div>');
+    expect(data.clicks!.skipped).toEqual([]);
+    expect((imported.node as unknown as { switches: { name: string; states: string[] }[] }).switches.map((s) => [s.name, s.states])).toEqual([
+      ['First question, Second question', ['Second question', 'Closed', 'First question']],
+      ['Plans', ['Month', 'Year']],
+      ['Menu', ['Closed', 'Open']],
+    ]);
+    const all: (Node & { text?: unknown; interactions?: { action: { kind: string; url?: string } }[] })[] = [];
+    const walk = (n: Node) => (all.push(n), n.children?.forEach(walk));
+    walk(imported.node as unknown as Node);
+    for (const text of ['In the menu', 'Ninety', 'First answer', 'Second answer']) expect(JSON.stringify(all.at(0))).toContain(text);
+    const actions = all.flatMap((n) => (n.interactions ?? []).map((i) => i.action));
+    expect(actions.filter((a) => a.kind === 'setSwitch').length).toBeGreaterThanOrEqual(5);
+    expect(actions.filter((a) => a.kind === 'scrollTo')).toHaveLength(1);
+    expect(actions.find((a) => a.kind === 'openLink')?.url).toBe('http://motion.test/other');
+  }, 100_000);
+
+  it('a static capture says nothing about clicks', async () => {
+    const { data } = await record(`lakarRun('page', 'static')`, true, DECLARED);
+    expect(data.clicks).toBeUndefined();
   }, 60_000);
 
   it('Escape ends a recording: the page is given back at once and nothing is copied', async () => {

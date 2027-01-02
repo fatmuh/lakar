@@ -1,7 +1,7 @@
 // SVG paste in the viewer (epic paste-vektor story 3): clipboard detection, parent target, toast and report text (design
 // G0vf1/nE6dL, r69qO, w2am0).
 import { describe, expect, it } from 'vitest';
-import { PASTE_NO_TARGET, canUndoPaste, canvasPasteTarget, clipboardPaste, clipboardSvg, fontsToCheck, pasteReportNotes, pasteMotion, fontsForNodes, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, silentPaste, svgFromText, type PasteReport, pickPaste } from './paste.js';
+import { PASTE_NO_TARGET, canUndoPaste, canvasPasteTarget, clipboardPaste, clipboardSvg, fontsToCheck, pasteReportNotes, pasteClicks, pasteMotion, fontsForNodes, htmlKept, htmlSource, fileLayerName, isLakarJson, isLakarPropsJson, isPenJson, isSvgFile, joinList, lakarEnvelope, lakarHasBoards, lakarPropsEnvelope, pasteDescription, pasteReportDescription, pasteReportItems, pasteReportText, pasteTarget, pasteTitle, silentPaste, svgFromText, type PasteReport, pickPaste } from './paste.js';
 import { captureHtml } from '@lakar/codegen/capture';
 import type { GeoNode } from './gesture.js';
 
@@ -373,6 +373,21 @@ describe('pasteMotion', () => {
     expect(pasteReportText(r, 'x')).toContain('Motion: 4 animations');
     expect(pasteReportNotes(r)).toMatchObject([{ what: '2 components', why: 'Repeated parts: 9 instances follow them' }]);
     expect(pasteMotion({ ...report, motion: { exact: 0, approximated: 0, skipped: [] } })!.text).toMatch(/No motion/);
+  });
+  it('says which controls of the page work, and why the others do not', () => {
+    const r = { ...report, motion: { exact: 0, approximated: 0, skipped: [] }, controls: { working: 5, links: 1, skipped: [{ name: 'Buy now', reason: 'it could do something outside the page, so it was not clicked', count: 1 }, { name: '12 controls', reason: 'there was no time left', count: 12 }] } };
+    expect(pasteClicks(report)).toBeUndefined();
+    expect(pasteClicks(r)).toEqual({
+      any: true,
+      text: '5 controls and 1 link work like on the page. Press Play on the board to try them.',
+      still: [
+        { icon: 'code', what: 'Buy now', why: 'It could do something outside the page, so it was not clicked' },
+        { icon: 'code', what: '12 controls', why: 'There was no time left' },
+      ],
+    });
+    expect(pasteDescription(r)).toBe('5 controls and 1 link work like on the page. Press Play on the board to try them.');
+    expect(pasteReportText(r, 'x')).toContain('Clicks: 5 controls and 1 link work');
+    expect(pasteClicks({ ...r, controls: { working: 0, links: 0, skipped: [] } })!.text).toMatch(/^No button/);
   });
   it('puts everything that stays still for the same reason on one line', () => {
     const skipped = [
