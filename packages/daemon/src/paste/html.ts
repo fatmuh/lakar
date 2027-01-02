@@ -1040,7 +1040,7 @@ function boxedIcon(el: SnapElement, ctx: Ctx): ImportedNode {
   effects(node, el, ctx);
   const c = contentBox(el);
   const size = { w: Math.max(1, c.w), h: Math.max(1, c.h) };
-  const xml = el.svg!.replace(/<svg\b[^>]*>/i, (tag) => rootSize(tag, size.w, size.h));
+  const xml = withRoot(el.svg!, (tag) => rootSize(tag, size.w, size.h));
   // Effects and name are already set on the frame.
   const icon = vectorNode(xml, { ...el, style: {}, box: [c.x, c.y, size.w, size.h] }, ctx);
   if (!icon) ctx.report.drop('element', '<svg>');
@@ -1048,6 +1048,12 @@ function boxedIcon(el: SnapElement, ctx: Ctx): ImportedNode {
   return node;
 }
 
+/** Changes the first `<svg …>` tag. Looks for its `>` once, where a pattern would start again at every unclosed `<svg`. */
+function withRoot(xml: string, change: (tag: string) => string): string {
+  const at = xml.search(/<svg\b/i);
+  const end = at < 0 ? 0 : xml.indexOf('>', at) + 1;
+  return end ? xml.slice(0, at) + change(xml.slice(at, end)) + xml.slice(end) : xml;
+}
 const attrOf = (tag: string, name: string) => new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`, 'i').exec(tag)?.[1];
 /** An `<svg …>` tag with a new display size; without a `viewBox` the old size becomes the viewBox so the content scales. */
 function rootSize(tag: string, w: number, h: number, viewBox?: string): string {
@@ -1061,7 +1067,7 @@ function rootSize(tag: string, w: number, h: number, viewBox?: string): string {
 function sizedSvg(xml: string, el: SnapElement): string {
   const [, , w, h] = el.box;
   if (w <= 0 || h <= 0) return xml;
-  return xml.replace(/<svg\b[^>]*>/i, (tag) => {
+  return withRoot(xml, (tag) => {
     const vb = attrOf(tag, 'viewBox')?.trim().split(/[\s,]+/).map(Number);
     if (el.style['object-fit'] !== 'cover' || vb?.length !== 4 || !(vb[2]! > 0 && vb[3]! > 0)) return rootSize(tag, w, h);
     const k = Math.max(w / vb[2]!, h / vb[3]!);

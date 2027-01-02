@@ -52,9 +52,14 @@ const charsetOf = (ct: string): BufferEncoding => (/charset\s*=\s*"?(?:latin1|is
 
 /** First `<title>` (≤ 120 characters, basic entities decoded); used as the default board name. */
 export function pageTitle(html: string): string | undefined {
-  const m = /<title(?:\s[^>]*)?>([\s\S]*?)<\/title>/i.exec(html.slice(0, 128 * 1024));
-  if (!m) return undefined;
-  const t = m[1]!
+  // Step by step, as one pattern would start again at every `<title` of a hostile page.
+  const head = html.slice(0, 128 * 1024);
+  const open = head.search(/<title[\s>]/i);
+  const from = open < 0 ? 0 : head.indexOf('>', open) + 1;
+  const end = from ? head.slice(from).search(/<\/title>/i) : -1;
+  if (end < 0) return undefined;
+  const t = head
+    .slice(from, from + end)
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
