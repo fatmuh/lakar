@@ -255,3 +255,15 @@ describe('PresentView — switches', () => {
     await waitFor(() => expect(document.querySelectorAll('.present-hotspot')).toHaveLength(2));
   });
 });
+
+it('fits the screen above the bar, not behind it', async () => {
+  const box = (k: 'clientWidth' | 'clientHeight', v: number) => vi.spyOn(HTMLElement.prototype, k, 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('present-stage') ? v : 0; });
+  const spies = [box('clientWidth', 900), box('clientHeight', 450)];
+  try {
+    await present();
+    // 400 x 300 in 900 x 450.
+    await waitFor(() => expect(document.querySelector<HTMLElement>('.present-board')!.style.transform).toContain('scale(1.5)'));
+  } finally {
+    spies.forEach((s) => s.mockRestore());
+  }
+});

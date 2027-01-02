@@ -43,14 +43,18 @@ function PresentBoard({ doc, boardId, scrolls, zoom, hidden, onReady }: { doc: R
   useEffect(() => {
     if (!board) return;
     const fit = () => {
+      // The room above the bar, not the whole window: otherwise a tall screen loses its top and bottom.
+      const stage = hostRef.current?.closest('.present-stage');
+      const width = stage?.clientWidth || innerWidth;
+      const height = stage?.clientHeight || innerHeight;
       if (page) {
-        const k = zoom === 'fill' ? innerWidth / board.width : zoom === 'full' ? 1 : Math.min(1, innerWidth / board.width);
+        const k = zoom === 'fill' ? width / board.width : zoom === 'full' ? 1 : Math.min(1, width / board.width);
         setScale(k);
-        setScreenHeight(innerHeight / k);
+        setScreenHeight(height / k);
         return;
       }
-      const w = innerWidth / board.width;
-      const h = innerHeight / (bh ?? 600);
+      const w = width / board.width;
+      const h = height / (bh ?? 600);
       setScale(zoom === 'full' ? 1 : Math.max(0.05, zoom === 'fill' ? Math.max(w, h) : Math.min(w, h)));
     };
     fit();

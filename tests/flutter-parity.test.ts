@@ -37,6 +37,7 @@ const FLUTTER_KNOWN: Readonly<Record<string, { maxRatio: number; reason: string 
     maxRatio: 0.225,
     reason: 'one layer per v26 style; clip shapes, multi-layer masks, tiled gradients, dashed strokes and exact image sizes have no Flutter equivalent (each layer has its flutter-unsupported/flutter-approximated warning; Linux 21.3%)',
   },
+  'v27-interactive-states Interactive states / 390 (V27Brd02)': { maxRatio: 0.02, reason: 'a layer with a fixed width wider than its parent: CSS lets it overflow, a Flutter Column holds it to the width of the parent' },
   'v6-ikon-vektor Ikon / zigzag (BrdZig01)': { maxRatio: 0.04, reason: 'flutter_svg does not apply stroke-dashoffset (flutter-approximated warning)' },
   'landing Landing / Mobile gelap (BrdLnd02)': { maxRatio: 0.025, reason: 'Skia vs Chromium glyph rasterization of light text on a dark background (antialiased edges; Linux 1.9%)' },
   'v7-html-paste Card sample (Sv0jOb4h)': { maxRatio: 0.02, reason: 'antialiased glyph and stroke edges, Skia vs Chromium on Linux (1.3%; macOS < 1%)' },
