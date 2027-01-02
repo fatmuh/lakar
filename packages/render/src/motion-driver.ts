@@ -207,6 +207,15 @@ export function startMotion(root: ParentNode, specs: readonly MotionSpec[], opti
       const board = options.board ? d.el.closest(`[data-lakar-id="${options.board.replace(/["\\]/g, '\\$&')}"]`) : null;
       return board ?? doc.documentElement;
     };
+    /** The area on screen. Of a board longer than its window only the window counts: that is where the pointer can be. */
+    const boxOf = (d: Driven): { left: number; top: number; width: number; height: number } => {
+      const r = areaOf(d).getBoundingClientRect();
+      if (d.spec.area !== 'board') return r;
+      const s = scroller?.getBoundingClientRect() ?? { left: 0, top: 0, width: win.innerWidth, height: win.innerHeight };
+      const wide = r.width > s.width + 1;
+      const tall = r.height > s.height + 1;
+      return { left: wide ? s.left : r.left, width: wide ? s.width : r.width, top: tall ? s.top : r.top, height: tall ? s.height : r.height };
+    };
     const leave = (d: Driven) => {
       if (d.to === REST) return;
       d.to = REST;
@@ -216,8 +225,8 @@ export function startMotion(root: ParentNode, specs: readonly MotionSpec[], opti
       const p = e as PointerEvent;
       if (p.pointerType === 'touch') return;
       for (const d of byPointer) {
-        const r = areaOf(d).getBoundingClientRect();
-        const inside = r.width > 0 && r.height > 0 && p.clientX >= r.left && p.clientX <= r.right && p.clientY >= r.top && p.clientY <= r.bottom;
+        const r = boxOf(d);
+        const inside = r.width > 0 && r.height > 0 && p.clientX >= r.left && p.clientX <= r.left + r.width && p.clientY >= r.top && p.clientY <= r.top + r.height;
         if (!inside) {
           leave(d);
           continue;

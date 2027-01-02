@@ -184,8 +184,15 @@ describe('importHtml: structure', () => {
   it('what may grow keeps its size where nothing is left to fill: broken rows, columns without a height, plain blocks, and boxes held back by their maximum', () => {
     const box = (b: SnapBox, style: SnapStyle = {}, extra: Partial<SnapElement> = {}) => el('div', b, { 'flex-grow': '1', 'background-color': 'rgb(1, 1, 1)', ...style }, [], extra);
     const row = (children: SnapNode[]) => run(snap([el('div', [0, 0, 620, 420], { display: 'flex', 'flex-wrap': 'wrap', 'column-gap': '20px', 'row-gap': '20px' }, children)])).node.children!;
-    // Cards over two lines: as `fill` all three would share one line.
-    expect(row([box([0, 0, 400, 200]), box([420, 0, 200, 200]), box([0, 220, 620, 200])]).map((c) => c.width)).toEqual([400, 200, 620]);
+    // Cards over two lines: as plain `fill` all three would share one line. The minimum leaves room for wider letters.
+    const cards = [box([0, 0, 400, 200]), box([420, 0, 200, 200]), box([0, 220, 620, 200])];
+    expect(row(cards).map((c) => [c.width, c.minWidth])).toEqual([['fill', 360], ['fill', 180], ['fill', 558]]);
+    // Captures are measured afterwards and get the exact widths.
+    const captured = importHtml(snap([el('div', [0, 0, 620, 420], { display: 'flex', 'flex-wrap': 'wrap', 'column-gap': '20px', 'row-gap': '20px' }, cards)]), { fonts: () => undefined, capture: true }).node;
+    expect(captured.children!.map((c) => c.width)).toEqual([400, 200, 620]);
+    // Two columns of text that fill a row which may break: a hair more would send the second one down.
+    const half = (x: number) => txt('p', [x, 0, 310, 48], 'Words over two lines', {}, 2, { spec: { width: '50%' } });
+    expect(row([half(0), half(310)]).map((c) => c.width)).toEqual([310, 310]);
     expect(row([box([0, 0, 400, 420]), box([420, 0, 200, 420])]).map((c) => c.width)).toEqual(['fill', 'fill']);
     const column = (spec: SnapStyle) => run(snap([el('div', [0, 0, 300, 700], { display: 'flex', 'flex-direction': 'column' }, [box([0, 0, 300, 600]), box([0, 600, 300, 100], { 'flex-grow': '0' })], { spec })])).node.children![0]!;
     expect(column({ height: 'auto' })).toMatchObject({ height: 'fill', minHeight: 600 });

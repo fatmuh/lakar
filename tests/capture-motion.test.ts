@@ -180,7 +180,8 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture with motion', (
     await run(files.content!);
     await run(`void (globalThis.ended = lakarRun('page', 'playable'))`);
     await page.waitForTimeout(1500);
-    expect((await run('globalThis.lakarRecording !== undefined')).result.value).toBe(true);
+    expect((await run(`Promise.race([ended.then(() => 'done'), new Promise((r) => setTimeout(r, 20, 'running'))])`, true)).result.value).toBe('running');
+    expect(await page.evaluate(() => scrollY + document.querySelectorAll('lakar-capture').length)).toBeGreaterThan(0);
     await page.keyboard.press('Escape');
     const start = Date.now();
     await run('ended', true);

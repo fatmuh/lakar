@@ -19,7 +19,7 @@ export const MOTION_CLOCK = String.raw`(() => {
   const real = { now: perf.now.bind(perf), raf: requestAnimationFrame.bind(globalThis), caf: cancelAnimationFrame.bind(globalThis), set: setTimeout.bind(globalThis), clear: clearTimeout.bind(globalThis) };
   const epoch = RealDate.now() - real.now();
   let held = false, now = real.now(), since = now, seq = 0, frame = 0, timer = 0;
-  let frames = new Map();
+  let frames = new Map(), due = frames;
   const timers = new Map();
   const time = () => (held ? now : now + real.now() - since);
   // Scripts that work until some time has passed would never finish on a clock that stands still: after a while it goes on.
@@ -58,7 +58,7 @@ export const MOTION_CLOCK = String.raw`(() => {
   };
   const waits = (c) => c.painted > 1 && !c.wrote && c.ms / c.runs > PAINT_MS && c.ms > (real.now() - since) * PAINT_SHARE;
   const draw = () => {
-    const due = frames;
+    due = frames;
     frames = new Map();
     if (held && at !== scrollY) { at = scrollY; fresh = 2; }
     turn++;
@@ -133,7 +133,7 @@ export const MOTION_CLOCK = String.raw`(() => {
   count('CanvasRenderingContext2D', ['clearRect', 'fillRect', 'drawImage', 'putImageData', 'fill', 'stroke', 'fillText']);
   for (const t of ['WebGLRenderingContext', 'WebGL2RenderingContext']) count(t, ['clear', 'drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']);
   define(globalThis, 'requestAnimationFrame', function requestAnimationFrame(f) { const id = ++seq; frames.set(id, f); schedule(); return id; });
-  define(globalThis, 'cancelAnimationFrame', function cancelAnimationFrame(id) { frames.delete(id); });
+  define(globalThis, 'cancelAnimationFrame', function cancelAnimationFrame(id) { frames.delete(id); due.delete(id); });
   define(globalThis, 'setTimeout', function setTimeout(f, ms, ...args) { return add(f, ms, args, false); });
   define(globalThis, 'setInterval', function setInterval(f, ms, ...args) { return add(f, ms, args, true); });
   define(globalThis, 'clearTimeout', function clearTimeout(id) { timers.delete(id); });

@@ -21,10 +21,13 @@ const board = {
     box('Load0001', 40, { keyframesRef: 'fade', durationMs: 200 }),
     box('Hover001', 200, { keyframesRef: 'lift', trigger: 'hover', revert: true, durationMs: 100 }),
     box('Point001', 400, { keyframesRef: 'slide', trigger: 'pointer', pointer: { axis: 'x', area: 'board' } }),
+    // Pushed out of the box that cuts it off: nothing of it is on screen until it starts.
+    { type: 'frame', id: 'Cut00001', name: 'Cut', position: 'absolute', x: 240, y: 40, width: 120, height: 60, clip: true, layout: 'none', children: [{ ...box('Reveal01', 0, { keyframesRef: 'rise', trigger: 'inView', durationMs: 200, fillMode: 'both' }), x: 0, height: 60 }] },
+    box('Down0001', 400, { keyframesRef: 'slide', trigger: 'pointer', pointer: { axis: 'y', area: 'board' } }),
     box('Scroll01', 600, { keyframesRef: 'slide', trigger: 'scroll', scroll: { source: 'page', range: [0, 1000] } }),
   ],
 };
-const keyframes = { fade: kf({ opacity: 0 }, { opacity: 1 }), lift: kf({ translate: [0, 0] }, { translate: [0, -20] }), slide: kf({ translate: [-100, 0] }, { translate: [100, 0] }) };
+const keyframes = { rise: kf({ translate: [0, 90] }, { translate: [0, 0] }), fade: kf({ opacity: 0 }, { opacity: 1 }), lift: kf({ translate: [0, 0] }, { translate: [0, -20] }), slide: kf({ translate: [-100, 0] }, { translate: [100, 0] }) };
 
 describe.skipIf(!browserInstalled || !existsSync(join(viewerDir, 'index.html')))('Play on the canvas in the real viewer', () => {
   let d: RunningDaemon;
@@ -71,6 +74,11 @@ describe.skipIf(!browserInstalled || !existsSync(join(viewerDir, 'index.html')))
     await page.mouse.move(frame.x + frame.width * 0.75, hover.y + hover.height / 2);
     await expect.poll(() => css('Hover001', 'translate'), SLOW).toMatch(/^(none|0px( 0px)?)$/);
     await expect.poll(() => x('Point001'), SLOW).toBeCloseTo(50, -1);
+
+    await expect.poll(() => css('Reveal01', 'translate'), SLOW).toMatch(/^(none|0px( 0px)?)$/);
+    // The board is much longer than its frame; the pointer counts within the frame.
+    await page.mouse.move(frame.x + frame.width * 0.5, frame.y + frame.height * 0.75);
+    await expect.poll(() => x('Down0001'), SLOW).toBeCloseTo(50, -1);
 
     expect(await x('Scroll01')).toBeCloseTo(-100, 0);
     await page.locator('[data-live-board="Board001"]').evaluate((el) => el.shadowRoot!.querySelector('.root')!.scrollTo(0, 500));

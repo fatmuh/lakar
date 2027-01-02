@@ -209,6 +209,13 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Import with motion', () => {
     expect(reader(r)('link')).toMatchObject([{ trigger: 'hover', revert: true, durationMs: 200 }]);
   }, 90_000);
 
+  it('a page whose script throws its content away is not taken for a playable one', async () => {
+    const words = 'These words were in the page that the server sent. '.repeat(4);
+    await expect(play(`<!doctype html><title>T</title><p>${words}</p><script>document.body.textContent = '';</script>`)).rejects.toThrow('lost its content');
+    const r = await play(`<!doctype html><title>T</title><p>Hello</p><nav style="display:none">${words}</nav><script></script>`);
+    expect(all(r.imported.node as unknown as Node).some((n) => n.content === 'Hello')).toBe(true);
+  }, 90_000);
+
   describe('what a capture says is not trusted', () => {
     let payload: string;
     const change = async (f: (d: CaptureData & { recording: any; motion: any }) => void) => {

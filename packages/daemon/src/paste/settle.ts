@@ -41,7 +41,7 @@ function bare(n: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, flat:
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(n)) if (!PAINT.has(k) && (!box || /^(id|name|x|y|width|height|position|rotation|gridColumn|gridRow)$/.test(k))) out[k] = v;
   if (flat) delete out.rotation;
-  if (exact) Object.assign(out, { width: r2(at.box[2]), height: r2(at.box[3]) });
+  if (exact) Object.assign(out, { width: num(n.width) ? n.width : r2(at.box[2]), height: r2(at.box[3]) });
   out.type = box ? 'rect' : n.type;
   if (n.type === 'frame') out.children = (n.children ?? []).filter((c) => origins.has(c)).map((c) => bare(c, origins, flat));
   return out as ImportedNode;

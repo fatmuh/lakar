@@ -9,7 +9,7 @@
 import type { FastifyInstance } from 'fastify';
 import { touchedRoots } from '@lakar/check';
 import { IdAllocator, applyOps, remapIdsDeep, transact, type DocumentLocks } from '@lakar/core';
-import { CUSTOM_ICON_LIB, DOCUMENT_FONTS_MAX, DocumentFonts, LakarError, OPS_MAX, SESSION_HEADER, SLUG_PATTERN, resolveDocument, type AnyNode, type DocOp, type DocumentFont, type LakarDocument } from '@lakar/schema';
+import { CUSTOM_ICON_LIB, DOCUMENT_FONTS_MAX, DocumentFonts, KEYFRAMES_MAX, LakarError, OPS_MAX, SESSION_HEADER, SLUG_PATTERN, resolveDocument, type AnyNode, type DocOp, type DocumentFont, type LakarDocument } from '@lakar/schema';
 import type { SystemFontLookup } from './system-fonts.js';
 import { z } from 'zod';
 import { readAsset, writeAsset, writeFontAsset } from './assets.js';
@@ -17,8 +17,8 @@ import { VIEWER_CLIENT, originOf, type ActivityBus } from './events.js';
 import { locateNode } from './inspect.js';
 import { HtmlImportError, importHtml, type FontLookup, type HtmlReport, type ImportedNode } from './paste/html.js';
 import type { HtmlSnapshot } from './paste/html-page.js';
-import { PAIR_GAP, renameLive, type LiveReport } from './paste/motion.js';
-import { fontOps, type FontAsset } from './paste/page-fonts.js';
+import { PAIR_GAP, renameLive, type LiveReport, type MotionReport } from './paste/motion.js';
+import { fontOps, withFonts, type FontAsset } from './paste/page-fonts.js';
 import { PASTE_NAME_MAX, SvgImportError, importSvg, type KeptAttr, type PasteDropped } from './paste/svg.js';
 import { NO_ACTIVE_DOC_HINT, authorOf, type Session, type Sessions } from './sessions.js';
 import type { AgentSteps } from './agent-undo.js';
@@ -470,6 +470,9 @@ async function importContent(opts: PasteRoutesOptions, slug: string, body: Paste
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** The motion part of an import's report, which still changes when the document has no room. */
+export const motionOf = (imported: Imported): MotionReport | undefined => (imported.report.kind === 'html' ? imported.report.motion : undefined);
+
 /** Rewrites every keyframesRef in the pasted nodes using the conflict rename map. */
 function rewriteKeyframeRefs(v: unknown, map: ReadonlyMap<string, string>): void {
   if (Array.isArray(v)) return v.forEach((x) => rewriteKeyframeRefs(x, map));
@@ -479,11 +482,27 @@ function rewriteKeyframeRefs(v: unknown, map: ReadonlyMap<string, string>): void
   for (const x of Object.values(o)) rewriteKeyframeRefs(x, map);
 }
 
+/** Removes every animation that uses one of `names`; returns how many. */
+function dropAnimations(v: unknown, names: ReadonlySet<string>): number {
+  if (!v || typeof v !== 'object') return 0;
+  let n = 0;
+  const o = v as Record<string, unknown>;
+  if (!Array.isArray(v) && Array.isArray(o.animations)) {
+    const kept = o.animations.filter((a: { keyframesRef?: string }) => !a.keyframesRef || !names.has(a.keyframesRef));
+    n += o.animations.length - kept.length;
+    if (kept.length) o.animations = kept;
+    else delete o.animations;
+  }
+  for (const x of Object.values(o)) n += dropAnimations(x, names);
+  return n;
+}
+
 /**
  * Upserts v2 keyframe dependencies in the same paste commit. Same name and identical definition are shared; same name
  * with a different definition moves deterministically to `<name>-2`, `-3`, … and the pasted nodes' refs are rewritten.
+ * With `report` (imported motion), what no longer fits in the document is left out and reported; the most visible motion comes first.
  */
-export function keyframePasteOps(node: ImportedNode, pasted: Record<string, unknown> | undefined, doc: LakarDocument): DocOp[] {
+export function keyframePasteOps(node: ImportedNode, pasted: Record<string, unknown> | undefined, doc: LakarDocument, report?: MotionReport): DocOp[] {
   if (!pasted || !Object.keys(pasted).length) return [];
   const existing = doc.keyframes ?? {};
   const patch: Record<string, unknown> = {};
@@ -495,12 +514,23 @@ export function keyframePasteOps(node: ImportedNode, pasted: Record<string, unkn
     }
     if (sameJson(existing[name], def)) continue;
     let n = 2;
-    while (existing[`${name}-${n}`] !== undefined || patch[`${name}-${n}`] !== undefined) n++;
+    while (existing[`${name}-${n}`] !== undefined || patch[`${name}-${n}`] !== undefined || pasted[`${name}-${n}`] !== undefined) n++;
     const target = `${name}-${n}`;
     patch[target] = def;
     renamed.set(name, target);
   }
   if (renamed.size) rewriteKeyframeRefs(node, renamed);
+  if (report) {
+    const over = Object.keys(patch).slice(Math.max(0, KEYFRAMES_MAX - Object.keys(existing).length));
+    for (const name of over) delete patch[name];
+    const left = over.length ? dropAnimations(node, new Set(over)) : 0;
+    if (left) {
+      const exact = Math.min(report.exact, left);
+      report.exact -= exact;
+      report.approximated -= Math.min(report.approximated, left - exact);
+      report.skipped.push({ name: 'motion', reason: `this file is full: it holds at most ${KEYFRAMES_MAX} keyframes`, count: left });
+    }
+  }
   return Object.keys(patch).length ? [{ op: 'setKeyframes', keyframes: patch }] : [];
 }
 
@@ -770,8 +800,9 @@ function buildPasteOps(body: PasteBody, imported: Imported, parent: ParentLike, 
   }
   // A capture can have thousands of layers: one `insert` op with final IDs, like the Lakar clipboard. A full page is always a new board.
   if (body.kind === 'capture') {
-    const fonts = [...fontOps(imported.node, imported.fonts, doc), ...(imported.still ? fontOps(imported.still, imported.fonts, doc) : [])];
-    const keyframes = keyframePasteOps(imported.node, imported.keyframes, doc);
+    const fonts = fontOps(imported.node, imported.fonts, doc);
+    if (imported.still) fonts.push(...fontOps(imported.still, imported.fonts, withFonts(doc, fonts)));
+    const keyframes = keyframePasteOps(imported.node, imported.keyframes, doc, motionOf(imported));
     const pasted = lakarPasteOps(imported.still ?? imported.node, parent, doc, at, imported.size);
     const second = imported.still && besideOps(imported.node, pasted.ops.at(-1)!, parent, doc, imported.size);
     const report = imported.report;

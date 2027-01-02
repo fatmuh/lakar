@@ -31,6 +31,8 @@ type Options = Omit<Parameters<typeof capture>[1], 'motion' | 'scrolled' | 'hold
 export async function captureMotion(target: Element | 'page', mode: Exclude<MotionMode, 'static'>, opts: Options): Promise<Captured> {
   const early = begun();
   const rec = begin();
+  // In use from here on: a bar opened meanwhile does not take it for a page that waits to be recorded.
+  shared.lakarRecording = undefined;
   rec.signal = opts.signal;
   const at = { x: scrollX, y: scrollY };
   try {
@@ -43,7 +45,6 @@ export async function captureMotion(target: Element | 'page', mode: Exclude<Moti
       motion: () => ({ mode, ...buildRecording(rec, hover, target === 'page' ? undefined : target) }),
     });
   } finally {
-    shared.lakarRecording = undefined;
     rec.free();
     if (early) history.scrollRestoration = 'auto';
     scrollTo({ left: at.x, top: at.y, behavior: 'instant' });

@@ -175,7 +175,15 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export async function capturePage(launch: () => Promise<Browser>, page: { html: string; url: string }, opts: PageCaptureOptions): Promise<string> {
   const end = Date.now() + (opts.timeoutMs ?? (opts.play ? PLAY_TIMEOUT_MS : PAGE_CAPTURE_TIMEOUT_MS));
   const left = () => Math.max(1000, end - Date.now());
-  if (opts.play) return (await attempt(launch, page, opts, !!opts.scripts, Math.min(PLAY_TIMEOUT_MS, left()))).payload;
+  if (opts.play) {
+    const played = await attempt(launch, page, opts, !!opts.scripts, Math.min(PLAY_TIMEOUT_MS, left()));
+    if (!opts.scripts || played.text >= htmlTextLength(page.html) * 0.5) return played.payload;
+    // Much less text than was sent: scripts that only hide menus, or a page that emptied itself. Reading it without them tells.
+    const { play: _play, onTruth: _onTruth, onRead: _onRead, ...quiet } = opts;
+    const still = await attempt(launch, page, quiet, false, Math.min(PAGE_CAPTURE_TIMEOUT_MS, left())).catch(() => undefined);
+    if (still && played.text < still.text * 0.7) throw new Error('the page lost its content while it was played');
+    return played.payload;
+  }
   let live: Attempt | undefined;
   if (opts.scripts) {
     live = await attempt(launch, page, opts, true, Math.min(SCRIPTS_TIMEOUT_MS, left() * 0.6)).catch(() => undefined);

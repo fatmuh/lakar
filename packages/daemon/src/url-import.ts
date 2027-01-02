@@ -19,9 +19,9 @@ import { importCapture } from './paste/capture.js';
 import { withComponents } from './paste/components.js';
 import { HtmlImportError, importHtml } from './paste/html.js';
 import { MOTION_MODES, PAIR_GAP, PLAYABLE_SUFFIX, renameLive, type LiveReport } from './paste/motion.js';
-import { fontOps } from './paste/page-fonts.js';
+import { fontOps, withFonts } from './paste/page-fonts.js';
 import { PASTE_NAME_MAX } from './paste/svg.js';
-import { PASTE_DESCRIPTION_MAX, PASTE_WIDTH_MAX, agentCreated, assertLayerCount, boardInsertOp, countNodes, keyframePasteOps, type Imported, type PasteRoutesOptions } from './paste.js';
+import { PASTE_DESCRIPTION_MAX, PASTE_WIDTH_MAX, agentCreated, assertLayerCount, boardInsertOp, countNodes, keyframePasteOps, motionOf, type Imported, type PasteRoutesOptions } from './paste.js';
 import { NO_ACTIVE_DOC_HINT, authorOf, type Session } from './sessions.js';
 import { URL_FETCH_URL_MAX, checkPageUrl, fetchPageHtml, fetchPublic, type FetchedPage, type PageFetch, type ResourceFetch } from './url-fetch.js';
 import { URL_BLOCKED_DETAIL } from './url-security.js';
@@ -125,7 +125,8 @@ async function importPlayed(opts: UrlImportRoutesOptions, page: FetchedPage, wid
   };
   if (mode === 'static') return layers(await capture());
   const played = capture({ play: mode }).then((c) => layers(c)).catch((e: unknown) => {
-    if (e instanceof LakarError) throw e;
+    // Beside a still board this one can be left out.
+    if (e instanceof LakarError && mode !== 'both') throw e;
     console.warn(`lakard: import-url without motion: ${e instanceof Error ? e.message.split('\n', 1)[0] : String(e)}`);
     return undefined;
   });
@@ -140,7 +141,7 @@ async function importPlayed(opts: UrlImportRoutesOptions, page: FetchedPage, wid
   }, PLAY_STANDBY_MS);
   const live = await played.finally(() => clearTimeout(late));
   const quiet = still ? await still : live ? undefined : await (standby ?? again());
-  if (!live) return { ...quiet!, report: { ...quiet!.report, motion: { exact: 0, approximated: 0, skipped: [{ name: 'page', reason: 'the page could not be played in time', count: 1 }] }, live: [] } };
+  if (!live) return { ...quiet!, report: { ...quiet!.report, motion: { exact: 0, approximated: 0, skipped: [{ name: 'page', reason: 'the page could not be played', count: 1 }] }, live: [] } };
   return quiet ? { ...quiet, report: { ...quiet.report, motion: live.report.motion!, live: live.report.live ?? [] }, playable: live } : live;
 }
 
@@ -201,9 +202,11 @@ function importOps(current: LakarDocument, slug: string, body: UrlImportBody, pa
     throw new LakarError('NOT_FOUND', `page ${body.pageId} does not exist in document ${slug}`, { hint: 'use a pageId from the document (list_boards/inspect)' });
   }
   const playable = imported.playable;
-  const fonts = [...fontOps(imported.node, imported.fonts, current), ...(playable ? fontOps(playable.node, playable.fonts, current) : [])];
+  const fonts = fontOps(imported.node, imported.fonts, current);
+  if (playable) fonts.push(...fontOps(playable.node, playable.fonts, withFonts(current, fonts)));
   const moving = playable ?? imported;
-  const keyframes = keyframePasteOps(moving.node, moving.keyframes, current);
+  // With two boards the answer is the still one's report, and it carries the motion of the other.
+  const keyframes = keyframePasteOps(moving.node, moving.keyframes, current, motionOf(imported));
   const last = target.children.at(-1) as { x?: unknown; y?: unknown; width?: unknown } | undefined;
   const num = (v: unknown) => (typeof v === 'number' ? v : 0);
   // The capture path already yields a board holding the page; the HTML-only path yields just the tree.

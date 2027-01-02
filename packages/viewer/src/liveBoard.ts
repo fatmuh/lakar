@@ -162,13 +162,13 @@ export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: str
   host.toggleAttribute('data-lakar-scrolls', opts.scrolls === true);
   const el = mountBoard(doc, boardId, root, { assetBase: viewerHost().assetBase ?? LIVE_ASSET_BASE, icons: deps.icons, presets: ANIMATION_PRESETS, animationMode: opts.animationMode ?? 'canvas', posterWhenReduced: true });
   (host as MotionHost)[PLAYING] = playing;
-  installAnimationPlayback(host, shadow, el, doc, boardId);
+  installAnimationPlayback(host, shadow, el, doc, boardId, playing);
   // Set while playing so the board can take the keyboard; editing must find the markup as it was.
   if (!playing) root.removeAttribute('tabindex');
   if (playing) {
     root.scrollTop = 0;
     const board = doc.pages.flatMap((p) => p.children).find((b) => b.id === boardId);
-    if (board) (host as MotionHost)[DRIVER] = startMotion(root, motionSpecs(board as never, doc.keyframes, ANIMATION_PRESETS), { board: boardId, scroller: opts.scrolls ? root : undefined });
+    if (board) (host as MotionHost)[DRIVER] = startMotion(root, motionSpecs(board as never, doc.keyframes, ANIMATION_PRESETS, { inView: true }), { board: boardId, scroller: opts.scrolls ? root : undefined });
   }
   return el;
 }
@@ -261,12 +261,13 @@ function animatedNodes(board: ResolvedBoardNode | ResolvedChildNode): Array<[str
   return out;
 }
 
-function installAnimationPlayback(host: HTMLElement, shadow: ShadowRoot, boardEl: HTMLElement, doc: ResolvedDocument, boardId: string): void {
+function installAnimationPlayback(host: HTMLElement, shadow: ShadowRoot, boardEl: HTMLElement, doc: ResolvedDocument, boardId: string, playing: boolean): void {
   const board = doc.pages.flatMap((p) => p.children).find((b) => b.id === boardId);
   const anyHost = host as unknown as Record<symbol, unknown>;
   (anyHost[OBSERVER] as IntersectionObserver | undefined)?.disconnect();
   if (!board) return;
-  const targets = animatedNodes(board).filter(([, triggers]) => triggers.includes('inView')).map(([id]) => boardEl.querySelector<HTMLElement>(`[data-lakar-id="${id}"]`)).filter((el): el is HTMLElement => !!el);
+  // While playing, the motion driver starts them as exported pages do: it also knows layers that are cut off until they move.
+  const targets = playing ? [] : animatedNodes(board).filter(([, triggers]) => triggers.includes('inView')).map(([id]) => boardEl.querySelector<HTMLElement>(`[data-lakar-id="${id}"]`)).filter((el): el is HTMLElement => !!el);
   if (targets.length && 'IntersectionObserver' in host.ownerDocument.defaultView!) {
     const io = new IntersectionObserver((entries) => {
       for (const e of entries) {

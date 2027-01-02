@@ -256,6 +256,9 @@ export function pageFonts(capture: CaptureFonts, opts: { host?: string; system: 
 
 const faceId = (f: DocumentFontFace) => JSON.stringify([f.assetId, f.weight, f.style, f.unicodeRange ?? '']);
 
+/** `doc` as it is after these font ops: a second board of the same import adds to what the first one brought. */
+export const withFonts = (doc: LakarDocument, ops: readonly DocOp[]): LakarDocument => ({ ...doc, fonts: Object.assign({}, doc.fonts, ...ops.map((o) => (o as { fonts?: object }).fonts)) });
+
 /**
  * Document op for imported fonts. The same family from the same place is extended; a different font with the same name gets
  * `<Family> (<host>)`, and the imported text (changed in place) follows.

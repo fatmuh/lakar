@@ -120,7 +120,7 @@ type Ctx = { report: Report; fonts: FontLookup; assets: Map<string, Buffer>; /**
 type Ink = { style: SnapStyle; box: SnapBox };
 type Layout = 'row' | 'column' | 'grid' | 'none';
 /** Parent context for the size of flow children. */
-type ParentCtx = { layout: Layout | 'root'; box: SnapBox; contentW: number; contentH: number; align: string; block: boolean; /** A row that broke into lines: what grows in it keeps its width, as `fill` never breaks. */ lines?: boolean; /** A column as high as what is in it: nothing is left to fill. */ snug?: boolean };
+type ParentCtx = { layout: Layout | 'root'; box: SnapBox; contentW: number; contentH: number; align: string; block: boolean; /** A row that broke into lines: what grows in it keeps its width, as `fill` never breaks. */ lines?: boolean; /** The row may break into lines. */ wraps?: boolean; /** The result is measured and corrected afterwards (captures). */ measured?: boolean; /** A column as high as what is in it: nothing is left to fill. */ snug?: boolean };
 
 const px = (s: SnapStyle, k: string) => cssPx(s[k]) ?? 0;
 const SIDES = ['top', 'right', 'bottom', 'left'] as const;
@@ -701,7 +701,8 @@ function place(it: Item, pc: ParentCtx): void {
   const spec = el?.spec ?? {};
   // Fixed text width gets 0.02px of slack (snapshot boxes are rounded to 2 decimals) so lines do not break early.
   const fixedText = () => {
-    n.width = r2(b[2] + 0.02);
+    // Where a row is full to the last pixel, more than its own width would send it to the next line.
+    n.width = pc.wraps ? Math.floor(b[2] * 100) / 100 : r2(b[2] + 0.02);
     n.wrap = it.lines > 1 ? 'wrap' : 'auto';
   };
   if (it.absolute || pc.layout === 'none') {
@@ -755,7 +756,7 @@ function place(it: Item, pc: ParentCtx): void {
     const crossKey = pc.layout === 'row' ? 'height' : 'width';
     const used = (k: string) => (k === 'width' ? b[2] : b[3]);
     const basis = s['flex-basis'] ?? 'auto';
-    if (grow && pc.lines) n[mainKey] = Math.floor(used(mainKey) * 100) / 100;
+    if (grow && pc.lines && pc.measured) n[mainKey] = Math.floor(used(mainKey) * 100) / 100;
     else if (grow) n[mainKey] = 'fill';
     else {
       const m = lenOrFill(spec[mainKey], used(mainKey), false) ?? (isLength(basis) && basis !== '0%' && basis !== '0px' ? r2(used(mainKey)) : undefined);
@@ -794,6 +795,8 @@ function place(it: Item, pc: ParentCtx): void {
       const dim = k.endsWith('Width') ? 'width' : 'height';
       if (v !== undefined && v > 0 && typeof n[dim] !== 'number') n[k] = r2(v);
     }
+    // Not measured: a width of its own makes the row break where it did, with room for letters that are a little wider here.
+    if (pc.lines && !pc.measured && grow && n.width === 'fill') n.minWidth = Math.max(typeof n.minWidth === 'number' ? n.minWidth : 0, Math.floor(b[2] * 0.9));
     if (pc.snug && grow && n.height === 'fill' && b[3] > 0) n.minHeight = r2(b[3]);
   }
 }
@@ -844,7 +847,7 @@ function flexLayout(el: SnapElement, flow: readonly SnapNode[]): LayoutResult {
   if (align !== 'stretch') props.align = align;
   if (justify !== 'start') props.justify = justify;
   const lines = dir === 'row' && wrap === 'wrap' && flow.some((c, i) => i > 0 && c.box[0] <= flow[i - 1]!.box[0]);
-  return { props, ctx: { layout: dir, box: el.box, contentW: cb.w, contentH: cb.h, align, block: false, ...(lines ? { lines } : {}), ...(dir === 'column' && !isLength(el.spec?.height) ? { snug: true } : {}) } };
+  return { props, ctx: { layout: dir, box: el.box, contentW: cb.w, contentH: cb.h, align, block: false, ...(lines ? { lines } : {}), ...(dir === 'row' && wrap === 'wrap' ? { wraps: true } : {}), ...(dir === 'column' && !isLength(el.spec?.height) ? { snug: true } : {}) } };
 }
 
 function gridLayout(el: SnapElement, flow: readonly SnapNode[], ctx: Ctx): LayoutResult {
@@ -1181,7 +1184,7 @@ function frameNode(el: SnapElement, ctx: Ctx): ImportedNode {
       if (col && Object.keys(col).length) it.node.gridColumn = col;
       if (row && Object.keys(row).length) it.node.gridRow = row;
     }
-    place(it, pc);
+    place(it, ctx.capture ? { ...pc, measured: true } : pc);
     if (!ctx.capture) continue;
     if (it.text) captureText(it, el, ctx);
     ctx.origins?.set(it.node, { box: it.snap.box, text: it.text, lines: it.lines, absolute: it.absolute, ...(it.text ? { ...inkOf(it, el), ...(exactFont(it.node, ctx, it.snap.k === 'el' ? it.snap.style : el.style) ? { exact: true } : {}) } : {}) });
