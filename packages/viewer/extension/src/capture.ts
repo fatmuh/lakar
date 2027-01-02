@@ -1,7 +1,8 @@
 // Reads a page or one element → Lakar clipboard content. Runs entirely in the user's browser.
 import { CAPTURE_CONTENT_MAX, CAPTURE_VERSION, captureHtml, packStyles, type CaptureData, type CaptureMode, type CaptureRecording, type MotionMode } from '@lakar/codegen/capture';
-import { CAPTURE_STYLE_PROPS, SNAPSHOT_DEPTH_MAX, SNAPSHOT_ELEMENTS_MAX, SPEC_PROPS } from '@lakar/codegen/html-snapshot';
+import { CAPTURE_STYLE_PROPS, SNAPSHOT_DEPTH_MAX, SNAPSHOT_ELEMENTS_MAX, SPEC_PROPS, type SnapElement } from '@lakar/codegen/html-snapshot';
 import snapshot from 'virtual:snapshot';
+import { onlyLinks } from './clicks/links';
 import { collectFonts } from './fonts';
 import { collectImages } from './images';
 import { toBase64, type ImageAnswer } from './messages';
@@ -70,6 +71,9 @@ async function gzip(text: string): Promise<string> {
   return toBase64(await new Response(stream).blob());
 }
 
+/** A capture as it travels. */
+export const pack = (data: CaptureData): Promise<string> => gzip(JSON.stringify(data));
+
 /** Writes text/plain + text/html. The `copy` event also works on http pages, where navigator.clipboard is missing. */
 function copy(html: string, text: string): boolean {
   let wrote = false;
@@ -90,7 +94,7 @@ function copy(html: string, text: string): boolean {
 
 export type Captured = { title: string; missing: number; truncated: boolean };
 
-type Options = { /** Playable import: what was recorded, described for the page as it stands now. Called right before the tree is read. */ motion?: () => { mode: MotionMode; recording: CaptureRecording; refs: (el: Element, pseudo?: string) => string | undefined }; /** Called once animations and canvases are done, right before the tree is read. */ onStill?: () => void; /** Leave animations stopped and the page at the top. */ hold?: boolean; /** The page was scrolled through already; `show` brings back what was only visible then. */ scrolled?: { show(): () => void }; skip: (el: Element) => boolean; /** Reads a file of another site; `plain` = without the user's cookies. */ ask: (url: string, plain?: boolean) => Promise<ImageAnswer>; /** The user closed the bar: give the page back and copy nothing. */ signal?: AbortSignal; /** `part` 0–1 when the progress is known. */ onStep: (text: string, part?: number) => void };
+type Options = { /** What was read, with the elements it came from, before it is packed. */ onData?: (data: CaptureData, made: ReadonlyMap<Element, SnapElement>) => CaptureData | undefined | Promise<CaptureData | undefined>; /** Playable import: what was recorded, described for the page as it stands now. Called right before the tree is read. */ motion?: () => { mode: MotionMode; recording: CaptureRecording; refs: (el: Element, pseudo?: string) => string | undefined }; /** Called once animations and canvases are done, right before the tree is read. */ onStill?: () => void; /** Leave animations stopped and the page at the top. */ hold?: boolean; /** The page was scrolled through already; `show` brings back what was only visible then. */ scrolled?: { show(): () => void }; skip: (el: Element) => boolean; /** Reads a file of another site; `plain` = without the user's cookies. */ ask: (url: string, plain?: boolean) => Promise<ImageAnswer>; /** The user closed the bar: give the page back and copy nothing. */ signal?: AbortSignal; /** `part` 0–1 when the progress is known. */ onStep: (text: string, part?: number) => void };
 
 /** Run `run` with the page prepared for measuring, then restore the page, even on failure. */
 function still<T>(root: Element, shadowOf: ShadowOf, run: (flat: ReturnType<typeof flattenTransforms>) => T): T {
@@ -146,8 +150,9 @@ async function readNow(target: Element | 'page', opts: Options, mode: CaptureMod
   const frames = await readCanvases(elementsIn(root, shadowOf));
   opts.onStill?.();
   const motion = opts.motion?.();
+  const made = new Map<Element, SnapElement>();
   const snap = still(root, shadowOf, (flat) =>
-    snapshot({ styleProps: CAPTURE_STYLE_PROPS, specProps: SPEC_PROPS, maxElements: SNAPSHOT_ELEMENTS_MAX, maxDepth: SNAPSHOT_DEPTH_MAX, capture: true, root, skip: (el: Element) => opts.skip(el) || flat.hidden.has(el), shadowOf, transforms: flat.transforms, frames, ...(motion ? { refs: (el: Element, pseudo?: string) => motion.refs(el, pseudo) ?? madeRef(el, motion.refs) } : {}) }),
+    snapshot({ styleProps: CAPTURE_STYLE_PROPS, specProps: SPEC_PROPS, maxElements: SNAPSHOT_ELEMENTS_MAX, maxDepth: SNAPSHOT_DEPTH_MAX, capture: true, root, skip: (el: Element) => opts.skip(el) || flat.hidden.has(el), shadowOf, transforms: flat.transforms, frames, ...(opts.onData ? { made: (el: Element, node: SnapElement) => made.set(el, node) } : {}), ...(motion ? { refs: (el: Element, pseudo?: string) => motion.refs(el, pseudo) ?? madeRef(el, motion.refs) } : {}) }),
   );
   const doc = document.documentElement;
   const size = { width: doc.clientWidth, height: Math.max(doc.scrollHeight, doc.clientHeight) };
@@ -167,8 +172,13 @@ async function readNow(target: Element | 'page', opts: Options, mode: CaptureMod
   const title = document.title.trim() || location.hostname || 'Page';
   // Without query and hash: they can hold tokens.
   const address = location.origin + location.pathname;
-  const data: CaptureData = { v: CAPTURE_VERSION, mode, url: address, title, ...size, background, base: packStyles(body), body, scripts: 0, truncated: snap.truncated, images, missing, ...(fonts ? { fonts } : {}), ...(motion ? { motion: motion.mode, recording: motion.recording } : {}) };
-  const payload = await gzip(JSON.stringify(data));
+  const plain: CaptureData = { v: CAPTURE_VERSION, mode, url: address, title, ...size, background, base: packStyles(body), body, scripts: 0, truncated: snap.truncated, images, missing, ...(fonts ? { fonts } : {}), ...(motion ? { motion: motion.mode, recording: motion.recording } : {}) };
+  const data = (await opts.onData?.(plain, made)) ?? plain;
+  opts.signal?.throwIfAborted();
+  let payload = await pack(data);
+  // Too much with what only shows after a click: the page as it stands comes first.
+  if (payload.length > CAPTURE_CONTENT_MAX && data !== plain) payload = await pack(onlyLinks(data));
+  if (payload.length > CAPTURE_CONTENT_MAX && data !== plain) payload = await pack(plain);
   if (payload.length > CAPTURE_CONTENT_MAX) throw new CaptureError('This is too large to paste. Capture a smaller part of the page.');
   return { title, missing, truncated: snap.truncated, payload, mode, address };
 }

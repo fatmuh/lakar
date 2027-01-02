@@ -109,6 +109,8 @@ const emptyPage = (e: Error) => new LakarError('SCHEMA_INVALID', e.message, { hi
 const PLAY_IMPORT_MS = 89_000;
 /** A page that is still playing by now may not make it: the still import starts beside it, so that it is done in time too. */
 const PLAY_STANDBY_MS = 70_000;
+/** What is left of it for turning the layers into a board once controls are done. */
+const PLAY_FINISH_MS = 2_000;
 
 /** The page as layers, with its motion when that was asked for. A page that cannot be played is imported standing still. */
 async function importPlayed(opts: UrlImportRoutesOptions, page: FetchedPage, width: number, body: UrlImportBody, reader: string, capturer: PageCapturer): Promise<Imported> {
@@ -117,7 +119,7 @@ async function importPlayed(opts: UrlImportRoutesOptions, page: FetchedPage, wid
   const capture = (extra: { play?: 'playable' | 'both'; timeoutMs?: number } = {}) =>
     capturer.capturePage({ html: page.html, url: page.finalUrl }, { width, ...(body.height !== undefined ? { height: body.height } : {}), ...(body.colorScheme ? { colorScheme: body.colorScheme } : {}), reader, fetch: opts.resource ?? fetchPublic, ...extra });
   const layers = async (content: string, motion?: 'static') => {
-    const r = await importCapture(content, { name: body.name ?? page.title ?? hostOf(page.finalUrl), fonts: opts.fonts ?? (() => undefined), ...(opts.measure ? { measure: opts.measure } : {}), ...(opts.systemFonts ? { systemFonts: opts.systemFonts } : {}), ...(motion ? { motion } : {}) });
+    const r = await importCapture(content, { name: body.name ?? page.title ?? hostOf(page.finalUrl), fonts: opts.fonts ?? (() => undefined), ...(opts.measure ? { measure: opts.measure } : {}), ...(opts.systemFonts ? { systemFonts: opts.systemFonts } : {}), ...(motion ? { motion } : {}), ...(mode === 'static' ? {} : { until: end - PLAY_FINISH_MS }) });
     assertLayerCount('page', countNodes(r.node));
     const made = body.components === false ? r : withComponents(r);
     const { source: _source, ...report } = made.report;
@@ -142,7 +144,7 @@ async function importPlayed(opts: UrlImportRoutesOptions, page: FetchedPage, wid
   const live = await played.finally(() => clearTimeout(late));
   const quiet = still ? await still : live ? undefined : await (standby ?? again());
   if (!live) return { ...quiet!, report: { ...quiet!.report, motion: { exact: 0, approximated: 0, skipped: [{ name: 'page', reason: 'the page could not be played', count: 1 }] }, live: [] } };
-  return quiet ? { ...quiet, report: { ...quiet.report, motion: live.report.motion!, live: live.report.live ?? [] }, playable: live } : live;
+  return quiet ? { ...quiet, report: { ...quiet.report, motion: live.report.motion!, live: live.report.live ?? [], ...(live.report.controls ? { controls: live.report.controls } : {}) }, playable: live } : live;
 }
 
 /**
@@ -218,9 +220,11 @@ function importOps(current: LakarDocument, slug: string, body: UrlImportBody, pa
       x: Math.round(body.x ?? (last ? num(last.x) + num(last.width) + 80 : 0)) + dx,
       y: Math.round(body.y ?? num(last?.y)),
       width,
-      height: Math.max(1, Math.round(from.size?.height ?? 800)),
+      // A page that gets taller when something opens follows its content.
+      height: made?.height === 'hug' ? 'hug' : Math.max(1, Math.round(from.size?.height ?? 800)),
       screen: body.screen ?? screenOf(width),
       fills: made?.fills ?? [{ type: 'solid', color: '#FFFFFF' }],
+      ...(made?.switches ? { switches: made.switches } : {}),
     };
     // The imported root is pinned at the board's top left (0,0): board width = viewport width, so the root fills it.
     const content = made?.children?.[0] ?? from.node;

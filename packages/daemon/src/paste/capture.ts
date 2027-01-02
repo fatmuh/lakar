@@ -7,7 +7,8 @@ import { cssColorHex, isClearHex } from '@lakar/render';
 import type { BoardMeasure } from '@lakar/ports';
 import type { DocumentFont, KeyframesDef, ResolvedDocument } from '@lakar/schema';
 import { z } from 'zod';
-import { DEFAULT_FAMILY, MONO_FAMILY, importHtml, type FontLookup, type HtmlReport, type ImportedNode, type PendingAsset } from './html.js';
+import { applyClicks, inTime, parseClicks } from './clicks.js';
+import { DEFAULT_FAMILY, HtmlImportError, MONO_FAMILY, importHtml, type FontLookup, type HtmlImport, type HtmlReport, type ImportedNode, type PendingAsset } from './html.js';
 import { CAPTURE_STYLE_PROPS, RUN_SHIFT, SNAPSHOT_DEPTH_MAX, SNAPSHOT_ELEMENTS_MAX, SPEC_PROPS, type HtmlSnapshot, type SnapBox, type SnapElement, type SnapNode, type SnapRun, type SnapStyle } from './html-page.js';
 import { MOTION_MODES, PLAYABLE_SUFFIX, applyMotion, liveOf, parseRecording, withoutMotion, type Layers, type LiveReport, type MotionMode } from './motion.js';
 import { pageFonts, type FontAsset, type PageFonts } from './page-fonts.js';
@@ -66,6 +67,8 @@ const Envelope = z.object({
   // The user's choice in the extension and what it recorded; anything unknown gives the still page.
   motion: z.enum(MOTION_MODES).optional().catch(undefined),
   recording: z.unknown().optional(),
+  /** What the controls of the page do (`clicks.ts`). */
+  clicks: z.unknown().optional(),
 });
 type Images = z.infer<typeof Envelope>['images'];
 
@@ -155,6 +158,7 @@ function rebuild(raw: unknown, base: SnapStyle, images: Images, glyphs: Glyphs):
       if (s) el[k] = s;
     }
     if (typeof o.ref === 'string' && /^m\d{1,7}[ab]?$/.test(o.ref)) el.ref = o.ref;
+    if (typeof o.spot === 'string' && /^k\d{1,7}$/.test(o.spot)) el.spot = o.spot;
     const t = o.text as Record<string, unknown> | undefined;
     if (t && typeof t.content === 'string') {
       const raw = t.content.slice(0, TEXT_MAX);
@@ -209,6 +213,9 @@ function label(node: ImportedNode): void {
   walk(node);
 }
 
+/** Layers one import may have (`IMPORT_LAYERS_MAX` in `paste.ts`), less the board and what goes around the page. */
+const LAYERS_MAX = 10_000 - 4;
+const countLayers = (n: ImportedNode): number => 1 + (n.children ?? []).reduce((a, c) => a + countLayers(c), 0);
 const autoLayouts = (n: ImportedNode): number => (n.type === 'frame' && typeof n.layout === 'string' && n.layout !== 'none' ? 1 : 0) + (n.children ?? []).reduce((a, c) => a + autoLayouts(c), 0);
 const installed = systemFonts();
 const opt = (host: string | undefined) => (host ? { host } : {});
@@ -230,7 +237,7 @@ const solid = (css: string | undefined) => {
  * Capture clipboard content → root node. A full page becomes a board of the page's size; an element becomes a regular
  * layer, with the background that was behind it when the element itself is transparent.
  */
-export async function importCapture(content: string, opts: { name?: string; fonts: FontLookup; measure?: CaptureRender; /** Installed replacements for common system fonts. */ systemFonts?: SystemFontLookup; /** Overrides the choice in the capture. */ motion?: MotionMode }): Promise<CaptureImport> {
+export async function importCapture(content: string, opts: { name?: string; fonts: FontLookup; measure?: CaptureRender; /** Installed replacements for common system fonts. */ systemFonts?: SystemFontLookup; /** Overrides the choice in the capture. */ motion?: MotionMode; /** When the import has to be done; what controls do gets what is left. */ until?: number }): Promise<CaptureImport> {
   let json: unknown;
   try {
     json = JSON.parse(gunzipSync(Buffer.from(content, 'base64'), { maxOutputLength: CAPTURE_JSON_MAX }).toString('utf8'));
@@ -245,42 +252,114 @@ export async function importCapture(content: string, opts: { name?: string; font
   const page = c.fonts && pageFonts(c.fonts, { ...opt(hostOf(c.url)), system: opts.systemFonts ?? installed, registered: opts.fonts, fallback: { sans: DEFAULT_FAMILY, mono: MONO_FAMILY } });
   const glyphs = glyphsOf(opts.fonts, page);
   const body = rebuild(c.body, c.base, c.images, glyphs);
-  const sizes = new Map(c.images.flatMap((i) => (i.size ? [i.src, ...(i.raster ? [i.raster] : [])].map((src) => [src, i.size!] as const) : [])));
+  const mode = opts.motion ?? c.motion ?? 'static';
+  const clicks = mode === 'static' || c.clicks === undefined ? undefined : parseClicks(c.clicks);
+  const sizes = new Map([...c.images, ...(clicks?.images ?? [])].flatMap((i) => (i.size ? [i.src, ...(i.raster ? [i.raster] : [])].map((src) => [src, i.size!] as const) : [])));
   const title = (opts.name ?? c.title.replace(/\s+/g, ' ').trim()).slice(0, PASTE_NAME_MAX).trim();
   const snap: HtmlSnapshot = { width: c.width, body, scripts: 0, truncated: c.truncated, requests: Array.from({ length: Math.min(c.missing, SNAPSHOT_ELEMENTS_MAX) }, (_x, i) => ({ type: 'image', url: String(i) })) };
-  const imported = importHtml(snap, { ...(opts.name !== undefined && c.mode === 'element' ? { name: opts.name } : {}), fonts: opts.fonts, capture: true, ...(page ? { pageFonts: page } : {}), sizes });
+  const imported = importHtml(snap, { ...(opts.name !== undefined && c.mode === 'element' ? { name: opts.name } : {}), fonts: opts.fonts, capture: true, ...(page ? { pageFonts: page } : {}), sizes, ...(body.spot !== undefined && clicks?.added.some((a) => a?.flow && a.parent === body.spot) ? { keepBody: true } : {}) });
   label(imported.node);
   if (glyphs.kept.size) markFallback(imported.node, glyphs.kept);
   // A failed measurement (browser gone, time limit) does not fail the paste: an unmatched result is still useful.
-  const measure = opts.measure;
-  if (measure && imported.origins) {
-    const size = { width: imported.width, height: imported.height };
-    await settleCapture(imported.node, imported.origins, size, (doc, boardId) => measure(doc, boardId, [...glyphs.kept]), page !== undefined).catch(() => 0);
-  }
-  const mode = opts.motion ?? c.motion ?? 'static';
+  const render = opts.measure;
+  const measure = render && ((doc: ResolvedDocument, boardId: string) => render(doc, boardId, [...glyphs.kept]));
+  const size = { width: imported.width, height: imported.height };
+  if (measure && imported.origins) await settleCapture(imported.node, imported.origins, size, measure, page !== undefined).catch(() => 0);
   const recording = mode === 'static' ? undefined : (parseRecording(c.recording) ?? { animations: [], skipped: [{ name: 'motion', reason: 'nothing was recorded', count: 1 }], live: [] });
   const layers: Layers = imported.layers ?? new Map();
   const motion = recording && applyMotion(imported.node, layers, recording);
   const live = recording ? liveOf(recording, layers, (n) => imported.origins?.get(n)?.box, c.mode === 'page' ? { x: 0, y: 0 } : { x: imported.x, y: imported.y }) : [];
+  // Before the controls: the still version has nothing of what only shows after a click.
+  const quiet = mode === 'both' ? withoutMotion(imported.node) : undefined;
+  const pieces: HtmlImport[] = [];
+  const piece = async (at: number, room: number, until: number): Promise<HtmlImport | 'large' | undefined> => {
+    try {
+      const raw = rebuild(clicks!.added[at]!.body, clicks!.base, clicks!.images, glyphs);
+      const made = importHtml({ width: c.width, body: { ...raw, children: [raw], ...HOLDER }, scripts: 0, truncated: false, requests: [] }, { fonts: opts.fonts, capture: true, ...(page ? { pageFonts: page } : {}), sizes });
+      if (countLayers(made.node) > room) return 'large';
+      label(made.node);
+      if (glyphs.kept.size) markFallback(made.node, glyphs.kept);
+      if (measure && made.origins) await settleCapture(made.node, made.origins, { width: made.width, height: made.height }, (doc, board) => inTime(measure(doc, board), until), page !== undefined).catch(() => 0);
+      pieces.push(made);
+      return made;
+    } catch (e) {
+      // Broken or empty content costs that content, not the page.
+      if (e instanceof CaptureImportError || e instanceof HtmlImportError) return undefined;
+      throw e;
+    }
+  };
+  const controls = clicks && (await applyClicks(clicks, { root: imported.node, spots: imported.spots ?? new Map(), body: body.spot, origins: imported.origins ?? new Map(), piece, label, size, measure, flat: page !== undefined, room: LAYERS_MAX - countLayers(imported.node), board: c.mode === 'page', until: opts.until }));
   const dropped = [...imported.report.dropped];
   if (glyphs.count) dropped.push({ kind: 'font', name: 'other letters and symbols', count: glyphs.count, with: 'a font of this computer' });
   const report: HtmlReport = { ...imported.report, autoLayout: autoLayouts(imported.node), dropped, source: 'capture' };
   const from = { url: c.url, ...(title ? { title } : {}) };
   const background = solid(c.background);
-  let node = imported.node;
   let { width, height } = imported;
   if (c.mode === 'page') {
     width = Math.round(c.width);
     height = Math.min(PAGE_HEIGHT_MAX, Math.max(1, Math.round(Math.max(c.height, imported.y + imported.height))));
-    const root: ImportedNode = { ...imported.node, name: 'Page', position: 'absolute', x: imported.x, y: imported.y };
-    node = { type: 'board', name: title || 'Captured page', x: 0, y: 0, width, height, screen: screenOf(width), fills: [{ type: 'solid', color: background ?? '#FFFFFF' }], children: [root] };
-  } else if (background && node.type === 'frame' && !node.fills) node.fills = [{ type: 'solid', color: background }];
+  }
+  const whole = (tree: ImportedNode, more: Record<string, unknown> = {}): ImportedNode => {
+    if (c.mode === 'page') {
+      const root: ImportedNode = { ...tree, name: 'Page', position: 'absolute', x: imported.x, y: imported.y };
+      return { type: 'board', name: title || 'Captured page', x: 0, y: 0, width, height, screen: screenOf(width), fills: [{ type: 'solid', color: background ?? '#FFFFFF' }], ...more, children: [root] };
+    }
+    if (background && tree.type === 'frame' && !tree.fills) tree.fills = [{ type: 'solid', color: background }];
+    return tree;
+  };
+  const node = whole(imported.node, controls?.switches.length ? { switches: controls.switches } : {});
+  const root = c.mode === 'page' ? node.children![0]! : node;
+  if (controls?.grows && c.mode === 'page') follow(node, root, height);
   label(node);
+  if (controls) {
+    controls.aim((n) => String((n === imported.node ? root : n).id));
+    report.controls = controls.report;
+    for (const p of pieces) addReport(report, p.report);
+  } else if (c.clicks !== undefined && mode !== 'static') report.controls = { working: 0, links: 0, skipped: [{ name: 'the controls of the page', reason: 'they were recorded in a form Lakar does not know', count: 1 }] };
   if (motion) {
     report.motion = motion.report;
-    report.live = live.map(({ node: n, live: l }): LiveReport => ({ nodeId: String((n === imported.node && c.mode === 'page' ? node.children![0]! : n).id), ...l }));
+    report.live = live.map(({ node: n, live: l }): LiveReport => ({ nodeId: String((n === imported.node ? root : n).id), ...l }));
   }
-  const still = mode === 'both' ? withoutMotion(node) : undefined;
+  const withFonts = [imported, ...pieces].filter((p) => p.fonts);
+  const fonts = withFonts.length ? joinFonts(withFonts.map((p) => p.fonts!)) : undefined;
+  const files = [...new Map(withFonts.flatMap((p) => (p.fontFiles ?? []).map((f) => [f.sha, f] as const))).values()];
+  const still = quiet && whole(quiet);
+  if (still) label(still);
   if (still) node.name = `${String(node.name).slice(0, PASTE_NAME_MAX - PLAYABLE_SUFFIX.length)}${PLAYABLE_SUFFIX}`;
-  return { node, ...(motion ? { elements: new Map([...layers].map(([ref, list]) => [ref, list.map((l) => String(l.node.id))])) } : {}), ...(still ? { still } : {}), ...(motion && Object.keys(motion.keyframes).length ? { keyframes: motion.keyframes } : {}), report, assets: imported.assets, width, height, page: from, ...(imported.fonts ? { fonts: imported.fonts, fontFiles: imported.fontFiles ?? [] } : {}) };
+  return { node, ...(motion ? { elements: new Map([...layers].map(([ref, list]) => [ref, list.map((l) => String(l.node.id))])) } : {}), ...(still ? { still } : {}), ...(motion && Object.keys(motion.keyframes).length ? { keyframes: motion.keyframes } : {}), report, assets: [...imported.assets, ...pieces.flatMap((p) => p.assets)], width, height, page: from, ...(fonts ? { fonts, fontFiles: files } : {}) };
+}
+
+/** A box without any look around a piece of content. */
+const HOLDER = { style: {}, spec: {}, text: undefined, img: undefined, svg: undefined, field: undefined, pseudo: undefined, spot: undefined, ref: undefined } as unknown as Partial<SnapElement>;
+
+/** A page that gets taller when something opens: the board follows its content, and is never shorter than it was. */
+function follow(board: ImportedNode, root: ImportedNode, height: number): void {
+  const [x, y] = [Number(root.x) || 0, Number(root.y) || 0];
+  for (const k of ['position', 'x', 'y']) delete root[k];
+  board.height = 'hug';
+  if (!x && !y && !('minHeight' in root) && !('height' in root)) root.minHeight = height;
+  else board.children = [{ type: 'frame', name: 'Window', layout: 'column', align: 'start', width: 'fill', minHeight: height, ...(x || y ? { padding: [Math.max(0, y), 0, 0, Math.max(0, x)] } : {}), children: [root] }];
+}
+
+/** The same families with the cuts each part of the import uses. */
+function joinFonts(parts: readonly Record<string, DocumentFont>[]): Record<string, DocumentFont> {
+  const out: Record<string, DocumentFont> = {};
+  for (const fonts of parts) for (const [family, f] of Object.entries(fonts)) {
+    const own = out[family];
+    const faces = own ? f.faces.filter((x) => !own.faces.some((y) => JSON.stringify(x) === JSON.stringify(y))) : [];
+    out[family] = own ? { ...own, faces: [...own.faces, ...faces] } : f;
+  }
+  return out;
+}
+
+/** Layers that came with a click count as well. */
+function addReport(report: HtmlReport, more: HtmlReport): void {
+  for (const k of ['layers', 'autoLayout', 'texts', 'images', 'vectors'] as const) if (k !== 'autoLayout') report[k] += more[k];
+  for (const d of more.dropped) {
+    const hit = report.dropped.find((o) => o.kind === d.kind && o.name === d.name);
+    if (!hit) report.dropped.push(d);
+    else if (d.kind !== 'font') hit.count += d.count;
+  }
+  const fonts = (more.fonts ?? []).filter((f) => !report.fonts?.some((o) => o.family === f.family));
+  if (fonts.length) report.fonts = [...(report.fonts ?? []), ...fonts];
 }

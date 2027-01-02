@@ -1,6 +1,7 @@
 // Playable captures in the extension: record how the page (or one element) moves, then copy it with its layers.
 import type { MotionMode } from '@lakar/codegen/capture';
 import { capture, type Captured } from '../capture';
+import { declaredClicks } from '../clicks/declared';
 import { buildRecording } from './build';
 import { playAll } from './play';
 import { Recording } from './record';
@@ -22,7 +23,7 @@ export function begin(): Recording {
 /** The page was loaded again for a recording that has not been used yet. */
 export const begun = (): boolean => shared.lakarRecording !== undefined;
 
-type Options = Omit<Parameters<typeof capture>[1], 'motion' | 'scrolled' | 'hold' | 'onStill'>;
+type Options = Omit<Parameters<typeof capture>[1], 'motion' | 'onData' | 'scrolled' | 'hold' | 'onStill'>;
 
 /**
  * Record and copy. A page that `begin` did not see from its start is recorded from now on, and the recording says so. One
@@ -43,6 +44,8 @@ export async function captureMotion(target: Element | 'page', mode: Exclude<Moti
       ...opts,
       ...(target === 'page' ? { scrolled: rec.hidden ?? { show: () => () => undefined } } : {}),
       motion: () => ({ mode, ...buildRecording(rec, hover, target === 'page' ? undefined : target) }),
+      // Only what the page says itself: nothing is clicked in someone's own browser.
+      onData: (data, made) => declaredClicks(data, made, target === 'page', opts.ask).catch(() => undefined),
     });
   } finally {
     rec.free();

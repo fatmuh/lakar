@@ -73,6 +73,90 @@ export type CaptureRecording = {
   /** Drawings that keep moving: a still picture stands in for them. */
   live: { ref: string; kind: 'canvas' | 'webgl' | 'video' }[];
 };
+/**
+ * What the page's controls do (plan-import-clicks), in the terms of switches and state looks. Elements are named by
+ * `SnapElement.spot`, in `body` as well as in `added`.
+ */
+export type CaptureLook = {
+  on: string;
+  /** Keyframe values relative to the page as it was read. */
+  props?: Record<string, unknown>;
+  /** How far it moved against the element around it, px. */
+  move?: [x: number, y: number];
+  /** It moved by itself, not because the content around it did. */
+  own?: true;
+  /** Size it has now, px. */
+  size?: [width: number, height: number];
+  hidden?: true;
+  durationMs?: number;
+  delayMs?: number;
+  easing?: unknown;
+};
+/** `adds`: indexes into `added` of the content that only shows here. The first state is the page as it was read. */
+export type CaptureState = { name: string; looks: CaptureLook[]; adds: number[] };
+export type CaptureSwitch = { name: string; kind: 'slides' | 'tabs' | 'open'; states: CaptureState[]; loop?: true; autoMs?: number };
+/** Content that is not on the page as it was read. Its boxes are where it shows, on the page. The times say how it appears. */
+export type CaptureAdded = {
+  parent: string;
+  /** In the flow of `parent`, before this element (nothing: at the end); otherwise it floats. */
+  flow?: true;
+  before?: string;
+  /** It stands in for `before`, which is hidden meanwhile. */
+  instead?: true;
+  /** In the flow: space above it and below it. */
+  space?: [above: number, below: number];
+  durationMs?: number;
+  delayMs?: number;
+  easing?: unknown;
+  body: SnapElement;
+};
+/** `back`: in state `to`, the same control goes to this state instead (it closes what it opened). */
+export type CaptureControl = { on: string; switch: number; to?: number; back?: number; step?: 'next' | 'previous' };
+/** A link to a place on this page (`to`) or to another page (`url`). */
+export type CaptureLink = { on: string; to?: string; url?: string };
+/**
+ * Why a control of the page does nothing on the board. Captures carry the key; the words are written here, never by the
+ * page that was read.
+ */
+export const CLICK_REASONS = {
+  acts: 'it could do something outside the page, so it was not clicked',
+  form: 'it belongs to a form, so it was not clicked',
+  consent: 'it answers a cookie or privacy question, so it was not clicked',
+  address: 'it opens something other than a web page, so it was not clicked',
+  unsure: 'the page does not say what it does, so it was not clicked',
+  time: 'there was no time left',
+  scripts: 'it needs the scripts of the site, which did not run during this import',
+  count: 'more controls than Lakar tries on one page',
+  left: 'it opens another page or window',
+  error: 'the page showed an error when it was clicked',
+  loads: 'it loads its content from the site',
+  large: 'what it opens is too large',
+  many: 'all controls together open more than one import can hold',
+  wide: 'it changes too much of the page at once',
+  gone: 'it replaces the whole page, so nothing after it was tried',
+  rule: 'what it does follows no rule Lakar can keep',
+  text: 'it is a link inside a longer text',
+  ends: 'its address could sign someone out or delete something',
+  secret: 'its address only works with a secret in it',
+  custom: 'it is part of a web component, which would notice being read',
+  stopped: 'the page stopped answering when they were tried',
+  size: 'the page and what its controls do are too large together',
+} as const;
+export type ClickReason = keyof typeof CLICK_REASONS;
+export type ClickSkipped = { name: string; reason: ClickReason; count: number };
+/** What one capture may say about controls; the page side keeps to it, the daemon enforces it. */
+export const CLICKS_MAX = { pieces: 200, looks: 1000, controls: 2000, links: 2000, skipped: 200 } as const;
+
+export type CaptureClicks = {
+  switches: CaptureSwitch[];
+  added: CaptureAdded[];
+  /** Like `CaptureData.base` and `images`, for `added`. */
+  base: SnapStyle;
+  images: CaptureImage[];
+  controls: CaptureControl[];
+  links: CaptureLink[];
+  skipped: ClickSkipped[];
+};
 export type CaptureData = {
   v: typeof CAPTURE_VERSION;
   mode: CaptureMode;
@@ -96,6 +180,8 @@ export type CaptureData = {
   /** The user's choice, with what was recorded for it. Older Lakar versions ignore both and give the still page. */
   motion?: MotionMode;
   recording?: CaptureRecording;
+  /** With `motion`: what the controls do. Older Lakar versions ignore it. */
+  clicks?: CaptureClicks;
 };
 
 const isEl = (n: SnapNode): n is SnapElement => n.k === 'el';

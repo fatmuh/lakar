@@ -35,10 +35,13 @@ function PresentBoard({ doc, boardId, scrolls, zoom, hidden, onReady }: { doc: R
   const [error, setError] = useState<string>();
   const [measured, setMeasured] = useState<number>();
   const [scale, setScale] = useState(1);
-  const board = doc.pages.flatMap((p) => p.children).find((b) => (b as { id: string }).id === boardId && (b as { type?: string }).type === 'board') as { id: string; width: number; height: number | 'hug' } | undefined;
+  const board = doc.pages.flatMap((p) => p.children).find((b) => (b as { id: string }).id === boardId && (b as { type?: string }).type === 'board') as { id: string; width: number; height: number | 'hug'; switches?: readonly unknown[] } | undefined;
   const bh = isNum(board?.height) ? board.height : measured;
   // A board that uses the scroll position is shown as a page: full width, with the rest below the fold.
   const page = useMemo(() => !!board && (scrolls || followsScroll(board as never)), [board, scrolls]);
+  // So is one that a click can change, once it is taller than the stage: otherwise all of it would shrink when something opens.
+  const [long, setLong] = useState(false);
+  const longRef = useRef(false);
   const [screenHeight, setScreenHeight] = useState(0);
   useEffect(() => {
     if (!board) return;
@@ -47,7 +50,9 @@ function PresentBoard({ doc, boardId, scrolls, zoom, hidden, onReady }: { doc: R
       const stage = hostRef.current?.closest('.present-stage');
       const width = stage?.clientWidth || innerWidth;
       const height = stage?.clientHeight || innerHeight;
-      if (page) {
+      const tall = long || (!!board.switches?.length && !!bh && bh * Math.min(1, width / board.width) > height + 1);
+      if (tall && !page) setLong(true);
+      if (page || tall) {
         const k = zoom === 'fill' ? width / board.width : zoom === 'full' ? 1 : Math.min(1, width / board.width);
         setScale(k);
         setScreenHeight(height / k);
@@ -60,7 +65,12 @@ function PresentBoard({ doc, boardId, scrolls, zoom, hidden, onReady }: { doc: R
     fit();
     globalThis.addEventListener('resize', fit);
     return () => globalThis.removeEventListener('resize', fit);
-  }, [board?.id, board?.width, bh, zoom, page]);
+  }, [board?.id, board?.width, bh, zoom, page, long]);
+  // Without mounting the board again: that would put its switches back.
+  useEffect(() => {
+    longRef.current = long;
+    if (long) hostRef.current?.toggleAttribute('data-lakar-scrolls', true);
+  }, [long]);
   useEffect(() => {
     const host = hostRef.current;
     if (!host || !board) return;
@@ -69,13 +79,14 @@ function PresentBoard({ doc, boardId, scrolls, zoom, hidden, onReady }: { doc: R
     loadBoardDeps(host.ownerDocument, depsCache, board as never, doc.fonts).then((d) => {
       if (!live) return;
       const el = mountLive(host, doc, boardId, d, { animationMode: 'present', scrolls: page });
+      if (longRef.current) host.toggleAttribute('data-lakar-scrolls', true);
       if (!isNum(board.height)) unfollow = followHeight(el, (h) => setMeasured(h || undefined));
       onReady?.();
     }).catch((e) => live && setError(errorText(e)));
     return () => { live = false; unfollow?.(); stopLiveMotion(host); };
   }, [doc, boardId, board, page]);
   if (!board) return <div className="present-error">Board not found</div>;
-  const shown = page && screenHeight ? Math.min(screenHeight, bh ?? screenHeight) : (bh ?? 'auto');
+  const shown = (page || long) && screenHeight ? Math.min(screenHeight, bh ?? screenHeight) : (bh ?? 'auto');
   return <div className="present-board" data-board-id={boardId} style={{ width: board.width, height: shown, transform: `translate(-50%, -50%) scale(${scale})`, visibility: hidden ? 'hidden' : 'visible' }}><div ref={hostRef} className="present-host" style={{ width: board.width, height: shown }} />{error && <div className="present-error">{error}</div>}</div>;
 }
 

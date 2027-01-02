@@ -2,6 +2,16 @@
 
 Handover notes for continuing in another ADE or IDE. The repo rules and pitfalls are in [AGENTS.md](AGENTS.md).
 
+## Update 2027-01-02 — imports that react to clicks
+
+- **Import from URL as Playable or Both** tries the safe controls of the page in the isolated browser (at most 40, about 20 seconds of the existing budget) and keeps what they do as v27 switches, `stateStyles` and interactions. In-page links become `scrollTo`, other web links `openLink`. The picture of the board is still the one taken before any click. Static imports read none of this.
+- **Never clicked:** anything that could buy, send, sign in or out, delete, share, answer a consent question, or that belongs to a form or does not say what it does. The rules and word lists are in `packages/viewer/extension/src/clicks/safety.ts`; when unsure, the control is left alone and listed in `report.controls.skipped`.
+- **Nothing a click asks for reaches the site.** From the first click on, `page-capture.ts` (`calmly`) answers every fetch/XHR, beacon and POST with an empty 204 and only lets pictures, styles, fonts and scripts through that the page had named before, or that are plain static files. A control that needs an answer of the site is skipped ("it loads its content from the site").
+- Reasons are keys shared by both sides (`CLICK_REASONS` in `packages/codegen/src/capture.ts`); the daemon writes the text. One bad entry of a capture costs only itself. Links lose what looks like a secret, and links that sign out or delete are left out (`clicks/links.ts`).
+- How it works: `clicks/explore.ts` clicks and compares, groups controls by what they change (not by markup) and puts the page back; `clicks/build.ts` writes `CaptureData.clicks` (optional, `CAPTURE_VERSION` stays 1); `packages/daemon/src/paste/clicks.ts` treats that as untrusted, lays out each state in the daemon's Chromium and only sets a shift or a size where the layout does not explain it.
+- **Lakar Capture clicks nothing.** `clicks/declared.ts` reads links, `<details>`, tabs and buttons with `aria-controls`, shows each part for a moment through a style sheet and measures it.
+- Limits: a menu closes through its button or its own "Close" surface, not through a click anywhere else; independent parts that shift the same pinned layer do not add up; one copied element (not a whole page) keeps only its links. Plan: `lakar-meta`, `plan-import-clicks.md`.
+
 ## Update 2027-01-02 — boards that change on a click
 
 - **Schema v27:** a board holds `switches` (named states, optional `loop` and `autoMs`), a layer has `stateStyles` (its look, or `hidden`, per state), and interactions know `setSwitch` and `scrollTo`. Carousels, tabs, accordions and menus play in place, on the canvas and in Present; the board is never mounted again. An older app cannot open a v27 file.
@@ -9,7 +19,7 @@ Handover notes for continuing in another ADE or IDE. The repo rules and pitfalls
 - Agents set it up through `execute` (new skill `states`); `listFlows()` reports names that do not exist as `missingTargets`.
 - **States section** in the Prototype tab (`viewer/src/StatesSection.tsx`): switches of the board, looks of the selected layer, a preview on the canvas (`statePreview`; never saved, Esc or Play ends it), and the starters Make tabs, Make carousel and Open and close. The edits are plain functions that return one list of ops per step: `stateModel.ts` and `stateStarters.ts`.
 - **React export** of a board keeps its switches: `codegen/src/states.ts` plus `lakar-states.ts` in the output, generated from `render/src/switch-driver.ts` and `switch-page.ts` by `scripts/gen-motion-runtime.mjs`. Flutter, SVG and a layer without its board still show the initial states (`still.ts`, warning `switch-not-exported`). Only clicks are exported, not keys, delays or going to another board (`interaction-not-exported`). The rules are tied to their board (`codegen/src/scope.ts`), and components are marked for the switches of every board in the document, so two boards can be exported into one folder; only Tailwind's `animations.css` is per board.
-- Not there yet: switches in Flutter code, own looks per breakpoint in exported code, and reading clicks during import. Plans and limits: `lakar-meta`, `plan-interactive-states.md` and `plan-states-editor.md`.
+- Not there yet: switches in Flutter code, and own looks per breakpoint in exported code. Plans and limits: `lakar-meta`, `plan-interactive-states.md`, `plan-states-editor.md` and `plan-import-clicks.md`.
 
 ## Update 2027-01-01 — imports that look like the page, still or playing
 

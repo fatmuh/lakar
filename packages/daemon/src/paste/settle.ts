@@ -24,7 +24,7 @@ const NEAR = 3;
 const TIGHTEN_MAX = 0.05;
 const TRACK_MIN = -0.08;
 
-type Rect = { x: number; y: number; width: number; height: number };
+export type Rect = { x: number; y: number; width: number; height: number };
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const flowing = (n: ImportedNode) => n.type === 'frame' && typeof n.layout === 'string' && n.layout !== 'none';
@@ -32,8 +32,16 @@ const flowing = (n: ImportedNode) => n.type === 'frame' && typeof n.layout === '
 /** Properties that do not affect geometry; dropped so large pages measure quickly. */
 const PAINT = new Set(['fills', 'stroke', 'shadows', 'radius', 'blur', 'backdropBlur', 'blend', 'opacity', 'children', 'filters', 'backdropFilters', 'clipPath', 'mask', 'transform', 'textStroke', 'features', 'variations']);
 
+/** A layer as it is in some state: left out, or with other values. */
+export type LookEdit = (n: ImportedNode) => 'gone' | Record<string, unknown> | undefined;
+
+/** Where every layer is, by id and against the board, when the tree looks the way `edit` says. */
+export async function measureLook(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, size: { width: number; height: number }, measure: CaptureMeasure, flat: boolean, edit: LookEdit): Promise<Map<string, Rect>> {
+  return new Map((await measured(root, origins, size, measure, flat, edit)).nodes.map((n) => [n.id, n]));
+}
+
 /** Copy to measure: no paint, and vector/column contents (no original box) are left out because their size is already fixed. */
-function bare(n: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, flat: boolean): ImportedNode {
+function bare(n: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, flat: boolean, edit?: LookEdit): ImportedNode {
   const at = origins.get(n);
   // Text in the page's own font is as large as it was there: a box of that size stands in for it.
   const exact = n.type === 'text' && at?.exact;
@@ -43,7 +51,9 @@ function bare(n: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, flat:
   if (flat) delete out.rotation;
   if (exact) Object.assign(out, { width: num(n.width) ? n.width : r2(at.box[2]), height: r2(at.box[3]) });
   out.type = box ? 'rect' : n.type;
-  if (n.type === 'frame') out.children = (n.children ?? []).filter((c) => origins.has(c)).map((c) => bare(c, origins, flat));
+  const set = edit?.(n);
+  if (set && set !== 'gone') Object.assign(out, set);
+  if (n.type === 'frame') out.children = (n.children ?? []).filter((c) => origins.has(c) && edit?.(c) !== 'gone').map((c) => bare(c, origins, flat, edit));
   return out as ImportedNode;
 }
 
@@ -80,9 +90,9 @@ function matchWidths(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Orig
   return changed;
 }
 
-async function measured(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, size: { width: number; height: number }, measure: CaptureMeasure, flat: boolean): Promise<BoardMeasure> {
+async function measured(root: ImportedNode, origins: ReadonlyMap<ImportedNode, Origin>, size: { width: number; height: number }, measure: CaptureMeasure, flat: boolean, edit?: LookEdit): Promise<BoardMeasure> {
   const doc = createDocument();
-  const board = { id: 'capBoard', type: 'board', name: 'Capture', x: 0, y: 0, width: Math.max(1, Math.round(size.width)), height: Math.max(1, Math.round(size.height)), screen: 'app', fills: [], children: [{ ...bare(root, origins, flat), position: 'absolute', x: 0, y: 0 }] };
+  const board = { id: 'capBoard', type: 'board', name: 'Capture', x: 0, y: 0, width: Math.max(1, Math.round(size.width)), height: Math.max(1, Math.round(size.height)), screen: 'app', fills: [], children: [{ ...bare(root, origins, flat, edit), position: 'absolute', x: 0, y: 0 }] };
   const done = await transact(doc, { sessionId: 'capture', description: 'capture' }, (tx) => applyOps(tx, [{ op: 'insert', parentId: doc.pages[0]!.id, node: board as unknown as AnyNode }]));
   return measure(resolveDocument(done.doc), board.id);
 }

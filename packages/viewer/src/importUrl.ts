@@ -14,7 +14,7 @@ export type ImportPresetId = (typeof IMPORT_PRESETS)[number]['id'];
 /** How much of the site's motion comes along. */
 export const MOTION_CHOICES = [
   { id: 'static', label: 'Static', note: 'One still board', hint: 'A still board of the page as it looks once everything has appeared.' },
-  { id: 'playable', label: 'Playable', note: 'One moving board', hint: 'Animations, hovers and scroll effects become editable. Press Play on the board to see them.' },
+  { id: 'playable', label: 'Playable', note: 'One moving board', hint: 'Animations, hovers, and what buttons, tabs and menus do become editable. Press Play on the board to try them.' },
   { id: 'both', label: 'Both', note: 'Side by side', hint: 'A still board and a playable one next to each other.' },
 ] as const satisfies readonly { id: ImportMotion; label: string; note: string; hint: string }[];
 

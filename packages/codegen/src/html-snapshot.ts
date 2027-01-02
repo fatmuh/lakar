@@ -19,6 +19,8 @@ export type SnapElement = {
   tag: string;
   /** Capture with motion: number of the element in the recording (`CaptureAnimation.ref`). */
   ref?: string;
+  /** Capture with controls: name of the element in `CaptureClicks`. */
+  spot?: string;
   id?: string;
   cls?: string;
   label?: string;
@@ -178,6 +180,7 @@ export const SPEC_PROPS = ['width', 'height', 'grid-template-columns', 'grid-tem
  * Captures also read inline backgrounds as text runs and CSS inside SVG. The caller prepares the page first and passes
  * `transforms` (element → its original transform without translation) and `frames` (canvas → picture already read).
  * `refs` (element → number in a motion recording, or nothing) marks elements, also those inside an SVG.
+ * `made(element, its snapshot)` is called for every element that is read.
  * Without `capture` the result is exactly the same as before.
  */
 export const SNAPSHOT_FN = String.raw`(opts) => {
@@ -674,6 +677,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     if (el.classList && el.classList.length) { const c = classOf(el); if (c) node.cls = c; }
     const ref = opts.refs && opts.refs(el);
     if (ref) node.ref = ref;
+    if (opts.made) opts.made(el, node);
     const label = el.getAttribute('aria-label');
     if (label) node.label = label;
     for (const p of opts.styleProps) node.style[p] = plain(cs.getPropertyValue(p));
@@ -722,7 +726,7 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     }
     if (REPLACED.has(tag) && tag !== 'button') return;
     // innerText (not textContent): text that only exists in display:none descendants does not become an empty layer.
-    if (!before && !after && inlineOnly(el) && el.innerText.trim()) {
+    if (!before && !after && inlineOnly(el) && !(opts.capture && tag === 'details' && !el.open) && el.innerText.trim()) {
       // Text in a zero-height box (hidden table head) is not visible.
       if (opts.capture && node.box[3] < 1) return;
       const range = document.createRange();
@@ -759,9 +763,17 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     if (after) node.children.push(after);
     if (opts.capture) maskIcon(node, cs);
   };
+  // What a closed <details> or hidden=until-found holds has boxes but is not drawn.
+  const drawnKids = (el, cs) => {
+    if (!opts.capture) return kidsOf(el);
+    if (cs.contentVisibility === 'hidden') return [];
+    if (el.localName !== 'details' || el.open) return kidsOf(el);
+    const first = [...el.children].find((c) => c.localName === 'summary');
+    return first ? [first] : [];
+  };
   const kids = (el, cs, depth, list) => {
     const pre = /^pre/.test(cs.whiteSpace) || cs.whiteSpace === 'break-spaces';
-    for (const n of kidsOf(el)) {
+    for (const n of drawnKids(el, cs)) {
       if (n.nodeType === 3) {
         const raw = opts.capture ? cased(n.data, cs.textTransform) : n.data;
         const content = pre ? raw : opts.capture ? raw.replace(/[ \t\n\r\f]+/g, ' ').replace(/^ | $/g, '') : raw.replace(/\s+/g, ' ').trim();

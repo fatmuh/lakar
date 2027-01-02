@@ -69,6 +69,8 @@ describe.skipIf(!browserInstalled || !existsSync(join(viewerDir, 'index.html')))
   /** Near the bottom right corner, or `x` board pixels from the left. */
   const click = async (id: string, keys: string[] = [], x?: number) => {
     await layer(id).waitFor();
+    // The canvas may mount the board again in between.
+    await expect.poll(() => layer(id).boundingBox(), SLOW).not.toBeNull();
     const r = (await layer(id).boundingBox())!;
     const zoom = r.width / (await layer(id).evaluate((el) => (el as HTMLElement).offsetWidth));
     for (const k of keys) await page.keyboard.down(k);

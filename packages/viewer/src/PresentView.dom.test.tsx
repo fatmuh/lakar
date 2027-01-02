@@ -88,6 +88,8 @@ describe('PresentView — where it starts', () => {
     dom().daemon.on('GET', '/viewer/docs/demo', () => ({ doc }));
     renderUi(<PresentView slug={SLUG} startId={B} onExit={() => {}} />);
     await onBoard('Screen B');
+    // The keys listen once the board is there.
+    await el('ShrB0001');
     fireEvent.keyDown(document, { key: 'ArrowLeft' });
     await onBoard('Screen A');
     fireEvent.click(screen.getByTitle('Restart (R)'));
@@ -260,6 +262,40 @@ describe('PresentView — switches', () => {
     far.getClientRects = () => [{}] as unknown as DOMRectList;
     fireEvent.click(button);
     expect(scrollTo).toHaveBeenCalledWith({ top: 640, behavior: 'smooth' });
+  });
+
+  it('a board whose switch makes it taller than the stage scrolls from then on, and is not mounted again', async () => {
+    let tall = 300;
+    let grown = () => {};
+    vi.stubGlobal('ResizeObserver', class { constructor(private f: () => void) {} observe() { grown = this.f; } unobserve() {} disconnect() {} });
+    const box = (k: 'clientWidth' | 'clientHeight', v: number) => vi.spyOn(HTMLElement.prototype, k, 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('present-stage') ? v : 0; });
+    const spies = [box('clientWidth', 800), box('clientHeight', 600), vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => tall)];
+    try {
+      const doc = withSwitches([act('Next0001', { kind: 'setSwitch', switchId: 'tabs', step: 'next' })]);
+      (doc.pages[0]!.children[0] as { height: unknown }).height = 'hug';
+      await present(doc);
+      const next = await el('Next0001');
+      const style = () => document.querySelector<HTMLElement>('.present-board')!.style;
+      await waitFor(() => expect(style().height).toBe('300px'));
+      expect(host()).not.toHaveAttribute('data-lakar-scrolls');
+      fireEvent.click(next);
+      tall = 1400;
+      grown();
+      await waitFor(() => expect(host()).toHaveAttribute('data-lakar-scrolls'));
+      // Full width, one stage high; the rest is below the fold.
+      await waitFor(() => expect(style().height).toBe('600px'));
+      expect(style().transform).toContain('scale(1)');
+      expect(await el('Next0001')).toBe(next);
+      expect(words()).toBe('tabs:1 <tabs:0');
+      // It stays that way when the part closes again.
+      tall = 300;
+      grown();
+      await waitFor(() => expect(style().height).toBe('300px'));
+      expect(host()).toHaveAttribute('data-lakar-scrolls');
+      expect(words()).toBe('tabs:1 <tabs:0');
+    } finally {
+      spies.forEach((s) => s.mockRestore());
+    }
   });
 
   it('hotspots follow the switch and leave out layers that are not shown', async () => {

@@ -1,7 +1,10 @@
 // Page reader for Import from URL: the same code as the extension, run by the daemon in an isolated Chromium
 // (`packages/daemon/src/paste/page-capture.ts`). When the page's scripts did not run there, content that waits for a
 // script to appear is opened first.
-import { read, settlePage, showAll } from './capture';
+import { CAPTURE_CONTENT_MAX } from '@lakar/codegen/capture';
+import { pack, read, settlePage, showAll } from './capture';
+import { captureClicks, type Kept } from './clicks/capture';
+import { onlyLinks } from './clicks/links';
 import { listOf } from './fonts';
 import type { MotionMode } from '@lakar/codegen/capture';
 import { buildRecording } from './motion/build';
@@ -82,6 +85,8 @@ function nameFonts(names: Generics['names']): void {
 }
 
 let rec: Recording | undefined;
+/** The page as `recordPage` read it, for `tryControls`. */
+let kept: Kept | undefined;
 
 /** Playable import: call before the page's own scripts run. */
 export function startRecording(opts: { truth?: boolean } = {}): void {
@@ -108,9 +113,84 @@ export async function recordPage(opts: { scripts?: boolean; generics?: Generics;
         if (opts.generics) nameFonts(opts.generics.names);
       },
       motion: () => ({ mode: opts.mode, ...buildRecording(r, result) }),
+      onData: (data, made) => {
+        kept = { data, made, scripts: !!opts.scripts };
+        return undefined;
+      },
     });
     r.log('read');
     return { payload, text: document.body.innerText.replace(/\s+/g, ' ').trim().length, ...(r.tell ? { truth: r.truth } : {}) };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Whether the page has anything that `tryControls` may want time for. */
+export const hasControls = (): boolean => document.querySelector('button, summary, [role="button"], [role="tab"], [aria-expanded], [aria-controls], [aria-haspopup]') !== null;
+
+/** Attributes that name a file the page shows. What a link or a form goes to is no such file. */
+const FILE_ATTRIBUTES = ['src', 'srcset', 'poster', 'background', 'data-src', 'data-srcset', 'data-lazy', 'data-lazy-src', 'data-lazy-srcset', 'data-original', 'data-bg', 'data-background', 'data-background-image', 'data-poster', 'imagesrcset'];
+/** Addresses of every file the page names as it stands: markup, sources for later, style sheets and preloads. Nothing else may load once controls are tried. */
+export function namedFiles(): string[] {
+  const out = new Set<string>();
+  const add = (raw: string | undefined, base: string) => {
+    if (!raw || out.size >= 20_000 || /^(?:data|blob|javascript):/i.test(raw.trim())) return;
+    try {
+      const url = new URL(raw.trim(), base);
+      url.hash = '';
+      out.add(url.href);
+    } catch {
+      // Not an address.
+    }
+  };
+  const inCss = (css: string, base: string) => {
+    for (const m of css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]*))\s*\)|@import\s+["']([^"']+)["']/g)) add(m[1] ?? m[2] ?? m[3] ?? m[4], base);
+  };
+  const inRules = (rules: CSSRuleList, base: string) => {
+    for (const r of rules) {
+      const sheet = r instanceof CSSImportRule ? r.styleSheet : undefined;
+      if (sheet) inSheet(sheet);
+      else if (r.cssText.includes('url(')) inCss(r.cssText, base);
+    }
+  };
+  const inSheet = (s: CSSStyleSheet) => {
+    try {
+      inRules(s.cssRules, s.href ?? document.baseURI);
+    } catch {
+      // Another site's sheet that may not be read.
+    }
+  };
+  const all = elementsIn(document.documentElement, (e) => e.shadowRoot);
+  for (const root of [document, ...all.flatMap((e) => e.shadowRoot ?? [])]) for (const s of [...root.styleSheets, ...root.adoptedStyleSheets]) inSheet(s);
+  for (const el of all) {
+    for (const a of FILE_ATTRIBUTES) {
+      const v = el.getAttribute(a);
+      if (!v) continue;
+      if (/srcset$/.test(a)) for (const part of v.split(/,\s+|\s+[\d.]+[wx]\s*,?/)) add(part, document.baseURI);
+      else if (/url\(/.test(v)) inCss(v, document.baseURI);
+      else add(v, document.baseURI);
+    }
+    if (el.localName === 'link' && /stylesheet|preload|icon/i.test(el.getAttribute('rel') ?? '')) add(el.getAttribute('href') ?? undefined, document.baseURI);
+    if (/^(?:image|use)$/.test(el.localName)) add(el.getAttribute('href') ?? el.getAttribute('xlink:href') ?? undefined, document.baseURI);
+    const style = el.getAttribute('style');
+    if (style?.includes('url(')) inCss(style, document.baseURI);
+  }
+  return [...out];
+}
+
+/**
+ * After `recordPage`: try the controls of the page that are safe to try, and return the same capture with what they do.
+ * Nothing when there is nothing to add. The page is of no further use afterwards.
+ */
+export async function tryControls(opts: { budget: number }): Promise<{ payload?: string; large?: true; error?: string }> {
+  if (!rec || !kept) return { error: 'the page was not recorded' };
+  try {
+    const data = await captureClicks(rec, kept, opts.budget, async () => undefined);
+    if (!data) return {};
+    let payload = await pack(data);
+    if (payload.length > CAPTURE_CONTENT_MAX) payload = await pack(onlyLinks(data));
+    rec.log('controls read');
+    return payload.length <= CAPTURE_CONTENT_MAX ? { payload } : { large: true };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }

@@ -16,9 +16,9 @@ export type MotionReport = { exact: number; approximated: number; skipped: { nam
 export type LiveReport = { nodeId: string; kind: 'canvas' | 'webgl' | 'video'; x: number; y: number; width: number; height: number };
 
 const Fin = z.number().finite().min(-1e7).max(1e7);
-const Ms = z.number().finite().min(0).max(ANIMATION_TIME_MAX);
+export const Ms = z.number().finite().min(0).max(ANIMATION_TIME_MAX);
 const Ref = z.string().regex(/^m\d{1,7}[ab]?$/);
-const Ease = z.union([
+export const Ease = z.union([
   z.literal('linear'),
   z.enum(['easeIn', 'easeOut', 'easeInOut']),
   z.object({ cubicBezier: z.tuple([Fin.min(0).max(1), Fin, Fin.min(0).max(1), Fin]) }).strict(),
@@ -43,7 +43,8 @@ const Recorded = z.object({
   composition: z.literal('add').optional(),
   origin: z.tuple([Fin, Fin]).optional(),
 });
-const Words = z.string().max(200).transform((s) => s.replace(/[^\p{L}\p{N} .,:;()'’#_/-]/gu, '').trim().slice(0, 100));
+/** Words from a page that are shown to people: letters, numbers and plain punctuation. */
+export const Words = z.string().max(200).transform((s) => s.replace(/[^\p{L}\p{N} .,:;()'’#_/-]/gu, '').trim().slice(0, 100));
 const Recording = z.object({
   animations: z.array(z.unknown()).max(LIST_MAX).catch([]),
   skipped: z.array(z.object({ name: Words, reason: Words, count: z.number().int().min(1).max(100_000) })).max(200).catch([]),
@@ -69,7 +70,7 @@ const ALLOWED: Record<string, ReadonlySet<string>> = {
 const TURNS = new Set(['rotate', 'scale', 'matrix']);
 
 /** Only the known properties with sane values. */
-function propsFor(type: string, raw: Record<string, unknown>): KeyframeStep['props'] | undefined {
+export function propsFor(type: string, raw: Record<string, unknown>): KeyframeStep['props'] | undefined {
   const allowed = ALLOWED[type === 'rect' ? 'frame' : type];
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(raw)) {

@@ -100,7 +100,19 @@ type Tree = {
   candidate: boolean[];
 };
 
+/** Layers that a click scrolls to keep their place in the document. */
+function scrollTargets(root: ImportedNode): Set<unknown> {
+  const out = new Set<unknown>();
+  const walk = (n: ImportedNode) => {
+    for (const i of (n.interactions as { action?: { kind?: string; nodeId?: unknown } }[] | undefined) ?? []) if (i.action?.kind === 'scrollTo') out.add(i.action.nodeId);
+    n.children?.forEach(walk);
+  };
+  walk(root);
+  return out;
+}
+
 function readTree(root: ImportedNode): Tree | undefined {
+  const targets = scrollTargets(root);
   const t: Tree = { nodes: [], parent: [], size: [], ids: [], shape: [], own: [], look: [], candidate: [] };
   const known = new Map<string, number>();
   const key = (s: string) => {
@@ -131,8 +143,9 @@ function readTree(root: ImportedNode): Tree | undefined {
       style.push(k, looks);
       if (!PLACEMENT.includes(k) && k !== 'width' && k !== 'height') outer.push(k, looks);
     }
-    // Components that are already in the tree keep their links: nothing around them may turn into an instance.
-    const fixed = n.type === 'instance' || n.type === 'board' || n.component !== undefined || kids.some((k) => k.fixed);
+    // Components that are already in the tree keep their links: nothing around them may turn into an instance. What a click
+    // does, or what it changes, belongs to one place on the page.
+    const fixed = n.type === 'instance' || n.type === 'board' || n.component !== undefined || n.stateStyles !== undefined || n.interactions !== undefined || (n.id !== undefined && targets.has(n.id)) || kids.some((k) => k.fixed);
     const shape = key(JSON.stringify(['shape', fixed ? i : structure, kids.map((k) => t.shape[k.at])]));
     const inner = key(JSON.stringify(['look', shape, style, kids.map((k) => k.inner)]));
     t.shape[i] = shape;
