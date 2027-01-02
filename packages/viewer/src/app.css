@@ -10839,7 +10839,7 @@ input.icon-manage-name:focus {
   padding: 6px 14px;
   border: 0;
   border-radius: 6px;
-  background: #7c5cff;
+  background: var(--accent);
   color: #fff;
   font: 600 12px var(--font-ui);
   cursor: pointer;
@@ -11173,7 +11173,7 @@ input.icon-manage-name:focus {
   padding: 6px 14px;
   border: 0;
   border-radius: 6px;
-  background: #7c5cff;
+  background: var(--accent);
   color: #fff;
   font: 600 12px var(--font-ui);
   cursor: pointer;

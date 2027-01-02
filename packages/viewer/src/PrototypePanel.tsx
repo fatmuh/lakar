@@ -7,6 +7,7 @@ import { useMemo } from 'react';
 import type { Flow, Interaction, Transition } from '@lakar/schema';
 import { effectiveNode, isComposite } from './componentModel';
 import { presentHash } from './files';
+import { presentStart } from './presentStart';
 import { Icon } from './icons';
 import { newId } from './newId';
 import { Select, type SelectOption } from './Select';
@@ -62,11 +63,12 @@ const select = (v: string, opts: readonly SelectOption[], onChange: (v: string) 
   <Select size="sm" className="proto-select" aria-label={label} value={v} disabled={disabled} onChange={onChange} options={opts} />
 );
 
-export function PrototypePanel({ slug, doc, selection, editable, onCommit, preview, onPreview, scene, onSelect }: { slug: string } & Omit<StatesProps, 'selected'>) {
+export function PrototypePanel({ slug, doc, pageId, selection, editable, onCommit, preview, onPreview, scene, onSelect }: { slug: string; pageId?: string | undefined } & Omit<StatesProps, 'selected'>) {
   const roots = useMemo(() => doc.pages.flatMap((p) => p.children as unknown as Raw[]), [doc]);
   const boards = useMemo(() => roots.filter((r) => r.type === 'board'), [roots]);
   const flows = (doc.flows ?? []) as Flow[];
   const selectedId = selection[selection.length - 1];
+  const start = useMemo(() => presentStart(doc, selection, pageId), [doc, selection, pageId]);
   // Selected node: composite address → expanded node (master interactions + overrides); instance id → stored node.
   const selected = useMemo((): Raw | undefined => (!selectedId ? undefined : ((isComposite(selectedId) ? effectiveNode(doc, selectedId) : storedNode(doc, selectedId)) as Raw | undefined)), [doc, selectedId]);
   const interactions = selected?.interactions ?? [];
@@ -146,7 +148,7 @@ export function PrototypePanel({ slug, doc, selection, editable, onCommit, previ
   return (
     <div className="prototype-panel">
       <div className="proto-head">
-        <button type="button" className="proto-present" disabled={!boards.length} title={boards.length ? 'Present prototype' : 'No boards to present'} onClick={() => (location.hash = presentHash(slug))}>
+        <button type="button" className="proto-present" disabled={!boards.length} title={!boards.length ? 'No boards to present' : start?.name ? `Present from “${start.name}”` : 'Present prototype'} onClick={() => (location.hash = presentHash(slug, { board: start?.id }))}>
           <Icon name="play" size={13} />
           Present
         </button>
@@ -160,7 +162,7 @@ export function PrototypePanel({ slug, doc, selection, editable, onCommit, previ
             <Icon name="flag" size={12} />
             <input key={`${f.id}:${f.name}`} className="proto-name" defaultValue={f.name} aria-label="Flow name" disabled={!editable} onBlur={(e) => e.currentTarget.value !== f.name && e.currentTarget.value.trim() && setFlows(flows.map((x) => (x.id === f.id ? { ...x, name: e.currentTarget.value.trim() } : x)))} />
             {select(f.startBoardId, boards.map((b) => ({ value: b.id, label: b.name })), (v) => setFlows(flows.map((x) => (x.id === f.id ? { ...x, startBoardId: v } : x))), 'Starting board', !editable)}
-            <button type="button" className="proto-icon-btn" aria-label={`Present flow ${f.name}`} title={`Present “${f.name}”`} onClick={() => (location.hash = presentHash(slug, f.id))}>
+            <button type="button" className="proto-icon-btn" aria-label={`Present flow ${f.name}`} title={`Present “${f.name}”`} onClick={() => (location.hash = presentHash(slug, { flow: f.id }))}>
               <Icon name="play" size={12} />
             </button>
             <button type="button" className="proto-icon-btn" aria-label="Delete flow" disabled={!editable} onClick={() => setFlows(flows.filter((x) => x.id !== f.id).length ? flows.filter((x) => x.id !== f.id) : null)}>

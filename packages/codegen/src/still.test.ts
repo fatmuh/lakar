@@ -77,3 +77,15 @@ describe('generateCode with switches', () => {
     expect(r.warnings.find((w) => w.code === 'switch-not-exported')!.message).toMatch(/"Board001" are not in this export/);
   });
 });
+
+it('flutter: a hidden panel in a column is left out, so it keeps no gap', () => {
+  const doc = docOf(board('Board001', [box('PanelOne', { fills: [{ type: 'solid', color: '#AA0000' }], stateStyles: look('B', { hidden: true }) }), box('PanelTwo', { fills: [{ type: 'solid', color: '#00AA00' }], stateStyles: look('A', { hidden: true }) })], { switches }));
+  const code = generateCode(doc, { nodeId: 'Board001', target: 'flutter' }).files[0]!.contents;
+  expect(code).toContain('0xFF00AA00');
+  expect(code).not.toContain('0xFFAA0000');
+});
+
+it('flutter: a breakpoint board shows the layers of its base', () => {
+  const doc = docOf(board('Board001', [box('PanelOne', { fills: [{ type: 'solid', color: '#AA0000' }] })]), board('Board002', [], { x: 500, width: 200, breakpoint: { baseId: 'Board001' } }));
+  expect(generateCode(doc, { nodeId: 'Board002', target: 'flutter' }).files[0]!.contents).toContain('0xFFAA0000');
+});

@@ -1,7 +1,6 @@
 // "Export" and "Code" sections in the Design tab (spec-design-panel-figma, design design-panel-figma.pen): Figma-style
-// preset rows (scale ▾ + format ▾ + suffix + −, "+" adds a preset). Desktop without a Folder/Name form — file names are built
-// automatically from layer name + timestamp; the browser keeps the Name field as a base override, with the timestamp
-// still added on Export. Full-width secondary "Export" button, a "Preview" row (thumbnail through PNG export), and the
+// preset rows (scale ▾ + format ▾ + suffix + −, "+" adds a preset), one PNG row to begin with. There is no Folder/Name form:
+// file names are built from layer name + timestamp. Full-width secondary "Export" button, a "Preview" row (thumbnail through PNG export), and the
 // Code section (target select + "Export…" button → Export code dialog). Works on the selected layer (single selection);
 // no selection → disabled. The FIGMA-ONLY "···" menu (no real action) is omitted.
 // Two target modes (spec-viewer-export-download): desktop (`__TAURI__`) opens the OS native directory picker right away,
@@ -21,6 +20,13 @@ type Preset = { id: number; scale: 1 | 2; format: ExportFormat; suffix: string }
 
 let presetSeq = 0;
 const newPreset = (format: ExportFormat): Preset => ({ id: ++presetSeq, scale: format === 'svg' ? 1 : 2, format, suffix: format === 'svg' ? '' : '@2x' });
+/** What "+" adds: the next usual file that is not in the list yet, so two rows do not ask for the same one. */
+const nextPreset = (list: readonly Preset[]): Preset => {
+  const has = (format: ExportFormat, scale: number) => list.some((p) => p.format === format && p.scale === scale);
+  if (!has('png', 2)) return newPreset('png');
+  if (!has('svg', 1)) return newPreset('svg');
+  return { ...newPreset('png'), scale: 1, suffix: '' };
+};
 const isVideoFormat = (format: ExportFormat) => format === 'mp4' || format === 'webm';
 
 const slugifyName = (s: string) =>
@@ -77,8 +83,7 @@ export function ExportSection({
   sel: ExportSel | undefined;
 }) {
   const [open, setOpen] = useState(true);
-  const [presets, setPresets] = useState<readonly Preset[]>([newPreset('png'), newPreset('svg')]);
-  const [name, setName] = useState('');
+  const [presets, setPresets] = useState<readonly Preset[]>([newPreset('png')]);
   const [pickerBusy, setPickerBusy] = useState(false);
   const [status, setStatus] = useState<Status>({ state: 'idle' });
   const [durationText, setDurationText] = useState('10');
@@ -88,9 +93,8 @@ export function ExportSection({
   // A ref because React state may not have rendered before a second click; the native picker must not be re-entrant.
   const pickerOpen = useRef(false);
 
-  // The browser default name follows the selected layer; a selection change resets status and preview.
+  // A selection change resets status and preview.
   useEffect(() => {
-    setName(sel ? slugifyName(sel.name) : '');
     setStatus({ state: 'idle' });
     setPreviewUrl((u) => {
       if (u) URL.revokeObjectURL(u);
@@ -107,7 +111,7 @@ export function ExportSection({
   const videoTiming = () => ({ durationSeconds, fps });
 
   const run = async () => {
-    if (!sel || (!desktop && !name.trim()) || !videoValid || status.state === 'busy' || pickerOpen.current) return;
+    if (!sel || !videoValid || status.state === 'busy' || pickerOpen.current) return;
 
     // Desktop: clicking Export opens the native directory picker right away. Cancel → silent no-op; the old status is untouched.
     let destination: string | undefined;
@@ -133,9 +137,8 @@ export function ExportSection({
     setStatus({ state: 'busy' });
     try {
       // One timestamp for the whole batch, so all files of this click read as one set.
-      // Desktop always uses the layer slug; the browser uses the Name field (default layer slug) as the old base override.
       const at = new Date();
-      const base = exportBaseName(desktop ? slugifyName(sel.name) : name.trim(), at);
+      const base = exportBaseName(slugifyName(sel.name), at);
       if (desktop && destination) {
         let saved = 0;
         for (const p of presets) {
@@ -174,8 +177,6 @@ export function ExportSection({
   };
 
   const summary = presets.map((p) => `${p.format.toUpperCase()} ${p.scale}x`).join(' · ');
-  // The browser keeps the old Name field, including the dimmed extension suffix; mixed formats → no suffix.
-  const ext = presets.every((p) => p.format === presets[0]?.format) ? `.${presets[0]?.format ?? 'png'}` : undefined;
   return (
     <div className="export-section">
       <div className="dp-section-head">
@@ -191,7 +192,7 @@ export function ExportSection({
           aria-label="Add export preset"
           onClick={() => {
             setOpen(true);
-            setPresets((p) => [...p, newPreset('png')]);
+            setPresets((p) => [...p, nextPreset(p)]);
           }}
         >
           <Icon name="plus" size={13} />
@@ -225,7 +226,7 @@ export function ExportSection({
                   className="bare"
                   aria-label="Format"
                   value={p.format}
-                  onChange={(format) => setPresets((ps) => ps.map((q) => (q.id === p.id ? { ...q, format } : q)))}
+                  onChange={(format) => setPresets((ps) => ps.map((q) => (q.id !== p.id ? q : format === 'svg' ? { ...q, format, scale: 1, suffix: q.suffix === '@2x' ? '' : q.suffix } : { ...q, format })))}
                   options={[
                     { value: 'png', label: 'PNG' },
                     { value: 'svg', label: 'SVG' },
@@ -255,19 +256,9 @@ export function ExportSection({
               </button>
             </div>
           ))}
-          {(!desktop || hasVideo) && (
+          {hasVideo && (
             <div className="export-dest">
-              {!desktop && (
-                <label className="export-dest-row">
-                  <span className="export-dest-label">Name</span>
-                  <span className="export-dest-input">
-                    <input className="input" value={name} placeholder="file name" spellCheck={false} aria-label="File name" onChange={(e) => setName(e.currentTarget.value)} />
-                    {ext && <span className="export-ext">{ext}</span>}
-                  </span>
-                </label>
-              )}
-              {hasVideo && (
-                <div className="export-dest-row">
+              <div className="export-dest-row">
                   <span className="export-dest-label">Video</span>
                   <span className="export-dest-input">
                     <input className="input" type="number" min={1} max={150} step={0.1} value={durationText} aria-label="Video duration in seconds" onChange={(e) => setDurationText(e.currentTarget.value)} />
@@ -278,14 +269,13 @@ export function ExportSection({
                     <span className="export-ext">fps</span>
                   </span>
                 </div>
-              )}
             </div>
           )}
           {/* Export button (design: full neutral secondary, not white primary). */}
           <button
             type="button"
             className="btn export-run"
-            disabled={!sel || (!desktop && !name.trim()) || !videoValid || status.state === 'busy' || pickerBusy}
+            disabled={!sel || !videoValid || status.state === 'busy' || pickerBusy}
             onClick={run}
             title={!sel ? 'Select a layer to export' : undefined}
           >
