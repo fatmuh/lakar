@@ -66,11 +66,20 @@ describe('stillDocument', () => {
 
 describe('generateCode with switches', () => {
   const doc = docOf(board('Board001', [box('PanelOne', { fills: [{ type: 'solid', color: '#AA0000' }], stateStyles: look('B', { hidden: true }) }), box('PanelTwo', { fills: [{ type: 'solid', color: '#00AA00' }], stateStyles: look('A', { hidden: true }) })], { switches }));
-  it.each(TARGETS)('%s: only the first panel shows, with a warning', (target) => {
+  it.each(TARGETS)('%s: only the panel of the initial state shows, with a warning', (target) => {
     const r = generateCode(doc, { nodeId: 'Board001', target });
     const code = r.files.filter((f) => !/token|theme/.test(f.path)).map((f) => f.contents).join('\n');
-    expect((code.match(/display: none|visible: false|\bhidden\b(?=["' ])/g) ?? []).length).toBe(1);
+    if (target === 'flutter') {
+      // Left out, so the column keeps no gap for it.
+      expect(code).toContain('0xFF00AA00');
+      expect(code).not.toContain('0xFFAA0000');
+    } else expect((code.match(/display: none|\bhidden\b(?=["' ])/g) ?? []).length).toBe(1);
     expect(r.warnings.map((w) => w.code)).toContain('switch-not-exported');
     expect(r.warnings.find((w) => w.code === 'switch-not-exported')!.message).toMatch(/"Board001" are not exported yet/);
   });
+});
+
+it('flutter: a breakpoint board shows the layers of its base', () => {
+  const doc = docOf(board('Board001', [box('PanelOne', { fills: [{ type: 'solid', color: '#AA0000' }] })]), board('Board002', [], { x: 500, width: 200, breakpoint: { baseId: 'Board001' } }));
+  expect(generateCode(doc, { nodeId: 'Board002', target: 'flutter' }).files[0]!.contents).toContain('0xFFAA0000');
 });
