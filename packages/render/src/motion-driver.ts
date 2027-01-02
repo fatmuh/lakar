@@ -75,16 +75,21 @@ export function startMotion(root: ParentNode, specs: readonly MotionSpec[], opti
             seen.unobserve(e.target);
           }
       }, scroller ? { root: scroller, threshold: 0.15 } : { threshold: 0.15 });
-      /** Moved out of a box that cuts it off (a word below its line, a card beside the window): never seen there. */
+      /**
+       * Moved out of a box that cuts it off (a word below its line, a card beside the window), or cut away by its own first
+       * step: too little of it is ever seen there.
+       */
       const cutOff = (el: HTMLElement): boolean => {
         const r = el.getBoundingClientRect();
-        if (r.right <= 0 || r.left >= win.innerWidth) return true;
-        for (let p = el.parentElement; p && p !== scroller; p = p.parentElement) {
-          if (win.getComputedStyle(p).overflowY === 'visible') continue;
+        let [left, top, right, bottom] = [Math.max(r.left, 0), r.top, Math.min(r.right, win.innerWidth), r.bottom];
+        for (let p: HTMLElement | null = el; p && p !== scroller; p = p.parentElement) {
+          const cs = win.getComputedStyle(p);
+          if (cs.clipPath && cs.clipPath !== 'none') return true;
+          if (p === el || !cs.overflowY || cs.overflowY === 'visible') continue;
           const b = p.getBoundingClientRect();
-          if (r.bottom <= b.top || r.top >= b.bottom || r.right <= b.left || r.left >= b.right) return true;
+          [left, top, right, bottom] = [Math.max(left, b.left), Math.max(top, b.top), Math.min(right, b.right), Math.min(bottom, b.bottom)];
         }
-        return false;
+        return right <= left || bottom <= top || (right - left) * (bottom - top) < r.width * r.height * 0.2;
       };
       // Those, and layers too tall to ever show 15 % at once, start by where their box is without the animation.
       let boxed = watched.filter((el) => el.offsetHeight * 0.15 > viewHeight() * 0.9 || cutOff(el));
@@ -92,8 +97,10 @@ export function startMotion(root: ParentNode, specs: readonly MotionSpec[], opti
       const look = () => {
         boxed = boxed.filter((el) => {
           const top = topOf(el) - scrolled();
-          const visible = Math.min(top + el.offsetHeight, viewHeight()) - Math.max(top, 0);
-          if (visible <= 0 || visible < Math.min(el.offsetHeight * 0.15, viewHeight() * 0.3)) return true;
+          // One that grows from nothing has no height yet.
+          const tall = Math.max(1, el.offsetHeight);
+          const visible = Math.min(top + tall, viewHeight()) - Math.max(top, 0);
+          if (visible <= 0 || visible < Math.min(tall * 0.15, viewHeight() * 0.3)) return true;
           show(el);
           return false;
         });

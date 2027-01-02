@@ -99,6 +99,7 @@ export async function recordPage(opts: { scripts?: boolean; generics?: Generics;
     if (opts.generics) pinGenerics(opts.generics);
     showAll();
     const result = await playAll(r, opts.budget);
+    r.log('played');
     const { payload } = await read('page', {
       skip: () => false, ask: async () => undefined, onStep: () => undefined, hold: true,
       scrolled: r.hidden ?? { show: () => () => undefined },
@@ -107,7 +108,8 @@ export async function recordPage(opts: { scripts?: boolean; generics?: Generics;
       },
       motion: () => ({ mode: opts.mode, ...buildRecording(r, result) }),
     });
-    return { payload, text: document.body.innerText.replace(/\s+/g, ' ').trim().length, ...(r.truth ? { truth: r.truth } : {}) };
+    r.log('read');
+    return { payload, text: document.body.innerText.replace(/\s+/g, ' ').trim().length, ...(r.tell ? { truth: r.truth } : {}) };
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) };
   }

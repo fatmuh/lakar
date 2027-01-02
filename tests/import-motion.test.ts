@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CaptureData } from '../packages/codegen/src/capture.ts';
 import { loadConfig, startDaemon, type RunningDaemon } from '../packages/daemon/src/index.ts';
 import { importCapture } from '../packages/daemon/src/paste/capture.ts';
+import { withComponents } from '../packages/daemon/src/paste/components.ts';
 import { bundleEntry } from '../packages/viewer/scripts/extension-bundle.mjs';
 import { bundles, compareMotion, recordPage, type Recorded } from '../scripts/lib/motion-check.mjs';
 import { chromiumInstalled } from './support/browser.ts';
@@ -101,6 +102,64 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Import with motion', () => {
     expect(on('jshover')).toMatchObject([{ trigger: 'hover', revert: true }]);
     await within(r, ['load', 'inView', 'scroll', 'hover']);
   }, 120_000);
+
+  it('finds rows that only run while they are on screen, with repeated content or with items that jump ahead', async () => {
+    const r = await play(`<!doctype html><title>T</title><style>*{box-sizing:border-box}body{margin:0;height:3200px;position:relative}
+      .cut{position:absolute;left:100px;width:800px;height:80px;overflow:hidden}ul{display:flex;gap:10px;margin:0;padding:0;list-style:none;width:max-content}
+      li{width:300px;height:80px;background:#04c}li:nth-child(2n){background:#0a6}</style>
+      <div class="cut" style="top:1300px"><ul id="logos"><li>A</li><li>B</li><li>C</li><li>A</li><li>B</li><li>C</li></ul></div>
+      <div class="cut" style="top:2200px"><ul id="ring"><li>1</li><li>2</li><li>3</li><li>4</li></ul></div><script>
+      const on = new Set(); const io = new IntersectionObserver((l) => l.forEach((e) => e.isIntersecting ? on.add(e.target) : on.delete(e.target)));
+      const [logos, ring] = ['logos', 'ring'].map((i) => document.getElementById(i)); io.observe(logos); io.observe(ring);
+      let a = 0, b = 0, last = performance.now();
+      const step = () => { const n = performance.now(), dt = (n - last) / 1000; last = n;
+        if (on.has(logos)) { a = (a + 120 * dt) % 930; logos.style.transform = 'translateX(' + -a + 'px)'; }
+        if (on.has(ring)) { b = (b + 90 * dt) % 1240; ring.style.transform = 'translateX(' + -b + 'px)'; [...ring.children].forEach((li, i) => { li.style.transform = b > i * 310 + 300 ? 'translateX(1240px)' : 'none'; }); }
+        requestAnimationFrame(step); };
+      requestAnimationFrame(step);</script>`);
+    const on = reader(r);
+    expect(r.imported.report.motion).toMatchObject({ approximated: 0, skipped: [] });
+    // 930 px at 120 px a second, 1240 px at 90.
+    for (const [name, far, ms] of [['logos', 930, 7750], ['List', 1240, 13_778]] as const) {
+      const [run, ...more] = on(name);
+      expect(more).toEqual([]);
+      expect(run).toMatchObject({ trigger: 'inView', iterations: 'infinite' });
+      expect(Math.abs(run!.durationMs! - ms)).toBeLessThan(40);
+      expect(run!.steps.map((s) => (s.props.translate as number[])[0])).toEqual([0, -far]);
+    }
+    // Each item of the second row jumps once in every lap, one after the other.
+    const ring = all(r.imported.node as unknown as Node).find((n) => n.name === 'List')!;
+    const turns = ring.children!.map((li) => li.animations!.map((a) => (r.imported.keyframes![a.keyframesRef] as { steps: Step[] }).steps.map((s) => [s.offset, (s.props.translate as number[])[0]])));
+    expect(turns.map((t) => t.map((s) => s.map((x) => x[1])))).toEqual(turns.map(() => [[0, 1240, 1240]]));
+    expect(new Set(turns.map((t) => t[0]![1]![0])).size).toBe(4);
+    await within(r, ['inView']);
+  }, 90_000);
+
+  it('begins reveals that start cut away, pushed out of their box or without a height', async () => {
+    const r = await play(`<!doctype html><title>T</title><style>body{margin:0;height:2600px;position:relative}.w{position:absolute;top:1400px;width:200px;height:120px}
+      .w div{width:200px;height:120px;background:#04c;transition:clip-path .5s,transform .5s,height .5s}#clip{clip-path:inset(0 100% 0 0)}#out{transform:translateY(94%)}#grow{height:0}
+      .in #clip{clip-path:inset(0)}.in #out{transform:none}.in #grow{height:120px}</style>
+      <div class="w" style="left:40px"><div id="clip"></div></div><div class="w" style="left:300px;overflow:hidden"><div id="out"></div></div><div class="w" style="left:560px"><div id="grow"></div></div>
+      <script>const io = new IntersectionObserver((l) => l.forEach((e) => e.isIntersecting && e.target.classList.add('in')));document.querySelectorAll('.w').forEach((w) => io.observe(w))</script>`);
+    for (const name of ['clip', 'out', 'Frame']) expect(reader(r)(name), name).toMatchObject([{ trigger: 'inView', durationMs: 500 }]);
+    await within(r, ['inView']);
+  }, 90_000);
+
+  it('plays the cards of a page that became components, each with its own delay', async () => {
+    const card = (i: number) => `<article class="card" style="animation-delay:${i * 150}ms;left:${40 + i * 280}px"><i class="icon"></i><h3>Card ${i + 1}</h3><p>Words about card ${i + 1}</p></article>`;
+    const r = await play(`<!doctype html><title>T</title><style>body{margin:0;position:relative;height:700px}@keyframes up{from{opacity:0;transform:translateY(40px)}}@keyframes turn{to{transform:rotate(360deg)}}
+      .card{position:absolute;top:80px;width:240px;height:200px;padding:20px;box-sizing:border-box;background:#eef;animation:up .6s ease-out both}h3,p{margin:8px 0;font:16px/24px sans-serif}
+      .icon{display:block;width:40px;height:40px;background:#04c;animation:turn 3s linear infinite}.card p{transition:transform .2s}.card:hover p{transform:translateX(12px)}</style>${[0, 1, 2].map(card).join('')}`);
+    const made = withComponents(r.imported);
+    expect((made.report as { components?: unknown }).components).toEqual({ masters: 1, instances: 2 });
+    const parts = all(made.node as unknown as Node).filter((n) => n.type === 'instance');
+    expect(parts.map((n) => n.animations![0]!.delayMs)).toEqual([150, 300]);
+    // The player gets the same tree whether a card is an instance or not, and it moves as the page did.
+    const c = await compareMotion(browser, { ...r, imported: made }, code.player, { whole: r.imported.node });
+    expect([c.wrong, c.missed, c.waiting]).toEqual([[], [], []]);
+    const whole = await compareMotion(browser, r, code.player);
+    for (const k of ['load', 'hover'] as const) expect(c.kinds[k], k).toMatchObject({ layers: whole.kinds[k]!.layers, over: 0 });
+  }, 90_000);
 
   it('follows the pointer on both axes', async () => {
     const r = await play(await fixture('pointer'));

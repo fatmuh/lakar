@@ -25,8 +25,8 @@ const BUILT_MAX = 8_000;
 /** Time for the attempt with scripts; a page that hangs leaves enough for the attempt without. */
 export const SCRIPTS_TIMEOUT_MS = 40_000;
 /** Time for playing a page to record its motion, and what of it is kept for reading the layers afterwards. */
-export const PLAY_TIMEOUT_MS = 72_000;
-const PLAY_READ_MS = 18_000;
+export const PLAY_TIMEOUT_MS = 82_000;
+const PLAY_READ_MS = 22_000;
 /** Time for everything together; the browser is closed after it. */
 export const PAGE_CAPTURE_TIMEOUT_MS = 75_000;
 const REST = "style-src * 'unsafe-inline'; img-src * data: blob:; media-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'";
@@ -125,7 +125,7 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
  * it, so a script that hangs cannot block the next attempt.
  */
 export async function capturePage(launch: () => Promise<Browser>, page: { html: string; url: string }, opts: PageCaptureOptions): Promise<string> {
-  const end = Date.now() + (opts.timeoutMs ?? PAGE_CAPTURE_TIMEOUT_MS);
+  const end = Date.now() + (opts.timeoutMs ?? (opts.play ? PLAY_TIMEOUT_MS : PAGE_CAPTURE_TIMEOUT_MS));
   const left = () => Math.max(1000, end - Date.now());
   if (opts.play) return (await attempt(launch, page, opts, !!opts.scripts, Math.min(PLAY_TIMEOUT_MS, left()))).payload;
   let live: Attempt | undefined;

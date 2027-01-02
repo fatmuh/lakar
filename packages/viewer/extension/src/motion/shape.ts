@@ -45,23 +45,31 @@ export function channelsOf(times: readonly number[], looks: readonly Values[], r
   align([...list, base]);
   let origin: Origin | undefined;
   if (frame) ({ list, rest: base, origin } = inBox(list, base, frame) as { list: Values[]; rest: Values; origin: Origin });
+  const grows = (n: string) => list.some((v) => v[n] && base[n] && Math.abs(v[n]![0]! - base[n]![0]!) > 0.8);
+  if (base.off && (!only || only.has('width') || only.has('height')) && (grows('width') || grows('height'))) {
+    const k = [grows('width'), grows('height')];
+    const place = (v: Values): Values => ({ ...v, at: v.at!.map((n, i) => (k[i] && v.off ? v.off[i]! : n)) });
+    list = list.map(place);
+    base = place(base);
+  }
   const wants = (n: string) => !only || only.has(n) || only.has(n.split(' ')[0]!);
   const out: Channel[] = [];
   const add = (name: string, values: (number[] | undefined)[], home: readonly number[]) => {
     const first = values.find(Boolean);
     if (!first) return;
     const points = times.map((t, i) => ({ t, v: values[i] ?? [...home] }));
+    if (points.some((p) => p.v.some((x) => !Number.isFinite(x))) || home.some((x) => !Number.isFinite(x))) return;
     if (points.some((p) => p.v.length !== first.length) || home.length !== first.length) return;
     const tol = tolerance(name, first, size);
     if (points.every((p) => near(p.v, home, tol, 0.8))) return;
     out.push({ name, points, tol, rest: home });
   };
-  if (wants('m') || wants('at')) {
+  if (wants('m') || wants('at') || only?.has('width') || only?.has('height')) {
     const moved = relative(list, base);
     for (const n of new Set(moved.flatMap((v) => Object.keys(v)))) add(n, moved.map((v) => v[n]), restOf[n] ?? (moved[0]![n]!.length === 16 ? [...new DOMMatrix().toFloat64Array()] : IDENTITY));
   }
   for (const n of new Set(list.flatMap((v) => Object.keys(v)))) {
-    if (n === 'm' || n === 'at' || n === 'shape' || !wants(n)) continue;
+    if (n === 'm' || n === 'at' || n === 'off' || n === 'shape' || !wants(n)) continue;
     const home = base[n] ?? list.find((v) => v[n])![n]!;
     add(n, list.map((v) => v[n]), home);
   }

@@ -76,3 +76,16 @@ describe('keyframes from recorded motion', () => {
     expect(catchUpMs(record(1500, (t) => [t > 0 ? 1 : 0]))).toBe(0);
   });
 });
+
+it('does not swing between samples that stand still', () => {
+  // A script that only moved every tenth of a second: each curve has to stay between its neighbours there.
+  const stairs = record(900, (t) => [600 * Math.exp(-Math.floor(t / 150) * 0.8)]);
+  const { steps } = fitSteps(stairs, [0.5]);
+  for (let t = 0; t < 899; t += 4) {
+    const near = stairs.filter((p) => Math.abs(p.t - t) <= DT * 1.01).map((p) => p.v[0]!);
+    const v = stepsAt(steps, t)[0]!;
+    const give = (Math.max(...near) - Math.min(...near)) / 2 + 6;
+    expect(v).toBeGreaterThan(Math.min(...near) - give);
+    expect(v).toBeLessThan(Math.max(...near) + give);
+  }
+});

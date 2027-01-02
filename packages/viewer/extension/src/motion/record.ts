@@ -5,27 +5,33 @@ import { CLOCK_EVENT, CLOCK_MARK } from '@lakar/codegen/capture-motion/clock';
 import { watchHidden } from '../reveal';
 import { readDeclared, type Declared } from './declared';
 import { readLook, sizeOf, type Look } from './style';
+import type { Place } from './replay';
 import type { Size } from './shape';
+import { isStrip, repeatOf } from './strip';
 
 export const FRAME = 1000 / 60;
 const TRACKS_MAX = 900;
 const DECLARED_MAX = 2500;
 const WATCHED_MAX = 300;
 const PAGE_MAX = 40_000;
+const MEASURED_MAX = 1100;
+const TRUTH_MAX = 120_000;
 const REAL = ['mouse', 'pointer'].flatMap((k) => ['move', 'over', 'out', 'enter', 'leave'].map((t) => k + t));
 
 export type Moment = { t: number; y: number; look: Look; size: Size };
 export type Track = { el: Element; list: Moment[] };
-export type Phase = { kind: 'load' | 'stop' | 'back' | 'again' | 'hover' | 'pointer' | 'end'; t: number; end: number; y: number; /** Hover and pointer: element under the pointer. */ on?: Element; /** Pointer: position in the area, 0–1. */ at?: [number, number] };
+export type Phase = { kind: 'load' | 'stop' | 'back' | 'again' | 'hover' | 'pointer' | 'end'; t: number; end: number; y: number; /** Hover and pointer: element under the pointer. */ on?: Element; /** Hover: several elements that are tried at the same time, and the part of the page around each. */ group?: readonly Element[]; parts?: readonly Element[]; /** Pointer: position in the area, 0–1. */ at?: [number, number] };
 export type Kept = { d: Declared; at: number; phase: number; anim: Animation; /** Tied to the scroll position by the browser. */ scroll?: { y: number; p: number }[]; on?: Element; done?: boolean };
 /** Where pinned (`fixed`, `sticky`) elements are on the page at scroll positions. */
 export type Pin = { el: Element; list: { y: number; top: number }[] };
-export type Truth = { kind: Phase['kind'] | 'rest'; t: number; y: number; on?: string; at?: [number, number]; ref: string; x: number; top: number; w: number; h: number; tall: number; /** Distance from the top without transforms. */ l: number; o: number };
+export type Truth = { kind: Phase['kind'] | 'rest'; t: number; y: number; on?: string; at?: [number, number]; ref: string; x: number; top: number; w: number; h: number; tall: number; /** Distance from the top without transforms. */ l: number; o: number; /** Number of the phase. */ phase?: number; /** The page's time. */ abs?: number; /** Of `rest`: the phase its reveal was copied from. */ plays?: number; /** Hover: the same right before the pointer came. */ was?: Place; /** Of `rest`: what the element is, and the nearest one around it that is measured too. */ name?: string; up?: string };
 
 /** Where the page's layout puts an element. */
-function laidAt(el: Element): number {
-  let top = 0;
-  for (let e = (el instanceof HTMLElement ? el : el.closest('svg')?.parentElement) as HTMLElement | null; e; e = e.offsetParent as HTMLElement | null) top += e.offsetTop;
+function laidAt(el: Element, known: Map<Element, number>): number {
+  const own = (el instanceof HTMLElement ? el : el.closest('svg')?.parentElement) as HTMLElement | null;
+  if (!own) return 0;
+  let top = known.get(own);
+  if (top === undefined) known.set(own, (top = own.offsetTop + (own.offsetParent ? laidAt(own.offsetParent, known) : 0)));
   return top;
 }
 
@@ -43,12 +49,22 @@ export class Recording {
   pins = new Map<Element, Pin>();
   /** Quantities of an element that a declared animation sets, per phase. */
   owned = new Map<Element, Map<number, Set<string>>>();
+  /** Something tried under the pointer → things built the same, which react the same. */
+  alike = new Map<Element, Element[]>();
   lost = new Map<string, { reason: string; count: number }>();
+  private odd = new WeakMap<Element, Set<string>>();
   marks = { hover: new Set<Element>(), move: new Set<Element>(), webgl: new Set<Element>(), page: false };
   endless = new Set<Element>();
+  /** Moves while nothing is touched, so nothing waits for it while the pointer is tried out. */
+  aside = new Set<Element>();
+  /** Those of them that were seen moving while nothing at all happened. */
+  idle = new Set<Element>();
   hidden?: ReturnType<typeof watchHidden>;
   lastChange = 0;
-  truth: Truth[] | undefined;
+  /** Places of everything that moved, to check what is made of it. */
+  truth: Truth[] = [];
+  /** The places are asked for by `scripts/import-motion-check.mjs`. */
+  readonly tell: boolean;
   private lastTruth = -1e9;
   private real = 0;
   /** How long the browser takes to draw a frame, ms. */
@@ -70,7 +86,7 @@ export class Recording {
   private skips: (el: Element) => boolean;
 
   constructor(opts: { truth?: boolean; /** Nobody watches the page, so it need not be painted. */ unseen?: boolean; /** Elements that are not the page's. */ skip?: (el: Element) => boolean } = {}) {
-    if (opts.truth) this.truth = [];
+    this.tell = !!opts.truth;
     this.skips = opts.skip ?? (() => false);
     document.addEventListener(CLOCK_MARK, (e) => this.onMark(e), true);
     // The real pointer (browsers send one move when a page opens) would be recorded as motion of the page.
@@ -79,7 +95,7 @@ export class Recording {
     if (opts.unseen) this.veil(true);
     this.send('hold');
     this.real = now();
-    this.watch.observe(document, { attributes: true, attributeOldValue: true, subtree: true, attributeFilter: ['style', 'class', 'transform', 'd', 'stroke-dashoffset', 'stroke-dasharray', 'opacity', 'fill', 'stroke', 'cx', 'cy', 'x', 'y', 'data-state', 'data-open', 'aria-expanded'] });
+    this.watch.observe(document, { attributes: true, attributeOldValue: true, subtree: true, childList: true, attributeFilter: ['style', 'class', 'transform', 'd', 'stroke-dashoffset', 'stroke-dasharray', 'opacity', 'fill', 'stroke', 'cx', 'cy', 'x', 'y', 'data-state', 'data-open', 'aria-expanded'] });
     const go = new Promise<void>((r) => (this.ready = r));
     this.opened = this.load(go);
   }
@@ -99,6 +115,17 @@ export class Recording {
     let name = this.names.get(el);
     if (!name) this.names.set(el, (name = `m${++this.seq}`));
     return name;
+  }
+  /** Time spent, for `scripts/import-motion-check.mjs`. */
+  log(what: string): void {
+    if (this.tell) console.log(`LKTIME ${what} ${Math.round(now())} ms, ${Object.entries(this.spent).map(([k, v]) => `${k} ${Math.round(v)}`).join(' ')}, page ${Math.round(this.t)}`);
+  }
+  /** A property Lakar has no keyframe for, counted once per element however often it is looked at. */
+  foreign(el: Element, css: string): void {
+    const of = this.odd.get(el) ?? new Set<string>();
+    if (of.has(css)) return;
+    this.odd.set(el, of.add(css));
+    this.skip(css, 'Lakar cannot animate this property');
   }
   skip(name: string, reason: string, count = 1): void {
     const k = `${name}\n${reason}`;
@@ -127,63 +154,106 @@ export class Recording {
     this.lastTruth = -1e9;
     return next;
   }
+  /** What the pointer was over when `el` changed. */
+  overOf(p: Phase | undefined, el: Element): Element | undefined {
+    if (!p?.group) return p?.on;
+    const own = p.group.find((g) => g.contains(el));
+    if (own) return own;
+    // Beside them: what moves in the part around one of them answers to the one that is closest in the page's tree.
+    let best: Element | undefined, close = Infinity;
+    p.group.forEach((g, i) => {
+      if (!p.parts?.[i]?.contains(el)) return;
+      let n = 0;
+      for (let e: Element | null = g; e && !e.contains(el); e = e.parentElement) n++;
+      if (n <= close) [best, close] = [n < close ? g : undefined, n];
+    });
+    return best;
+  }
+  /** Forget what the last phase showed: it cannot be told what caused it. */
+  forget(): void {
+    const n = this.phase;
+    this.phases[n]!.kind = 'end';
+    this.truth = this.truth.filter((s) => s.phase !== n);
+  }
   private leave() {
     const last = this.phases.at(-1);
     if (last) last.end = this.t;
   }
 
   /** One frame of `ms`. Without the clock this is however much time has passed. */
-  tick(ms = FRAME): void {
+  tick(ms = FRAME, look = true): void {
     if (this.clock) {
+      const t = now();
       this.send(`tick ${ms}`);
+      this.spent.tick += now() - t;
       this.t += ms;
     } else {
       const t = now();
       this.t += t - this.real;
       this.real = t;
     }
-    this.look();
+    if (look) this.look();
   }
   /** Let the browser draw (scroll events and observers need it), then pass `n` frames. */
   async frames(n = 1, ms = FRAME): Promise<void> {
     const t = now();
     await raf();
+    this.spent.raf += now() - t;
     this.paint += (Math.min(400, now() - t) - this.paint) * 0.2;
     const from = now();
-    for (let i = 0; i < (this.clock ? n : 1) && now() - from < 250; i++) this.tick(ms);
+    // Scripts get every frame. Where a look is expensive, only every second or third one is looked at, and the last.
+    const every = this.phases.at(-1)?.kind === 'load' ? 1 : this.cost > 40 ? 3 : this.cost > 15 ? 2 : 1;
+    for (let i = 1, last = false; !last; i++) {
+      last = i >= (this.clock ? n : 1) || now() - from >= 250;
+      this.tick(ms, last || i % every === 0);
+    }
   }
   /** Frames to pass per frame the browser draws: more where drawing is slow. */
   private per(least: number, most: number): number {
     return Math.max(least, Math.min(most, Math.round((least * this.paint) / 20)));
   }
 
+  /** How long one look takes, ms: long where every change makes the browser work out all styles again. */
+  private cost = 0;
+  private spent = { raf: 0, tick: 0, look: 0, truth: 0 };
   private look(): void {
+    const t = now();
+    this.looks();
+    this.spent.look += now() - t;
+    this.cost += (Math.min(400, now() - t) - this.cost) * 0.2;
+  }
+  private looks(): void {
     const changed = new Map<Element, string | null | undefined>();
     for (const a of document.getAnimations()) if (!this.known.has(a)) this.meet(a);
+    // Asking for a state makes the browser work out all styles again, so all are asked before the first one is moved.
+    for (const k of this.active) if (k.anim.playState === 'idle' || (k.anim.effect as KeyframeEffect | null)?.target?.isConnected === false) this.active.delete(k);
     for (const k of this.active) {
       const end = k.d.delay + k.d.duration * (k.d.iterations as number);
       const t = this.t - k.at;
       try {
-        if (k.anim.playState === 'idle' || (k.anim.effect as KeyframeEffect | null)?.target?.isConnected === false) this.active.delete(k);
-        else if (t >= end) {
+        if (t >= end) {
           this.active.delete(k);
           k.done = true;
           k.anim.finish();
           if (this.tracks.has(k.d.el)) changed.set(k.d.el, undefined);
         } else {
           k.anim.currentTime = t;
-          this.lastChange = this.t;
+          if (!this.aside.has(k.d.el)) this.lastChange = this.t;
         }
       } catch {
         this.active.delete(k);
       }
     }
     this.buffer.push(...this.watch.takeRecords());
-    let classes = false;
+    const classes = new Set<Element>();
     for (const r of this.buffer.splice(0)) {
       const el = r.target as Element;
+      if (r.type === 'childList') {
+        for (const e of r.addedNodes) if (e instanceof Element) this.born.set(e, this.t);
+        continue;
+      }
       if (this.skips(el)) continue;
-      if (r.attributeName !== 'style') classes = true;
+      if (r.attributeName !== 'style') classes.add(el.parentElement ?? el);
       if (!el.isConnected || el === document.documentElement || /^(head|script|style|link|meta|title)$/.test(el.localName)) {
         if (el === document.documentElement && r.attributeName === 'style') this.spread(el, r.oldValue, changed);
         continue;
@@ -191,10 +261,10 @@ export class Recording {
       if (!changed.has(el)) changed.set(el, r.attributeName === 'style' ? r.oldValue : undefined);
       if (r.attributeName === 'style') this.spread(el, r.oldValue, changed);
     }
-    if (classes) for (const el of this.watched) if (!changed.has(el)) changed.set(el, undefined);
+    if (classes.size) for (const el of this.watched) if (!changed.has(el) && [...classes].some((c) => c.contains(el))) changed.set(el, undefined);
     for (const [el, old] of changed) this.note(el, old);
-    if (changed.size) this.buffer.push(...this.watch.takeRecords().filter((r) => !changed.has(r.target as Element)));
-    if (this.truth && this.t - this.lastTruth >= 150 && /^(load|stop)$/.test(this.phases.at(-1)?.kind ?? '')) this.sampleTruth();
+    if (changed.size) this.buffer.push(...this.watch.takeRecords().filter((r) => r.type === 'childList' || !changed.has(r.target as Element)));
+    if (this.t - this.lastTruth >= (this.passing || this.lastChange < this.lastTruth - 50 ? 600 : 150) && /^(load|stop)$/.test(this.phases.at(-1)?.kind ?? '')) this.sampleTruth();
   }
 
   /** A custom property on one element moves others below it. */
@@ -237,7 +307,7 @@ export class Recording {
     const last = track.list.at(-1);
     if (last && Object.keys(look).every((k) => look[k] === last.look[k])) return;
     track.list.push({ t: this.t, y: scrollY, look, size: sizeOf(el, '') });
-    if (!first || track.list.length > 1) if (!this.endless.has(el)) this.lastChange = this.t;
+    if (!first || track.list.length > 1) if (!this.endless.has(el) && !this.aside.has(el)) this.lastChange = this.t;
     if (!(el instanceof SVGPathElement)) return;
     const d = el.getAttribute('d');
     if (!this.outlines.has(el)) this.outlines.set(el, d);
@@ -265,7 +335,7 @@ export class Recording {
     let d: Declared | undefined;
     if (this.declared.length < DECLARED_MAX) {
       try {
-        d = readDeclared(a, (css) => this.skip(css, 'Lakar cannot animate this property'));
+        d = readDeclared(a, (css) => this.foreign(el, css));
       } catch {
         // An animation the browser will not copy is left alone.
       }
@@ -287,7 +357,9 @@ export class Recording {
       if (Number.isFinite(end)) this.active.add({ d: { delay: 0, duration: end, iterations: 1, el } as Declared, at, phase: this.phase, anim: a });
       return;
     }
-    const kept: Kept = { d, at, phase: this.phase, anim: a, ...(this.phases.at(-1)?.on ? { on: this.phases.at(-1)!.on! } : {}) };
+    const over = this.overOf(this.phases.at(-1), el);
+    this.before(a, el, d);
+    const kept: Kept = { d, at, phase: this.phase, anim: a, ...(over ? { on: over } : {}) };
     this.known.set(a, kept);
     this.declared.push(kept);
     if (!d.which) {
@@ -300,6 +372,27 @@ export class Recording {
       this.lastChange = this.t;
     } else a.currentTime = Math.max(0, d.delay);
   }
+  /** What an element looked like before an animation began later than the phase it belongs to. */
+  private before(a: Animation, el: Element, d: Declared): void {
+    const p = this.phases.at(-1);
+    const begin = this.zero;
+    if (p?.kind !== 'load' || begin === undefined || !(a instanceof CSSAnimation) || d.which || this.t - begin < 60) return;
+    for (let e: Element | null = el; e; e = e.parentElement) if (this.t - (this.born.get(e) ?? -1e9) < 120) return;
+    const effect = a.effect as KeyframeEffect;
+    const at = a.currentTime, fill = effect.getTiming().fill;
+    try {
+      effect.updateTiming({ fill: 'none' });
+      a.currentTime = Number(effect.getComputedTiming().endTime) + 1;
+      if (Number.isFinite(Number(a.currentTime))) this.sample(p.kind, [el], { phase: this.phase, t: this.t - begin - FRAME * 2 });
+    } catch {
+      // Endless: what it was before cannot be seen this way.
+    }
+    effect.updateTiming({ fill });
+    a.currentTime = at;
+  }
+  /** When elements were added to the page. */
+  private born = new WeakMap<Element, number>();
+
   /** CSS transition time of elements that are driven by something else. */
   slow = new Map<Element, number>();
 
@@ -310,12 +403,14 @@ export class Recording {
   }
 
   /** Pass frames until nothing new has moved for `quiet` ms, for at least `min` and at most `max` (ms of the page's time). */
-  async settle(o: { quiet: number; min?: number; max: number; until: number; per?: number }): Promise<void> {
+  async settle(o: { quiet: number; /** Enough when nothing at all has happened. */ idle?: number; min?: number; max: number; until: number; per?: number; /** Length of a frame, longer where only the end matters. */ step?: number }): Promise<void> {
     const from = this.t;
     this.lastChange = Math.min(this.lastChange, this.t);
     while (now() < o.until && this.t - from < o.max) {
       // The start needs the browser's own frames (observers, events); later the page's clock is enough.
-      await this.frames(this.t - from > 600 ? this.per(8, 20) : this.per(o.per ?? 3, 6));
+      await this.frames(this.t - from > 600 ? this.per(8, 20) : this.per(o.per ?? 3, 6), o.step);
+      if (this.t - from > 700) for (const el of this.moving(this.t - 150)) if (!this.endless.has(el) && isStrip(this.tracks.get(el)!, from)) this.endless.add(el);
+      if (o.idle !== undefined && this.t - from >= o.idle && this.lastChange <= from && ![...this.active].some((k) => !this.aside.has(k.d.el))) return;
       if (this.t - from >= (o.min ?? 0) && this.t - Math.max(this.lastChange, from) >= o.quiet) return;
     }
     // What never comes to rest, place after place, moves by itself.
@@ -354,7 +449,7 @@ export class Recording {
   }
 
   private moving(since: number): Element[] {
-    return [...this.tracks.values()].filter((t) => (t.list.at(-1)?.t ?? 0) >= since && t.list.filter((p) => p.t >= since - 400).length > 5).map((t) => t.el);
+    return [...this.tracks.values()].filter((t) => (t.list.at(-1)?.t ?? 0) >= since && t.list.filter((p) => p.t >= since - 400).length > 3).map((t) => t.el);
   }
 
   /** What still moves after the opening goes on by itself: pass time quickly to find out how it repeats. */
@@ -362,8 +457,11 @@ export class Recording {
     for (const el of this.moving(this.t - 100)) this.endless.add(el);
     if (!this.endless.size) return;
     const end = this.t + ms;
+    this.passing = true;
     while (this.t < end && now() < until) await this.frames(this.clock ? this.per(20, 60) : 1);
+    this.passing = false;
   }
+  private passing = false;
 
   /** Stay where a loop was found, to see it come round. */
   private async lap(until: number): Promise<void> {
@@ -378,13 +476,45 @@ export class Recording {
     const share = (k: number) => start + budget * k;
     this.ready?.();
     await this.opened;
-    await this.fastForward(18_000, now() + budget * 0.22);
+    this.log('opening');
+    await this.fastForward(18_000, now() + budget * 0.2);
+    this.log('loops');
     this.leave();
     this.send('mark');
     if (part) return;
     this.hidden = watchHidden();
-    await this.down(share(0.45));
-    await this.back(share(0.75));
+    await this.rows(share(0.31));
+    this.log('strips');
+    await this.down(share(0.48));
+    this.log('down');
+    await this.back(share(0.62));
+    // Scripts may have added listeners since.
+    this.send('mark');
+    this.log('back');
+  }
+
+  /** Rows with repeated content wider than what shows of them may run for ever, often only while they are on screen. */
+  private async rows(until: number): Promise<void> {
+    const max = Math.min(PAGE_MAX, document.documentElement.scrollHeight) - innerHeight;
+    const found: { el: Element; y: number }[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>('body *')) {
+      if (el.childElementCount < 4 || this.endless.has(el) || this.skips(el) || found.some((f) => f.el.contains(el))) continue;
+      const wide = el.scrollWidth > innerWidth * 0.5 || el.offsetWidth > innerWidth * 0.5;
+      const by = (wide ? repeatOf(el, 0) : undefined) ?? (el.offsetHeight > 300 ? repeatOf(el, 1) : undefined);
+      if (!by) continue;
+      let cut = el.parentElement;
+      while (cut && cut !== document.body && getComputedStyle(cut).overflowX === 'visible') cut = cut.parentElement;
+      if (!cut || cut === document.body || (el.scrollWidth <= cut.clientWidth + 8 && el.scrollHeight <= cut.clientHeight + 8)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height) found.push({ el, y: Math.round(Math.min(max, Math.max(0, r.top + scrollY + r.height / 2 - innerHeight / 2))) });
+    }
+    const places = found.map((f) => f.y).sort((a, b) => a - b).filter((y, i, all) => !i || y - all[i - 1]! > innerHeight * 0.3).slice(0, 12);
+    for (const y of places) {
+      if (now() > until) break;
+      scrollTo({ top: y, behavior: 'instant' });
+      this.enter({ kind: 'stop' });
+      await this.settle({ quiet: 300, min: 400, max: 2000, until });
+    }
   }
 
   private async down(until: number): Promise<void> {
@@ -398,12 +528,14 @@ export class Recording {
       }
       scrollTo({ top: Math.min(y, max), behavior: 'instant' });
       this.enter({ kind: 'stop' });
-      await this.settle({ quiet: 300, min: 400, max: 2600, until: until + 500 });
+      // Parts that never stop must not use up the time for the rest of the page.
+      const turn = Math.max(450, ((until - now()) / (Math.max(0, max - y) / step + 1)) * 1.4);
+      await this.settle({ quiet: 300, min: 400, max: 2600, until: Math.min(until + 500, now() + turn) });
       if (this.t - this.phases.at(-1)!.t > 2000) {
         const before = this.endless.size;
         for (const el of this.moving(this.t - 60)) this.endless.add(el);
         // It only moves while it is on screen, so its loop has to be found here.
-        if (this.endless.size > before) await this.lap(until);
+        if (this.endless.size > before) await this.lap(Math.min(until, now() + turn));
       }
       this.hidden?.look();
     }
@@ -436,8 +568,7 @@ export class Recording {
         const p = (k.anim.effect as KeyframeEffect | null)?.getComputedTiming().progress;
         if (typeof p === 'number') k.scroll.push({ y: scrollY, p });
       }
-      if (this.truth) this.sampleTruth();
-     
+      this.sampleTruth();
       if (y === 0) break;
       // Larger steps when there is not enough time left for small ones.
       const spent = (now() - begin) / Math.max(1, (max - y) / step + 1);
@@ -493,14 +624,20 @@ export class Recording {
   }
 
   /** Run `play` with the pointer over `on`; transitions are finished at once and only what remains is written down. */
-  async pointerAt(p: Omit<Phase, 't' | 'end' | 'y'>, play: () => void, o: { quiet: number; max: number; until: number; settle?: boolean }): Promise<void> {
+  async pointerAt(p: Omit<Phase, 't' | 'end' | 'y'>, play: () => void, o: { quiet: number; idle?: number; max: number; until: number; settle?: boolean; step?: number }): Promise<void> {
     this.settling = !!o.settle;
     this.enter(p);
+    const on = p.kind !== 'hover' ? [] : p.on ? [p.on] : (p.group ?? []);
+    const moved = on.length ? this.moved() : [];
+    const near = on.flatMap((o) => [o, ...[...o.querySelectorAll('*')].slice(0, 150), ...moved.filter((e) => e.contains(o)), ...(p.on && o.parentElement ? [...o.parentElement.children].slice(0, 30) : [])]);
+    const before = on.length ? this.places(near) : undefined;
+    const begun = this.t;
     this.send('wake');
     play();
     this.lastChange = this.t;
-    await this.settle({ quiet: o.quiet, min: o.quiet, max: o.max, until: o.until, per: 4 });
-    if (this.truth) this.sampleTruth();
+    await this.settle({ quiet: o.quiet, ...(o.idle !== undefined ? { idle: o.idle } : {}), min: o.quiet, max: o.max, until: o.until, per: 4, ...(o.step ? { step: o.step } : {}) });
+    if (on.length) this.sampleTruth(before, new Set([...near.filter((e) => this.tracks.has(e) || this.owned.has(e)), ...[...this.tracks.values()].filter((t) => (t.list.at(-1)?.t ?? -1) > begun).map((t) => t.el), ...on]));
+    else this.sampleTruth();
     this.leave();
     this.settling = false;
   }
@@ -539,30 +676,90 @@ export class Recording {
     }
   }
 
-  /** Places of `els` as they are at this moment, for `scripts/import-motion-check.mjs`. */
-  sample(kind: Truth['kind'], els: Iterable<Element>, more: Partial<Truth> = {}): void {
-    if (!this.truth || this.truth.length > 80_000) return;
+  /** Places of `els` as they are at this moment. */
+  places(els: Iterable<Element>): Map<Element, Place> {
+    const out = new Map<Element, Place>();
+    const through = new Map<Element, number>();
+    const laid = new Map<Element, number>();
+    const seen = (e: Element | null): number => {
+      if (!e || e === document.documentElement) return 1;
+      let o = through.get(e);
+      if (o === undefined) through.set(e, (o = Number(getComputedStyle(e).opacity) * seen(e.parentElement)));
+      return o;
+    };
     for (const el of els) {
-      if (!el.isConnected) continue;
+      if (!el.isConnected || out.has(el)) continue;
       const r = el.getBoundingClientRect();
-      if (!r.width && !r.height) continue;
-      let o = 1;
-      for (let e: Element | null = el; e && e !== document.documentElement; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
-      this.truth.push({ kind, t: 0, y: scrollY, ...more, ref: this.ref(el), x: r.left + scrollX, top: r.top + scrollY, w: r.width, h: r.height, tall: document.documentElement.scrollHeight, l: laidAt(el), o: getComputedStyle(el).visibility === 'hidden' ? 0 : o });
+      if (r.width || r.height) out.set(el, { x: r.left + scrollX, top: r.top + scrollY, w: r.width, h: r.height, l: laidAt(el, laid), o: getComputedStyle(el).visibility === 'hidden' ? 0 : seen(el) });
+    }
+    return out;
+  }
+  sample(kind: Truth['kind'], els: Iterable<Element>, more: Partial<Truth> = {}, was?: Map<Element, Place>): void {
+    if (this.truth.length > TRUTH_MAX) return;
+    const tall = document.documentElement.scrollHeight;
+    for (const [el, at] of this.places(els)) {
+      const before = was?.get(el);
+      this.truth.push({ kind, t: 0, y: scrollY, ...more, ref: this.ref(el), ...at, tall, ...(before ? { was: before } : {}), ...(this.tell && kind === 'rest' ? { name: `${el.localName}${el.id ? `#${el.id}` : ''}.${[...el.classList].slice(0, 3).join('.')} <${el.parentElement?.localName}.${el.parentElement?.classList[0] ?? ''}`.slice(0, 120) } : {}) });
     }
   }
   sampleRest(more: Iterable<Element>): void {
-    if (this.truth) this.sample('rest', new Set([...this.moved(), ...more]));
+    this.sample('rest', new Set([...this.moved(), ...more]));
   }
-  moved = () => [...this.tracks.keys(), ...this.declared.filter((k) => !k.d.which).map((k) => k.d.el), ...this.pins.keys()];
+  moved = () => [...this.pins.keys(), ...this.tracks.keys(), ...this.declared.filter((k) => !k.d.which).map((k) => k.d.el)];
 
-  private sampleTruth(): void {
+  /**
+   * What is worth measuring now: at the start of a stop and at every step of the way back what is in or near the window,
+   * in between what moves. A few others are always there, to notice when the whole page is laid out anew.
+   */
+  private shownNow(p: Phase): Set<Element> {
+    const all = this.moved().slice(0, MEASURED_MAX);
+    if (p.kind !== 'stop' && p.kind !== 'back') return new Set(all);
+    const since = p.kind === 'stop' ? p.t : this.t - 200;
+    const changed = new Set([...this.tracks.values()].filter((t) => (t.list.at(-1)?.t ?? -1) > since).map((t) => t.el));
+    for (const k of this.declared) if (k.phase === this.phase || this.active.has(k)) changed.add(k.d.el);
+    if (p.kind === 'stop') this.recall(p, changed);
+    const first = p.kind === 'back' || this.t - p.t < 30;
+    const some = Math.max(1, Math.floor(all.length / 30));
+    const near = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return r.bottom > -innerHeight * 0.3 && r.top < innerHeight * 1.3;
+    };
+    return new Set(all.filter((el, i) => i % some === 0 || changed.has(el) || this.pins.has(el) || (first && near(el))));
+  }
+  /** Where everything in the window was when a stop began. */
+  private start?: { phase: number; t: number; tall: number; places: Map<Element, Place> };
+  /** What starts to move later stood still until then: that is known from the beginning of the stop. */
+  private recall(p: Phase, changed: ReadonlySet<Element>): void {
+    const tall = document.documentElement.scrollHeight;
+    if (this.start?.phase !== this.phase) {
+      const near = [...document.body.querySelectorAll('*')].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.bottom > 0 && r.top < innerHeight && !this.skips(el);
+      });
+      this.start = { phase: this.phase, t: this.t - p.t, tall, places: this.places(near.slice(0, 1500)) };
+      return;
+    }
+    for (const el of changed) {
+      const at = this.start.places.get(el);
+      if (!at) continue;
+      this.start.places.delete(el);
+      const first = Math.min(this.tracks.get(el)?.list.find((m) => m.t > p.t)?.t ?? Infinity, ...this.declared.filter((k) => k.d.el === el && k.phase === this.phase).map((k) => k.at)) - p.t - FRAME * 2;
+      if (!Number.isFinite(first) || first < this.start.t || tall !== this.start.tall) continue;
+      for (const t of new Set([this.start.t, Math.max(this.start.t, first)])) this.truth.push({ kind: 'stop', phase: this.phase, t, abs: p.t + t, y: p.y, ref: this.ref(el), ...at, tall });
+    }
+  }
+  private sampleTruth(was?: Map<Element, Place>, only?: Iterable<Element>): void {
     this.lastTruth = this.t;
+    const real = now();
     const p = this.phases.at(-1);
-    if (!p || p.kind === 'end' || !this.truth || this.truth.length > 60_000) return;
+    if (!p || p.kind === 'end' || this.truth.length > TRUTH_MAX * 0.8) return;
     const loops = this.declared.filter((k) => k.d.iterations === 'infinite' && !k.scroll);
     for (const k of loops) try { k.anim.currentTime = this.t - k.at; } catch { /* gone */ }
-    this.sample(p.kind, new Set(this.moved().slice(0, 250)), { t: this.t - (p.kind === 'load' ? this.zero : p.t), ...(p.on ? { on: this.ref(p.on) } : {}), ...(p.at ? { at: p.at } : {}) });
+    const list = [...(only ?? this.shownNow(p))];
+    const more = { phase: this.phase, abs: this.t, t: this.t - (p.kind === 'load' ? this.zero : p.t), ...(p.at ? { at: p.at } : {}) };
+    if (p.group) for (const g of p.group) this.sample(p.kind, list.filter((e) => g.contains(e) || e.contains(g) || this.overOf(p, e) === g), { ...more, on: this.ref(g) }, was);
+    else this.sample(p.kind, list, { ...more, ...(p.on ? { on: this.ref(p.on) } : {}) }, was);
     for (const k of loops) try { k.anim.currentTime = Math.max(0, k.d.delay); } catch { /* gone */ }
+    this.spent.truth += now() - real;
   }
 }
