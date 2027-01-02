@@ -88,6 +88,8 @@ describe('PresentView — where it starts', () => {
     dom().daemon.on('GET', '/viewer/docs/demo', () => ({ doc }));
     renderUi(<PresentView slug={SLUG} startId={B} onExit={() => {}} />);
     await onBoard('Screen B');
+    // The keys listen once the board is there.
+    await el('ShrB0001');
     fireEvent.keyDown(document, { key: 'ArrowLeft' });
     await onBoard('Screen A');
     fireEvent.click(screen.getByTitle('Restart (R)'));
