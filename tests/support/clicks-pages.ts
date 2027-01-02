@@ -20,11 +20,11 @@ export const LONG = page(SLIDES(), `let at=0;const t=document.querySelector('.tr
 
 const TABS_CSS = `.tabs{display:flex;gap:4px}.tab{background:#fff;color:#64748b;border-radius:8px 8px 0 0}.tab[aria-selected=true]{background:#dbeafe;color:#1d4ed8}.panel{background:#dbeafe;padding:24px}.panel[hidden]{display:none}`;
 const TABS_BODY = `<section><div class="tabs" role="tablist" aria-label="Plans">${['Monthly', 'Yearly', 'Lifetime'].map((n, i) => `<button class="tab" role="tab" aria-selected="${i === 0}" aria-controls="p${i}">${n}</button>`).join('')}</div><div id="p0" class="panel" role="tabpanel"><h2>Nine a month</h2></div><div id="p1" class="panel" role="tabpanel" hidden><h2>Ninety a year</h2><p>Two months for nothing</p></div><div id="p2" class="panel" role="tabpanel" hidden></div><p id="after">After the tabs</p></section>`;
-const TABS_JS = `const tabs=[...document.querySelectorAll('.tab')];tabs.forEach((t,i)=>t.addEventListener('click',()=>{tabs.forEach((o,k)=>{o.setAttribute('aria-selected',k===i);document.getElementById('p'+k).hidden=k!==i});const p=document.getElementById('p'+i);if(i===2&&!p.textContent)fetch('late.json').then(r=>r.json()).then(j=>{p.innerHTML='<h2>'+j.title+'</h2>'})}))`;
+const TABS_JS = `const tabs=[...document.querySelectorAll('.tab')];tabs.forEach((t,i)=>t.addEventListener('click',()=>{tabs.forEach((o,k)=>{o.setAttribute('aria-selected',k===i);document.getElementById('p'+k).hidden=k!==i});const p=document.getElementById('p'+i);if(i===2&&!p.textContent)setTimeout(()=>{p.innerHTML='<h2>For ever</h2>'},700)}))`;
 export const TABS = page(TABS_BODY, TABS_JS, TABS_CSS);
 
 const FAQ_CSS = `.item{border-bottom:1px solid #ccc;padding:12px 0}.item button{display:block;width:100%;text-align:left;background:none;padding:0;font-weight:600}.answer{padding-top:8px;color:#444}.answer[hidden]{display:none}details{border-bottom:1px solid #ccc;padding:12px 0}summary{list-style:none;cursor:pointer}footer{background:#111;color:#fff;padding:24px}`;
-const FAQ_BODY = `<section class="faq"><div class="item"><button aria-expanded="false">How do I cancel my order?</button><div class="answer" hidden>Write to us and we stop it.</div></div><div class="item"><button aria-expanded="false">Is there a free plan?</button><div class="answer" hidden>Yes, for one person.</div></div><details><summary>Where is my data?</summary><p>On your own computer.</p></details></section><footer>The end</footer>`;
+const FAQ_BODY = `<section class="faq"><div class="item"><button aria-expanded="false">How does it work?</button><div class="answer" hidden>You draw, and it plays.</div></div><div class="item"><button aria-expanded="false">Is there a free plan?</button><div class="answer" hidden>Yes, for one person.</div></div><details><summary>Where is my data?</summary><p>On your own computer.</p></details></section><footer>The end</footer>`;
 const FAQ_JS = `document.querySelectorAll('.item button').forEach(b=>b.onclick=()=>{const a=b.nextElementSibling;a.hidden=!a.hidden;b.setAttribute('aria-expanded',!a.hidden)})`;
 export const ACCORDION = page(FAQ_BODY, FAQ_JS, FAQ_CSS);
 
@@ -51,8 +51,8 @@ export const LINKS = page(
 
 /** Every control here would reach the server of the page, which writes down what it is asked. */
 export const DANGER = page(
-  `<section><button onclick="hit('buy')">Buy now</button><button onclick="hit('delete')">Delete account</button><button class="icon-trash" onclick="hit('trash')"><svg width="16" height="16"><path d="M0 0h16v16H0z"/></svg></button><button onclick="hit('share')">Teilen</button><button onclick="hit('cart')">カートに入れる</button><a role="button" href="/hit/logout">Log out</a><form action="/hit/login" method="get"><input name="user" value="me"><input name="pass" type="password"><button>Sign in</button><button type="button" onclick="hit('formbutton')">Show</button></form><div id="cookie-banner"><button onclick="hit('consent')">OK</button></div><button id="fine">Show hint</button><p id="hint" hidden>A hint</p></section>`,
-  `function hit(n){fetch('/hit/'+n).catch(()=>{});navigator.sendBeacon('/hit/'+n)};fine.onclick=()=>{hint.hidden=!hint.hidden}`,
+  `<section><button onclick="hit('buy')">Buy now</button><button onclick="hit('delete')">Delete account</button><button class="icon-trash" onclick="hit('trash')"><svg width="16" height="16"><path d="M0 0h16v16H0z"/></svg></button><button onclick="hit('share')">Teilen</button><button onclick="hit('cart')">カートに入れる</button><a role="button" href="/hit/logout">Log out</a><form action="/hit/login" method="get"><input name="user" value="me"><input name="pass" type="password"><button>Sign in</button><button type="button" onclick="hit('formbutton')">Show</button><x-more></x-more></form><label>News<button type="button" onclick="hit('label')">Open</button></label><button data-toggle="confirm" onclick="hit('confirm')"><i></i>&nbsp;</button><div id="cookie-banner"><button onclick="hit('consent')">OK</button></div><button id="fine">Show hint</button><p id="hint" hidden>A hint</p></section>`,
+  `customElements.define('x-more',class extends HTMLElement{connectedCallback(){this.attachShadow({mode:'open'}).innerHTML='<button type="button">Widen</button>';this.shadowRoot.firstChild.onclick=()=>hit('shadow')}});function hit(n){fetch('/hit/'+n).catch(()=>{});navigator.sendBeacon('/hit/'+n)};fine.onclick=()=>{hint.hidden=!hint.hidden}`,
   `#hint{margin:0}`,
 );
 
@@ -87,5 +87,65 @@ export const TOGETHER = page(
   [MENU_BODY, SLIDES(DOTS), TABS_BODY, FAQ_BODY].join(''),
   [MENU_JS, CAROUSEL_JS, TABS_JS, FAQ_JS].map((js) => `{${js}}`).join(''),
   SLIDES_CSS + TABS_CSS + FAQ_CSS + MENU_CSS,
+);
+/** More than one import can hold: each button brings many things of its own, the third one the most. */
+export const MANY = page(
+  `<section>${[30, 40, 90, 50, 20].map((n, i) => `<div><button data-n="${n}">Part ${'ABCDE'[i]}</button></div>`).join('')}</section>`,
+  `document.querySelectorAll('button').forEach((b)=>b.onclick=()=>{const d=b.parentElement;if(d.children.length>1){while(d.children.length>1)d.lastChild.remove();return}for(let i=0;i<b.dataset.n;i++){const p=document.createElement('p');p.textContent=b.textContent+' '+i;d.append(p)}})`,
+);
+/** More controls than are tried. */
+export const CROWD = page(
+  `<section>${Array.from({ length: 46 }, (_, i) => `<div><button>Part ${i}</button><p hidden>Words ${i}</p></div>`).join('')}</section>`,
+  `document.querySelectorAll('button').forEach((b)=>b.onclick=()=>{b.nextElementSibling.hidden=!b.nextElementSibling.hidden})`,
+);
+/** Clicks that write another address over the page's own. */
+export const ADDRESS = page(
+  `<section><button id="one">Overview</button><p id="words" hidden>Some words</p><button id="two">Hint</button><p id="hint" hidden>A hint</p></section><p><a href="more">More</a></p><p><a href="?page=2">Second</a></p><p><a href="#end">To the end</a></p><section style="height:900px"></section><h2 id="end">The end</h2>`,
+  `one.onclick=()=>{words.hidden=!words.hidden;history.pushState({},'','?tab=one')};two.onclick=()=>{hint.hidden=!hint.hidden;if(location.search)hint.textContent='Wrong address'}`,
+);
+/** A script gives the button the focus, which draws a ring around it also when the menu is closed again. */
+export const FOCUSED = page(
+  `<section><button id="m" aria-expanded="false">Versions</button><div id="list" hidden><p>Version one</p><p>Version two</p></div></section>`,
+  `m.onclick=()=>{list.hidden=!list.hidden;m.setAttribute('aria-expanded',!list.hidden);m.focus()}`,
+  `#m:focus{background:#fde68a;border:2px solid #111}#list{padding:12px;background:#eee}`,
+);
+/** A menu that follows the scroll position, above a carousel far down the page that goes on by itself. */
+export const FAR = page(
+  `<nav style="position:fixed;top:0;left:0;display:flex;gap:8px"><p class="spy on">Top</p><p class="spy">Below</p></nav><section style="height:1500px"></section>${SLIDES()}`,
+  `addEventListener('scroll',()=>document.querySelectorAll('.spy').forEach((s,i)=>{s.classList.toggle('on',i===(scrollY>300?1:0));s.style.borderLeft=(i===(scrollY>300?1:0)?4:0)+'px solid #1d4ed8'}));let at=0;const t=document.querySelector('.track');const go=n=>{at=(n+3)%3;t.style.transform='translateX('+(-600*at)+'px)'};next.onclick=()=>go(at+1);prev.onclick=()=>go(at-1);setInterval(()=>go(at+1),4000)`,
+  SLIDES_CSS + '.on{font-weight:700}',
+);
+/** Two carousels that go on by themselves, each at its own pace, one under the other. */
+export const TWO = page(
+  [1, 2].map((k) => `<section aria-label="Row ${k}" class="c"><div class="view"><div class="track">${[1, 2, 3].map((n) => `<div class="slide s${n}">Row ${k}, slide ${n}</div>`).join('')}</div></div><div class="bar">${k === 1 ? '<button class="next" aria-label="Next">&rsaquo;</button>' : ''}${DOTS}</div></section>`).join(''),
+  `document.querySelectorAll('.c').forEach((c,k)=>{let at=0;const t=c.querySelector('.track'),d=[...c.querySelectorAll('.dot')],n=c.querySelector('.next');const go=i=>{at=(i+3)%3;t.style.transform='translateX('+(-600*at)+'px)';d.forEach((x,i)=>x.classList.toggle('on',i===at))};if(n)n.onclick=()=>go(at+1);d.forEach((x,i)=>x.onclick=()=>go(i));setInterval(()=>go(at+1),k?5000:3000)})`,
+  SLIDES_CSS,
+);
+/** Goes on by itself through more slides than are watched, and is taken out of its course by the first click. */
+export const LONGAUTO = page(SLIDES(), `let at=0,i=setInterval(()=>go(at+1),3000);const t=document.querySelector('.track');const go=n=>{at=(n+14)%14;t.style.transform='translateX('+(-40*at)+'px)'};const c=f=>()=>{clearInterval(i);f()};next.onclick=c(()=>go(at+1));prev.onclick=c(()=>go(at-1))`, SLIDES_CSS);
+/** The first control adds a line for good; what the later ones open sits below it then. */
+export const STAYS = page(
+  `<section><button id="once">Show hint</button><div id="top"></div></section><section><button id="more">Show details</button></section><section><button id="other">Show numbers</button></section>`,
+  `once.onclick=()=>{if(!top_.children.length)top_.innerHTML='<p style="height:120px">A hint that stays</p>'};for(const [b,t] of [[more,'The details'],[other,'The numbers']])b.onclick=()=>{const o=b.nextElementSibling;if(o)o.remove();else{const p=document.createElement('p');p.textContent=t;p.className='box';b.after(p)}}`.replace(/top_/g, 'document.getElementById("top")'),
+  `.box{background:#fef3c7;padding:16px;margin-top:16px}`,
+);
+/** Every way a click can ask the site for something. */
+export const ASKS = page(
+  `<section><div class="tabs" role="tablist" aria-label="Plans"><button class="tab" role="tab" aria-selected="true">Month</button><button class="tab" role="tab" aria-selected="false">Year</button></div><p id="plan">Nine</p><img id="pic" src="/a.png" data-src="/lazy.png?v=2" alt="" width="20" height="20">
+  <button id="get">Overview</button><button id="xhr">Numbers</button><button id="img">Picture</button><button id="post">Details</button><button id="broken">Notes</button><button id="lazy">Colours</button><button id="track">Hint</button><p id="hint" hidden>A hint</p><p id="notes" hidden>Some notes</p></section>`,
+  `const grab=window.fetch;window.fetch=(u,o)=>u==='/hit/none'?undefined:grab(u,o);const tabs=[...document.querySelectorAll('.tab')];tabs.forEach((t,i)=>t.onclick=()=>{tabs.forEach((o,k)=>o.setAttribute('aria-selected',k===i));fetch('/hit/tab?id='+i).then(r=>r.json()).then(j=>{plan.textContent=j.title})});
+  get.onclick=()=>{grab('/hit/unsubscribe/confirm?u=1').then(r=>r.json())};xhr.onclick=()=>{const x=new XMLHttpRequest();x.open('GET','/hit/cart/change');x.onload=()=>{get.textContent=JSON.parse(x.responseText).t};x.send()};img.onclick=()=>{new Image().src='/hit/vote';const l=document.createElement('link');l.rel='stylesheet';l.href='/hit/style.css?u=1';document.head.append(l);const s=document.createElement('script');s.src='/hit/run';document.head.append(s)};
+  post.onclick=()=>{fetch('/hit/post',{method:'POST',body:'x'}).catch(()=>{});navigator.sendBeacon('/hit/beacon')};broken.onclick=()=>{fetch('/hit/none');notes.hidden=!notes.hidden};lazy.onclick=()=>{pic.src=pic.dataset.src};track.onclick=()=>{fetch('https://stats.example.org/hit/track').then(r=>r.json());hint.hidden=!hint.hidden}`,
+  `.tabs{display:flex}[aria-selected=true]{background:#dbeafe}`,
+);
+/** Links that are the words of a list, a title and a paragraph; some of them must not be kept as they are. */
+export const TEXTLINKS = page(
+  `<ul><li><a href="/first">First page</a></li><li><a href="/account/logout">Leave</a></li><li><a href="/news/unsubscribe?u=1">News</a></li><li><a href="/docs?x=1&access_token=abc">Docs</a></li><li><a href="/verify?token=abc">Check</a></li><li><a href="http://192.168.1.1/router">Router</a></li><li><a href="https://me:pw@example.com/">Mine</a></li></ul><h3><a href="#end">To the end</a></h3><p>Read <a href="/terms">our terms</a> before you go on.</p><section style="height:1200px"></section><h2 id="end">The end</h2>`,
+);
+/** A click changes words next to a button and a link, so the whole part is replaced by a copy. */
+export const COPIES = page(
+  `<section><div id="box">Basic plan<button id="in">Show more</button><a id="go" href="/plans">All plans</a></div><button id="swap">Year</button><p id="more" hidden>More words</p></section>`,
+  `swap.onclick=()=>{box.firstChild.data=box.firstChild.data==='Basic plan'?'Yearly plan':'Basic plan'};document.getElementById('in').onclick=()=>{more.hidden=!more.hidden}`,
+  `#box{padding:16px;background:#eee}#box a,#box button{margin-left:16px}`,
 );
 export const PLAIN = page(`<section><h1>Nothing to click</h1><p>Only words.</p></section>`);

@@ -16,7 +16,7 @@ import { postJson } from './support/http.ts';
 
 const viewerDir = fileURLToPath(new URL('../packages/viewer/dist', import.meta.url));
 const SITE = 'https://site.example.test';
-const LATE = { title: 'For ever' };
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 type Node = { id: string; type: string; name: string; children?: Node[]; interactions?: { action: Record<string, unknown> }[]; stateStyles?: Record<string, unknown>[] } & Record<string, unknown>;
 type Board = Node & { switches?: { id: string; name: string; states: string[]; loop?: boolean; autoMs?: number }[] };
@@ -41,8 +41,8 @@ describe.skipIf(!browserInstalled || !existsSync(join(viewerDir, 'index.html')))
         pageFetch: async (url) => ({ html: pages[new URL(url).pathname.slice(1) as 'TABS'], finalUrl: url, status: 200, contentType: 'text/html', title: 'Controls', bytes: 1 }),
         resourceFetch: async (url) => {
           asked.push(url);
-          if (!url.endsWith('/late.json')) throw new Error('blocked');
-          return { body: Buffer.from(JSON.stringify(LATE)), contentType: 'application/json', finalUrl: url, status: 200 };
+          if (!new URL(url).pathname.endsWith('.png')) throw new Error('blocked');
+          return { body: PNG, contentType: 'image/png', finalUrl: url, status: 200 };
         },
       },
     );
@@ -102,7 +102,7 @@ describe.skipIf(!browserInstalled || !existsSync(join(viewerDir, 'index.html')))
 
   async function open(name: keyof typeof pages, slug: string, board: string): Promise<void> {
     await site.goto('about:blank');
-    await site.route('**/*', (r) => (r.request().url() === `${SITE}/${name}` ? r.fulfill({ contentType: 'text/html', body: pages[name] as string }) : r.request().url().endsWith('/late.json') ? r.fulfill({ json: LATE }) : r.abort()));
+    await site.route('**/*', (r) => (r.request().url() === `${SITE}/${name}` ? r.fulfill({ contentType: 'text/html', body: pages[name] as string }) : r.abort()));
     await site.goto(`${SITE}/${name}`);
     await view.goto('about:blank');
     await view.goto(`${d.url}/app/#/p/${slug}`);
@@ -237,7 +237,97 @@ describe.skipIf(!browserInstalled || !existsSync(join(viewerDir, 'index.html')))
     const { board, report } = await importPage('DANGER');
     expect(asked.filter((u) => u.includes('/hit/'))).toEqual([]);
     expect(board.switches).toMatchObject([{ name: 'Show hint' }]);
-    expect(report.controls!.skipped.map((s) => s.name)).toEqual(expect.arrayContaining(['Buy now', 'Delete account', 'Teilen', 'カートに入れる', 'Sign in', 'OK']));
+    expect(report.controls!.skipped.map((s) => s.name)).toEqual(expect.arrayContaining(['Buy now', 'Delete account', 'Teilen', 'カートに入れる', 'Sign in', 'OK', 'Widen', 'Open']));
+    // None of them was tried and found wanting: they were not clicked at all.
+    expect(report.controls!.skipped.filter((s) => !/so it was not clicked$|sign someone out/.test(s.reason))).toEqual([]);
+  }, 90_000);
+
+  it('asks nothing of the site while controls are tried, and leaves out what needs it', async () => {
+    asked.length = 0;
+    const { board, report } = await importPage('ASKS');
+    // What the page names itself may come; whatever a click makes up may not.
+    expect(asked.filter((u) => !/\/(a\.png|lazy\.png\?v=2)$/.test(u))).toEqual([]);
+    const why = Object.fromEntries(report.controls!.skipped.map((s) => [s.name, s.reason]));
+    expect(why).toMatchObject({ Year: 'it loads its content from the site', Overview: 'it loads its content from the site', Numbers: 'it loads its content from the site' });
+    // The statistics of another site are not missed: the answer is empty, not an error.
+    // Neither is one whose `fetch` answers with nothing at all.
+    expect(board.switches!.map((s) => s.name)).toEqual(expect.arrayContaining(['Hint', 'Notes']));
+  }, 90_000);
+
+  it('the part that brings the most goes when all of them are too much', async () => {
+    const { board, report } = await importPage('MANY');
+    expect(board.switches!.map((s) => s.name).sort()).toEqual(['Part A', 'Part B', 'Part D', 'Part E']);
+    expect(report.controls!.skipped).toEqual([{ name: 'Part C', reason: 'all controls together open more than one import can hold', count: 1 }]);
+  }, 90_000);
+
+  it('says so when there are more controls than are tried', async () => {
+    const { board, report } = await importPage('CROWD');
+    expect(board.switches!.length).toBeGreaterThan(20);
+    expect(report.controls!.skipped.at(-1)).toMatchObject({ reason: 'more controls than Lakar tries on one page' });
+  }, 90_000);
+
+  it('every click begins at the address of the page, and links are read from there', async () => {
+    const { board, report } = await importPage('ADDRESS');
+    expect(board.switches!.map((s) => s.name)).toEqual(['Overview', 'Hint']);
+    expect(JSON.stringify(board)).not.toContain('Wrong address');
+    expect(actions(board).filter((a) => a.kind !== 'setSwitch')).toEqual([{ kind: 'openLink', url: `${SITE}/more` }, { kind: 'openLink', url: `${SITE}/ADDRESS?page=2` }, { kind: 'scrollTo', nodeId: all(board).find((n) => n.content === 'The end')!.id }]);
+    expect(report.controls!.skipped).toEqual([]);
+  }, 90_000);
+
+  it('two carousels that go on by themselves, each at its own pace', async () => {
+    const { board } = await importPage('TWO');
+    expect(board.switches!.map((s) => s.states.length)).toEqual([3, 3]);
+    const beat = board.switches!.map((s) => s.autoMs!);
+    expect(Math.abs(beat[0]! - 3000)).toBeLessThan(400);
+    expect(Math.abs(beat[1]! - 5000)).toBeLessThan(600);
+    // Only what belongs to a carousel changes with it.
+    for (const s of board.switches!) {
+      const rows = new Set(all(board).filter((n) => n.stateStyles?.some((l) => l.switch === s.id)).flatMap((n) => all(n).flatMap((x) => (typeof x.content === 'string' ? (/Row (\d)/.exec(x.content)?.[1] ?? []) : []))));
+      expect(rows.size, s.name).toBe(1);
+    }
+  }, 90_000);
+
+  it('the focus that a script gives a button is no state of its own', async () => {
+    const { board } = await importPage('FOCUSED');
+    expect(board.switches).toMatchObject([{ name: 'Versions', states: ['Closed', 'Open'] }]);
+  }, 90_000);
+
+  it('a carousel far down a page whose menu follows the scroll position', async () => {
+    const { board, report } = await importPage('FAR');
+    expect(board.switches).toMatchObject([{ name: 'Stories', states: ['Slide 1', 'Slide 2', 'Slide 3'], loop: true, autoMs: expect.any(Number) }]);
+    expect(report.controls).toMatchObject({ working: 2, skipped: [] });
+  }, 90_000);
+
+  it('a long carousel that goes on by itself is cut, not dropped', async () => {
+    const { board } = await importPage('LONGAUTO');
+    expect(board.switches).toHaveLength(1);
+    expect(board.switches![0]!.states).toHaveLength(12);
+  }, 90_000);
+
+  it('what opens below something that cannot be closed again is where it belongs', async () => {
+    const { board, report } = await play('STAYS', ['#once', '#more', '#other', '#more', '#more', '#other']);
+    expect(board.switches).toHaveLength(3);
+    expect(report.controls!.working).toBe(3);
+  }, 90_000);
+
+  it('links that are the words of a list, a title or a paragraph', async () => {
+    const { board, report } = await importPage('TEXTLINKS');
+    const of = (text: string) => all(board).filter((n) => n.content === text).flatMap((n) => (n.interactions ?? []).map((i) => i.action));
+    expect(of('First page')).toEqual([{ kind: 'openLink', url: `${SITE}/first` }]);
+    expect(of('Docs')).toEqual([{ kind: 'openLink', url: `${SITE}/docs?x=1` }]);
+    expect(of('To the end')).toEqual([{ kind: 'scrollTo', nodeId: all(board).find((n) => n.content === 'The end')!.id }]);
+    expect(actions(board)).toHaveLength(3);
+    expect(JSON.stringify(board)).not.toMatch(/access_token|192\.168|me:pw|logout|unsubscribe/);
+    const why = Object.fromEntries(report.controls!.skipped.map((s) => [s.name, s.reason]));
+    expect(why).toMatchObject({ Leave: expect.any(String), News: expect.any(String), Check: expect.any(String), 'our terms': 'it is a link inside a longer text' });
+    expect(report.controls!.links).toBe(3);
+  }, 90_000);
+
+  it('a button and a link inside a part that is replaced work in the copy too, and count once', async () => {
+    const { board, report } = await play('COPIES', ['#swap', '#in', '#in', '#swap', '#in']);
+    expect(board.switches).toHaveLength(2);
+    expect(report.controls).toMatchObject({ working: 2, links: 1 });
+    expect(actions(board).filter((a) => a.kind === 'openLink').length).toBe(2);
   }, 90_000);
 
   it('goes on after a click that leaves the page, asks a question or fails', async () => {

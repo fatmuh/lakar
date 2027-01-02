@@ -43,7 +43,8 @@ const Recorded = z.object({
   composition: z.literal('add').optional(),
   origin: z.tuple([Fin, Fin]).optional(),
 });
-const Words = z.string().max(200).transform((s) => s.replace(/[^\p{L}\p{N} .,:;()'’#_/-]/gu, '').trim().slice(0, 100));
+/** Words from a page that are shown to people: letters, numbers and plain punctuation. */
+export const Words = z.string().max(200).transform((s) => s.replace(/[^\p{L}\p{N} .,:;()'’#_/-]/gu, '').trim().slice(0, 100));
 const Recording = z.object({
   animations: z.array(z.unknown()).max(LIST_MAX).catch([]),
   skipped: z.array(z.object({ name: Words, reason: Words, count: z.number().int().min(1).max(100_000) })).max(200).catch([]),

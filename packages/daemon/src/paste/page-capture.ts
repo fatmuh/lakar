@@ -7,12 +7,13 @@
 // - The reader is the same code as the Lakar Capture extension (`packages/viewer/extension/src/page.ts`). It runs in an
 //   isolated world, out of reach of the page's scripts; what it returns is still untrusted.
 // - When a page is played, its controls are tried once it has been read: only those that change the page itself
-//   (`clicks/safety.ts` there). Whatever a click does, its requests go through the same rules, and the page that was read
-//   before is what counts when it goes wrong.
+//   (`clicks/safety.ts` there). From then on nothing a click asks for reaches the site: every `fetch` and XHR is answered
+//   with nothing, and files only load when the page named them before or when they are plain static files (`calmly`).
+//   The page that was read before is what counts when a click goes wrong.
 import { promisify } from 'node:util';
 import { gunzip, gzip } from 'node:zlib';
-import { MOTION_CLOCK } from '@lakar/codegen/capture-motion/clock';
-import type { CaptureClicks, CaptureData } from '@lakar/codegen/capture';
+import { MOTION_CLOCK, QUIET_NETWORK } from '@lakar/codegen/capture-motion/clock';
+import { CAPTURE_JSON_MAX, type CaptureClicks, type ClickReason } from '@lakar/codegen/capture';
 import type { Browser, Frame, Page, Request, Route } from 'playwright-core';
 import type { ResourceFetch } from '../url-fetch.js';
 import type { GenericFontFiles } from './generic-fonts.js';
@@ -244,6 +245,8 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
   const files = loader(opts.fetch, stop);
   let served = false;
   let left = false;
+  /** Set when controls are about to be tried: addresses of files the page had named by then. */
+  let calm: ReadonlySet<string> | undefined;
   let tab: Page | undefined;
   await context.route('**/*', async (route: Route) => {
     const req = route.request();
@@ -256,11 +259,15 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
       served = true;
       return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', headers: { 'content-security-policy': scripts ? SCRIPTS_CSP : STILL_CSP, 'x-dns-prefetch-control': 'off' }, body: opts.play ? readableStyles(inertHtml(page.html)) : inertHtml(page.html) });
     }
+    if (calm && !calmly(req, calm, files)) {
+      const origin = req.headers().origin;
+      return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': origin ?? '*', ...(origin ? { 'access-control-allow-credentials': 'true' } : {}) } }).catch(() => {});
+    }
     // Without scripts, `fetch` only comes from the reader.
     if (!(scripts ? /^(stylesheet|image|font|fetch|xhr|script)$/ : /^(stylesheet|image|font|fetch)$/).test(req.resourceType()) || req.method() !== 'GET') return route.abort('blockedbyclient').catch(() => {});
     const own = opts.generics?.file(req.url());
     if (own) return route.fulfill({ status: 200, headers: { 'content-type': 'font/woff2', 'access-control-allow-origin': '*' }, body: own }).catch(() => {});
-    const got = await files.load(req.url());
+    const got = await files.load(req.url(), req.resourceType());
     // The context may already be closed when the file arrives.
     if (!got) return route.abort('failed').catch(() => {});
     const origin = req.headers().origin;
@@ -272,7 +279,7 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
     await context.routeWebSocket(/.*/, (ws) => void ws.close());
     await context.addInitScript(PREPARE);
   }
-  if (opts.play) await context.addInitScript(MOTION_CLOCK);
+  if (opts.play) await context.addInitScript(`${QUIET_NETWORK};${MOTION_CLOCK}`);
   tab = await context.newPage();
   const main = tab;
   const session = await context.newCDPSession(main);
@@ -317,8 +324,10 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
     await opts.onRead?.(main, r.payload);
     const text = typeof r.text === 'number' ? r.text : 0;
     const share = Math.min(CONTROLS_MS, timeoutMs - spent() - 2000);
-    if (share < CONTROLS_LEAST_MS) return { payload: controls ? await untried(r.payload, 'there was no time left') : r.payload, text, left };
-    return { payload: await tryControls(run, r.payload, share, controls, stop), text, left };
+    if (share < CONTROLS_LEAST_MS) return { payload: controls ? await untried(r.payload, 'time') : r.payload, text, left };
+    // Nothing may reach the site from here on, until the page has said which files it names itself.
+    calm = new Set();
+    return { payload: await tryControls(run, r.payload, share, controls, stop, (named) => (calm = named)), text, left };
   }
   await run(`(() => { ${opts.reader}\n; globalThis.LakarCapture = LakarCapture; return LakarCapture.openPage(${JSON.stringify({ scripts, ...generics })}); })()`);
   if (scripts) {
@@ -337,27 +346,61 @@ async function read(browser: Browser, page: { html: string; url: string }, opts:
   return { payload: r.payload, text: typeof r.text === 'number' ? r.text : 0, left };
 }
 
-/** The same capture with a note that the controls were not read. */
-async function untried(payload: string, reason: string): Promise<string> {
-  const data = JSON.parse((await unzip(Buffer.from(payload, 'base64'))).toString()) as CaptureData;
+/** Files that are the same for everyone: the path ends like one and nothing is asked with it. */
+const STATIC_FILE = /\.(?:png|jpe?g|jfif|gif|webp|avif|svg|ico|bmp|css|m?js|woff2?|ttf|otf|eot)$/i;
+/**
+ * Whether a request may be answered while controls are tried. `fetch` only gets what has come already as a picture or a
+ * font (the reader copies them that way); nothing is asked of the site for it.
+ */
+function calmly(req: Request, named: ReadonlySet<string>, files: ReturnType<typeof loader>): boolean {
+  if (req.method() !== 'GET') return false;
+  const type = req.resourceType();
+  const had = files.had(req.url());
+  if (type === 'fetch') return had !== undefined && /^(image|font|stylesheet)$/.test(had);
+  if (!/^(stylesheet|image|font|script)$/.test(type)) return false;
+  if (had !== undefined) return true;
+  try {
+    const url = new URL(req.url());
+    url.hash = '';
+    return named.has(url.href) || (!url.search && STATIC_FILE.test(url.pathname));
+  } catch {
+    return false;
+  }
+}
+
+/** The same capture with a note that the controls were not read. The page is not unpacked into objects for that. */
+async function untried(payload: string, reason: ClickReason): Promise<string> {
   const clicks: CaptureClicks = { switches: [], added: [], base: {}, images: [], controls: [], links: [], skipped: [{ name: 'the controls of the page', reason, count: 1 }] };
-  return (await zip(JSON.stringify({ ...data, clicks }))).toString('base64');
+  try {
+    const json = await unzip(Buffer.from(payload, 'base64'), { maxOutputLength: CAPTURE_JSON_MAX });
+    if (json.at(-1) !== 0x7d || json.length < 3) return payload;
+    return (await zip(Buffer.concat([json.subarray(0, -1), Buffer.from(`,"clicks":${JSON.stringify(clicks)}}`)]))).toString('base64');
+  } catch {
+    // Too large or broken: whoever imports it says so.
+    return payload;
+  }
 }
 
 /** The capture with what the controls of the page do, or as it was when there are none or the page did not survive it. */
-async function tryControls(run: (expression: string) => Promise<unknown>, payload: string, ms: number, controls: boolean, stop: AbortSignal): Promise<string> {
+async function tryControls(run: (expression: string) => Promise<unknown>, payload: string, ms: number, controls: boolean, stop: AbortSignal, allow: (named: ReadonlySet<string>) => void): Promise<string> {
   const late = new AbortController();
   // A click can send a script into a loop that never ends: then the page never answers, and is given up.
   const given = new Promise<undefined>((r) => {
     const timer = setTimeout(() => r(undefined), ms);
     for (const s of [late.signal, stop]) s.addEventListener('abort', () => (clearTimeout(timer), r(undefined)), { once: true });
   });
-  const tried = run(`LakarCapture.tryControls(${JSON.stringify({ budget: Math.max(1500, ms - 1500) })})`).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
-  const r = (await Promise.race([tried, given])) as { payload?: unknown; error?: unknown } | undefined;
+  const from = Date.now();
+  const tried = (async () => {
+    const named = await run('LakarCapture.namedFiles()');
+    allow(new Set(Array.isArray(named) ? named.filter((u) => typeof u === 'string') : []));
+    return run(`LakarCapture.tryControls(${JSON.stringify({ budget: Math.max(1500, ms - 1500 - (Date.now() - from)) })})`);
+  })().catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
+  const r = (await Promise.race([tried, given])) as { payload?: unknown; large?: unknown; error?: unknown } | undefined;
   late.abort();
   if (typeof r?.error === 'string') console.warn(`lakard: import-url without controls: ${r.error.split('\n', 1)[0]}`);
   if (typeof r?.payload === 'string') return r.payload;
-  return r && !('error' in r) ? payload : controls ? untried(payload, 'the page stopped answering when they were tried') : payload;
+  if (r?.large === true) return untried(payload, 'size');
+  return r && !('error' in r) ? payload : controls ? untried(payload, 'stopped') : payload;
 }
 
 /** A window the page is opening has no frame yet; asking for it throws. */
@@ -396,11 +439,15 @@ function loader(fetch: ResourceFetch, stop: AbortSignal) {
     }
   };
   const cache = new Map<string, Promise<{ body: Buffer; contentType: string } | undefined>>();
+  const types = new Map<string, string>();
   return {
     /** Milliseconds without a request under way. */
     quietFor: () => (busy || queue.length ? 0 : Date.now() - last),
-    load(url: string) {
+    /** What an address was loaded as, if it was. */
+    had: (url: string) => types.get(url),
+    load(url: string, type: string) {
       last = Date.now();
+      if (type !== 'fetch' || !types.has(url)) types.set(url, type);
       const hit = cache.get(url);
       if (hit) return hit;
       const got =

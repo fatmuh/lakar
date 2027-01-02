@@ -20,6 +20,18 @@ export type Piece = {
   count: number;
 };
 
+/** Moves a piece of content on the page. */
+export function shiftBoxes(n: SnapElement, x: number, y: number): void {
+  const by = (b: [number, number, number, number]) => {
+    b[0] += x;
+    b[1] += y;
+  };
+  by(n.box);
+  if (n.text?.at) by(n.text.at);
+  for (const c of n.children) if (c.k === 'el') shiftBoxes(c, x, y);
+    else by(c.box);
+}
+
 const shadowOf = (el: Element) => el.shadowRoot;
 
 /** `undefined`: nothing of it can be seen; `large`: more than fits. */

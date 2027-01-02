@@ -114,6 +114,38 @@ export type CaptureAdded = {
 export type CaptureControl = { on: string; switch: number; to?: number; back?: number; step?: 'next' | 'previous' };
 /** A link to a place on this page (`to`) or to another page (`url`). */
 export type CaptureLink = { on: string; to?: string; url?: string };
+/**
+ * Why a control of the page does nothing on the board. Captures carry the key; the words are written here, never by the
+ * page that was read.
+ */
+export const CLICK_REASONS = {
+  acts: 'it could do something outside the page, so it was not clicked',
+  form: 'it belongs to a form, so it was not clicked',
+  consent: 'it answers a cookie or privacy question, so it was not clicked',
+  address: 'it opens something other than a web page, so it was not clicked',
+  unsure: 'the page does not say what it does, so it was not clicked',
+  time: 'there was no time left',
+  count: 'more controls than Lakar tries on one page',
+  left: 'it opens another page or window',
+  error: 'the page showed an error when it was clicked',
+  loads: 'it loads its content from the site',
+  large: 'what it opens is too large',
+  many: 'all controls together open more than one import can hold',
+  wide: 'it changes too much of the page at once',
+  gone: 'it replaces the whole page, so nothing after it was tried',
+  rule: 'what it does follows no rule Lakar can keep',
+  text: 'it is a link inside a longer text',
+  ends: 'its address could sign someone out or delete something',
+  secret: 'its address only works with a secret in it',
+  custom: 'it is part of a web component, which would notice being read',
+  stopped: 'the page stopped answering when they were tried',
+  size: 'the page and what its controls do are too large together',
+} as const;
+export type ClickReason = keyof typeof CLICK_REASONS;
+export type ClickSkipped = { name: string; reason: ClickReason; count: number };
+/** What one capture may say about controls; the page side keeps to it, the daemon enforces it. */
+export const CLICKS_MAX = { pieces: 200, looks: 1000, controls: 2000, links: 2000, skipped: 200 } as const;
+
 export type CaptureClicks = {
   switches: CaptureSwitch[];
   added: CaptureAdded[];
@@ -122,7 +154,7 @@ export type CaptureClicks = {
   images: CaptureImage[];
   controls: CaptureControl[];
   links: CaptureLink[];
-  skipped: CaptureSkipped[];
+  skipped: ClickSkipped[];
 };
 export type CaptureData = {
   v: typeof CAPTURE_VERSION;

@@ -1,20 +1,25 @@
 // Tries the controls of a page one after the other and writes down where each click leads (plan-import-clicks). Controls
 // that change the same things belong to one group: a carousel with its arrows and dots, a row of tabs. After each group the
 // page is put back; what cannot be put back is left alone from then on.
+import type { ClickReason, ClickSkipped } from '@lakar/codegen/capture';
 import { now, type Recording } from '../motion/record';
 import { findControls, type Control } from './find';
 import { everyMs } from './model';
 import { Hand, type Pressed, type Timing } from './press';
 import { judge } from './safety';
-import { PIECES_MAX, seize, type Piece } from './seize';
-import { growth, positionOf, samePosition, type Item, type Page, type Position, type State } from './state';
+import { PIECES_MAX, seize, shiftBoxes, type Piece } from './seize';
+import { around, growth, positionOf, samePosition, type Item, type Page, type Position, type State } from './state';
 
 /** Controls that are tried, states of one switch, and changes of one state. */
 export const TRIES_MAX = 40;
 export const STATES_MAX = 12;
 const CHANGES_MAX = 600;
-/** How long a carousel may take to move by itself, in the page's time. */
+/** How long a carousel may take to move by itself, how long all of them are watched, in the page's time, and how many moves are kept. */
 const ALONE_MS = 9000;
+const WATCH_MS = 16_500;
+const MOVES_MAX = 40;
+/** How long watching may take in all, in real time. Some things only move while they show, so a second place may be worth it. */
+const WATCHING_MS = 4500;
 
 export type Stop = { state: State; at: Position; times: Map<Element, Timing>; ran: number; pieces: Piece[]; /** Close buttons in the content that came. */ inner: Control[] };
 export type Group = {
@@ -29,16 +34,10 @@ export type Group = {
   /** Only Escape or a click beside it closes what was opened. */
   dismissed?: boolean;
 };
-export type Explored = { groups: Group[]; skipped: Map<string, { name: string; reason: string; count: number }> };
+export type Explored = { groups: Group[]; skipped: Map<string, ClickSkipped> };
+/** What moved without being touched, and when. */
+type Watched = { top: number; from: Position; moves: { at: number; to: Position }[] };
 
-const WHY = {
-  time: 'there was no time left',
-  left: 'it opens another page or window',
-  error: 'the page showed an error when it was clicked',
-  large: 'what it opens is too large',
-  wide: 'it changes too much of the page at once',
-  gone: 'it replaces the whole page, so nothing after it was tried',
-} as const;
 const RANK = { next: 0, tab: 1, dot: 1, toggle: 1, other: 1, previous: 2, close: 3 } as const;
 
 /** What is not the same in both. */
@@ -46,12 +45,25 @@ const differing = (a: Position, b: Position) => [...new Set([...a.keys(), ...b.k
   const only = (p: Position): Position => (p.has(k) ? new Map([[k, p.get(k)!]]) : new Map());
   return !samePosition(only(a), only(b));
 });
+/** Only what `keys` names. */
+const only = (p: Position, keys: ReadonlySet<Item | string>): Position => new Map([...p].filter(([k]) => keys.has(k)));
+/** The innermost element that holds all of them. */
+function holderOf(els: readonly Element[]): Element | undefined {
+  let holder: Element | null = els[0] ?? null;
+  const inside = (e: Element | null) => {
+    for (; e; e = around(e)) if (e === holder) return true;
+    return false;
+  };
+  while (holder && !els.every(inside)) holder = around(holder);
+  return holder ?? undefined;
+}
 const first = (): Stop => ({ state: { changes: new Map(), news: [] }, at: new Map(), times: new Map(), ran: 0, pieces: [], inner: [] });
 
 export class Explorer {
   readonly out: Explored = { groups: [], skipped: new Map() };
   private tried = 0;
-  private watched = 0;
+  private watched: Watched[] = [];
+  private watching = 0;
   /** Parts that could not be put back: nothing is said about them any more. */
   private lost = new Set<Item>();
   private ended = false;
@@ -71,7 +83,7 @@ export class Explorer {
     this.hand = new Hand(rec, page, end);
   }
 
-  private skip(name: string, why: string, count = 1): void {
+  private skip(name: string, why: ClickReason, count = 1): void {
     const words = name.slice(0, 60) || 'control without a name';
     const k = `${words}\n${why}`;
     const hit = this.out.skipped.get(k);
@@ -95,15 +107,18 @@ export class Explorer {
       while (todo.length && !this.over) {
         const c = todo.shift()!;
         const g = await this.group(c);
-        if (!g) {
-          idle.push(c);
-          continue;
+        if (!g) idle.push(c);
+        else {
+          await this.partners(g, c);
+          if (g.stops.length > 1 && g.moves.size) this.out.groups.push(g);
         }
-        await this.partners(g, c);
-        if (g.stops.length > 1 && g.moves.size) this.out.groups.push(g);
+        this.page.release();
       }
+      // What moved by itself and belongs to nobody stays as it is.
+      const s = this.see();
+      if (positionOf(s).size) this.page.hold(new Set(), s);
       await this.families();
-      if (todo.length && !this.ended) this.skip(todo.length === 1 ? todo[0]!.name : `${todo.length} controls`, WHY.time, todo.length);
+      if (todo.length && !this.ended) this.skip(todo.length === 1 ? todo[0]!.name : `${todo.length} controls`, this.tried >= TRIES_MAX ? 'count' : 'time', todo.length);
     } finally {
       this.hand.close();
     }
@@ -128,6 +143,17 @@ export class Explorer {
     this.news = s.news;
     return s;
   }
+  /** The same after a press. A ring around the control that a script gave the focus is no state of its own: a mouse leaves none. */
+  private async seen(): Promise<State> {
+    const s = this.see();
+    const on = document.activeElement;
+    const keys = [...positionOf(s).keys()];
+    if (!keys.length || !(on instanceof HTMLElement) || on === document.body || !keys.every((k) => typeof k !== 'string' && on.contains(k.el))) return s;
+    on.blur();
+    await this.hand.rest();
+    this.hand.look();
+    return this.see();
+  }
   /** What was opened lies over the control, so nobody could click it now. */
   private covered(c: Control): boolean {
     const r = c.el.getBoundingClientRect();
@@ -147,10 +173,12 @@ export class Explorer {
   /** Add the state the page is in now. Its content is read right away, while it shows. */
   private async add(g: Group, state: State, at: Position, p: Pressed, name: string): Promise<number | undefined> {
     if (state.changes.size > CHANGES_MAX) {
-      this.skip(name, WHY.wide);
+      this.skip(name, 'wide');
       return undefined;
     }
     const pictures = state.news.flatMap((n) => [...n.el.querySelectorAll('img'), ...(n.el instanceof HTMLImageElement ? [n.el] : [])]).filter((i) => !i.complete);
+    // Nobody scrolls to them here.
+    for (const i of pictures) i.loading = 'eager';
     if (pictures.length) await Promise.race([Promise.allSettled(pictures.slice(0, 40).map((i) => i.decode())), new Promise((r) => setTimeout(r, 900))]);
     const pieces: Piece[] = [];
     for (const n of state.news) {
@@ -159,12 +187,15 @@ export class Explorer {
         const got = seize(n);
         if (!got) continue;
         if (got === 'large' || this.held + got.count > PIECES_MAX) {
-          this.skip(name, WHY.large);
+          this.skip(name, 'large');
           return undefined;
         }
         this.held += got.count;
         const space = n.flow && !n.instead ? this.page.spaceAround(n, state.news) : undefined;
         piece = { ...got, ...(space ? { space } : {}) };
+        // The capture has the page as it was read, without what could not be put back since.
+        const [x, y] = this.page.drift(n.up);
+        if (x || y) shiftBoxes(piece.body, -x, -y);
         this.pieces.set(n.key, piece);
       }
       pieces.push(piece);
@@ -194,24 +225,22 @@ export class Explorer {
       const p = await this.hand.press(c.el);
       if (p.how === 'refused') break;
       if (p.how !== 'done') {
-        this.skip(c.name, p.how === 'error' ? WHY.error : WHY.left);
-        this.check();
+        this.skip(c.name, p.how === 'error' || p.how === 'loads' ? p.how : 'left');
         moves.clear();
         cur = -1;
         break;
       }
-      const state = this.see();
+      const state = await this.seen();
       const at = positionOf(state);
       let to = this.index(g, at);
       if (to < 0) {
         if (this.gone()) {
-          this.skip(c.name, WHY.gone);
+          this.skip(c.name, 'gone');
           return -1;
         }
         // Something else moved as well: another switch of its own.
         if (n === 0 && g.stops.length > 1 && !differing(at, g.stops[cur]!.at).some((k) => g.keys.has(k))) {
-          await this.hand.press(c.el);
-          cur = this.index(g, positionOf(this.see()));
+          cur = await this.putBack(g, c, cur);
           break;
         }
         if (g.stops.length >= STATES_MAX) {
@@ -237,69 +266,153 @@ export class Explorer {
     return cur;
   }
 
+  /**
+   * A press moved another set: it goes back to where it was. When nobody knows its way yet, it counts as it stands until
+   * this group is done; its own controls bring it back later. Returns the state this group is in.
+   */
+  private async putBack(g: Group, by: Control, from: number): Promise<number> {
+    // What opens something mostly closes it again.
+    if ((await this.hand.press(by.el)).how === 'done' && this.index(g, positionOf(this.see())) === from) return from;
+    for (const o of this.out.groups) {
+      for (let n = 0; n < STATES_MAX; n++) {
+        const at = only(positionOf(this.see()), o.keys);
+        const way = this.wayHome(o, o.stops.findIndex((s) => samePosition(s.at, at)));
+        if (!way || (await this.hand.press(way.el)).how !== 'done') break;
+      }
+    }
+    let cur = this.index(g, positionOf(this.see()));
+    if (cur >= 0) return cur;
+    // Back to the start first, so that only the other set is different from the page as it was read.
+    for (let n = 0, i = from; i > 0 && n < STATES_MAX; n++) {
+      const way = this.wayHome(g, i);
+      if (!way || way === by) break;
+      await this.hand.press(way.el);
+      i = g.moves.get(way)!.get(i)!;
+    }
+    const s = this.see();
+    if ([...positionOf(s).keys()].some((k) => g.keys.has(k))) return -1;
+    this.page.hold(g.keys, s);
+    cur = this.index(g, positionOf(this.see()));
+    return cur;
+  }
+
   /** Explore what one control does. Nothing when it does nothing. */
   private async group(c: Control): Promise<Group | undefined> {
     const g: Group = { stops: [first()], moves: new Map(), keys: new Set(), loop: false };
-    let cur = 0;
-    if ((c.kind === 'next' || c.kind === 'dot' || c.kind === 'previous') && this.watched++ < 4) cur = await this.alone(g, c);
+    const slides = c.kind === 'next' || c.kind === 'dot' || c.kind === 'previous';
+    if (slides) await this.watch(c);
     if (this.ended) return undefined;
     const reasons = this.out.skipped.size;
-    cur = await this.follow(g, c, cur < 0 ? 0 : cur);
+    let cur = await this.begin(g, c);
+    if (cur === undefined) return undefined;
+    cur = await this.follow(g, c, cur);
     if (g.stops.length === 1 && cur === 0) return this.out.skipped.size > reasons ? g : undefined;
     if (!g.moves.size) {
       await this.restore(g, c, cur);
       return g;
     }
+    if (slides) this.watched.some((seen) => this.rhythm(g, seen));
     await this.inner(g, c, cur);
     return g;
   }
 
-  /** A carousel that goes on by itself is watched before it is touched. */
-  private async alone(g: Group, c: Control): Promise<number> {
-    const top = c.el.getBoundingClientRect().top + scrollY - innerHeight / 2;
-    if (top > innerHeight / 2) scrollTo({ top, behavior: 'instant' });
+  /**
+   * Something may stand elsewhere than where it began, because it moves by itself. What the control moves is brought back
+   * to its start; everything else counts as it stands for the time of this group. Returns the state the group is in.
+   */
+  private async begin(g: Group, c: Control): Promise<number | undefined> {
+    const was = this.see();
+    const at = positionOf(was);
+    if (!at.size) return 0;
+    const reads = this.page.reads();
+    // At the last slide "next" may do nothing where "previous" does.
+    for (const p of [c, ...(c.kind === 'other' || c.kind === 'toggle' ? [] : this.near(g, c).slice(0, 4))]) {
+      const pressed = await this.hand.press(p.el);
+      if (pressed.how === 'refused') continue;
+      if (pressed.how !== 'done') {
+        if (p === c) this.skip(c.name, pressed.how === 'error' || pressed.how === 'loads' ? pressed.how : 'left');
+        this.page.hold(new Set(), this.see());
+        return undefined;
+      }
+      const is = this.see();
+      const own = differing(at, positionOf(is));
+      if (!own.length) continue;
+      const elOf = (k: Item | string) => (typeof k === 'string' ? [...was.news, ...is.news].find((n) => n.key === k)?.up.el : k.el);
+      const part = holderOf(own.flatMap((k) => elOf(k) ?? []));
+      const keep = new Set<Item | string>(own);
+      // What stood elsewhere is this control's only when the press changed something of it.
+      if (own.some((k) => at.has(k))) for (const k of at.keys()) if (part?.contains(elOf(k) ?? null)) keep.add(k);
+      const began = ![...at.keys()].some((k) => keep.has(k));
+      this.page.hold(keep, was, reads);
+      if (began && p === c) {
+        const state = this.see();
+        const to = await this.add(g, state, positionOf(state), pressed, c.name);
+        if (to === undefined) break;
+        g.moves.set(c, new Map([[0, to]]));
+        return to;
+      }
+      g.moves.set(c, new Map()).set(p, new Map());
+      g.full = true;
+      const home = await this.restore(g, c, -1);
+      g.moves.clear();
+      delete g.full;
+      if (home) return 0;
+      this.skip(c.name, 'rule');
+      return undefined;
+    }
+    return undefined;
+  }
+
+  /** What goes on by itself is watched before anything there is touched: a click may stop it for good. */
+  private async watch(c: Control): Promise<void> {
+    const top = Math.max(0, c.el.getBoundingClientRect().top + scrollY - innerHeight / 2);
+    if (this.watched.some((w) => Math.abs(w.top - top) < innerHeight / 2) || this.watching > WATCHING_MS - 800) return;
+    const there = () => top > innerHeight / 2 && scrollTo({ top, behavior: 'instant' });
+    there();
     const real = now();
-    const at: number[] = [];
-    let passed = 0, cur = 0;
+    const seen: Watched = { top, from: positionOf(this.see()), moves: [] };
+    this.watched.push(seen);
+    // The page's timers stand still while it comes to rest, so only the steps count.
+    let passed = 0, last = 0, at = seen.from;
     this.hand.took();
     this.hand.calm(false);
-    while (passed < ALONE_MS * (at.length ? at.length + 1 : 1) && now() - real < 3500 && now() < this.end && g.stops.length < STATES_MAX) {
+    while (passed < WATCH_MS && passed - last < ALONE_MS && now() - real < Math.min(3500, WATCHING_MS - this.watching) && now() < this.end && seen.moves.length < MOVES_MAX) {
+      const before = this.hand.time;
       const moved = await this.hand.step(200);
-      passed += 200;
+      passed += this.hand.time - before;
       if (!moved) continue;
       this.hand.calm(true);
-      const ran = await this.hand.rest();
+      await this.hand.rest();
       this.hand.look();
-      const state = this.see();
-      const pos = positionOf(state);
-      let to = this.index(g, pos);
-      if (to < 0) {
-        const got = await this.add(g, state, pos, { how: 'done', times: this.hand.took(), ran }, c.name);
-        if (got === undefined) break;
-        to = got;
-      }
-      if (top > innerHeight / 2) scrollTo({ top, behavior: 'instant' });
+      const to = positionOf(this.see());
+      there();
       this.hand.calm(false);
-      if (to === cur) continue;
-      at.push(passed);
-      cur = to;
-      if (cur === 0) break;
+      if (samePosition(to, at)) continue;
+      seen.moves.push({ at: (last = passed), to });
+      at = to;
     }
     this.hand.calm(true);
+    // A menu that follows the scroll position goes back to where it was; that is not what a control does.
     scrollTo({ top: 0, behavior: 'instant' });
-    // The first wait began before anyone was looking, so it only counts when there is no other.
-    const every = everyMs(at) ?? (at.length === 1 && at[0]! >= 500 ? Math.round(at[0]! / 100) * 100 : undefined);
-    if (every) {
-      g.autoMs = every;
-      if (cur === 0) g.loop = true;
-    } else if (at.length) {
-      // It moves, but not evenly: not something a timer can do.
-      for (const s of g.stops) for (const k of s.at.keys()) if (typeof k !== 'string') this.page.restless.add(k);
-      g.stops = [first()];
-      g.keys.clear();
-      return 0;
+    await this.hand.rest();
+    this.hand.look();
+    this.watching += now() - real;
+  }
+  /** Of what was watched, only what the controls of this group move counts. A wait counts when its start and its end were seen. */
+  private rhythm(g: Group, seen: Watched): boolean {
+    let at = only(seen.from, g.keys);
+    const times: number[] = [];
+    for (const m of seen.moves) {
+      const to = only(m.to, g.keys);
+      if (samePosition(to, at)) continue;
+      times.push(m.at);
+      if (!to.size) g.loop = true;
+      at = to;
     }
-    return cur;
+    const every = everyMs(times);
+    if (every) g.autoMs = every;
+    else g.loop = false;
+    return every !== undefined;
   }
 
   /** Close buttons and the like inside content that `c` brought. */
@@ -321,11 +434,8 @@ export class Explorer {
   private async go(g: Group, c: Control, from: number): Promise<number> {
     if (from > 0 && this.covered(c)) return from;
     const p = await this.hand.press(c.el);
-    if (p.how !== 'done') {
-      this.check();
-      return -1;
-    }
-    const to = this.index(g, positionOf(this.see()));
+    if (p.how !== 'done') return -1;
+    const to = this.index(g, positionOf(await this.seen()));
     if (to >= 0 && from >= 0) g.moves.get(c)?.set(from, to);
     return to;
   }
@@ -335,7 +445,20 @@ export class Explorer {
     const slides = c.kind === 'next' || c.kind === 'previous' || c.kind === 'dot' || c.kind === 'tab' || g.stops.length > 2;
     const area = this.areaOf(g, c);
     const belongs = (p: Control) => area?.contains(p.el) && (slides ? p.kind !== 'close' && p.kind !== 'toggle' : p.kind === c.kind && p.el.parentElement === c.el.parentElement && p.kind !== 'toggle');
-    return [...this.idle, ...this.todo].filter((p) => p !== c && p.el.isConnected && belongs(p)).slice(0, 16);
+    return this.closest(g, c, [...this.idle, ...this.todo].filter((p) => p !== c && p.el.isConnected && belongs(p))).slice(0, 16);
+  }
+  /** Of each kind only those nearest to this group, and none that stand with the controls of another one. */
+  private closest(g: Group, c: Control, list: readonly Control[]): Control[] {
+    const mine = [c.el, ...[...g.moves.keys()].map((k) => k.el), ...[...g.keys].flatMap((k) => (typeof k === 'string' ? [] : k.el))].filter((e) => e.isConnected);
+    const others = this.out.groups.flatMap((o) => [...o.moves.keys()].map((k) => k.el));
+    const near = list.flatMap((p) => {
+      for (let e: Element | null = around(p.el); e; e = around(e)) {
+        if (mine.some((m) => e!.contains(m))) return [{ p, part: e }];
+        if (others.some((o) => e!.contains(o))) return [];
+      }
+      return [];
+    });
+    return near.filter(({ p, part }) => !near.some((o) => o.p.kind === p.kind && o.part !== part && part.contains(o.part))).map(({ p }) => p);
   }
   private async partners(g: Group, c: Control): Promise<void> {
     if (!g.moves.size || g.stops.length < 2) return;
@@ -351,6 +474,11 @@ export class Explorer {
           end = await this.away(g, c);
           if (end > 0) end = await this.follow(g, p, end, true);
         }
+      }
+      // Further round than is kept: a few steps in, it shows what it does.
+      if (!acts(p) && end < 0 && g.full && (await this.restore(g, c, end))) {
+        end = await this.away(g, c);
+        if (end > 0) end = await this.follow(g, p, end, true);
       }
       if (acts(p)) for (const list of [todo, idle]) if (list.includes(p)) list.splice(list.indexOf(p), 1);
       await this.restore(g, c, end);
@@ -396,11 +524,17 @@ export class Explorer {
     };
     await home();
     // A control that did nothing at the start may be the one that leads back: the first tab, "previous" on the first slide.
-    if (cur > 0 && by.kind !== 'toggle' && by.kind !== 'close') {
+    if (cur !== 0 && !late() && by.kind !== 'toggle' && by.kind !== 'close') {
       const back = this.near(g, by).filter((p) => !g.moves.has(p)).sort((a, b) => Number(b.kind === 'previous') - Number(a.kind === 'previous'));
       for (const p of back.slice(0, 5)) {
-        if (cur <= 0 || late()) break;
-        cur = await this.follow(g, p, cur);
+        if (cur === 0 || late()) break;
+        if (cur > 0) cur = await this.follow(g, p, cur);
+        else {
+          const before = positionOf(this.see());
+          cur = await this.go(g, p, cur);
+          // It belongs to something else, which goes back to where it was.
+          if (cur < 0 && !differing(before, positionOf(this.see())).some((k) => g.keys.has(k))) await this.hand.press(p.el);
+        }
         await home();
       }
     }
@@ -413,10 +547,17 @@ export class Explorer {
       cur = this.index(g, positionOf(this.see()));
     }
     // There are more states than were kept, or a state came about that no single click leads to.
-    const again = g.moves.has(by) ? [by, ...[...g.moves.keys()].filter((c) => c !== by)] : [...g.moves.keys()];
-    for (const c of again.slice(0, 3)) for (let n = 0; cur !== 0 && n < (g.full ? 24 : 2) && !late(); n++) {
-      cur = await this.go(g, c, cur);
-      await home();
+    const again = g.moves.has(by) || !g.moves.size ? [by, ...[...g.moves.keys()].filter((c) => c !== by)] : [...g.moves.keys()];
+    for (const c of again.slice(0, 3)) {
+      let was = positionOf(this.see());
+      // When presses do nothing any more, or only add to the page, there is no way round.
+      for (let n = 0, vain = 0; cur !== 0 && n < (g.full ? 24 : 2) && vain < 3 && !late(); n++) {
+        cur = await this.go(g, c, cur);
+        const is = positionOf(this.see());
+        vain = is.size > was.size || samePosition(is, was) ? vain + 1 : 0;
+        was = is;
+        await home();
+      }
     }
     for (const how of ['escape', 'outside'] as const) {
       if (cur === 0 || this.ended) break;
@@ -453,12 +594,7 @@ export class Explorer {
     return undefined;
   }
 
-  /** After a click that went wrong: what is different now stays out of everything that follows. */
-  private check(): void {
-    if (this.gone()) return;
-    this.hand.look();
-    this.leave(this.see());
-  }
+  /** What is different now stays out of everything that follows. */
   private leave(s: State): void {
     for (const k of positionOf(s).keys()) if (typeof k !== 'string') this.lost.add(k);
     this.page.accept(s);

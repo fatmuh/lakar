@@ -3,14 +3,14 @@
 import { CLOCK_EVENT, CLOCK_MARK } from '@lakar/codegen/capture-motion/clock';
 import { FRAME, now, type Recording } from '../motion/record';
 import { easeOf } from '../motion/shape';
-import { factsOf } from './find';
+import { factsOf, keepAddress } from './find';
 import { judge } from './safety';
 import type { Page } from './state';
 
 export type Timing = { ms: number; delay: number; easing?: unknown };
 export type Pressed = {
-  /** `refused`: it is not there any more, or it says something else by now. */
-  how: 'done' | 'refused' | 'left' | 'asked' | 'error';
+  /** `refused`: it is not there any more, or it says something else by now. `loads`: it asked the site for something, which it did not get. */
+  how: 'done' | 'refused' | 'left' | 'asked' | 'loads' | 'error';
   /** Transitions by element, and how long scripts went on changing things. */
   times: Map<Element, Timing>;
   ran: number;
@@ -33,7 +33,12 @@ export class Hand {
   private failed = false;
   private loading = false;
   private times = new Map<Element, Timing>();
-  private where = location.pathname;
+  private loads = false;
+  /** Presses since something was refused: until then an error may come from that. */
+  private since = Number.POSITIVE_INFINITY;
+  /** What the page asks the site for by itself, again and again. */
+  private polls = new Set<string>();
+  private where = keepAddress();
   /** What a script changes all the time, whatever is clicked. */
   private noise = new Set<Element>();
   private listening = false;
@@ -70,7 +75,8 @@ export class Hand {
     let same = false;
     try {
       const url = new URL(to.url);
-      same = to.sameDocument && url.origin === location.origin && url.pathname === this.where;
+      const own = new URL(this.where);
+      same = to.sameDocument && url.origin === own.origin && url.pathname === own.pathname;
     } catch {
       // Not an address.
     }
@@ -79,9 +85,15 @@ export class Hand {
     if (e.cancelable) e.preventDefault();
   };
   private mark = (e: Event) => {
-    const what = (e as CustomEvent).detail;
+    const what = String((e as CustomEvent).detail);
     if (what === 'asked') this.asked = true;
-    else if (what === 'failed') this.failed = true;
+    // What goes wrong because nothing came back is our doing, not the page's.
+    else if (what === 'failed') this.failed ||= this.since > 1;
+    else if (/^asks\b/.test(what)) {
+      this.since = 0;
+      if (this.listening) this.polls.add(what);
+      else if (what !== 'asks' && !this.polls.has(what)) this.loads = true;
+    }
     else if (what === 'loading') this.loading = true;
   };
   private take(list: readonly MutationRecord[]): void {
@@ -161,6 +173,11 @@ export class Hand {
     return Math.max(rolls > 1 ? ROLL_MS : 0, own - from);
   }
 
+  /** The page's own clock, ms. */
+  get time(): number {
+    return this.rec.t;
+  }
+
   /** Find out what never stops. */
   async listen(): Promise<void> {
     this.listening = true;
@@ -194,13 +211,22 @@ export class Hand {
   }
 
   private begin(): void {
-    this.left = this.asked = this.failed = false;
+    this.left = this.asked = this.failed = this.loads = false;
+    this.since++;
     this.times = new Map();
   }
   private async done(): Promise<Pressed> {
     const ran = await this.rest();
     this.look();
-    return { how: this.left ? 'left' : this.asked ? 'asked' : this.failed ? 'error' : 'done', times: this.times, ran };
+    // A script may have written another address over the page's own; the next control starts where this one did.
+    if (location.href !== this.where) {
+      try {
+        history.replaceState(history.state, '', this.where);
+      } catch {
+        this.left = true;
+      }
+    }
+    return { how: this.left ? 'left' : this.asked ? 'asked' : this.loads ? 'loads' : this.failed && this.since > 1 ? 'error' : 'done', times: this.times, ran };
   }
 
   async press(el: Element): Promise<Pressed> {

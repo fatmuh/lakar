@@ -2,6 +2,7 @@
 import { CAPTURE_CONTENT_MAX, CAPTURE_VERSION, captureHtml, packStyles, type CaptureData, type CaptureMode, type CaptureRecording, type MotionMode } from '@lakar/codegen/capture';
 import { CAPTURE_STYLE_PROPS, SNAPSHOT_DEPTH_MAX, SNAPSHOT_ELEMENTS_MAX, SPEC_PROPS, type SnapElement } from '@lakar/codegen/html-snapshot';
 import snapshot from 'virtual:snapshot';
+import { onlyLinks } from './clicks/links';
 import { collectFonts } from './fonts';
 import { collectImages } from './images';
 import { toBase64, type ImageAnswer } from './messages';
@@ -176,6 +177,7 @@ async function readNow(target: Element | 'page', opts: Options, mode: CaptureMod
   opts.signal?.throwIfAborted();
   let payload = await pack(data);
   // Too much with what only shows after a click: the page as it stands comes first.
+  if (payload.length > CAPTURE_CONTENT_MAX && data !== plain) payload = await pack(onlyLinks(data));
   if (payload.length > CAPTURE_CONTENT_MAX && data !== plain) payload = await pack(plain);
   if (payload.length > CAPTURE_CONTENT_MAX) throw new CaptureError('This is too large to paste. Capture a smaller part of the page.');
   return { title, missing, truncated: snap.truncated, payload, mode, address };

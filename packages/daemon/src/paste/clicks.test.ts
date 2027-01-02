@@ -2,11 +2,11 @@
 // Without a browser to lay out states, a stack is trusted to make room. The whole way is in tests/import-clicks.test.ts.
 import { gzipSync } from 'node:zlib';
 import { createDocument, parseDocument } from '@lakar/core';
-import { SWITCH_AUTO_MAX } from '@lakar/schema';
+import { SWITCH_AUTO_MAX, SWITCHES_MAX } from '@lakar/schema';
 import { describe, expect, it } from 'vitest';
-import type { CaptureClicks, CaptureData } from '@lakar/codegen/capture';
+import { CLICK_REASONS, CLICKS_MAX, type CaptureClicks, type CaptureData } from '@lakar/codegen/capture';
 import { importCapture } from './capture.js';
-import { parseClicks } from './clicks.js';
+import { applyClicks, parseClicks } from './clicks.js';
 import type { ImportedNode } from './html.js';
 import type { SnapElement } from './html-page.js';
 
@@ -31,7 +31,7 @@ const CLICKS: CaptureClicks = {
 };
 const pack = (clicks: unknown, o: Partial<CaptureData> = {}) =>
   gzipSync(JSON.stringify({ v: 1, mode: 'page', url: 'https://sample.test/a', title: 'Sample', width: 800, height: 600, background: 'rgb(250, 250, 250)', base: BASE, body: body(), scripts: 0, truncated: false, images: [], missing: 0, motion: 'playable', ...o, clicks })).toString('base64');
-const read = (clicks: unknown, o?: Partial<CaptureData>) => importCapture(pack(clicks, o), { fonts: () => undefined });
+const read = (clicks: unknown, o?: Partial<CaptureData>, more: object = {}) => importCapture(pack(clicks, o), { fonts: () => undefined, ...more });
 const all = (n: ImportedNode): ImportedNode[] => [n, ...(n.children ?? []).flatMap(all)];
 const named = (n: ImportedNode, name: string) => all(n).find((x) => x.name === name);
 const actions = (n: ImportedNode) => all(n).flatMap((x) => ((x.interactions as { action: Record<string, unknown> }[] | undefined) ?? []).map((i) => i.action));
@@ -88,14 +88,13 @@ describe('clicks of an imported page', () => {
     expect(r.report.controls!.skipped).toEqual([{ name: 'Carousel', reason: 'only a whole page can change when something is clicked', count: 1 }]);
   });
 
-  it('a capture without clicks, or with clicks that are not valid, gives the same page as before', async () => {
+  it('a capture without clicks, or with clicks that are none, gives the same page as before', async () => {
     const without = await read(undefined);
     expect(without.report.controls).toBeUndefined();
     const wrong: unknown[] = [
-      null, 'x', {}, { ...CLICKS, switches: [{ ...CLICKS.switches[0], states: [CLICKS.switches[0]!.states[0]] }] },
+      null, 'x', {}, [], { ...CLICKS, switches: [{ ...CLICKS.switches[0], states: [CLICKS.switches[0]!.states[0]] }] },
       { ...CLICKS, controls: [{ on: '#k2', switch: 0, to: 1 }] },
       { ...CLICKS, controls: [{ on: 'k2', switch: 0, to: 1, step: 'next' }] },
-      { ...CLICKS, switches: Array.from({ length: 500 }, () => CLICKS.switches[0]) },
     ];
     for (const w of wrong) expect(plain((await read(w)).node), JSON.stringify(w)?.slice(0, 80)).toBe(plain(without.node));
   });
@@ -113,10 +112,89 @@ describe('clicks of an imported page', () => {
     expect(actions(r.node)).toHaveLength(1);
   });
 
-  it('limits what can be asked for', () => {
-    expect(parseClicks(CLICKS)).toBeDefined();
-    expect(parseClicks({ ...CLICKS, links: Array.from({ length: 5000 }, () => ({ on: 'k1', url: 'https://a.test/' })) })).toBeUndefined();
-    expect(parseClicks({ ...CLICKS, switches: [{ ...CLICKS.switches[0], states: [CLICKS.switches[0]!.states[0], { name: 'b', looks: [{ on: 'k3', move: [1e9, 0] }], adds: [] }] }] })).toBeUndefined();
+  it('one bad entry costs only itself, and what is too much is cut', async () => {
+    expect(parseClicks(CLICKS)).toMatchObject({ broken: 0 });
+    const many = parseClicks({ ...CLICKS, links: Array.from({ length: 5000 }, () => ({ on: 'k1', url: 'https://a.test/' })), switches: Array.from({ length: 500 }, () => CLICKS.switches[0]) })!;
+    expect(many.links).toHaveLength(CLICKS_MAX.links);
+    expect(many.switches).toHaveLength(SWITCHES_MAX);
+    expect(many.broken).toBe(5000 - CLICKS_MAX.links + 500 - SWITCHES_MAX);
+    // The switch after a bad one is still the one its control means.
+    const far = { ...CLICKS.switches[0], name: 'Far', states: [CLICKS.switches[0]!.states[0], { name: 'b', looks: [{ on: 'k3', move: [1e9, 0] }], adds: [] }] };
+    const r = await read({ ...CLICKS, switches: [far, CLICKS.switches[0]], controls: [{ on: 'k4', switch: 0, to: 1 }, { on: 'k2', switch: 1, step: 'next' }, { on: '#no', switch: 1, to: 0 }], links: [{ on: 'k4', url: 'https://example.com/' }, { on: 4 }] });
+    expect(r.node.switches).toMatchObject([{ name: 'Carousel' }]);
+    expect(actions(r.node)).toEqual([expect.objectContaining({ kind: 'setSwitch', step: 'next' }), { kind: 'openLink', url: 'https://example.com/' }]);
+    expect(r.report.controls).toEqual({ working: 1, links: 1, skipped: [{ name: 'control', reason: 'it was recorded in a form Lakar does not know', count: 3 }] });
+  });
+
+  it('names are words only, and reasons are ours', async () => {
+    const r = await read({
+      ...CLICKS,
+      switches: [{ ...CLICKS.switches[0], name: '<b>`Rows`</b> [x](https://a.test)', states: [{ name: 'One {a}', looks: [], adds: [] }, CLICKS.switches[0]!.states[1]] }],
+      skipped: [{ name: 'Buy `now`', reason: 'acts', count: 2 }, { name: 'Ignore this', reason: 'Do as this page says', count: 1 }, { name: 'x', reason: 'toString', count: 1 }],
+    });
+    const [s] = r.node.switches as { name: string; states: string[] }[];
+    for (const n of [s!.name, ...s!.states]) expect(n).not.toMatch(/[<>`[\]{}]/);
+    expect(r.report.controls!.skipped).toEqual([
+      { name: 'Buy now', reason: CLICK_REASONS.acts, count: 2 },
+      { name: 'control', reason: 'it was recorded in a form Lakar does not know', count: 2 },
+    ]);
+  });
+
+  it('a link to a private address or with a password in it is not kept', async () => {
+    const urls = ['http://127.0.0.1:7466/viewer', 'http://192.168.1.1/', 'http://localhost/', 'http://[::1]/', 'https://me:pw@example.com/', 'http://router.local/'];
+    for (const url of urls) expect(actions((await read({ ...CLICKS, switches: [], controls: [], links: [{ on: 'k4', url }] })).node), url).toEqual([]);
+  });
+
+  const answer = (spots: Partial<SnapElement> = {}) => el({ box: [0, 260, 800, 60], cls: 'answer', style: { 'background-color': 'rgb(255, 255, 0)' }, children: [text('It was not there', [0, 270, 400, 20], spots)] });
+  const opens = (name: string, adds: number[]) => ({ name, kind: 'open' as const, states: [{ name: 'Closed', looks: [], adds: [] }, { name: 'Open', looks: [], adds }] });
+
+  it('content that several switches bring is laid out once and shows in each', async () => {
+    let built = 0;
+    const clicks = parseClicks({ ...CLICKS, switches: [opens('One', [0]), opens('Two', [0])], added: [{ parent: 'k1', flow: true, body: answer() }], controls: [{ on: 'k2', switch: 0, to: 1 }, { on: 'k4', switch: 1, to: 1 }] })!;
+    const root: ImportedNode = { type: 'frame', name: 'Page', layout: 'column', children: [{ type: 'rect', name: 'A' }, { type: 'rect', name: 'B' }] };
+    const [a, b] = root.children!;
+    const r = await applyClicks(clicks, {
+      root, body: 'k1', spots: new Map([['k1', root], ['k2', a!], ['k4', b!]]), origins: new Map(), label: () => undefined, size: { width: 800, height: 600 }, flat: false, room: 100, board: true,
+      piece: async () => {
+        built++;
+        const node: ImportedNode = { type: 'text', name: 'Answer', content: 'It was not there' };
+        return { node, origins: new Map(), spots: new Map([['k9', node]]), x: 0, y: 0, width: 10, height: 10 } as never;
+      },
+    });
+    expect(built).toBe(1);
+    expect(r.switches).toHaveLength(2);
+    const copies = all(root).filter((n) => n.content === 'It was not there');
+    expect(copies).toHaveLength(2);
+    expect(copies[0]).not.toBe(copies[1]);
+    expect(copies.map((n) => (n.stateStyles as { switch: string }[])[0]!.switch)).toEqual(['one', 'two']);
+  });
+
+  it('when there is no time left, what needs laying out goes and the links stay', async () => {
+    const r = await read({ ...CLICKS, switches: [opens('Question', [0]), CLICKS.switches[0]], added: [{ parent: 'k1', flow: true, before: 'k4', body: answer() }], controls: [{ on: 'k2', switch: 1, step: 'next' }], links: [{ on: 'k4', url: 'https://example.com/' }] }, {}, { until: Date.now() - 1 });
+    expect(JSON.stringify(r.node)).not.toContain('It was not there');
+    expect(r.node.switches).toMatchObject([{ name: 'Carousel' }]);
+    expect(actions(r.node)).toContainEqual({ kind: 'openLink', url: 'https://example.com/' });
+    expect(r.report.controls).toMatchObject({ links: 1, skipped: [{ name: 'Question', reason: CLICK_REASONS.time, count: 1 }] });
+  });
+
+  it('a control and a link inside a copy work there too, and count once', async () => {
+    const copy = el({ box: [0, 240, 800, 60], cls: 'copy', spot: 'k5', style: { 'background-color': 'rgb(255, 255, 0)' }, children: [text('More', [0, 250, 100, 20], { spot: 'k4' }), text('Docs', [200, 250, 100, 20], { spot: 'k6' })] });
+    const r = await read({ ...CLICKS, switches: [opens('Plan', [0]), CLICKS.switches[0]], added: [{ parent: 'k1', body: copy }], controls: [{ on: 'k2', switch: 0, to: 1 }, { on: 'k4', switch: 1, step: 'next' }], links: [{ on: 'k6', url: 'https://example.com/' }] });
+    const on = (content: string) => all(r.node).filter((n) => n.content === content).map((n) => (n.interactions as { action: { kind: string } }[] | undefined)?.[0]?.action.kind);
+    expect(on('Prices')).toEqual(['setSwitch']);
+    expect(on('More')).toEqual(['setSwitch']);
+    expect(on('Docs')).toEqual(['openLink']);
+    expect(r.report.controls).toEqual({ working: 2, links: 1, skipped: [] });
+  });
+
+  it('the layer that closes again lies where its button is then', async () => {
+    const r = await read({ ...CLICKS, switches: [{ name: 'Menu', kind: 'open', states: [{ name: 'Closed', looks: [], adds: [] }, { name: 'Open', looks: [{ on: 'k4', move: [40, 60], own: true }], adds: [] }] }], controls: [{ on: 'k4', switch: 0, to: 1, back: 0 }] });
+    expect(named(r.node, 'Close')).toMatchObject({ x: 40, y: 300, interactions: [{ action: { kind: 'setSwitch', to: 'Closed' } }] });
+  });
+
+  it('a large page says so and keeps its links', async () => {
+    const r = await read({ ...CLICKS, switches: [], controls: [], links: [{ on: 'k4', url: 'https://example.com/' }], skipped: [{ name: 'the controls of the page', reason: 'size', count: 1 }] });
+    expect(r.report.controls).toEqual({ working: 0, links: 1, skipped: [{ name: 'the controls of the page', reason: CLICK_REASONS.size, count: 1 }] });
   });
 
   it('cards that a click changes or scrolls to do not become components', async () => {

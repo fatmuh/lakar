@@ -2,11 +2,13 @@
 // layers. The capture says what the page looked like after each click; here every state is laid out the way a board does
 // it, and only what the layout does not explain by itself becomes a shift or a size. The capture is untrusted page data:
 // every field is rebuilt from known values with limits, and nothing else gets through.
+import { CLICK_REASONS, CLICKS_MAX, type ClickReason } from '@lakar/codegen/capture';
 import { KeyframeProps, STATE_STYLES_MAX, SWITCH_AUTO_MAX, SWITCH_AUTO_MIN, SWITCH_ID_PATTERN, SWITCH_NAME_MAX, SWITCH_STATES_MAX, SWITCHES_MAX, type StateStyle, type Switch } from '@lakar/schema';
 import { z } from 'zod';
 import type { SnapBox } from './html-page.js';
 import type { HtmlImport, ImportedNode, Origin, Spots } from './html.js';
-import { Ease, Ms, propsFor } from './motion.js';
+import { checkPublicHttpUrl } from '../url-security.js';
+import { Ease, Ms, propsFor, Words } from './motion.js';
 import { measureLook, type CaptureMeasure, type Rect } from './settle.js';
 import { PASTE_NAME_MAX } from './svg.js';
 
@@ -19,12 +21,11 @@ export type ControlsReport = {
 };
 
 const SKIPPED_MAX = 40;
-const PIECES_MAX = 200;
-const LOOKS_MAX = 1000;
-const CONTROLS_MAX = 2000;
 /** Laying out states: how often at most, and how long all of them together. */
 const MEASURES_MAX = 60;
 export const STATES_MS = 8_000;
+/** What of it building the content that came may take; the rest is for laying out the states. */
+const PIECES_SHARE = 0.6;
 /** Shifts below this are rounding (px), and size differences a layout may have. */
 const OFF = 1.5;
 const ROOM = 3;
@@ -42,29 +43,55 @@ const Look = z.object({
   ...Times,
 });
 type Look = z.infer<typeof Look>;
-const Clicks = z.object({
-  switches: z
-    .array(
-      z.object({
-        name: z.string().max(400),
-        kind: z.enum(['slides', 'tabs', 'open']),
-        states: z.array(z.object({ name: z.string().max(400), looks: z.array(Look).max(LOOKS_MAX), adds: z.array(z.number().int().min(0).max(PIECES_MAX)).max(PIECES_MAX) })).min(2).max(SWITCH_STATES_MAX),
-        loop: z.literal(true).optional(),
-        autoMs: z.number().finite().positive().optional(),
-      }),
-    )
-    .max(SWITCHES_MAX),
-  added: z.array(z.object({ parent: Spot, flow: z.literal(true).optional(), before: Spot.optional(), instead: z.literal(true).optional(), space: z.tuple([Fin.min(0), Fin.min(0)]).optional(), ...Times, body: z.unknown() })).max(PIECES_MAX),
-  base: z.record(z.string(), z.string().max(4_000)),
-  images: z.array(z.object({ src: z.string(), raster: z.string().optional(), size: z.tuple([z.number().finite().positive().max(1e6), z.number().finite().positive().max(1e6)]).optional().catch(undefined) })).max(5_000),
-  controls: z
-    .array(z.object({ on: Spot, switch: z.number().int().min(0), to: z.number().int().min(0).optional(), back: z.number().int().min(0).optional(), step: z.enum(['next', 'previous']).optional() }).refine((c) => (c.to === undefined) !== (c.step === undefined)))
-    .max(CONTROLS_MAX),
-  links: z.array(z.object({ on: Spot, to: Spot.optional(), url: z.string().max(4_096).optional() })).max(CONTROLS_MAX),
-  skipped: z.array(z.object({ name: z.string().max(200), reason: z.string().max(200), count: z.number().int().min(1).max(100_000) })).max(200),
-});
-export type Clicks = z.infer<typeof Clicks>;
-export const parseClicks = (v: unknown): Clicks | undefined => Clicks.safeParse(v).data;
+const Name = z.string().max(400).transform((s) => Words.safeParse(s.slice(0, 200)).data ?? '');
+const State = z.object({ name: Name, looks: z.array(Look).max(CLICKS_MAX.looks), adds: z.array(z.number().int().min(0).max(CLICKS_MAX.pieces)).max(CLICKS_MAX.pieces) });
+const Turn = z.object({ name: Name, kind: z.enum(['slides', 'tabs', 'open']), states: z.array(State).min(2).max(SWITCH_STATES_MAX), loop: z.literal(true).optional(), autoMs: z.number().finite().positive().optional() });
+const Added = z.object({ parent: Spot, flow: z.literal(true).optional(), before: Spot.optional(), instead: z.literal(true).optional(), space: z.tuple([Fin.min(0), Fin.min(0)]).optional(), ...Times, body: z.unknown() });
+const Picture = z.object({ src: z.string(), raster: z.string().optional(), size: z.tuple([z.number().finite().positive().max(1e6), z.number().finite().positive().max(1e6)]).optional().catch(undefined) });
+const Control = z.object({ on: Spot, switch: z.number().int().min(0), to: z.number().int().min(0).optional(), back: z.number().int().min(0).optional(), step: z.enum(['next', 'previous']).optional() }).refine((c) => (c.to === undefined) !== (c.step === undefined));
+const Link = z.object({ on: Spot, to: Spot.optional(), url: z.string().max(4_096).optional() });
+const Skipped = z.object({ name: Name, reason: z.enum(Object.keys(CLICK_REASONS) as [ClickReason, ...ClickReason[]]), count: z.number().int().min(1).max(100_000) });
+const Envelope = z.object({ base: z.record(z.string(), z.string().max(4_000)).catch({}), ...Object.fromEntries(['switches', 'added', 'images', 'controls', 'links', 'skipped'].map((k) => [k, z.array(z.unknown()).catch([])])) } as { base: z.ZodCatch<z.ZodRecord<z.ZodString, z.ZodString>> } & Record<'switches' | 'added' | 'images' | 'controls' | 'links' | 'skipped', z.ZodCatch<z.ZodArray<z.ZodUnknown>>>);
+
+/** `switches`, `added` and `images` are spoken of by their place, so a bad one leaves an empty place. */
+export type Clicks = {
+  switches: (z.infer<typeof Turn> | undefined)[];
+  added: (z.infer<typeof Added> | undefined)[];
+  images: z.infer<typeof Picture>[];
+  base: Record<string, string>;
+  controls: z.infer<typeof Control>[];
+  links: z.infer<typeof Link>[];
+  skipped: z.infer<typeof Skipped>[];
+  /** Entries that were not valid, or more than an import takes. */
+  broken: number;
+};
+/** Nothing when this is no description of controls at all; one bad entry costs only itself. */
+export function parseClicks(v: unknown): Clicks | undefined {
+  const all = v && typeof v === 'object' && 'switches' in v ? Envelope.safeParse(v).data : undefined;
+  if (!all) return undefined;
+  let broken = 0;
+  const read = <T>(list: readonly unknown[], max: number, one: z.ZodType<T>): (T | undefined)[] => {
+    broken += Math.max(0, list.length - max);
+    return list.slice(0, max).map((x) => {
+      const r = one.safeParse(x);
+      if (!r.success) broken++;
+      return r.data;
+    });
+  };
+  const kept = <T>(list: readonly (T | undefined)[]) => list.filter((x) => x !== undefined) as T[];
+  const switches = read(all.switches, SWITCHES_MAX, Turn);
+  const added = read(all.added, CLICKS_MAX.pieces, Added);
+  return {
+    switches,
+    added,
+    images: read(all.images, 5_000, Picture).map((i) => i ?? { src: 'data:,' }),
+    base: all.base,
+    controls: kept(read(all.controls, CLICKS_MAX.controls, Control)),
+    links: kept(read(all.links, CLICKS_MAX.links, Link)),
+    skipped: kept(read(all.skipped, CLICKS_MAX.skipped, Skipped)),
+    broken,
+  };
+}
 
 /** Content that only shows in some states, as layers of its own. */
 type Shown = { at: number; outer: ImportedNode; inner: ImportedNode; flow: boolean; box: SnapBox; states: Set<number>; times: Times; spots: Spots };
@@ -78,8 +105,10 @@ export type ClicksContext = {
   /** Name of the page's body in `spots`. */
   body?: string | undefined;
   origins: Map<ImportedNode, Origin>;
-  /** Layers of one piece of added content, new ones on every call. */
-  piece: (at: number) => Promise<HtmlImport | undefined>;
+  /** Layers of one piece of added content; `large`: more than `room`. Measured until `until` at the latest. */
+  piece: (at: number, room: number, until: number) => Promise<HtmlImport | 'large' | undefined>;
+  /** When everything has to be done. */
+  until?: number | undefined;
   /** Gives every layer its own id for measuring. */
   label: (root: ImportedNode) => void;
   size: { width: number; height: number };
@@ -114,12 +143,22 @@ const overlaps = (a: SnapBox, b: SnapBox) => a[0] < b[0] + b[2] - 1 && b[0] < a[
 /** A public web address, as it may stand in a document. */
 const webAddress = (url: string | undefined): string | undefined => {
   try {
-    const u = new URL(url ?? '');
-    return /^https?:$/.test(u.protocol) ? u.href : undefined;
+    return checkPublicHttpUrl(url ?? '').href;
   } catch {
     return undefined;
   }
 };
+
+/** Waits for `p`, but not longer than `until`. */
+export async function inTime<T>(p: Promise<T>, until: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  p.catch(() => undefined);
+  try {
+    return await Promise.race([p, new Promise<never>((_r, fail) => (timer = setTimeout(() => fail(new Error('there was no time left')), Math.max(0, until - Date.now()))))]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function idsFor(names: readonly { name: string; kind: string }[]): string[] {
   const used = new Set<string>();
@@ -133,14 +172,31 @@ function idsFor(names: readonly { name: string; kind: string }[]): string[] {
   });
 }
 
-export async function applyClicks(clicks: Clicks, c: ClicksContext): Promise<AppliedClicks> {
-  const report: ControlsReport = { working: 0, links: 0, skipped: clicks.skipped.map((s) => ({ ...s, name: clean(s.name, 80) || 'control' })) };
-  const skip = (name: string, reason: string) => {
-    const hit = report.skipped.find((s) => s.name === name && s.reason === reason);
-    if (hit) hit.count++;
-    else report.skipped.push({ name, reason, count: 1 });
+/** The same layers once more, for another place. */
+function copyOf(got: HtmlImport): HtmlImport {
+  const to = new Map<ImportedNode, ImportedNode>();
+  const copy = (n: ImportedNode): ImportedNode => {
+    const { children, ...own } = n;
+    const c = { ...structuredClone(own), ...(children ? { children: children.map(copy) } : {}) } as ImportedNode;
+    to.set(n, c);
+    return c;
   };
-  const until = Date.now() + STATES_MS;
+  const node = copy(got.node);
+  return { ...got, node, origins: new Map([...(got.origins ?? [])].flatMap(([n, o]) => (to.has(n) ? [[to.get(n)!, o] as const] : []))), spots: new Map([...(got.spots ?? [])].flatMap(([k, n]) => (to.has(n) ? [[k, to.get(n)!] as const] : []))) };
+}
+
+export async function applyClicks(clicks: Clicks, c: ClicksContext): Promise<AppliedClicks> {
+  const report: ControlsReport = { working: 0, links: 0, skipped: [] };
+  const skip = (name: string, reason: string, count = 1) => {
+    const hit = report.skipped.find((s) => s.name === name && s.reason === reason);
+    if (hit) hit.count += count;
+    else report.skipped.push({ name, reason, count });
+  };
+  for (const s of clicks.skipped) skip(clean(s.name, 80) || 'control', CLICK_REASONS[s.reason], s.count);
+  if (clicks.broken) skip('control', 'it was recorded in a form Lakar does not know', clicks.broken);
+  const start = Date.now();
+  const until = Math.min(start + STATES_MS, c.until ?? Number.POSITIVE_INFINITY);
+  const piecesUntil = start + (until - start) * PIECES_SHARE;
   let { room } = c;
   const parents = new Map<ImportedNode, ImportedNode>();
   const adopt = (n: ImportedNode) => {
@@ -163,10 +219,10 @@ export async function applyClicks(clicks: Clicks, c: ClicksContext): Promise<App
 
   // --- which switches can be had at all ---------------------------------------------------------------------------
   const made: Switch[] = [];
-  const named = clicks.switches.map((s) => ({ name: clean(s.name, 60) || { slides: 'Carousel', tabs: 'Tabs', open: 'Menu' }[s.kind], kind: s.kind }));
+  const named = clicks.switches.map((s) => ({ name: clean(s?.name ?? '', 60) || { slides: 'Carousel', tabs: 'Tabs', open: 'Menu' }[s?.kind ?? 'open'], kind: s?.kind ?? 'open' }));
   const ids = idsFor(named);
   const shown: Shown[] = [];
-  const all = c.board ? clicks.switches.map((s, at) => ({ s, at, id: ids[at]!, name: named[at]!.name, controls: clicks.controls.filter((k) => k.switch === at) })) : [];
+  let all = c.board ? clicks.switches.flatMap((s, at) => (s ? [{ s, at, id: ids[at]!, name: named[at]!.name, controls: clicks.controls.filter((k) => k.switch === at) }] : [])) : [];
   if (!c.board) for (const s of named) skip(s.name, 'only a whole page can change when something is clicked');
 
   // --- content that came with a click -----------------------------------------------------------------------------
@@ -194,19 +250,32 @@ export async function applyClicks(clicks: Clicks, c: ClicksContext): Promise<App
       return [b[0] + x, b[1] + y, w, h];
     };
   };
-  for (const { s, at } of all) {
+  const built = new Map<number, HtmlImport | 'large' | undefined>();
+  const late = new Set<number>();
+  const uses = (a: number) => all.filter(({ s }) => s.states.some((st, i) => i > 0 && st.adds.includes(a))).length;
+  for (const { s, at, name } of all) {
     const pieces = new Map<number, Set<number>>();
     s.states.forEach((st, i) => i && st.adds.forEach((a) => clicks.added[a] && pieces.set(a, (pieces.get(a) ?? new Set()).add(i))));
     for (const [a, states] of pieces) {
       const from = clicks.added[a]!;
       const up = page(from.parent);
-      const got = up && (await c.piece(a));
-      if (!got) continue;
-      const layers = sizeOf(got.node) + 1;
-      if (layers > room) {
-        skip(all.find((x) => x.at === at)!.name, 'what it opens is too large');
+      if (!up) continue;
+      if (!built.has(a)) {
+        if (Date.now() > piecesUntil) {
+          late.add(at);
+          break;
+        }
+        built.set(a, await c.piece(a, room - 1, piecesUntil));
+      }
+      const made = built.get(a);
+      if (!made) continue;
+      const layers = made === 'large' ? Number.POSITIVE_INFINITY : sizeOf(made.node) + 1;
+      if (made === 'large' || layers > room) {
+        skip(name, CLICK_REASONS.large);
         continue;
       }
+      // Several switches can bring the same content: it is built once, and each gets a copy.
+      const got = uses(a) > 1 ? copyOf(made) : made;
       room -= layers;
       for (const [n, o] of got.origins ?? []) c.origins.set(n, o);
       const inner = got.node;
@@ -218,7 +287,12 @@ export async function applyClicks(clicks: Clicks, c: ClicksContext): Promise<App
       adopt(c.root);
     }
   }
-  function place(p: Shown, from: Clicks['added'][number], up: ImportedNode, looks: readonly Look[]): void {
+  // Without its content a switch would show nothing where the page shows something.
+  for (const { at, name } of all) if (late.has(at)) skip(name, CLICK_REASONS.time);
+  for (const p of shown) if (late.has(p.at)) drop(p.outer);
+  for (let i = shown.length - 1; i >= 0; i--) if (late.has(shown[i]!.at)) shown.splice(i, 1);
+  all = all.filter((x) => !late.has(x.at));
+  function place(p: Shown, from: NonNullable<Clicks['added'][number]>, up: ImportedNode, looks: readonly Look[]): void {
     const boxOf = boxIn(looks);
     const before = page(from.before);
     const gone = new Set(looks.flatMap((l) => (l.hidden && page(l.on) ? [page(l.on)!] : [])));
@@ -289,7 +363,7 @@ export async function applyClicks(clicks: Clicks, c: ClicksContext): Promise<App
   const lay = async (edit: Parameters<typeof measureLook>[5]): Promise<Map<string, Rect> | undefined> => {
     if (!c.measure || measures >= MEASURES_MAX || Date.now() > until) return undefined;
     measures++;
-    return measureLook(c.root, c.origins, c.size, c.measure, c.flat, edit).catch(() => undefined);
+    return inTime(measureLook(c.root, c.origins, c.size, c.measure, c.flat, edit), until).catch(() => undefined);
   };
   let rest: Map<string, Rect> | undefined;
   const idOf = (n: ImportedNode) => String(n.id);
@@ -417,6 +491,8 @@ export async function applyClicks(clicks: Clicks, c: ClicksContext): Promise<App
     node.interactions = [{ id: `click${(count++).toString(36).padStart(3, '0')}`, trigger: 'click', action }];
     return true;
   };
+  /** The layer of an element, and its copies in content that came. */
+  const everywhere = (spot: string): ImportedNode[] => [...new Set([page(spot), ...shown.map((p) => p.spots.get(spot))].filter((n) => n !== undefined))];
   for (const { s, at, id, name, controls } of all) {
     const names = s.states.map((st, i) => clean(st.name, SWITCH_NAME_MAX) || `State ${i + 1}`);
     const states = names.map((n, i) => (names.indexOf(n) < i ? `${n.slice(0, SWITCH_NAME_MAX - 4)} ${i + 1}` : n));
@@ -428,15 +504,15 @@ export async function applyClicks(clicks: Clicks, c: ClicksContext): Promise<App
     }
     let works = 0;
     for (const k of controls) {
-      const mine = shown.filter((p) => p.at === at).flatMap((p) => p.spots.get(k.on) ?? []);
-      const nodes = mine.length ? mine : [page(k.on)].filter((n) => n !== undefined);
+      // Also in every copy of it that another switch shows instead.
+      const nodes = everywhere(k.on);
       if ((k.to ?? 0) >= states.length || (k.back ?? 0) >= states.length) continue;
       const action = { kind: 'setSwitch', switchId: id, ...(k.to !== undefined ? { to: states[k.to] } : { step: k.step }) };
       let placed = false;
       for (const node of nodes) {
         if (!act(node, action)) continue;
         placed = true;
-        if (k.back !== undefined && k.to !== undefined && k.back !== k.to) cover(node, { ...action, to: states[k.back] }, id, k.to, s.states.length);
+        if (k.back !== undefined && k.to !== undefined && k.back !== k.to) cover(node, { ...action, to: states[k.back] }, id, k.to, s.states.length, s.states[k.to]!.looks);
       }
       if (placed) works++;
       else skip(name, nodes.length ? 'another control is in the same place' : 'its button did not become a layer');
@@ -460,10 +536,12 @@ export async function applyClicks(clicks: Clicks, c: ClicksContext): Promise<App
     if (up?.children) up.children = up.children.filter((k) => k !== n);
   }
   /** While `state` shows, a click on the control does something else: a clear layer lies over it then. */
-  function cover(node: ImportedNode, action: Record<string, unknown>, id: string, state: number, states: number): void {
-    const box = c.origins.get(node)?.box;
+  function cover(node: ImportedNode, action: Record<string, unknown>, id: string, state: number, states: number, looks: readonly Look[]): void {
+    // Where the control is while that state shows.
+    const boxOf = boxIn(looks);
+    const box = boxOf(node);
     const host = node.type === 'frame' ? node : parents.get(node);
-    const around = host && c.origins.get(host)?.box;
+    const around = host && boxOf(host);
     if (!box || !around || !host || room < 1) return;
     room--;
     const clear: ImportedNode = { type: 'rect', name: 'Close', position: 'absolute', x: r2(box[0] - around[0]), y: r2(box[1] - around[1]), width: r2(box[2]), height: r2(box[3]), fills: [{ type: 'solid', color: '#00000000' }] };
@@ -474,7 +552,7 @@ export async function applyClicks(clicks: Clicks, c: ClicksContext): Promise<App
   }
 
   for (const l of clicks.links) {
-    const nodes = [page(l.on), ...shown.map((p) => p.spots.get(l.on))].filter((n) => n !== undefined);
+    const nodes = everywhere(l.on);
     const to = l.to === undefined ? undefined : page(l.to);
     const url = webAddress(l.url);
     if (!nodes.length || (!to && !url) || (to && !c.board)) continue;

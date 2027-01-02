@@ -46,6 +46,14 @@ const DECLARED = `<!doctype html><html><head><title>Declared</title><style>*{box
 <script>const seen=[];for(const t of ['click','pointerdown','toggle','focus'])addEventListener(t,(e)=>{if(e.isTrusted&&t!=='toggle'&&!e.target.closest?.('button,a,summary'))return;seen.push(t);document.title='touched '+seen},true);
 addEventListener('load',()=>setTimeout(()=>{seen.length=0;document.title='Declared'},300))</script></body></html>`;
 
+/** A panel that is a web component and hears of its attributes, and one with pictures nobody has seen yet. */
+const PARTS = `<!doctype html><html><head><title>Parts</title><style>body{margin:0;font:16px/24px sans-serif}button{border:0;padding:8px 16px;background:#fff}[hidden]{display:none}#pics{padding:16px;background:#eee url(/never-bg.png)}</style></head><body>
+<button aria-expanded="false" aria-controls="w">Widget</button><x-panel id="w" hidden>In the widget</x-panel>
+<button aria-expanded="false" aria-controls="pics">Pictures</button><div id="pics" hidden><p>Three pictures</p><img src="/never.png" loading="lazy" width="40" height="40" alt=""><img src="/seen.png" width="40" height="40" alt=""></div>
+<p><a href="/account/logout">Leave</a></p><p><a href="/docs?x=1&token=abc">Docs</a></p>
+<script>window.heard=[];customElements.define('x-panel',class extends HTMLElement{static observedAttributes=['hidden','class','style','data-lakar-shown','data-lakar-dry'];attributeChangedCallback(n,a,b){if(document.readyState==='complete'){heard.push(n);document.title='heard '+heard}}})</script></body></html>`;
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
 type Found = { name: string; trigger: string; props: string; durationMs?: number; delayMs?: number; iterations?: unknown };
 type Node = { name: string; children?: Node[]; animations?: ({ keyframesRef: string; trigger?: string } & Partial<Found>)[] };
 
@@ -71,7 +79,12 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture with motion', (
   async function record(call: string | ((page: Page) => Promise<void>), reloads: boolean, body = PAGE) {
     const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
     const page = await context.newPage();
-    await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body }));
+    const requests: string[] = [];
+    await page.route('**/*', (r) => {
+      const { pathname } = new URL(r.request().url());
+      requests.push(pathname);
+      return pathname.endsWith('.png') ? r.fulfill({ contentType: 'image/png', body: PNG }) : r.fulfill({ contentType: 'text/html', body });
+    });
     const cdp = await context.newCDPSession(page);
     let html = '';
     let copied: () => void = () => undefined;
@@ -132,7 +145,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture with motion', (
       clearTimeout(late);
     });
     await page.waitForTimeout(300);
-    const after = await page.evaluate(() => ({ y: scrollY, opacity: getComputedStyle(document.documentElement).opacity, running: document.getAnimations().filter((a) => a.playState === 'running').length, marked: document.querySelectorAll('[data-lakar-h],[data-lakar-shown]').length, title: document.title, html: document.body.innerHTML, clock: performance.now() }));
+    const after = await page.evaluate(() => ({ y: scrollY, opacity: getComputedStyle(document.documentElement).opacity, running: document.getAnimations().filter((a) => a.playState === 'running').length, marked: document.querySelectorAll('[data-lakar-h],[data-lakar-shown],[data-lakar-dry]').length, title: document.title, html: document.body.innerHTML, clock: performance.now() }));
     const later = await page.evaluate(() => new Promise<number>((r) => setTimeout(() => r(performance.now()), 50)));
     await context.close();
     const payload = readCapture(html)!.payload;
@@ -144,7 +157,7 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture with motion', (
       n.children?.forEach(walk);
     };
     walk(imported.node as unknown as Node);
-    return { data, imported, found, asked, after, later };
+    return { data, imported, found, asked, after, later, requests };
   }
 
   it('loads a whole page again and catches what it shows first, then gives the page back', async () => {
@@ -209,6 +222,18 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture with motion', (
     expect(actions.filter((a) => a.kind === 'setSwitch').length).toBeGreaterThanOrEqual(5);
     expect(actions.filter((a) => a.kind === 'scrollTo')).toHaveLength(1);
     expect(actions.find((a) => a.kind === 'openLink')?.url).toBe('http://motion.test/other');
+  }, 100_000);
+
+  it('leaves web components alone, loads nothing nobody has seen, and keeps no address that ends or opens an account', async () => {
+    const { data, imported, after, requests } = await record(`lakarRun('page', 'playable')`, true, PARTS);
+    expect(after).toMatchObject({ title: 'Parts', marked: 0 });
+    expect(requests.filter((p) => p.includes('never'))).toEqual([]);
+    expect(data.clicks!.skipped).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Widget', reason: 'custom' }), expect.objectContaining({ name: 'Leave', reason: 'ends' })]));
+    expect((imported.node as unknown as { switches: { name: string }[] }).switches.map((s) => s.name)).toEqual(['Pictures']);
+    expect(JSON.stringify(imported.node)).toContain('Three pictures');
+    // The one the page had loaded is there.
+    expect(data.clicks!.images).toHaveLength(1);
+    expect(data.clicks!.links.map((l) => l.url)).toEqual(['http://motion.test/docs?x=1']);
   }, 100_000);
 
   it('a static capture says nothing about clicks', async () => {

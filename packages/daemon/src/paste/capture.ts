@@ -7,7 +7,7 @@ import { cssColorHex, isClearHex } from '@lakar/render';
 import type { BoardMeasure } from '@lakar/ports';
 import type { DocumentFont, KeyframesDef, ResolvedDocument } from '@lakar/schema';
 import { z } from 'zod';
-import { applyClicks, parseClicks } from './clicks.js';
+import { applyClicks, inTime, parseClicks } from './clicks.js';
 import { DEFAULT_FAMILY, HtmlImportError, MONO_FAMILY, importHtml, type FontLookup, type HtmlImport, type HtmlReport, type ImportedNode, type PendingAsset } from './html.js';
 import { CAPTURE_STYLE_PROPS, RUN_SHIFT, SNAPSHOT_DEPTH_MAX, SNAPSHOT_ELEMENTS_MAX, SPEC_PROPS, type HtmlSnapshot, type SnapBox, type SnapElement, type SnapNode, type SnapRun, type SnapStyle } from './html-page.js';
 import { MOTION_MODES, PLAYABLE_SUFFIX, applyMotion, liveOf, parseRecording, withoutMotion, type Layers, type LiveReport, type MotionMode } from './motion.js';
@@ -237,7 +237,7 @@ const solid = (css: string | undefined) => {
  * Capture clipboard content → root node. A full page becomes a board of the page's size; an element becomes a regular
  * layer, with the background that was behind it when the element itself is transparent.
  */
-export async function importCapture(content: string, opts: { name?: string; fonts: FontLookup; measure?: CaptureRender; /** Installed replacements for common system fonts. */ systemFonts?: SystemFontLookup; /** Overrides the choice in the capture. */ motion?: MotionMode }): Promise<CaptureImport> {
+export async function importCapture(content: string, opts: { name?: string; fonts: FontLookup; measure?: CaptureRender; /** Installed replacements for common system fonts. */ systemFonts?: SystemFontLookup; /** Overrides the choice in the capture. */ motion?: MotionMode; /** When the import has to be done; what controls do gets what is left. */ until?: number }): Promise<CaptureImport> {
   let json: unknown;
   try {
     json = JSON.parse(gunzipSync(Buffer.from(content, 'base64'), { maxOutputLength: CAPTURE_JSON_MAX }).toString('utf8'));
@@ -257,7 +257,7 @@ export async function importCapture(content: string, opts: { name?: string; font
   const sizes = new Map([...c.images, ...(clicks?.images ?? [])].flatMap((i) => (i.size ? [i.src, ...(i.raster ? [i.raster] : [])].map((src) => [src, i.size!] as const) : [])));
   const title = (opts.name ?? c.title.replace(/\s+/g, ' ').trim()).slice(0, PASTE_NAME_MAX).trim();
   const snap: HtmlSnapshot = { width: c.width, body, scripts: 0, truncated: c.truncated, requests: Array.from({ length: Math.min(c.missing, SNAPSHOT_ELEMENTS_MAX) }, (_x, i) => ({ type: 'image', url: String(i) })) };
-  const imported = importHtml(snap, { ...(opts.name !== undefined && c.mode === 'element' ? { name: opts.name } : {}), fonts: opts.fonts, capture: true, ...(page ? { pageFonts: page } : {}), sizes, ...(body.spot !== undefined && clicks?.added.some((a) => a.flow && a.parent === body.spot) ? { keepBody: true } : {}) });
+  const imported = importHtml(snap, { ...(opts.name !== undefined && c.mode === 'element' ? { name: opts.name } : {}), fonts: opts.fonts, capture: true, ...(page ? { pageFonts: page } : {}), sizes, ...(body.spot !== undefined && clicks?.added.some((a) => a?.flow && a.parent === body.spot) ? { keepBody: true } : {}) });
   label(imported.node);
   if (glyphs.kept.size) markFallback(imported.node, glyphs.kept);
   // A failed measurement (browser gone, time limit) does not fail the paste: an unmatched result is still useful.
@@ -272,13 +272,14 @@ export async function importCapture(content: string, opts: { name?: string; font
   // Before the controls: the still version has nothing of what only shows after a click.
   const quiet = mode === 'both' ? withoutMotion(imported.node) : undefined;
   const pieces: HtmlImport[] = [];
-  const piece = async (at: number): Promise<HtmlImport | undefined> => {
+  const piece = async (at: number, room: number, until: number): Promise<HtmlImport | 'large' | undefined> => {
     try {
       const raw = rebuild(clicks!.added[at]!.body, clicks!.base, clicks!.images, glyphs);
       const made = importHtml({ width: c.width, body: { ...raw, children: [raw], ...HOLDER }, scripts: 0, truncated: false, requests: [] }, { fonts: opts.fonts, capture: true, ...(page ? { pageFonts: page } : {}), sizes });
+      if (countLayers(made.node) > room) return 'large';
       label(made.node);
       if (glyphs.kept.size) markFallback(made.node, glyphs.kept);
-      if (measure && made.origins) await settleCapture(made.node, made.origins, { width: made.width, height: made.height }, measure, page !== undefined).catch(() => 0);
+      if (measure && made.origins) await settleCapture(made.node, made.origins, { width: made.width, height: made.height }, (doc, board) => inTime(measure(doc, board), until), page !== undefined).catch(() => 0);
       pieces.push(made);
       return made;
     } catch (e) {
@@ -287,7 +288,7 @@ export async function importCapture(content: string, opts: { name?: string; font
       throw e;
     }
   };
-  const controls = clicks && (await applyClicks(clicks, { root: imported.node, spots: imported.spots ?? new Map(), body: body.spot, origins: imported.origins ?? new Map(), piece, label, size, measure, flat: page !== undefined, room: LAYERS_MAX - countLayers(imported.node), board: c.mode === 'page' }));
+  const controls = clicks && (await applyClicks(clicks, { root: imported.node, spots: imported.spots ?? new Map(), body: body.spot, origins: imported.origins ?? new Map(), piece, label, size, measure, flat: page !== undefined, room: LAYERS_MAX - countLayers(imported.node), board: c.mode === 'page', until: opts.until }));
   const dropped = [...imported.report.dropped];
   if (glyphs.count) dropped.push({ kind: 'font', name: 'other letters and symbols', count: glyphs.count, with: 'a font of this computer' });
   const report: HtmlReport = { ...imported.report, autoLayout: autoLayouts(imported.node), dropped, source: 'capture' };

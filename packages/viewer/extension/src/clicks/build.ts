@@ -1,30 +1,22 @@
 // What was found out about the controls of a page → the part of the capture that describes it (`CaptureClicks`). Names say
 // what someone would call the state; elements are named by `spot`, which is only put on those that are spoken of.
-import { CAPTURE_CONTENT_MAX, packStyles, type CaptureAdded, type CaptureClicks, type CaptureControl, type CaptureFonts, type CaptureImage, type CaptureLink, type CaptureLook, type CaptureSwitch } from '@lakar/codegen/capture';
+import { CAPTURE_CONTENT_MAX, CLICKS_MAX, packStyles, type CaptureAdded, type CaptureClicks, type CaptureControl, type CaptureFonts, type CaptureImage, type CaptureLook, type CaptureSwitch, type ClickReason } from '@lakar/codegen/capture';
 import type { SnapElement } from '@lakar/codegen/html-snapshot';
 import { collectFonts } from '../fonts';
 import { collectImages } from '../images';
 import type { ImageAnswer } from '../messages';
 import type { Explored, Group, Stop } from './explore';
-import { here, type Control } from './find';
+import type { Control } from './find';
+import { linksOf, Spots } from './links';
 import { actOf, comesRound, unique, type Act } from './model';
-import type { Piece } from './seize';
-import { around, type Item, type Page } from './state';
+import { shiftBoxes, type Piece } from './seize';
+import { around, type Page } from './state';
 
-const LINKS_MAX = 600;
-const URL_MAX = 2000;
 const MS_MAX = 1500;
 const IMAGES_MAX = Math.round(CAPTURE_CONTENT_MAX * 0.35);
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 const title = (s: string) => clean(s).slice(0, 60);
-
-export class Spots {
-  private n = 0;
-  of(node: SnapElement): string {
-    return (node.spot ??= `k${++this.n}`);
-  }
-}
 
 /** Duration, delay and easing of a change: what the page declares, else how long its scripts took. */
 function timing(stop: Stop, els: readonly Element[]): { durationMs: number; delayMs?: number; easing?: unknown } {
@@ -68,60 +60,36 @@ function nameFor(uses: readonly Use[], kind: CaptureSwitch['kind']): string {
   return TITLES[kind];
 }
 
-/** The address of a link as it can be kept. */
-function addressOf(href: string): { hash: string } | { url: string } | undefined {
-  const to = here(href);
-  if (to.startsWith('#')) return { hash: to.slice(1) };
-  return /^https?:\/\//i.test(to) && to.length <= URL_MAX ? { url: to } : undefined;
-}
-/** The layer a link to a place on the page means: the element itself, else the first one in or after it. */
-function placeOf(page: Page, hash: string): Item | undefined {
-  let id = hash;
-  try {
-    id = decodeURIComponent(hash);
-  } catch {
-    // Written as it is.
-  }
-  if (!id || id === 'top') return page.root;
-  const el = document.getElementById(id) ?? document.getElementById(hash) ?? document.getElementsByName(id)[0];
-  if (!el) return undefined;
-  const own = page.item(el);
-  if (own) return own;
-  const top = el.getBoundingClientRect().top;
-  const next = page.items.find((i) => (el.compareDocumentPosition(i.el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
-  // An empty anchor stands right before what it marks.
-  return next && el.getClientRects().length && Math.abs(next.el.getBoundingClientRect().top - top) < innerHeight / 2 ? next : undefined;
-}
-
-export function linksOf(page: Page, read: Iterable<readonly [Element, SnapElement]>, spots: Spots, taken: ReadonlySet<Element> = new Set()): CaptureLink[] {
-  const out: CaptureLink[] = [];
-  for (const [el, node] of read) {
-    if (out.length >= LINKS_MAX) break;
-    const href = el.localName === 'a' ? el.getAttribute('href') : null;
-    if (href === null || taken.has(el) || el.hasAttribute('download')) continue;
-    const to = addressOf(href);
-    if (!to) continue;
-    if ('url' in to) out.push({ on: spots.of(node), url: to.url });
-    else {
-      // "#" alone is how links are written that only a script gives a meaning.
-      const target = href.trim() === '#' ? undefined : placeOf(page, to.hash);
-      if (target) out.push({ on: spots.of(node), to: spots.of(target.node) });
-    }
-  }
-  return out;
-}
-
 /** Nothing when the page has no control that does anything, no link, and nothing was left out. */
 export async function buildClicks(page: Page, found: Explored, read: Iterable<readonly [Element, SnapElement]>, ask: (url: string) => Promise<ImageAnswer>): Promise<{ clicks: CaptureClicks; /** Of the content that came. */ fonts?: CaptureFonts } | undefined> {
-  const spots = new Spots();
+  const skipped = [...found.skipped.values()];
+  const skip = (name: string, reason: ClickReason) => {
+    const words = title(name) || 'control';
+    const hit = skipped.find((s) => s.name === words && s.reason === reason);
+    if (hit) hit.count++;
+    else skipped.push({ name: words, reason, count: 1 });
+  };
+  // More content than one import takes: what brings the most goes first.
+  const groups = [...found.groups];
+  const brought = (list: readonly Group[]) => new Set(list.flatMap((g) => g.stops.flatMap((s) => s.pieces))).size;
+  while (brought(groups) > CLICKS_MAX.pieces) {
+    const most = groups.reduce((a, b) => (brought([b]) > brought([a]) ? b : a));
+    groups.splice(groups.indexOf(most), 1);
+    skip([...most.moves.keys()][0]?.name ?? '', 'many');
+  }
   const switches: CaptureSwitch[] = [];
   const controls: CaptureControl[] = [];
   const pieces = new Map<Piece, number>();
   const added: CaptureAdded[] = [];
-  const skipped = [...found.skipped.values()];
-  const all = [...new Set(found.groups.flatMap((g) => g.stops.flatMap((s) => s.pieces)))];
+  const all = [...new Set(groups.flatMap((g) => g.stops.flatMap((s) => s.pieces)))];
   /** Every layer that stands for an element: the one that was read, and copies of it in other states. */
   const nodesOf = (el: Element): SnapElement[] => [page.item(el)?.node, ...all.map((p) => p.made.get(el))].filter((n): n is SnapElement => n !== undefined);
+  const twins = new Map<SnapElement, SnapElement[]>();
+  for (const p of all) for (const el of p.made.keys()) {
+    const same = nodesOf(el);
+    if (same.length > 1) for (const n of same) twins.set(n, same);
+  }
+  const spots = new Spots(twins);
   const nearest = (el: Element): SnapElement[] => {
     const own = nodesOf(el);
     if (own.length) return own;
@@ -133,12 +101,12 @@ export async function buildClicks(page: Page, found: Explored, read: Iterable<re
   };
   const taken = new Set<Element>();
 
-  for (const g of found.groups) {
+  for (const g of groups) {
     const uses: Use[] = [];
     for (const [c, moves] of g.moves) {
       const act = actOf(moves, g.stops.length);
       if (act) uses.push({ c, act });
-      else if ([...moves].some(([a, b]) => a !== b)) skipped.push({ name: title(c.name) || 'control', reason: 'what it does follows no rule Lakar can keep', count: 1 });
+      else if ([...moves].some(([a, b]) => a !== b)) skip(c.name, 'rule');
     }
     if (!uses.length) continue;
     // "There and back" reads both ways; what the others close to is the closed state.
@@ -169,7 +137,7 @@ export async function buildClicks(page: Page, found: Explored, read: Iterable<re
           const before = p.instead ?? p.before;
           n = added.push({ parent: spots.of(p.up.node), ...(p.flow ? { flow: true as const } : {}), ...(before ? { before: spots.of(before.node) } : {}), ...(p.instead ? { instead: true as const } : {}), ...(p.space ? { space: p.space } : {}), ...timing(stop, [...p.made.keys()].slice(0, 1)), body: p.body }) - 1;
           pieces.set(p, n);
-          if (!p.flow) lift(p, uses);
+          if (!p.flow) lift(p, uses, page);
         }
         return n;
       });
@@ -178,14 +146,15 @@ export async function buildClicks(page: Page, found: Explored, read: Iterable<re
     const at = switches.push({ name: nameFor(uses, kind), kind, states, ...(loop ? { loop: true as const } : {}), ...(g.autoMs ? { autoMs: g.autoMs } : {}) }) - 1;
     for (const { c, act } of uses) {
       taken.add(c.el);
-      for (const node of nearest(c.el)) controls.push({ on: spots.of(node), switch: at, ...act });
+      // Copies of it in other states share its name.
+      for (const on of new Set(nearest(c.el).map((n) => spots.of(n)))) controls.push({ on, switch: at, ...act });
     }
     // Nothing on it closes it, so its own surface does.
     const closes = uses.some((u) => ('to' in u.act ? u.act.to === 0 || u.act.back === 0 : g.stops.length === 2));
-    if (g.dismissed && !closes) for (const p of g.stops.flatMap((s) => s.pieces)) if (!p.flow) controls.push({ on: spots.of(p.body), switch: at, to: 0 });
+    if (g.dismissed && !closes) for (const p of new Set(g.stops.flatMap((s) => s.pieces))) if (!p.flow) controls.push({ on: spots.of(p.body), switch: at, to: 0 });
   }
 
-  const links = linksOf(page, [...read, ...[...pieces.keys()].flatMap((p) => [...p.made])], spots, taken);
+  const links = linksOf(page, [...read, ...[...pieces.keys()].flatMap((p) => [...p.made])], spots, skip, taken);
   if (!switches.length && !links.length && !skipped.length) return undefined;
   const images: CaptureImage[] = [];
   let base: CaptureClicks['base'] = {};
@@ -199,28 +168,22 @@ export async function buildClicks(page: Page, found: Explored, read: Iterable<re
     fonts = await collectFonts(around, ask).catch(() => undefined);
     base = packStyles(around);
   }
-  return { clicks: { switches, added, base, images, controls, links, skipped: skipped.slice(0, 60) }, ...(fonts ? { fonts } : {}) };
+  return { clicks: { switches, added, base, images, controls, links, skipped: skipped.slice(0, CLICKS_MAX.skipped) }, ...(fonts ? { fonts } : {}) };
 }
 
 /**
  * A dialog is pinned to the window, and the page was read from its top. On a board it opens where its button is, so
  * that whoever clicks it sees it.
  */
-function lift(p: Piece, uses: readonly Use[]): void {
+function lift(p: Piece, uses: readonly Use[], page: Page): void {
   const el = [...p.made.keys()][0];
   const from = uses[0]?.c.el;
   if (!el || !from || p.body.style.position !== 'fixed') return;
   for (let e: Element | null = from; e; e = around(e)) if (/^(fixed|sticky)$/.test(getComputedStyle(e).position)) return;
   const r = from.getBoundingClientRect();
-  const middle = r.top + scrollY + r.height / 2;
+  const at = page.near(from);
+  const middle = r.top + scrollY + r.height / 2 - (at ? page.drift(at)[1] : 0);
   if (middle < innerHeight * 0.8) return;
   const most = Math.max(0, document.documentElement.scrollHeight - innerHeight);
-  const by = Math.round(Math.min(most, middle - innerHeight / 2));
-  const move = (n: SnapElement) => {
-    n.box[1] += by;
-    if (n.text?.at) n.text.at[1] += by;
-    for (const c of n.children) if (c.k === 'el') move(c);
-      else c.box[1] += by;
-  };
-  move(p.body);
+  shiftBoxes(p.body, 0, Math.round(Math.min(most, middle - innerHeight / 2)));
 }

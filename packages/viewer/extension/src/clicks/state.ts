@@ -19,7 +19,7 @@ export type Item = {
   text: string;
 };
 /** One item at one moment. Without a `box` it does not show. */
-type Read = { box?: Box; /** Against the item around it. */ x: number; y: number; look?: Look; paint: string; odd: string };
+export type Read = { box?: Box; /** Against the item around it. */ x: number; y: number; look?: Look; paint: string; odd: string };
 /** What is different from the page as it was read. */
 export type Change = { hidden?: true; move?: [number, number]; /** It moved by itself, not because the content around it did. */ own?: true; size?: [number, number]; /** Its size is set and not the size of its content. */ cut?: true; props?: Record<string, unknown>; swap?: true };
 /** Content that was not there when the page was read. `key` tells the same content again in another state. */
@@ -95,7 +95,15 @@ const textOf = ({ el, node }: Item): string => clean(node.text ? ((el as HTMLEle
 export class Page {
   readonly items: Item[] = [];
   private of = new Map<Element, Item>();
+  /** As the capture tells of it. */
+  private told: Read[] = [];
+  /** What a state is compared with: `told`, and what could not be put back since then. */
   private first: Read[] = [];
+  /** For the time of one group: how parts of other sets stand that are not where they began. */
+  private held = new Map<Item, Read>();
+  private mute = new Set<Item>();
+  private guests = new Set<Element>();
+  private rolled: [Element, [number, number]][] = [];
   private now: Read[] = [];
   /** Content that was there from the start without being an item (words inside a text, for one). */
   private known = new WeakSet<Element>();
@@ -129,7 +137,7 @@ export class Page {
     }
     for (const { el } of this.items) if ((el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) && el !== document.body && !/^visible/.test(getComputedStyle(el).overflow)) this.scrolled.set(el, [el.scrollLeft, el.scrollTop]);
     for (const item of this.items) item.text = clean((item.el.textContent ?? '').slice(0, 4000));
-    this.first = this.read(() => true);
+    this.told = this.first = this.read(() => true);
     this.now = this.first;
     for (const item of this.items) for (const el of this.strangers(item)) this.known.add(el);
   }
@@ -147,7 +155,36 @@ export class Page {
     return this.items[0]!;
   }
   boxOf = (item: Item): Box | undefined => this.now[item.n]?.box;
-  firstBox = (item: Item): Box => this.first[item.n]!.box!;
+  private base = (item: Item): Read => this.held.get(item) ?? this.first[item.n]!;
+  /** How far `item` was from where the capture has it before anything of this state happened. */
+  drift(item: Item): [number, number] {
+    const [a, b] = [this.told[item.n]!.box, this.base(item).box];
+    return a && b ? [b.x - a.x, b.y - a.y] : [0, 0];
+  }
+  /** From now on everything but `keep` counts as it stands now (or stood in `reads`), until `release`. */
+  hold(keep: ReadonlySet<Item | string>, state: State, reads: Read[] = this.now): void {
+    const moved = positionOf(state);
+    for (const item of this.items) {
+      if (keep.has(item)) continue;
+      const r = reads[item.n]!;
+      if (r.box) this.held.set(item, r);
+      else if (moved.has(item)) this.mute.add(item);
+    }
+    for (const n of state.news) if (!keep.has(n.instead ?? n.key)) this.guests.add(n.el);
+    for (const [el, at] of this.scrolled) if (![...keep].some((k) => typeof k !== 'string' && el.contains(k.el))) {
+      this.rolled.push([el, at]);
+      this.scrolled.set(el, [el.scrollLeft, el.scrollTop]);
+    }
+  }
+  release(): void {
+    this.held.clear();
+    this.mute.clear();
+    this.guests.clear();
+    for (const [el, at] of this.rolled.reverse()) this.scrolled.set(el, at);
+    this.rolled = [];
+  }
+  /** Everything as it was last looked at. */
+  reads = (): Read[] => this.now;
   showsNow = (item: Item): boolean => this.now[item.n]?.box !== undefined;
 
   /** Look at the page again. `touched`: parts where a script or a style changed something; the rest only has its place read. */
@@ -211,7 +248,7 @@ export class Page {
     const out: Element[] = [];
     if (WHOLE.test(item.el.localName) || item.node.text || !item.el.isConnected) return out;
     const visit = (el: Element) => {
-      if (this.of.has(el) || SKIP.test(el.localName) || this.known.has(el)) return;
+      if (this.of.has(el) || SKIP.test(el.localName) || this.known.has(el) || this.guests.has(el)) return;
       const cs = getComputedStyle(el);
       if (cs.display === 'none') return;
       if (cs.display === 'contents') return inside(el).forEach(visit);
@@ -231,8 +268,8 @@ export class Page {
     const gone = new Set<Item>();
     const turned = new Set<Item>();
     for (const item of this.items) {
-      const [was, is] = [this.first[item.n]!, this.now[item.n]!];
-      if (item.up && (gone.has(item.up) || without.has(item.up))) {
+      const [was, is] = [this.base(item), this.now[item.n]!];
+      if (this.mute.has(item) || (item.up && (gone.has(item.up) || without.has(item.up)))) {
         gone.add(item);
         continue;
       }
@@ -258,7 +295,8 @@ export class Page {
         if (this.movedItself(item, was, is)) c.own = true;
       }
       if (!warped && (Math.abs(is.box.w - was.box.w) > MOVED || Math.abs(is.box.h - was.box.h) > MOVED)) {
-        c.size = [round(is.box.w), round(is.box.h)];
+        const told = this.told[item.n]!.box ?? was.box;
+        c.size = [round(Math.max(0, told.w + is.box.w - was.box.w)), round(Math.max(0, told.h + is.box.h - was.box.h))];
         const cs = getComputedStyle(item.el);
         if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible' || item.leaf) if (!item.node.text) c.cut = true;
       }
@@ -325,7 +363,15 @@ export class Page {
   /** Go on from here: what is there now counts as the page as it was read. For what could not be put back. */
   accept(state: State): void {
     for (const n of state.news) this.known.add(n.el);
-    this.first = this.now.map((r) => ({ ...r }));
+    this.first = this.now.map((r, n) => {
+      const [held, first] = [this.held.get(this.items[n]!), this.first[n]!];
+      if (!held) return { ...r };
+      // Only what happened since it was held: the rest is another set's and goes back.
+      if (!held.box || !r.box || !first.box) return first;
+      this.held.set(this.items[n]!, r);
+      const by = (k: keyof Box) => first.box![k] + r.box![k] - held.box![k];
+      return { ...(held.paint === r.paint && held.odd === r.odd ? first : r), x: first.x + r.x - held.x, y: first.y + r.y - held.y, box: { x: by('x'), y: by('y'), w: by('w'), h: by('h') } };
+    });
     for (const [el] of this.scrolled) this.scrolled.set(el, [el.scrollLeft, el.scrollTop]);
   }
 

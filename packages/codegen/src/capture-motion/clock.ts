@@ -8,7 +8,7 @@
 
 /** Event from the recorder; `detail` is a command: `hold`, `free`, `tick <ms>`, `mark`, `wake` (the pointer moved: nothing may wait), `paint` (canvases are about to be read) or `calm <0|1>` (controls are tried out: what would happen by itself after a while waits, and nothing may ask, print or open a window). */
 export const CLOCK_EVENT = 'lakar-clock';
-/** Event from the clock to one element after `mark`; `detail` says what it listens to (`hover`, `move`, `click`) or is (`webgl`). On the root element: `page-move`; on `document`: `ready`, while `calm` also `asked` (a dialog or window was held back), `failed` (a script of the page threw) and, after every tick, `loading` when an answer is still on its way. */
+/** Event from the clock to one element after `mark`; `detail` says what it listens to (`hover`, `move`, `click`) or is (`webgl`). On the root element: `page-move`; on `document`: `ready`, while `calm` also `asked` (a dialog or window was held back), `failed` (a script of the page threw) and what `QUIET_NETWORK` says. */
 export const CLOCK_MARK = 'lakar-clock-mark';
 
 export const MOTION_CLOCK = String.raw`(() => {
@@ -114,7 +114,7 @@ export const MOTION_CLOCK = String.raw`(() => {
   };
   // While controls are tried out, what comes by itself (the next slide after five seconds) must not mix with what a click does.
   const LONG = 1500;
-  let calm = false, loading = 0;
+  let calm = false;
   const wrap = (on, name, make) => { const own = on && on[name]; if (typeof own === 'function') define(on, name, make(own)); };
   const expire = (end) => {
     if (calm) for (const t of timers.values()) if (t.wait >= LONG) t.at += end - now;
@@ -206,25 +206,56 @@ export const MOTION_CLOCK = String.raw`(() => {
     for (const [name, answer] of [['alert', undefined], ['confirm', false], ['prompt', null], ['print', undefined], ['open', null]]) {
       wrap(globalThis, name, (own) => function (...args) { if (!calm) return own.apply(this, args); say('asked'); return answer; });
     }
-    wrap(globalThis, 'fetch', (own) => function fetch(...args) {
-      const got = own.apply(this, args);
-      if (calm) { loading++; const done = () => { loading--; }; got.then(done, done); }
-      return got;
-    });
-    wrap(globalThis.XMLHttpRequest && XMLHttpRequest.prototype, 'send', (own) => function send(...args) {
-      if (calm) { loading++; listen.call(this, 'loadend', () => { loading--; }, { once: true }); }
-      return own.apply(this, args);
-    });
   };
   listen.call(document, '${CLOCK_EVENT}', (e) => {
     const [op, ms] = String(e.detail).split(' ');
     if (op === 'hold' && !held) { sync(); held = true; if (writes === outside) { writes = new MutationObserver(() => {}); writes.observe(document, { attributes: true, childList: true, characterData: true, subtree: true }); } real.clear(timer); if (frame) real.caf(frame); frame = 0; }
     else if (op === 'free' && held) { held = false; since = real.now(); schedule(); }
-    else if (op === 'tick' && held) { asks = 0; const end = now + Number(ms); expire(end); now = end; draw(); if (calm && loading > 0) say('loading'); }
+    else if (op === 'tick' && held) { asks = 0; const end = now + Number(ms); expire(end); now = end; draw(); }
     else if (op === 'calm') { calm = ms === '1'; if (calm && !guarded) guard(); }
     else if (op === 'mark') mark();
     else if (op === 'wake') fresh = 2;
     else if (op === 'paint') fresh = show = 3;
     if (op === 'hold') document.dispatchEvent(new CustomEvent('${CLOCK_MARK}', { detail: 'ready' }));
   }, true);
+})()`;
+
+/**
+ * Only for the browser of Import from URL, before the page's own scripts: while controls are tried out (`calm`) nothing a
+ * click asks for gets to the site (the daemon refuses it), and this tells the explorer what was asked. Events on
+ * `document`, as `CLOCK_MARK`: `asks <address without query>` for a GET to the same site, `asks` for anything else, and
+ * after every tick `loading` while an answer is still on its way.
+ */
+export const QUIET_NETWORK = String.raw`(() => {
+  let calm = false, loading = 0;
+  const say = (what) => document.dispatchEvent(new CustomEvent('${CLOCK_MARK}', { detail: what }));
+  const site = (host) => { const p = host.split('.'); return p.slice(p.length > 2 && p[p.length - 1].length === 2 && p[p.length - 2].length <= 3 ? -3 : -2).join('.'); };
+  const asks = (address, method) => {
+    let own = '';
+    try { const url = new URL(address, document.baseURI); if (/^get$/i.test(method || 'GET') && /^http/.test(url.protocol) && site(url.hostname) === site(location.hostname)) own = ' ' + url.origin + url.pathname; } catch {}
+    say('asks' + own);
+  };
+  const begin = () => { loading++; let open = true; return () => { if (open) { open = false; loading--; } }; };
+  const real = globalThis.fetch;
+  if (typeof real === 'function') globalThis.fetch = function fetch(what, how) {
+    const got = real.apply(this, arguments);
+    if (calm) {
+      const done = begin();
+      // Whatever stands in for it may answer with anything.
+      if (got && typeof got.then === 'function') got.then(done, done); else done();
+      asks(what instanceof Request ? what.url : what, (how && how.method) || (what instanceof Request ? what.method : 'GET'));
+    }
+    return got;
+  };
+  const ways = new WeakMap(), { open, send } = XMLHttpRequest.prototype;
+  XMLHttpRequest.prototype.open = function (method, address) { ways.set(this, [address, method]); return open.apply(this, arguments); };
+  XMLHttpRequest.prototype.send = function () {
+    if (calm) { const done = begin(); this.addEventListener('loadend', done, { once: true }); asks(...(ways.get(this) || ['', ''])); }
+    return send.apply(this, arguments);
+  };
+  document.addEventListener('${CLOCK_EVENT}', (e) => {
+    const [op, on] = String(e.detail).split(' ');
+    if (op === 'calm') calm = on === '1';
+    else if (op === 'tick' && calm && loading > 0) say('loading');
+  });
 })()`;

@@ -5,7 +5,13 @@ import { describe, expect, it } from 'vitest';
 // The extension's sources need browser types, which these tests leave out.
 const at = (name: string): string => `../packages/viewer/extension/src/clicks/${name}.ts`;
 type Facts = { tag: string; name: string } & Record<string, unknown>;
-const { judge, kindOf } = (await import(at('safety'))) as { judge(f: Facts): { ok: boolean; reason?: string; link?: true }; kindOf(f: Facts): string };
+const { judge, kindOf, endsThings, withoutSecrets, hintWords } = (await import(at('safety'))) as {
+  judge(f: Facts): { ok: boolean; reason?: string; link?: true };
+  kindOf(f: Facts): string;
+  endsThings(names: readonly string[], address: string): boolean;
+  withoutSecrets(address: string): string | undefined;
+  hintWords(s: string): string;
+};
 const { actOf, comesRound, unique, everyMs } = (await import(at('model'))) as {
   actOf(moves: ReadonlyMap<number, number>, states: number): unknown;
   comesRound(moves: ReadonlyMap<number, number>, states: number): boolean;
@@ -20,6 +26,12 @@ describe('which controls may be clicked', () => {
   it.each([
     'Buy now', 'Add to cart', 'Pay', 'Checkout', 'Place order', 'Sign in', 'Log out', 'Register', 'Delete account', 'Remove', 'Unsubscribe', 'Subscribe', 'Send', 'Post', 'Download', 'Share', 'Follow', 'Like', 'Accept all', 'Reject',
     'Beli sekarang', 'Masuk', 'Hapus', 'Comprar', 'Iniciar sesión', 'Eliminar', 'Acheter', 'Se connecter', 'Supprimer', 'Kaufen', 'In den Warenkorb', 'Anmelden', 'Löschen', 'Acquista', 'Accedi', 'Kopen', 'Kup', 'Satın al', 'Купить', 'Войти', '購入する', 'ログイン', '加入购物车', '删除', '구매하기', '로그인', 'ซื้อ', 'شراء', 'קנה', 'खरीदें',
+    'Yes', 'OK', 'Continue', 'Proceed', 'Add', 'Activate', 'Approve', 'Invite', 'Resend', 'Cancel subscription', 'Close account', 'Notify me', '$9.99', '€ 12', '12 €', 'Rp 50.000', '£5/month',
+    'Köp', 'Logga in', 'Ta bort', 'Koupit', 'Přihlásit se', 'Smazat', 'Αγορά', 'Σύνδεση', 'Διαγραφή', 'Megveszem', 'Bejelentkezés', 'Törlés', 'Cumpără', 'Autentificare', 'Șterge',
+    // Written so that it looks the same and reads differently.
+    'De\u00adlete', 'Bu\u200by now', '\uff22\uff35\uff39', 'SUBSCRIBE',
+    'Open the panel where the plan of this team can be looked at and then delete it',
+    'How do I cancel my order?',
   ])('never: %s', (name) => {
     expect(ok(button(name))).toBe(false);
     // Saying that it opens something does not make it safe.
@@ -52,9 +64,28 @@ describe('which controls may be clicked', () => {
     for (const name of ['Next', 'Previous slide', '›', 'Monthly', 'Show details', 'Menu', 'Shopping guide', 'Borders', '次へ']) expect(ok(button(name)), name).toBe(true);
     expect(ok(button('', { dots: true }))).toBe(true);
     expect(ok(button('', { hints: 'swiper-button-next' }))).toBe(true);
-    // A question is what opens, when the page says that it opens something.
-    expect(ok(button('How do I cancel my order?', { declares: true }))).toBe(true);
-    expect(ok(button('How do I cancel my order?'))).toBe(false);
+    expect(ok(button('How does it work?', { declares: true }))).toBe(true);
+  });
+
+  it('a control that says more than is looked at is left alone', () => {
+    expect(judge(button('Show', { long: true }))).toEqual({ ok: false, reason: 'unsure' });
+    expect(judge(button('Show', { also: ['Delete'] }))).toEqual({ ok: false, reason: 'acts' });
+  });
+
+  it('links that end something are not kept', () => {
+    for (const [name, url] of [['Sign out', '/a'], ['Leave', '/account/logout'], ['Bye', '/session?do=signOut'], ['News', '/newsletter/unsubscribe'], ['x', '/items/4/delete'], ['Abmelden', '/a'], ['ログアウト', '/a']]) expect(endsThings([name!], `https://a.test${url}`), `${name} ${url}`).toBe(true);
+    for (const [name, url] of [['Docs', '/docs/a'], ['Blog', '/blog/how-we-work'], ['About', '/about?ref=menu']]) expect(endsThings([name!], `https://a.test${url}`), `${name} ${url}`).toBe(false);
+  });
+
+  it('addresses are kept without what looks like a secret', () => {
+    expect(withoutSecrets('https://a.test/docs?x=1&access_token=abc')).toBe('https://a.test/docs?x=1');
+    expect(withoutSecrets('https://a.test/docs?sessionId=abc#part')).toBe('https://a.test/docs#part');
+    expect(withoutSecrets('https://a.test/docs#access_token=abc')).toBe('https://a.test/docs');
+    expect(withoutSecrets('https://a.test/search?q=key&page=2')).toBe('https://a.test/search?q=key&page=2');
+    expect(withoutSecrets('https://a.test/verify?token=abc')).toBeUndefined();
+    expect(withoutSecrets('https://a.test/file.pdf?X-Amz-Signature=abc')).toBeUndefined();
+    expect(withoutSecrets('https://me:pw@a.test/')).toBeUndefined();
+    expect(hintWords('btnAddToCart_now')).toBe('btn-add-to-cart-now');
   });
 
   it('tells what a control is', () => {
@@ -62,6 +93,15 @@ describe('which controls may be clicked', () => {
     expect(kindOf(button('Year', { role: 'tab' }))).toBe('tab');
     expect(kindOf(button('', { dots: true }))).toBe('dot');
     expect(kindOf(button('Details', { declares: true }))).toBe('toggle');
+    expect(kindOf(button('Close account'))).not.toBe('close');
+  });
+});
+
+describe('a capture that is too large with its controls', () => {
+  it('keeps the links and says that the controls were left out', async () => {
+    const { onlyLinks } = (await import(at('links'))) as { onlyLinks(data: unknown): { clicks: unknown } };
+    const clicks = { switches: [{}], added: [{}], base: { color: 'red' }, images: [{}], controls: [{}], links: [{ on: 'k1', url: 'https://a.test/' }], skipped: [{ name: 'Buy', reason: 'acts', count: 1 }] };
+    expect(onlyLinks({ v: 1, clicks })).toEqual({ v: 1, clicks: { switches: [], added: [], base: {}, images: [], controls: [], links: clicks.links, skipped: [{ name: 'the controls of the page', reason: 'size', count: 1 }, ...clicks.skipped] } });
   });
 });
 

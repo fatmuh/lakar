@@ -109,6 +109,8 @@ const emptyPage = (e: Error) => new LakarError('SCHEMA_INVALID', e.message, { hi
 const PLAY_IMPORT_MS = 89_000;
 /** A page that is still playing by now may not make it: the still import starts beside it, so that it is done in time too. */
 const PLAY_STANDBY_MS = 70_000;
+/** What is left of it for turning the layers into a board once controls are done. */
+const PLAY_FINISH_MS = 2_000;
 
 /** The page as layers, with its motion when that was asked for. A page that cannot be played is imported standing still. */
 async function importPlayed(opts: UrlImportRoutesOptions, page: FetchedPage, width: number, body: UrlImportBody, reader: string, capturer: PageCapturer): Promise<Imported> {
@@ -117,7 +119,7 @@ async function importPlayed(opts: UrlImportRoutesOptions, page: FetchedPage, wid
   const capture = (extra: { play?: 'playable' | 'both'; timeoutMs?: number } = {}) =>
     capturer.capturePage({ html: page.html, url: page.finalUrl }, { width, ...(body.height !== undefined ? { height: body.height } : {}), ...(body.colorScheme ? { colorScheme: body.colorScheme } : {}), reader, fetch: opts.resource ?? fetchPublic, ...extra });
   const layers = async (content: string, motion?: 'static') => {
-    const r = await importCapture(content, { name: body.name ?? page.title ?? hostOf(page.finalUrl), fonts: opts.fonts ?? (() => undefined), ...(opts.measure ? { measure: opts.measure } : {}), ...(opts.systemFonts ? { systemFonts: opts.systemFonts } : {}), ...(motion ? { motion } : {}) });
+    const r = await importCapture(content, { name: body.name ?? page.title ?? hostOf(page.finalUrl), fonts: opts.fonts ?? (() => undefined), ...(opts.measure ? { measure: opts.measure } : {}), ...(opts.systemFonts ? { systemFonts: opts.systemFonts } : {}), ...(motion ? { motion } : {}), ...(mode === 'static' ? {} : { until: end - PLAY_FINISH_MS }) });
     assertLayerCount('page', countNodes(r.node));
     const made = body.components === false ? r : withComponents(r);
     const { source: _source, ...report } = made.report;
