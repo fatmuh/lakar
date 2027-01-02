@@ -1,14 +1,14 @@
-# Node 26 untuk Lakar (berdampingan, C9)
+# Node 26 for Lakar (side by side, C9)
 
-Lakar memakai Node 26 LTS + pnpm 12.21.0 yang terpasang di `/opt/node-26`.
-Node sistem (`/usr/bin/node`, v22) tetap utuh karena dipakai aplikasi lain di VPS.
+Lakar uses Node 26 LTS + pnpm 12.21.0 installed in `/opt/node-26`.
+The system Node (`/usr/bin/node`, v22) stays untouched because other apps on the VPS use it.
 
-- Pasang/ulang: `bash tools/node26/install.sh` (idempoten; tarball resmi nodejs.org, sha256 dicek terhadap `SHASUMS256.txt`).
-- Cek: `bash tools/node26/verify.sh` (exit 0 = Node 26 siap dan aplikasi lain tidak terdampak).
-  Sebelum perubahan mesin berikutnya, simpan baseline C9 dengan `verify.sh --snapshot`
-  (`~/.local/share/lakar/c9-baseline.txt`). Setelah itu, verify membandingkan kondisi mesin terhadap baseline itu.
-- Selalu panggil lewat path absolut: `/opt/node-26/bin/node`, `/opt/node-26/bin/pnpm`.
-  Wrapper `pnpm` mengawali PATH dengan `/opt/node-26/bin` **hanya untuk prosesnya sendiri**,
-  sehingga `pnpm run`/`pnpm exec` memakai Node 26. PATH sistem, profil shell, dan npm global sistem (`/usr`) tidak diubah.
-- Jangan pernah memakai `/usr/bin/npm` atau `npm i -g` sistem untuk Lakar.
-- Uninstall: `rm -rf /opt/node-26`. Yang tersisa di luar direktori itu hanya cache: `~/.npm/_cacache` dan, setelah Lakar memakai pnpm, store/cache pnpm (`~/.local/share/pnpm`, `~/.cache/pnpm`). Hapus bila perlu.
+- Install/reinstall: `bash tools/node26/install.sh` (idempotent; official nodejs.org tarball, sha256 checked against `SHASUMS256.txt`).
+- Check: `bash tools/node26/verify.sh` (exit 0 = Node 26 is ready and other apps are not affected).
+  Before the next machine change, save a C9 baseline with `verify.sh --snapshot`
+  (`~/.local/share/lakar/c9-baseline.txt`). After that, verify compares the machine against that baseline.
+- Always call it by absolute path: `/opt/node-26/bin/node`, `/opt/node-26/bin/pnpm`.
+  The `pnpm` wrapper puts `/opt/node-26/bin` first in PATH **only for its own process**,
+  so `pnpm run`/`pnpm exec` use Node 26. The system PATH, shell profiles and system global npm (`/usr`) are unchanged.
+- Never use `/usr/bin/npm` or the system `npm i -g` for Lakar.
+- Uninstall: `rm -rf /opt/node-26`. Only caches remain outside that directory: `~/.npm/_cacache` and, once Lakar has used pnpm, the pnpm store/cache (`~/.local/share/pnpm`, `~/.cache/pnpm`). Delete them if needed.
