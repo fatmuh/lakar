@@ -6,6 +6,7 @@ import { frameLayout, type CssDecl, type ParentLayout } from './css.js';
 import { contextFree, freeDecls, motionNeeds, MOTION_PARTS, NodeMotion, originCss, PART_ATTR, type CssStep, type MotionNeeds, type MotionPart } from './animation-css.js';
 import { matrix16, sampleProp } from './animation-values.js';
 import type { MotionSpec } from './motion-driver.js';
+import { allProps, looksOf, stateCss, switchTable, type HoverLook } from './state-css.js';
 
 export type AnimationCompileMode = 'canvas' | 'present' | 'static' | 'measure';
 export type PresetDef = { steps: readonly KeyframeStep[]; durationMs?: number; perspective?: number };
@@ -159,9 +160,10 @@ const sameId = (id: string) => `[data-lakar-id="${esc(id)}"]`;
 const important = (decls: readonly CssDecl[]) => decls.map(([p, v]) => `${p}:${v}!important`).join(';');
 const plainDecls = (decls: readonly CssDecl[]) => decls.map(([p, v]) => `${p}:${v}`).join(';');
 
-/** What the renderer and the code export must prepare on `node` (see `MotionNeeds`). */
+/** What the renderer and the code export must prepare on `node` (see `MotionNeeds`), for its animations and state looks. */
 export function animationNeeds(node: AnyNode, keyframes: Readonly<Record<string, KeyframesDef>> | undefined, presets: PresetTable): MotionNeeds | undefined {
-  const list = (node.animations ?? []).flatMap((a) => resolveAnimation(a, keyframes, presets) ?? []);
+  const looks = ((node as { stateStyles?: readonly { props?: KeyframeProps }[] }).stateStyles ?? []).flatMap((s) => (s.props ? [{ steps: [{ offset: 1, props: s.props }] }] : []));
+  const list = [...(node.animations ?? []).flatMap((a) => resolveAnimation(a, keyframes, presets) ?? []), ...looks];
   return list.length ? motionNeeds(node, list) : undefined;
 }
 
@@ -177,9 +179,13 @@ function finalProps(a: ResolvedAnimation): KeyframeProps | undefined {
   return a.steps.find((s) => s.offset === (back ? 0 : 1))?.props;
 }
 
-/** Compile one board. `measure` mode is empty on purpose so check/layout geometry stays the base geometry. */
+/**
+ * Compile one board. `measure` mode leaves the animations out on purpose so check/layout geometry stays the base geometry;
+ * the looks of the shown switch states (v27) are part of that geometry and apply in every mode.
+ */
 export function compileAnimationCss(board: AnyNode, opts: AnimationCompileOptions): CompiledAnimations {
-  if (opts.mode === 'measure') return { css: '', entries: [], nodes: {}, warnings: [] };
+  const switches = switchTable(board);
+  if (opts.mode === 'measure' && !switches.size) return { css: '', entries: [], nodes: {}, warnings: [] };
   const nodes: Record<string, ResolvedAnimation[]> = {};
   const entries: AnimationIndexEntry[] = [];
   const warnings: AnimationWarning[] = [];
@@ -190,11 +196,12 @@ export function compileAnimationCss(board: AnyNode, opts: AnimationCompileOption
   const timelines: string[] = [];
   const live = opts.mode === 'canvas' || opts.mode === 'present';
   let v26 = false;
+  let stateful = false;
 
   for (const { node, layout, scrollY, ancestors } of visit(board)) {
     const list: ResolvedAnimation[] = [];
     const own: AnimationIndexEntry[] = [];
-    for (const a of node.animations ?? []) {
+    for (const a of opts.mode === 'measure' ? [] : (node.animations ?? [])) {
       const r = resolveAnimation(a, opts.keyframes, opts.presets);
       if (!r) continue;
       const e = { nodeId: node.id, animation: r, hash: `${ident(node.id)}-${list.length}`, order: list.length };
@@ -202,11 +209,13 @@ export function compileAnimationCss(board: AnyNode, opts: AnimationCompileOption
       own.push(e);
       entries.push(e);
     }
-    if (!list.length) continue;
-    nodes[node.id] = list;
-    const fresh = isV26(list);
+    const looks = switches.size ? looksOf(node, switches) : [];
+    if (!list.length && !looks.length) continue;
+    if (list.length) nodes[node.id] = list;
+    const fresh = looks.length > 0 || isV26(list);
     v26 ||= fresh;
-    const motion = fresh ? new NodeMotion({ node, layout, scrollY, perspective: list.find((a) => a.perspective !== undefined)?.perspective }, list) : undefined;
+    stateful ||= looks.length > 0;
+    const motion = fresh ? new NodeMotion({ node, layout, scrollY, perspective: list.find((a) => a.perspective !== undefined)?.perspective }, [...list, ...looks]) : undefined;
     if (motion) for (const message of motion.warnings) warnings.push({ nodeId: node.id, message });
     const sel = sameId(node.id);
     const partSel = (part: MotionPart, base = sel): string => {
@@ -215,9 +224,11 @@ export function compileAnimationCss(board: AnyNode, opts: AnimationCompileOption
       return part === 'stroke' ? `${base}>svg>[${PART_ATTR}="stroke"]` : `${base}>[${PART_ATTR}="fill"]`;
     };
     /** Hover source of an entry: its own element, or `<ancestor>:hover <element>`. Past the tree → the topmost one. */
-    const hovered = (a: ResolvedAnimation): string => {
+    const hovered = (a: ResolvedAnimation, on = ''): string => {
       const up = a.hoverUp > 0 ? ancestors[Math.min(a.hoverUp, ancestors.length) - 1] : undefined;
-      return up === undefined || up === node.id ? `${sel}:hover` : `${sameId(up)}:hover ${sel}`;
+      // `on`: a condition on the board element, which may be the hover source itself.
+      if (on && up === board.id) return `${sameId(up)}${on}:hover ${sel}`;
+      return `${on && `${on} `}${up === undefined || up === node.id ? `${sel}:hover` : `${sameId(up)}:hover ${sel}`}`;
     };
 
     const timed = own.filter((e) => !e.animation.revert);
@@ -229,24 +240,59 @@ export function compileAnimationCss(board: AnyNode, opts: AnimationCompileOption
     const transitions: Partial<Record<MotionPart, Map<string, string>>> = {};
     const rest: Partial<Record<MotionPart, CssDecl[]>> = {};
     const hover: string[] = [];
+    const playing = opts.mode === 'present';
+    /** Values of all looks of the layer together, so the CSS lists they share line up and can blend. */
+    const also = motion && looks.length ? allProps([...looks.flatMap((l) => l.entry.props ?? []), ...reverts.map((e) => e.animation.steps.at(-1)!.props)]) : undefined;
+    const states =
+      motion && also
+        ? stateCss({
+            node,
+            looks,
+            hovers: opts.mode === 'static' ? [] : reverts.map((e): HoverLook => ({ props: e.animation.steps.at(-1)!.props, selector: (part, on) => partSel(part, hovered(e.animation, on)) })),
+            motion,
+            also,
+            name: ident(node.id),
+            select: (part) => partSel(part),
+            easing: easingCss,
+            animate: playing,
+          })
+        : undefined;
+    if (states?.overflow) warnings.push({ nodeId: node.id, message: `Too many state looks of ${String((node as { name?: unknown }).name ?? 'layer')} share a property; some combinations show only the last one.` });
     if (motion) {
+      // The renderer writes a static filter inline, which beats a plain rule. `!important` would also beat a running
+      // animation, so a layer that animates its filter as well keeps the inline value.
+      const inline = (part: MotionPart, p: string) => p === 'filter' && !timed.some((t) => motion.keyframes(t.animation)[part]?.some((s) => s.decls.some(([q]) => q === p)));
+      const settle = (base: Partial<Record<MotionPart, CssDecl[]>>, part: MotionPart) => {
+        for (const [p, v] of base[part] ?? []) if (motion.needsRest(p, v)) (rest[part] ??= []).push([p, inline(part, p) ? `${v}!important` : v]);
+      };
       for (const e of reverts) {
         const a = e.animation;
         const last = a.steps.at(-1)!;
         const first = a.steps[0]!;
-        const state = motion.state(last.props);
+        const state = motion.state(last.props, also);
         const base = motion.rest(last.props, last.props.trim && first.offset === 0 && first !== last ? first.props.trim : undefined);
         for (const part of MOTION_PARTS) {
           const decls = state[part];
           if (!decls?.length) continue;
           const t = (transitions[part] ??= new Map());
-          for (const [p] of decls) t.set(p, `${p} ${a.durationMs}ms ${easingCss(a.easing)} ${a.delayMs}ms`);
-          hover.push(`${partSel(part, hovered(a))}{${important(decls)}}`);
-          // The renderer writes a static filter inline, which beats a plain rule. `!important` would also beat a running
-          // animation, so a layer that animates its filter as well keeps the inline value.
-          const inline = (p: string) => p === 'filter' && !timed.some((t) => motion.keyframes(t.animation)[part]?.some((s) => s.decls.some(([q]) => q === p)));
-          for (const [p, v] of base[part] ?? []) if (motion.needsRest(p, v)) (rest[part] ??= []).push([p, inline(p) ? `${v}!important` : v]);
+          const timing = `${a.durationMs}ms ${easingCss(a.easing)} ${a.delayMs}ms`;
+          for (const [p] of decls) t.set(p, `${p} ${timing}`);
+          const own = decls.flatMap(([p]) => (states?.variable(p) ? [`${states.variable(p)}:${timing}`] : []));
+          hover.push(`${partSel(part, hovered(a))}{${[important(decls), ...own].join(';')}}`);
+          settle(base, part);
         }
+      }
+      if (states && also && playing) {
+        const base = motion.rest(also);
+        for (const part of MOTION_PARTS) {
+          const t = states.timings[part];
+          if (!t) continue;
+          const all = (transitions[part] ??= new Map());
+          // A property that a hover moves as well keeps the hover's timing until a switch has moved it.
+          for (const [p, v] of t) all.set(p, `${p} ${all.has(p) ? `var(${states.variable(p)},${all.get(p)!.slice(p.length + 1)})` : v}`);
+          settle(base, part);
+        }
+        setup.push(...states.base);
       }
     }
 
@@ -328,13 +374,15 @@ export function compileAnimationCss(board: AnyNode, opts: AnimationCompileOption
         const decls: CssDecl[] = [...(part === 'self' ? setup : []), ...(rest[part] ?? []), ...(t ? [['transition', [...t.values()].join(',')] as CssDecl] : [])];
         if (decls.length) chunks.push(`${partSel(part)}{${plainDecls(decls)}}`);
       }
+      if (states) chunks.push(...states.rules);
       if (opts.mode !== 'static') chunks.push(...hover);
+      if (states) chunks.push(...states.after);
     }
   }
-  if (!entries.length) return { css: '', entries: [], nodes, warnings };
+  if (!entries.length && !stateful) return { css: '', entries: [], nodes, warnings };
   const keyframes = [...rules.values()].sort((a, b) => a.from.localeCompare(b.from)).map((r) => r.css);
   if (timelines.length) chunks.push(`@supports (animation-timeline:view()){@media (prefers-reduced-motion:no-preference){${timelines.join('')}}}`);
-  if (live) {
+  if (live && (entries.length || opts.mode === 'present')) {
     const paused = v26 ? `[data-lakar-id],[${PART_ATTR}],[data-lakar-id]::after` : '[data-lakar-id]';
     const still = v26 ? `${paused}{transition:none!important}` : '';
     const poster = v26 || opts.posterWhenReduced ? reduced.join('') : '';

@@ -3,7 +3,8 @@
 import { useEffect, useRef } from 'react';
 import type { Interaction, InteractionTrigger } from '@lakar/schema';
 import { Icon } from './icons';
-import { timedInteractions } from './interactions';
+import { timedInteractions, type Fired } from './interactions';
+import { inPlace } from './liveBoard';
 
 /** Tallest a board of this width stays while it plays; the rest scrolls inside, as in a browser window. */
 export const playHeight = (width: number): number => Math.max(900, Math.round(width * 0.625));
@@ -35,25 +36,54 @@ type Lookup = (id: string, trigger: InteractionTrigger) => Interaction[];
 const ZOOM_KEYS = new Set(['=', '+', '-', '0']);
 
 /**
+ * Runs the `afterDelay` interactions of a board once per `visit` (undefined = no board). One that acts on the board
+ * itself waits until the board is mounted.
+ */
+export function useTimed(visit: unknown, mounted: boolean, timed: () => readonly Fired[], run: (fired: Fired) => void): void {
+  const latest = useRef({ mounted, timed, run });
+  latest.current = { mounted, timed, run };
+  const waiting = useRef<Fired[]>([]);
+  useEffect(() => {
+    if (visit === undefined) return;
+    const fire = (f: Fired) => {
+      if (inPlace(f.i.action) && !latest.current.mounted) waiting.current.push(f);
+      else latest.current.run(f);
+    };
+    const timers = latest.current.timed().map((f) => setTimeout(() => fire(f), f.i.delayMs ?? 1));
+    return () => {
+      timers.forEach(clearTimeout);
+      waiting.current = [];
+    };
+  }, [visit]);
+  useEffect(() => {
+    if (mounted) for (const f of waiting.current.splice(0)) latest.current.run(f);
+  }, [mounted]);
+}
+
+/**
  * Input while a board plays. Esc and a press outside the board stop it. Other keys belong to the board, so editor
  * shortcuts (Delete, undo, tools) cannot change the document behind it; zooming still works.
  */
 export function useBoardPlay({
   play,
+  mounted,
   nodeIds,
   lookup,
   onInteraction,
   onStop,
 }: {
   play: BoardPlay | undefined;
+  /** The board of this play is on screen. */
+  mounted: boolean;
   /** Ids of everything on the playing board. */
   nodeIds: () => readonly string[];
   lookup: Lookup;
-  onInteraction: (i: Interaction) => void;
+  onInteraction: (fired: Fired) => void;
   onStop: () => void;
 }): void {
   const latest = useRef({ nodeIds, lookup, onInteraction, onStop });
   latest.current = { nodeIds, lookup, onInteraction, onStop };
+  useTimed(play, mounted, () => timedInteractions(nodeIds(), (id) => lookup(id, 'afterDelay')), onInteraction);
   useEffect(() => {
     if (!play) return;
     const inside = (e: Event) => e.target instanceof Element && e.target.closest(`[data-board="${CSS.escape(play.id)}"], .board-play-tools, .view-controls, .menu-layer`) !== null;
@@ -71,16 +101,16 @@ export function useBoardPlay({
       e.stopImmediatePropagation();
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const same = (k: string) => (k.length === 1 ? k.toLowerCase() : k) === (e.key.length === 1 ? e.key.toLowerCase() : e.key);
-      const hit = latest.current.nodeIds().flatMap((id) => latest.current.lookup(id, 'key')).find((i) => same(i.key ?? ''));
+      const hit = latest.current.nodeIds().flatMap((from) => latest.current.lookup(from, 'key').map((i) => ({ i, from }))).find(({ i }) => same(i.key ?? ''));
       if (!hit) return;
       e.preventDefault();
       latest.current.onInteraction(hit);
     };
-    const at = (e: Event, trigger: InteractionTrigger): Interaction | undefined => {
+    const at = (e: Event, trigger: InteractionTrigger): Fired | undefined => {
       for (const el of e.composedPath()) {
         const id = el instanceof HTMLElement ? el.dataset.lakarId : undefined;
-        const hit = id ? latest.current.lookup(id, trigger)[0] : undefined;
-        if (hit) return hit;
+        const i = id ? latest.current.lookup(id, trigger)[0] : undefined;
+        if (id && i) return { i, from: id };
       }
       return undefined;
     };
@@ -107,13 +137,11 @@ export function useBoardPlay({
     window.addEventListener('paste', onPaste, true);
     window.addEventListener('pointerdown', onDown, true);
     window.addEventListener('click', onClick, true);
-    const timers = timedInteractions(latest.current.nodeIds(), (id) => latest.current.lookup(id, 'afterDelay')).map((i) => setTimeout(() => latest.current.onInteraction(i), i.delayMs ?? 1));
     return () => {
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('paste', onPaste, true);
       window.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('click', onClick, true);
-      timers.forEach(clearTimeout);
     };
   }, [play]);
 }

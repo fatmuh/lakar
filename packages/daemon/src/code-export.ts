@@ -8,7 +8,7 @@ import { dtcgTokensJson, generateCode, iconRefs, type CodegenOptions } from '@la
 import { exportPrototype } from '@lakar/codegen/prototype';
 import type { IconCatalogPort } from '@lakar/ports';
 import { vectorToSvg } from '@lakar/render';
-import { ANIMATION_PRESETS, ICON_LIBS, LakarError, SESSION_HEADER, resolveDocument, type IconGlyph, type IconLib, type LakarDocument } from '@lakar/schema';
+import { ANIMATION_PRESETS, ICON_LIBS, LakarError, SESSION_HEADER, resolveDocument, switchStart, type IconGlyph, type IconLib, type LakarDocument } from '@lakar/schema';
 import { z } from 'zod';
 import { notFound } from './errors.js';
 import type { FontRegistry } from './fonts.js';
@@ -80,7 +80,7 @@ export function exportSvgNode(stored: LakarDocument, slug: string, id: string | 
       hint: 'SVG supports path, frame, and board; use export/screenshot for a PNG of this layer',
     });
   }
-  const out = vectorToSvg(node as Parameters<typeof vectorToSvg>[0], { keyframes: stored.keyframes, presets: ANIMATION_PRESETS });
+  const out = vectorToSvg(node as Parameters<typeof vectorToSvg>[0], { keyframes: stored.keyframes, presets: ANIMATION_PRESETS, switches: switchStart(hit.board) });
   return {
     docId: stored.id,
     slug,

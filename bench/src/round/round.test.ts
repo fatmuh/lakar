@@ -622,7 +622,7 @@ describe('freezing official rounds', () => {
   });
   it('(f) lakard schemaVersion ≠ bench / (g) photo provider is not unsplash → problem', () => {
     expect(officialFreezeProblems({ ...base, lakard: { ...base.lakard!, schemaVersion: 1 } })).toEqual([`lakard schemaVersion 1 ≠ ${SCHEMA_VERSION} (bench)`]);
-    expect(SCHEMA_VERSION).toBe(26);
+    expect(SCHEMA_VERSION).toBe(27);
     const g = (photos: NonNullable<OfficialFreezeInput['lakard']>['photos']) => officialFreezeProblems({ ...base, lakard: { ...base.lakard!, photos } });
     expect(g({ provider: 'wikimedia', keyFile: 'absent', imported: 0 })[0]).toContain('lakard photo provider wikimedia ≠ unsplash');
     expect(g(undefined)[0]).toContain('lakard photo provider (not in /status) ≠ unsplash');

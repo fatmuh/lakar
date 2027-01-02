@@ -219,7 +219,7 @@ setFlows([{id:'Flow0001', name:'Main flow', startBoardId:b}]);
 
 `setInteractions(id, interactions: Interaction[] | null): void`
 
-Replace the prototype interactions list on one node/board. Canonical triggers click/hover/press/afterDelay/key; tap/drag are compatibility aliases. smartAnimate matches layers across boards by name-path, so give layers that must morph consistent names.
+Replace the prototype interactions list on one node/board. Canonical triggers click/hover/press/afterDelay/key; tap/drag are compatibility aliases. smartAnimate matches layers across boards by name-path, so give layers that must morph consistent names. action: {kind:'navigate', boardId} | {kind:'back'} | {kind:'openLink', url}, or on the board itself {kind:'setSwitch', switchId, to: state name} | {kind:'setSwitch', switchId, step:'next'|'previous'} | {kind:'scrollTo', nodeId}. Switches are set with update(board, {switches:[{id, name, states, initial?, loop?, autoMs?}]}) and a layer's look per state with update(id, {stateStyles:[{switch, states, props?, hidden?:true, durationMs?, delayMs?, easing?}]}): skill states.
 
 - Returns: undefined
 - Errors: SCHEMA_INVALID, NOT_FOUND
@@ -252,9 +252,9 @@ getInteractions(b);
 
 `listFlows(): PrototypeFlowAnalysis`
 
-Analyze the prototype graph between boards: starting points, reachable/unreachable, dead ends, SCC cycles, and navigate edges whose target is missing (dangling).
+Analyze the prototype graph between boards: starting points, reachable/unreachable, dead ends, SCC cycles, navigate edges whose target is missing (dangling), and in-board actions whose switch, state or layer is not on the board (missingTargets).
 
-- Returns: {boards, edges, startingPoints, reachable, unreachable, deadEnds, cycles, flows, dangling}
+- Returns: {boards, edges, startingPoints, reachable, unreachable, deadEnds, cycles, flows, dangling, missingTargets}
 - Errors: EXEC_ERROR
 
 ```js

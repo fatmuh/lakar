@@ -20,7 +20,7 @@ const REGEN = 'regenerate: /opt/node-26/bin/pnpm build && /opt/node-26/bin/node 
  * prose + total. Total load per screen type (core + 8 domains + 1 screen type) ≤ LOAD_LIMIT; over the limit → tighten the text.
  * design-process (once per session, outside the per-screen load): spec-design-process-skill.
  * selection (read only when working from a selection, outside the per-screen load): spec-agen-4-variant-flow.
- * break-ui, variants and motion (optional, outside the per-screen load): spec-design-skills-emil, plan-skills-english-and-motion.
+ * break-ui, variants, motion and states (optional, outside the per-screen load): spec-design-skills-emil, plan-skills-english-and-motion, plan-interactive-states.
  */
 const LIMITS = {
   core: { total: 2600 },
@@ -41,6 +41,7 @@ const LIMITS = {
   variants: { total: 1000 },
   'export-code': { total: 1800 },
   motion: { total: 2200 },
+  states: { total: 1800 },
 } as const;
 /** Iteration 6 of story 2.16: 11,500 → 9,600 (cost of agent thinking); it may only go down. */
 const LOAD_LIMIT = 9_600;
@@ -73,8 +74,8 @@ describe('skills: token limits (estimateTokens = characters / 3.2)', () => {
     expect(total, `load ${screen} ${total} > ${LOAD_LIMIT}`).toBeLessThanOrEqual(LOAD_LIMIT);
   });
 
-  it('skill list: 20 names, no polish; process/domain skills titled "# Lakar: <name>"', () => {
-    expect(SKILL_NAMES).toHaveLength(20);
+  it('skill list: 21 names, no polish; process/domain skills titled "# Lakar: <name>"', () => {
+    expect(SKILL_NAMES).toHaveLength(21);
     expect(SKILL_NAMES).not.toContain('polish');
     for (const n of [...PROCESS_SKILLS, ...DOMAIN_SKILLS]) expect(read(n).split('\n')[0], n).toBe(`# Lakar: ${n}`);
   });

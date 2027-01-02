@@ -1,0 +1,773 @@
+{
+  "schemaVersion": 27,
+  "id": "V27Doc01",
+  "rev": 1,
+  "pages": [
+    {
+      "id": "V27Page1",
+      "name": "Page 1",
+      "children": [
+        {
+          "type": "board",
+          "id": "V27Brd01",
+          "name": "Interactive states",
+          "x": 0,
+          "y": 0,
+          "width": 800,
+          "height": 900,
+          "screen": "app",
+          "fills": [
+            {
+              "type": "solid",
+              "color": "#FFFFFF"
+            }
+          ],
+          "switches": [
+            {
+              "id": "slides",
+              "name": "Slides",
+              "states": [
+                "One",
+                "Two",
+                "Three"
+              ],
+              "loop": true,
+              "autoMs": 4000
+            },
+            {
+              "id": "tabs",
+              "name": "Product tabs",
+              "states": [
+                "Overview",
+                "Pricing"
+              ],
+              "initial": "Pricing"
+            },
+            {
+              "id": "menu",
+              "name": "Menu",
+              "states": [
+                "Closed",
+                "Open"
+              ],
+              "loop": true
+            }
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "V27N0031",
+              "name": "Content",
+              "width": "fill",
+              "layout": "column",
+              "gap": 16,
+              "padding": 24,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "V27N0008",
+                  "name": "Crop / Slides",
+                  "width": 400,
+                  "height": 120,
+                  "clip": true,
+                  "layout": "row",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "V27N0007",
+                      "name": "Track",
+                      "layout": "row",
+                      "stateStyles": [
+                        {
+                          "switch": "slides",
+                          "states": [
+                            "Two"
+                          ],
+                          "props": {
+                            "translate": [
+                              -400,
+                              0
+                            ]
+                          },
+                          "durationMs": 450,
+                          "easing": "easeInOut"
+                        },
+                        {
+                          "switch": "slides",
+                          "states": [
+                            "Three"
+                          ],
+                          "props": {
+                            "translate": [
+                              -800,
+                              0
+                            ]
+                          },
+                          "durationMs": 450,
+                          "easing": {
+                            "cubicBezier": [
+                              0.22,
+                              1,
+                              0.36,
+                              1
+                            ]
+                          }
+                        }
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "V27N0002",
+                          "name": "Slide / One",
+                          "width": 400,
+                          "height": 120,
+                          "align": "center",
+                          "justify": "center",
+                          "fills": [
+                            {
+                              "type": "solid",
+                              "color": "#DBE8FF"
+                            }
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "V27N0001",
+                              "name": "One",
+                              "content": "One",
+                              "family": "Inter",
+                              "weight": 500,
+                              "size": 24,
+                              "lineHeight": 36,
+                              "color": "#101828"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "V27N0004",
+                          "name": "Slide / Two",
+                          "width": 400,
+                          "height": 120,
+                          "align": "center",
+                          "justify": "center",
+                          "fills": [
+                            {
+                              "type": "solid",
+                              "color": "#D1FADF"
+                            }
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "V27N0003",
+                              "name": "Two",
+                              "content": "Two",
+                              "family": "Inter",
+                              "weight": 500,
+                              "size": 24,
+                              "lineHeight": 36,
+                              "color": "#101828"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "V27N0006",
+                          "name": "Slide / Three",
+                          "width": 400,
+                          "height": 120,
+                          "align": "center",
+                          "justify": "center",
+                          "fills": [
+                            {
+                              "type": "solid",
+                              "color": "#FEE4E2"
+                            }
+                          ],
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "V27N0005",
+                              "name": "Three",
+                              "content": "Three",
+                              "family": "Inter",
+                              "weight": 500,
+                              "size": 24,
+                              "lineHeight": 36,
+                              "color": "#101828"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "V27N0015",
+                  "name": "Controls",
+                  "layout": "row",
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "V27N0010",
+                      "name": "Button / Previous",
+                      "layout": "row",
+                      "height": 40,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "align": "center",
+                      "radius": 8,
+                      "fills": [
+                        {
+                          "type": "solid",
+                          "color": "#EEF4FF"
+                        }
+                      ],
+                      "interactions": [
+                        {
+                          "id": "V27I0001",
+                          "trigger": "click",
+                          "action": {
+                            "kind": "setSwitch",
+                            "switchId": "slides",
+                            "step": "previous"
+                          }
+                        }
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "V27N0009",
+                          "name": "Previous",
+                          "content": "Previous",
+                          "family": "Inter",
+                          "weight": 500,
+                          "size": 14,
+                          "lineHeight": 21,
+                          "color": "#101828"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "V27N0012",
+                      "name": "Button / Next",
+                      "layout": "row",
+                      "height": 40,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "align": "center",
+                      "radius": 8,
+                      "fills": [
+                        {
+                          "type": "solid",
+                          "color": "#EEF4FF"
+                        }
+                      ],
+                      "interactions": [
+                        {
+                          "id": "V27I0002",
+                          "trigger": "click",
+                          "action": {
+                            "kind": "setSwitch",
+                            "switchId": "slides",
+                            "step": "next"
+                          }
+                        }
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "V27N0011",
+                          "name": "Next",
+                          "content": "Next",
+                          "family": "Inter",
+                          "weight": 500,
+                          "size": 14,
+                          "lineHeight": 21,
+                          "color": "#101828"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "V27N0014",
+                      "name": "Button / More",
+                      "layout": "row",
+                      "height": 40,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "align": "center",
+                      "radius": 8,
+                      "fills": [
+                        {
+                          "type": "solid",
+                          "color": "#EEF4FF"
+                        }
+                      ],
+                      "interactions": [
+                        {
+                          "id": "V27I0003",
+                          "trigger": "click",
+                          "action": {
+                            "kind": "scrollTo",
+                            "nodeId": "V27More1"
+                          }
+                        }
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "V27N0013",
+                          "name": "More",
+                          "content": "More",
+                          "family": "Inter",
+                          "weight": 500,
+                          "size": 14,
+                          "lineHeight": 21,
+                          "color": "#101828"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "V27N0020",
+                  "name": "Tabs",
+                  "layout": "row",
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "V27N0017",
+                      "name": "Button / Overview",
+                      "layout": "row",
+                      "height": 40,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "align": "center",
+                      "radius": 8,
+                      "fills": [
+                        {
+                          "type": "solid",
+                          "color": "#FFFFFF"
+                        }
+                      ],
+                      "interactions": [
+                        {
+                          "id": "V27I0004",
+                          "trigger": "click",
+                          "action": {
+                            "kind": "setSwitch",
+                            "switchId": "tabs",
+                            "to": "Overview"
+                          }
+                        }
+                      ],
+                      "stateStyles": [
+                        {
+                          "switch": "tabs",
+                          "states": [
+                            "Overview"
+                          ],
+                          "props": {
+                            "fill": "#DBE8FF"
+                          },
+                          "durationMs": 0
+                        }
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "V27N0016",
+                          "name": "Overview",
+                          "content": "Overview",
+                          "family": "Inter",
+                          "weight": 500,
+                          "size": 14,
+                          "lineHeight": 21,
+                          "color": "#101828"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "V27N0019",
+                      "name": "Button / Pricing",
+                      "layout": "row",
+                      "height": 40,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "align": "center",
+                      "radius": 8,
+                      "fills": [
+                        {
+                          "type": "solid",
+                          "color": "#FFFFFF"
+                        }
+                      ],
+                      "interactions": [
+                        {
+                          "id": "V27I0005",
+                          "trigger": "click",
+                          "action": {
+                            "kind": "setSwitch",
+                            "switchId": "tabs",
+                            "to": "Pricing"
+                          }
+                        }
+                      ],
+                      "stateStyles": [
+                        {
+                          "switch": "tabs",
+                          "states": [
+                            "Pricing"
+                          ],
+                          "props": {
+                            "fill": "#DBE8FF"
+                          },
+                          "durationMs": 0
+                        }
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "V27N0018",
+                          "name": "Pricing",
+                          "content": "Pricing",
+                          "family": "Inter",
+                          "weight": 500,
+                          "size": 14,
+                          "lineHeight": 21,
+                          "color": "#101828"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "V27N0022",
+                  "name": "Panel / Overview",
+                  "width": "fill",
+                  "padding": 16,
+                  "radius": 12,
+                  "fills": [
+                    {
+                      "type": "solid",
+                      "color": "#F6F7F9"
+                    }
+                  ],
+                  "stateStyles": [
+                    {
+                      "switch": "tabs",
+                      "states": [
+                        "Pricing"
+                      ],
+                      "hidden": true,
+                      "durationMs": 200,
+                      "delayMs": 50
+                    }
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "V27N0021",
+                      "name": "Overview panel",
+                      "content": "Overview panel",
+                      "family": "Inter",
+                      "weight": 500,
+                      "size": 16,
+                      "lineHeight": 24,
+                      "color": "#101828"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "V27N0024",
+                  "name": "Panel / Pricing",
+                  "width": "fill",
+                  "padding": 16,
+                  "radius": 12,
+                  "fills": [
+                    {
+                      "type": "solid",
+                      "color": "#F6F7F9"
+                    }
+                  ],
+                  "stateStyles": [
+                    {
+                      "switch": "tabs",
+                      "states": [
+                        "Overview"
+                      ],
+                      "hidden": true,
+                      "durationMs": 200,
+                      "delayMs": 50
+                    }
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "V27N0023",
+                      "name": "Pricing panel",
+                      "content": "Pricing panel",
+                      "family": "Inter",
+                      "weight": 500,
+                      "size": 16,
+                      "lineHeight": 24,
+                      "color": "#101828"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "V27N0029",
+                  "name": "Menu",
+                  "layout": "column",
+                  "gap": 8,
+                  "width": 240,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "V27Menu1",
+                      "name": "Button / Menu",
+                      "layout": "row",
+                      "gap": 8,
+                      "align": "center",
+                      "height": 44,
+                      "width": "fill",
+                      "padding": [
+                        0,
+                        12
+                      ],
+                      "fills": [
+                        {
+                          "type": "solid",
+                          "color": "#FFFFFF"
+                        }
+                      ],
+                      "stroke": {
+                        "color": "#D0D5DD",
+                        "width": 1,
+                        "align": "inside"
+                      },
+                      "interactions": [
+                        {
+                          "id": "V27I0006",
+                          "trigger": "click",
+                          "action": {
+                            "kind": "setSwitch",
+                            "switchId": "menu",
+                            "step": "next"
+                          }
+                        }
+                      ],
+                      "component": {
+                        "props": [],
+                        "slots": []
+                      },
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "V27N0025",
+                          "name": "Menu",
+                          "content": "Menu",
+                          "family": "Inter",
+                          "weight": 500,
+                          "size": 14,
+                          "lineHeight": 21,
+                          "color": "#101828"
+                        },
+                        {
+                          "type": "icon",
+                          "id": "V27Chev1",
+                          "name": "Icon / lucide / check",
+                          "lib": "lucide",
+                          "icon": "check",
+                          "size": 16,
+                          "color": "#101828",
+                          "stateStyles": [
+                            {
+                              "switch": "menu",
+                              "states": [
+                                "Open"
+                              ],
+                              "props": {
+                                "rotate": 90,
+                                "color": "#155EEF"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "V27N0028",
+                      "name": "List",
+                      "width": "fill",
+                      "padding": 12,
+                      "gap": 4,
+                      "fills": [
+                        {
+                          "type": "solid",
+                          "color": "#FFFFFF"
+                        }
+                      ],
+                      "shadows": [
+                        {
+                          "x": 0,
+                          "y": 4,
+                          "blur": 16,
+                          "color": "#10182814"
+                        }
+                      ],
+                      "stateStyles": [
+                        {
+                          "switch": "menu",
+                          "states": [
+                            "Closed"
+                          ],
+                          "hidden": true
+                        }
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "V27N0026",
+                          "name": "Profile",
+                          "content": "Profile",
+                          "family": "Inter",
+                          "weight": 500,
+                          "size": 14,
+                          "lineHeight": 21,
+                          "color": "#101828"
+                        },
+                        {
+                          "type": "text",
+                          "id": "V27N0027",
+                          "name": "Sign out",
+                          "content": "Sign out",
+                          "family": "Inter",
+                          "weight": 500,
+                          "size": 14,
+                          "lineHeight": 21,
+                          "color": "#101828"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "instance",
+                  "id": "V27Inst1",
+                  "name": "Menu copy",
+                  "componentId": "V27Menu1",
+                  "stateStyles": [
+                    {
+                      "switch": "menu",
+                      "states": [
+                        "Open"
+                      ],
+                      "props": {
+                        "opacity": 0.5
+                      }
+                    },
+                    {
+                      "switch": "tabs",
+                      "states": [
+                        "Overview"
+                      ],
+                      "props": {
+                        "translate": [
+                          8,
+                          0
+                        ]
+                      }
+                    }
+                  ],
+                  "overrides": {
+                    "V27Chev1": {
+                      "stateStyles": [
+                        {
+                          "switch": "menu",
+                          "states": [
+                            "Open"
+                          ],
+                          "props": {
+                            "rotate": 180
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "frame",
+                  "id": "V27More1",
+                  "name": "More",
+                  "width": "fill",
+                  "height": 200,
+                  "fills": [
+                    {
+                      "type": "solid",
+                      "color": "#EAECF0"
+                    }
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "V27N0030",
+                      "name": "More",
+                      "content": "More",
+                      "family": "Inter",
+                      "weight": 500,
+                      "size": 20,
+                      "lineHeight": 30,
+                      "color": "#101828"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "board",
+          "id": "V27Brd02",
+          "name": "Interactive states / 390",
+          "x": 880,
+          "y": 0,
+          "width": 390,
+          "height": 900,
+          "screen": "mobile",
+          "breakpoint": {
+            "baseId": "V27Brd01",
+            "overrides": {
+              "V27More1": {
+                "height": 120
+              }
+            }
+          },
+          "children": []
+        }
+      ]
+    }
+  ]
+}

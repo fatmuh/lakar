@@ -106,6 +106,8 @@ export const MIGRATIONS: MigrationRegistry = Object.freeze({
   24: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 25 }),
   // 25 → 26 (spec-import-exact): v26 only adds optional fields and loosens limits; v25 documents are valid as they are.
   25: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 26 }),
+  // 26 → 27 (plan-interactive-states): v27 only adds optional `switches`/`stateStyles` and two action kinds; v26 documents are valid as they are.
+  26: (d: RawDocument): RawDocument => ({ ...d, schemaVersion: 27 }),
 });
 
 export type MigrateOptions = { migrations?: MigrationRegistry; target?: number };

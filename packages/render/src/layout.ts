@@ -21,6 +21,8 @@ import { ellipseShape, fillLayer, pathShape, strokeSvg, type Shape } from './sha
 import { iconKey, renderIconElement } from './icon.js';
 import { animationNeeds, compileAnimationCss, resolveAnimation, type AnimationCompileMode, type PresetTable } from './animation.js';
 import { PART_ATTR, type MotionNeeds, type MotionPart } from './animation-css.js';
+import { SWITCH_ATTR } from './state-css.js';
+import { switchWords } from './switch-driver.js';
 
 /** Node marker attribute in the DOM; the daemon uses it to screenshot board elements. */
 export const NODE_ATTR = 'data-lakar-id';
@@ -31,7 +33,7 @@ type Dim = number | 'hug' | 'fill' | undefined;
 type Parent = { layout: ParentLayout; scrollY: number };
 
 /** Render context: image asset URL prefix, icon glyphs (key `lib/icon`) and the document's own fonts (v26). */
-export type RenderContext = { assetBase: string; fonts?: DocumentFonts | undefined; icons: ReadonlyMap<string, IconGlyph>; keyframes?: Readonly<Record<string, any>>; presets?: PresetTable; animationMode?: AnimationCompileMode; animationTimeMs?: number; prototypeAnimations?: boolean; posterWhenReduced?: boolean };
+export type RenderContext = { assetBase: string; fonts?: DocumentFonts | undefined; icons: ReadonlyMap<string, IconGlyph>; keyframes?: Readonly<Record<string, any>>; presets?: PresetTable; animationMode?: AnimationCompileMode; animationTimeMs?: number; prototypeAnimations?: boolean; posterWhenReduced?: boolean; /** v27: states to show instead of the initial ones, by switch id. */ switchStates?: Readonly<Record<string, string>> };
 const DEFAULT_CTX: RenderContext = { assetBase: DEFAULT_ASSET_BASE, icons: new Map() };
 
 /** Mount a board into `root` (replaces its content). Board: flex column from the top left, fixed size (or hug height), always clips. */
@@ -39,6 +41,7 @@ export function mountBoardNode(board: BoardNode, root: HTMLElement, ctx: RenderC
   const d = root.ownerDocument;
   const el = d.createElement('div');
   el.setAttribute(NODE_ATTR, board.id);
+  if (board.switches?.length) el.setAttribute(SWITCH_ATTR, switchWords(board.switches, ctx.switchStates));
   applyDecls(el.style, boardDecls(board));
   if (!paintFills(el.style, board.fills, { assetBase: ctx.assetBase, doc: d, width: board.width, height: typeof board.height === 'number' ? board.height : undefined }, needsOf(board, ctx))) el.style.background = BOARD_DEFAULT_BACKGROUND;
   appendChildren(d, el, board.children.map((c) => hugBoardChild(board, c)), { layout: 'column', scrollY: 0 }, undefined, ctx);
@@ -103,7 +106,7 @@ export function rootContainer(node: ChildNode): BoardNode {
 
 const needsOf = (n: unknown, ctx: RenderContext): MotionNeeds | undefined => {
   const node = n as Parameters<typeof animationNeeds>[0];
-  return node.animations?.length ? animationNeeds(node, ctx.keyframes, ctx.presets ?? {}) : undefined;
+  return node.animations?.length || (node as { stateStyles?: readonly unknown[] }).stateStyles?.length ? animationNeeds(node, ctx.keyframes, ctx.presets ?? {}) : undefined;
 };
 const markPart = (el: Element | undefined, part: MotionPart) => el?.setAttribute(PART_ATTR, part);
 

@@ -12,7 +12,7 @@ export type SvgDropped = { nodeId: string; prop: string };
 export type SvgExport = { svg: string; dropped: SvgDropped[] };
 
 type Box = { x: number; y: number; w: number; h: number };
-type Ctx = { dropped: SvgDropped[]; defs: string[]; seq: number; keyframes?: Readonly<Record<string, import('@lakar/schema').KeyframesDef>> | undefined; presets?: PresetTable | undefined };
+type Ctx = { dropped: SvgDropped[]; defs: string[]; seq: number; switches?: Readonly<Record<string, string>> | undefined; keyframes?: Readonly<Record<string, import('@lakar/schema').KeyframesDef>> | undefined; presets?: PresetTable | undefined };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const num = (n: number) => String(+n.toFixed(6));
@@ -25,17 +25,38 @@ const drop = (ctx: Ctx, nodeId: string, prop: string) => ctx.dropped.push({ node
 const POSED = new Set<string>(['opacity', 'translate', 'rotate', 'scale', 'skew', 'matrix']);
 const POSED_PATH = new Set<string>([...POSED, 'fill', 'strokeColor', 'trim']);
 
-type AnimatedNode = { id: string; type?: string; animations?: readonly import('@lakar/schema').LayerAnimation[] };
+type Look = { switch: string; states: readonly string[]; props?: AnimationPose | undefined; hidden?: true | undefined };
+type AnimatedNode = { id: string; type?: string; hidden?: boolean | undefined; animations?: readonly import('@lakar/schema').LayerAnimation[]; stateStyles?: readonly Look[] };
+/** The state looks (v27) of a layer that apply in the switch states being exported. */
+const looks = (ctx: Ctx, n: AnimatedNode): Look[] => (n.stateStyles ?? []).filter((s) => ctx.switches && Object.hasOwn(ctx.switches, s.switch) && s.states.includes(ctx.switches[s.switch]!));
+const lookPose = (ctx: Ctx, n: AnimatedNode): AnimationPose => Object.assign({}, ...looks(ctx, n).map((s) => s.props ?? {})) as AnimationPose;
+/** The layer with the size and opacity of its state look as its own, so they replace its values instead of adding to them. */
+function settled<N extends AnimatedNode>(ctx: Ctx, n: N): N {
+  const on = looks(ctx, n);
+  const { opacity, width, height, ...rest } = lookPose(ctx, n);
+  if (opacity === undefined && width === undefined && height === undefined) return n;
+  return {
+    ...n,
+    ...(opacity === undefined ? {} : { opacity }),
+    ...(width === undefined ? {} : { width }),
+    ...(height === undefined ? {} : { height }),
+    stateStyles: [{ switch: on[0]!.switch, states: on[0]!.states, props: rest }],
+  };
+}
+/** Not shown: hidden in the editor, or by the switch states. */
+const isHidden = (ctx: Ctx, n: AnimatedNode): boolean => n.hidden === true || looks(ctx, n).some((s) => s.hidden);
 type SvgPose = { opacity?: number; transform: string[]; values: AnimationPose };
 
 /** SVG poster pose of one node; 3D/perspective are reported as dropped because 2D SVG transforms cannot express them. */
 function animationPose(ctx: Ctx, n: AnimatedNode, box: Box): SvgPose {
   const list = (n.animations ?? []).map((a) => resolveAnimation(a, ctx.keyframes, ctx.presets ?? {})).filter((a): a is NonNullable<typeof a> => !!a);
-  if (!list.length) return { transform: [], values: {} };
+  const look = lookPose(ctx, n);
+  if (!list.length && !Object.keys(look).length) return { transform: [], values: {} };
   if (list.some((a) => a.perspective !== undefined)) drop(ctx, n.id, 'animations.perspective');
-  const pose = evaluateAnimations(list, undefined, restPose(n as never));
+  // A state look wins over an animation of the same property, as on the board.
+  const pose: AnimationPose = { ...evaluateAnimations(list, undefined, restPose(n as never)), ...look };
   const out: SvgPose = { transform: [], values: pose };
-  for (const k of Object.keys(pose)) if (!(n.type === 'path' ? POSED_PATH : POSED).has(k)) drop(ctx, n.id, `animations.${k}`);
+  for (const k of Object.keys(pose)) if (!(n.type === 'path' ? POSED_PATH : POSED).has(k)) drop(ctx, n.id, `${k in look ? 'stateStyles' : 'animations'}.${k}`);
   const origin = list.find((a) => a.origin)?.origin;
   const along = (v: number | { pct: number } | undefined, size: number) => (v === undefined ? size / 2 : typeof v === 'number' ? v : v.pct * size);
   const center = { x: box.x + along(origin?.[0], box.w), y: box.y + along(origin?.[1], box.h) };
@@ -133,18 +154,20 @@ function childPos(ctx: Ctx, parent: ResolvedFrameNode, c: ResolvedChildNode): { 
 }
 
 /** Frame size: number, fill → rest of the parent, otherwise the union of child boxes. */
-function frameSize(f: ResolvedFrameNode, parent: { w: number; h: number } | undefined, x: number, y: number): { w: number; h: number } {
+function frameSize(ctx: Ctx, f: ResolvedFrameNode, parent: { w: number; h: number } | undefined, x: number, y: number): { w: number; h: number } {
   const dim = (v: unknown, axis: 'w' | 'h', at: number): number | undefined =>
     isNum(v) ? v : v === 'fill' && parent ? Math.max(0, parent[axis] - at) : undefined;
   let w = dim(f.width, 'w', x);
   let h = dim(f.height, 'h', y);
   if (w === undefined || h === undefined) {
-    const probe: Ctx = { dropped: [], defs: [], seq: 0 };
+    const probe: Ctx = { dropped: [], defs: [], seq: 0, switches: ctx.switches };
     let mw = 0;
     let mh = 0;
-    for (const c of f.children) {
+    for (const raw of f.children) {
+      if (isHidden(ctx, raw)) continue;
+      const c = settled(ctx, raw);
       const pos = childPos(probe, f, c);
-      const s = c.type === 'path' ? pathSize(c, undefined, 0, 0) : c.type === 'frame' ? frameSize(c, undefined, 0, 0) : { w: 0, h: 0 };
+      const s = c.type === 'path' ? pathSize(c, undefined, 0, 0) : c.type === 'frame' ? frameSize(ctx, c, undefined, 0, 0) : { w: 0, h: 0 };
       mw = Math.max(mw, pos.x + s.w);
       mh = Math.max(mh, pos.y + s.h);
     }
@@ -257,7 +280,9 @@ const vbMatrix = (vb: readonly number[], b: Box) => {
 /** Frame content (user space = frame px). */
 function frameChildren(ctx: Ctx, f: ResolvedFrameNode, size: { w: number; h: number }): string {
   let out = '';
-  for (const c of f.children) {
+  for (const raw of f.children) {
+    if (isHidden(ctx, raw)) continue;
+    const c = settled(ctx, raw);
     const pos = childPos(ctx, f, c);
     if (c.type === 'path') {
       const s = pathSize(c, size, pos.x, pos.y);
@@ -270,7 +295,7 @@ function frameChildren(ctx: Ctx, f: ResolvedFrameNode, size: { w: number; h: num
       if (op !== undefined) wrapAttrs.push(['opacity', num(op)]);
       out += wrapAttrs.length ? `<g${attrs(wrapAttrs)}>${body}</g>` : body;
     } else if (c.type === 'frame') {
-      out += frameGroup(ctx, c, frameSize(c, size, pos.x, pos.y), pos);
+      out += frameGroup(ctx, c, frameSize(ctx, c, size, pos.x, pos.y), pos);
     } else drop(ctx, c.id, 'type');
   }
   return out;
@@ -296,7 +321,7 @@ function sharedViewBox(f: ResolvedFrameNode, size: { w: number; h: number }): re
   if (!f.children.length || (frameLayout(f) !== 'none' && f.children.some((c) => (c as { position?: unknown }).position !== 'absolute'))) return undefined;
   let vb: readonly number[] | undefined;
   for (const c of f.children) {
-    if (c.type !== 'path' || c.animations?.length) return undefined;
+    if (c.type !== 'path' || c.hidden || c.animations?.length || c.stateStyles?.length) return undefined;
     const x = isNum(c.x) ? c.x : 0;
     const y = isNum(c.y) ? c.y : 0;
     const s = pathSize(c, size, x, y);
@@ -323,19 +348,21 @@ function svgDocument(ctx: Ctx, size: { w: number; h: number }, vb: readonly numb
 /**
  * Path node or frame of paths → standalone SVG (AD-14). A single path uses its viewBox; an icon frame (all paths with the
  * same viewBox, covering the frame) uses that viewBox with plain `<path>`s; other frames use `0 0 W H` and a matrix
- * per path. The node must already be resolved (`resolveDocument`); token refs are reported.
+ * per path. The node must already be resolved (`resolveDocument`); token refs are reported. `switches`: the states of the
+ * board the layer is on (`switchStart`); without it layers keep their own look.
  */
-export function vectorToSvg(node: ResolvedPathNode | ResolvedFrameNode, opts: { keyframes?: Readonly<Record<string, import('@lakar/schema').KeyframesDef>> | undefined; presets?: PresetTable | undefined } = {}): SvgExport {
-  const ctx: Ctx = { dropped: [], defs: [], seq: 0, keyframes: opts.keyframes, presets: opts.presets };
+export function vectorToSvg(target: ResolvedPathNode | ResolvedFrameNode, opts: { keyframes?: Readonly<Record<string, import('@lakar/schema').KeyframesDef>> | undefined; presets?: PresetTable | undefined; switches?: Readonly<Record<string, string>> | undefined } = {}): SvgExport {
+  const ctx: Ctx = { dropped: [], defs: [], seq: 0, keyframes: opts.keyframes, presets: opts.presets, switches: opts.switches };
+  const node = settled(ctx, target);
   if (node.type === 'path') {
     const s = pathSize(node, undefined, 0, 0);
     const k: [number, number] = [s.w / node.viewBox[2], s.h / node.viewBox[3]];
     // Colours and the visible stroke follow the poster; movement does not, because the root fills the viewBox.
-    const values = evaluateAnimations((node.animations ?? []).flatMap((a) => resolveAnimation(a, ctx.keyframes, ctx.presets ?? {}) ?? []), undefined, restPose(node as never));
+    const values: AnimationPose = { ...evaluateAnimations((node.animations ?? []).flatMap((a) => resolveAnimation(a, ctx.keyframes, ctx.presets ?? {}) ?? []), undefined, restPose(node as never)), ...lookPose(ctx, node as AnimatedNode) };
     const body = pathElements(ctx, posedPath(node, values, k), k);
     return { svg: svgDocument(ctx, s, node.viewBox, body), dropped: ctx.dropped };
   }
-  const size = frameSize(node, undefined, 0, 0);
+  const size = frameSize(ctx, node, undefined, 0, 0);
   frameDrops(ctx, node);
   const rootPose = animationPose(ctx, node, { x: 0, y: 0, ...size });
   const rootOpacity = bakedOpacity(node.opacity, rootPose.opacity);

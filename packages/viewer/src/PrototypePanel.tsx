@@ -3,14 +3,14 @@
 // removes the key); flows with `setFlows` (replaces the whole array). On an instance, interactions are read from the stored node
 // (first segment), so what is written matches the Present mode hit-test.
 import { useMemo } from 'react';
-import type { DocOp, Flow, Interaction, LakarDocument, Transition } from '@lakar/schema';
+import type { DocOp, Flow, Interaction, LakarDocument, Switch, Transition } from '@lakar/schema';
 import { effectiveNode, isComposite } from './componentModel';
 import { presentHash } from './files';
 import { Icon } from './icons';
 import { newId } from './newId';
 import { Select } from './Select';
 
-type Raw = { id: string; name: string; type: string; interactions?: Interaction[] };
+type Raw = { id: string; name: string; type: string; interactions?: Interaction[]; switches?: Switch[] };
 type Commit = (ops: DocOp[], description: string) => Promise<boolean>;
 
 const TRIGGERS: { value: Interaction['trigger']; label: string }[] = [
@@ -47,6 +47,19 @@ const DIRECTIONS: { value: NonNullable<Transition['direction']>; label: string }
   { value: 'down', label: 'Down' },
 ];
 
+/**
+ * What an interaction does that this panel cannot edit yet (v27 switches and scrolling, or a kind from a newer version);
+ * undefined for the kinds it can. Those are shown as one line and only ever deleted, never changed.
+ */
+function fixedAction(i: Interaction, board: Raw | undefined, nameOf: (id: string) => string | undefined): string | undefined {
+  const a = i.action;
+  if (ACTIONS.some((o) => o.value === a.kind)) return undefined;
+  if (a.kind === 'scrollTo') return `Scroll to ${nameOf(a.nodeId) ?? 'a missing layer'}`;
+  if (a.kind !== 'setSwitch') return 'Made in a newer version of Lakar';
+  const name = board?.switches?.find((s) => s.id === a.switchId)?.name ?? a.switchId;
+  return a.to !== undefined ? `Set ${name} to ${a.to}` : `${a.step === 'previous' ? 'Previous' : 'Next'} state of ${name}`;
+}
+
 const select = (v: string, opts: readonly { value: string; label: string }[], onChange: (v: string) => void, label: string, disabled = false) => (
   <Select size="sm" className="proto-select" aria-label={label} value={v} disabled={disabled} onChange={onChange} options={opts} />
 );
@@ -72,6 +85,20 @@ export function PrototypePanel({ slug, doc, selection, editable, onCommit }: { s
     return walk(roots);
   }, [doc, selectedId, roots]);
   const interactions = selected?.interactions ?? [];
+
+  /** Board of the selected layer, and every stored layer's name. */
+  const { board, names } = useMemo(() => {
+    const names = new Map<string, string>();
+    let board: Raw | undefined;
+    const walk = (n: Raw, root: Raw) => {
+      names.set(n.id, n.name);
+      if (n.id === selectedId?.split('/')[0]) board = root;
+      const c = n as unknown as { children?: Raw[]; slots?: Record<string, Raw[]> };
+      for (const k of [...(c.children ?? []), ...Object.values(c.slots ?? {}).flat()]) walk(k, root);
+    };
+    for (const r of roots) walk(r, r);
+    return { board, names };
+  }, [roots, selectedId]);
 
   const setFlows = (next: Flow[] | null) => void onCommit([{ op: 'setFlows', flows: next as never }], 'Edit flows');
   const setInteractions = (next: Interaction[]) =>
@@ -131,7 +158,20 @@ export function PrototypePanel({ slug, doc, selection, editable, onCommit }: { s
             <p className="proto-target">
               <Icon name="pointer" size={11} /> {selected.name}
             </p>
-            {interactions.map((i) => (
+            {interactions.map((i) => {
+              const fixed = fixedAction(i, board, (id) => names.get(id));
+              return fixed ? (
+              <div key={i.id} className="proto-interaction">
+                <div className="proto-row">
+                  <span className="proto-fixed">
+                    {TRIGGERS.find((t) => t.value === i.trigger)?.label ?? i.trigger}: {fixed}
+                  </span>
+                  <button type="button" className="proto-icon-btn" aria-label="Delete interaction" disabled={!editable} onClick={() => setInteractions(interactions.filter((x) => x.id !== i.id))}>
+                    <Icon name="x" size={12} />
+                  </button>
+                </div>
+              </div>
+              ) : (
               <div key={i.id} className="proto-interaction">
                 <div className="proto-row">
                   {select(i.trigger, TRIGGERS, (v) => changeTrigger(i.id, v as Interaction['trigger']), 'Trigger', !editable)}
@@ -200,7 +240,8 @@ export function PrototypePanel({ slug, doc, selection, editable, onCommit }: { s
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
             <button type="button" className="proto-add" disabled={!editable || !boards.length} onClick={() => setInteractions([...interactions, { id: newId(), trigger: 'click', action: { kind: 'navigate', boardId: boards[0]!.id } }])}>
               <Icon name="plus" size={12} /> Add interaction
             </button>

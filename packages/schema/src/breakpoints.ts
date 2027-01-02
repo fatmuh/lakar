@@ -163,6 +163,8 @@ export function expandBreakpoints(doc: ExpandedDocument): ExpandedDocument {
         // on the breakpoint is a direct root override (not part of the v1 override map).
         if (out.fills === undefined && base.fills !== undefined) out.fills = base.fills;
         if (out.themeMode === undefined && base.themeMode !== undefined) out.themeMode = base.themeMode;
+        // v27: the copied layers follow the same switches.
+        if (out.switches === undefined && base.switches !== undefined) out.switches = base.switches;
         return out;
       }),
     };

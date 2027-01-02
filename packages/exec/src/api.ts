@@ -895,7 +895,9 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
   setInteractions: {
     kind: 'op',
     signature: 'setInteractions(id, interactions: Interaction[] | null): void',
-    doc: 'Replace the prototype interactions list on one node/board. Canonical triggers click/hover/press/afterDelay/key; tap/drag are compatibility aliases. smartAnimate matches layers across boards by name-path, so give layers that must morph consistent names.',
+    doc: 'Replace the prototype interactions list on one node/board. Canonical triggers click/hover/press/afterDelay/key; tap/drag are compatibility aliases. smartAnimate matches layers across boards by name-path, so give layers that must morph consistent names. ' +
+      "action: {kind:'navigate', boardId} | {kind:'back'} | {kind:'openLink', url}, or on the board itself {kind:'setSwitch', switchId, to: state name} | {kind:'setSwitch', switchId, step:'next'|'previous'} | {kind:'scrollTo', nodeId}. " +
+      "Switches are set with update(board, {switches:[{id, name, states, initial?, loop?, autoMs?}]}) and a layer's look per state with update(id, {stateStyles:[{switch, states, props?, hidden?:true, durationMs?, delayMs?, easing?}]}): skill states.",
     returns: 'undefined',
     errors: ['SCHEMA_INVALID', 'NOT_FOUND'],
     example:
@@ -925,8 +927,8 @@ export const API: { readonly [K in keyof LakarApi]: ApiFunction } = {
   listFlows: {
     kind: 'read',
     signature: 'listFlows(): PrototypeFlowAnalysis',
-    doc: 'Analyze the prototype graph between boards: starting points, reachable/unreachable, dead ends, SCC cycles, and navigate edges whose target is missing (dangling).',
-    returns: '{boards, edges, startingPoints, reachable, unreachable, deadEnds, cycles, flows, dangling}',
+    doc: 'Analyze the prototype graph between boards: starting points, reachable/unreachable, dead ends, SCC cycles, navigate edges whose target is missing (dangling), and in-board actions whose switch, state or layer is not on the board (missingTargets).',
+    returns: '{boards, edges, startingPoints, reachable, unreachable, deadEnds, cycles, flows, dangling, missingTargets}',
     errors: ['EXEC_ERROR'],
     example:
       `${BOARD}\nconst c = add(null, {type:'board', name:'Detail', x:480, y:0, width:390, height:844, screen:'mobile'});\n` +

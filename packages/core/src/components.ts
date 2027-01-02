@@ -1,6 +1,6 @@
 // Pure logic of the component ops (AD-12): slot addresses, instance search per master, detach result nodes, and
 // remapping of override/bind keys after detach. Expansion stays in @lakar/schema (AD-10). No IO.
-import { ID_PATTERN, LakarError, NODE_ADDRESS_PATTERN, carryOverridesByNamePath, subtreeLayerKeys, type AnyNode, type ChildNode, type DocOp, type ExpandedChildNode, type InstanceNode, type LakarDocument as Doc, type OverrideMap, type VariantCarryResult } from '@lakar/schema';
+import { ID_PATTERN, LakarError, NODE_ADDRESS_PATTERN, carryOverridesByNamePath, copyRoots, scrollTarget, subtreeLayerKeys, type AnyNode, type ChildNode, type DocOp, type ExpandedChildNode, type InstanceNode, type LakarDocument as Doc, type OverrideMap, type VariantCarryResult } from '@lakar/schema';
 import { host } from './host.js';
 import { findMaster, locate, subtree, type Location } from './tree.js';
 
@@ -142,7 +142,7 @@ export function mastersIn(n: AnyNode): Set<string> {
  * Regular nodes produced by detach from the expansion `expanded` of `inst`: every master descendant gets a new ID;
  * slot content of `inst` (roots addressed by plain stored ids) is replaced by its stored nodes. `map` = address → new ID.
  */
-export function detachedNode(expanded: ExpandedChildNode, inst: InstanceNode, next: () => string): { node: ChildNode; map: Map<string, string>; fresh: string[] } {
+export function detachedNode(doc: Doc, expanded: ExpandedChildNode, inst: InstanceNode, next: () => string): { node: ChildNode; map: Map<string, string>; fresh: string[] } {
   const stored = new Map<string, ChildNode>();
   for (const list of Object.values(inst.slots ?? {})) for (const c of list) stored.set(c.id, c);
   const map = new Map<string, string>();
@@ -156,19 +156,39 @@ export function detachedNode(expanded: ExpandedChildNode, inst: InstanceNode, ne
     const out = { ...host.structuredClone({ ...n, children: undefined }), id } as Record<string, unknown>;
     delete out.children;
     if (n.type === 'frame') out.children = n.children.map(build);
+    built.push({ from: n.id, node: out as unknown as ChildNode });
     return out as unknown as ChildNode;
   };
-  return { node: build(expanded), map, fresh };
+  const built: { from: string; node: ChildNode }[] = [];
+  const node = build(expanded);
+  // A `scrollTo` inside the master meant the copy in this instance, which now has an ID of its own.
+  const isRoot = copyRoots(doc);
+  for (const b of built) retargetScroll(b.node, (id) => map.get(scrollTarget(b.from, id, (a) => map.has(a), isRoot) ?? ''));
+  return { node, map, fresh };
+}
+
+/** Points the `scrollTo` actions of `n` at `next(nodeId)`, where it gives one. Returns the old list when it changed. */
+function retargetScroll(n: AnyNode, next: (nodeId: string) => string | undefined): AnyNode['interactions'] {
+  const old = n.interactions;
+  const list = old?.map((i) => {
+    const to = i.action.kind === 'scrollTo' ? next(i.action.nodeId) : undefined;
+    return to === undefined ? i : { ...i, action: { kind: 'scrollTo' as const, nodeId: to } };
+  });
+  if (!old || !list || list.every((i, k) => i === old[k])) return undefined;
+  n.interactions = list;
+  return old;
 }
 
 /**
- * Maps override keys of other instances that pass through `instId` (`…/instId/x`) and master `binds`/`slots` that
- * point at `instId` to the detach result IDs (`map`). Mutates in place; returns the restoring `update` ops (old values).
+ * Maps override keys of other instances that pass through `instId` (`…/instId/x`), and master `binds`/`slots` and
+ * `scrollTo` actions that point at `instId`, to the detach result IDs (`map`). Mutates in place; returns the restoring `update` ops (old values).
  */
 export function remapAfterDetach(doc: Doc, instId: string, map: ReadonlyMap<string, string>): DocOp[] {
   const restore: DocOp[] = [];
   const root = map.get(instId);
   for (const n of allStored(doc)) {
+    const scrolls = root ? retargetScroll(n, (id) => (id === instId ? root : undefined)) : undefined;
+    if (scrolls) restore.push({ op: 'update', id: n.id, patch: { interactions: host.structuredClone(scrolls) } });
     if (n.type === 'instance' && n.id !== instId && n.overrides) {
       const old = n.overrides;
       let changed = false;

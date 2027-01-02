@@ -1,15 +1,18 @@
 // Looks up the prototype interactions of a rendered node. Shared by Present and by boards played in the canvas.
 import type { Interaction, InteractionTrigger } from '@lakar/schema';
 
+/** An interaction to run and the rendered layer it runs for (`from` is an address: inside an instance it names the copy). */
+export type Fired = { i: Interaction; from: string };
+
 export type NodeEntry = { type?: string | undefined; name?: string | undefined; interactions?: Interaction[] | undefined };
 
 /**
  * The timed interactions of everything in `ids`, each once per layer or instance: every layer inside an instance answers
  * for the instance, but its timer must not start once per layer.
  */
-export function timedInteractions(ids: readonly string[], lookup: (id: string) => readonly Interaction[]): Interaction[] {
+export function timedInteractions(ids: readonly string[], lookup: (id: string) => readonly Interaction[]): Fired[] {
   const seen = new Set<string>();
-  return ids.flatMap((id) => lookup(id).filter((i) => !seen.has(`${id.split('/')[0]} ${i.id}`) && seen.add(`${id.split('/')[0]} ${i.id}`)));
+  return ids.flatMap((id) => lookup(id).filter((i) => !seen.has(`${id.split('/')[0]} ${i.id}`) && seen.add(`${id.split('/')[0]} ${i.id}`)).map((i) => ({ i, from: id })));
 }
 
 /**

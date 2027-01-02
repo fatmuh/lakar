@@ -42,6 +42,7 @@ The shared loader is in `tests/support/doc-corpus.ts`.
 | `v17/animation` | custom keyframes, presets, every trigger, multiple animations on one layer, board/master/instance override animations, infinite loop, 3D rotate + perspective |
 | `v25/ikon-sendiri` | document `icons`: a single-color line icon (`currentColor`, original `color`) and a two-color icon, `lib:'custom'` in a component master (node `strokeWidth`), in instance `overrides`, and as a loose layer |
 | `v26/web-page-styles` | every v26 style of a web page on one board: `filters`/`backdropFilters`, `mask`, `clipPath`, `transform` (2D and 3D), fill `placement`/`repeating`/`space`, `stroke.style`, gradient text, `textStroke`, run highlight and `baselineShift`, `maxLines`, `wrapStyle`, `features`/`variations`, odd weights, plus a file font (`fonts`, variable, `license:'check'`) |
+| `v27/interactive-states` | board `switches` (`initial`, `loop`, `autoMs`), `stateStyles` on a carousel track, tabs, panels and a menu (`props`, `hidden`, `durationMs`, `delayMs`, `easing`), `setSwitch` (`to` and `step`) and `scrollTo` interactions, state looks on an instance and in its `overrides`, and a breakpoint board that follows the switches |
 
 The source SVGs of the first three icon boards are in `tests/fixtures/svg/ikon-vektor/*.svg`; `packages/render/test/corpus.test.ts` compares the board render with the render of that source SVG, and the render of the `vectorToSvg` export with the Lakar render (pixel difference ≤ 1%).
 

@@ -12,7 +12,7 @@ import { iconRefs, vectorToSvg } from '@lakar/render';
 import { homedir } from 'node:os';
 import { stat, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
-import { ANIMATION_PRESETS, LakarError, SLUG_PATTERN, findBoard, findRoot, pageBoards, resolveDocument, type IconGlyph, type LakarDocument, type ResolvedDocument } from '@lakar/schema';
+import { ANIMATION_PRESETS, LakarError, SLUG_PATTERN, findBoard, findRoot, pageBoards, resolveDocument, switchStart, type IconGlyph, type LakarDocument, type ResolvedDocument } from '@lakar/schema';
 import { z } from 'zod';
 import { assertIconRefs } from './custom-icons.js';
 import { notFound } from './errors.js';
@@ -275,7 +275,7 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
         throw new LakarError('EXPORT_FAILED', `node ${ttype ?? 'this'} cannot be exported as SVG`, { hint: 'SVG supports path and frame; use the png format for this layer' });
       }
       assertIconRefs(icons, doc, iconRefs(scan));
-      const out = vectorToSvg(target as Parameters<typeof vectorToSvg>[0], { keyframes: stored.keyframes, presets: ANIMATION_PRESETS });
+      const out = vectorToSvg(target as Parameters<typeof vectorToSvg>[0], { keyframes: stored.keyframes, presets: ANIMATION_PRESETS, switches: switchStart(root) });
       bytes = Buffer.from(out.svg, 'utf8');
       dropped = out.dropped;
     } else if (format === 'mp4' || format === 'webm') {
@@ -348,7 +348,7 @@ export function registerExportRoutes(app: FastifyInstance, { docs, store, render
           if (ttype !== 'path' && ttype !== 'frame' && ttype !== 'board') {
             throw new LakarError('EXPORT_FAILED', `node ${ttype ?? 'this'} cannot be exported as SVG`, { hint: 'SVG supports path and frame; use the png format for this layer' });
           }
-          bytes = Buffer.from(vectorToSvg(target as Parameters<typeof vectorToSvg>[0], { keyframes: stored.keyframes, presets: ANIMATION_PRESETS }).svg, 'utf8');
+          bytes = Buffer.from(vectorToSvg(target as Parameters<typeof vectorToSvg>[0], { keyframes: stored.keyframes, presets: ANIMATION_PRESETS, switches: switchStart(root) }).svg, 'utf8');
           mime = 'image/svg+xml';
         } else if (row.format === 'mp4' || row.format === 'webm') {
           if (!render.video) throw new LakarError('EXPORT_FAILED', 'renderer does not support video export', { hint: 'use a daemon with the Chromium WebCodecs renderer', retryable: false });

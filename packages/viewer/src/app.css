@@ -10875,6 +10875,13 @@ input.icon-manage-name:focus {
   gap: 6px;
   margin-bottom: 6px;
 }
+.proto-fixed {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font: 400 11px var(--font-ui);
+}
 .proto-interaction {
   margin-bottom: 8px;
   padding: 8px;

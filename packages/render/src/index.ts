@@ -160,6 +160,8 @@ export {
 export { measureBoard, type BoardMeasure, type NodeBounds, type TextMeasure } from './measure.js';
 export { PART_ATTR, type MotionNeeds, type MotionPart } from './animation-css.js';
 export { startMotion, type MotionOptions, type MotionSpec } from './motion-driver.js';
+export { SWITCH_ATTR } from './state-css.js';
+export { startSwitches, switchWords, type SwitchDriver, type SwitchOptions, type SwitchSpec } from './switch-driver.js';
 export {
   animationNeeds,
   animationPosterTime,
@@ -244,11 +246,11 @@ export function mountBoard(
   doc: LakarDocument,
   boardId: string,
   root: HTMLElement,
-  opts: { assetBase?: string; icons?: readonly IconGlyph[]; presets?: PresetTable; animationMode?: AnimationCompileMode; animationTimeMs?: number; prototypeAnimations?: boolean; posterWhenReduced?: boolean } = {},
+  opts: { assetBase?: string; icons?: readonly IconGlyph[]; presets?: PresetTable; animationMode?: AnimationCompileMode; animationTimeMs?: number; prototypeAnimations?: boolean; posterWhenReduced?: boolean; switchStates?: Readonly<Record<string, string>> } = {},
 ): HTMLElement {
   const target = findTarget(doc, boardId);
   if (!target) throw new Error(`board ${boardId} does not exist`);
-  return mountTarget(target, root, { assetBase: opts.assetBase ?? DEFAULT_ASSET_BASE, icons: glyphMap(opts.icons, doc.icons), fonts: doc.fonts, keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationMode ? { animationMode: opts.animationMode } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}), ...(opts.posterWhenReduced ? { posterWhenReduced: true } : {}) });
+  return mountTarget(target, root, { assetBase: opts.assetBase ?? DEFAULT_ASSET_BASE, icons: glyphMap(opts.icons, doc.icons), fonts: doc.fonts, keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationMode ? { animationMode: opts.animationMode } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}), ...(opts.posterWhenReduced ? { posterWhenReduced: true } : {}), ...(opts.switchStates ? { switchStates: opts.switchStates } : {}) });
 }
 
 const describe = (r: FontRequest) => `${r.family} ${r.weight} ${r.style}`;
@@ -282,6 +284,8 @@ export async function renderBoard(
     animationMode?: AnimationCompileMode | undefined;
     animationTimeMs?: number | undefined;
     prototypeAnimations?: boolean | undefined;
+    /** v27: switch states to show instead of the initial ones. */
+    switchStates?: Readonly<Record<string, string>> | undefined;
   },
 ): Promise<RenderResult> {
   const target = findTarget(doc, boardId);
@@ -315,7 +319,7 @@ export async function renderBoard(
   if (absentAssets.length) {
     return { ok: false, code: 'NOT_FOUND', assets: absentAssets, message: `image assets could not be loaded: ${absentAssets.join(', ')}` };
   }
-  const mountOpts = { assetBase, icons, fonts: doc.fonts, keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}) };
+  const mountOpts = { assetBase, icons, fonts: doc.fonts, keyframes: doc.keyframes ?? {}, ...(opts.presets ? { presets: opts.presets } : {}), ...(opts.animationTimeMs !== undefined ? { animationTimeMs: opts.animationTimeMs } : {}), ...(opts.prototypeAnimations !== undefined ? { prototypeAnimations: opts.prototypeAnimations } : {}), ...(opts.switchStates ? { switchStates: opts.switchStates } : {}) };
   const measureMode = opts.animationMode === 'static' ? 'measure' : opts.animationMode;
   const el = mountTarget(target, root, { ...mountOpts, ...(measureMode ? { animationMode: measureMode } : {}) });
   // Effect bitmaps (mesh PNG, SVG noise tile) are decoded before the 2 rAF and measurement; held until measurement is done.

@@ -218,7 +218,7 @@ describe('instance insert target', () => {
 describe('breakpoint board virtual editing', () => {
   function responsiveDoc(): LakarDocument {
     return {
-      schemaVersion: 26,
+      schemaVersion: 27,
       id: 'DocBkpt1',
       rev: 0,
       pages: [

@@ -47,6 +47,7 @@ import {
   type CodeElement,
   type CodegenTarget,
 } from '../packages/codegen/src/index.ts';
+import { stillDocument } from '../packages/codegen/src/still.ts';
 import { copyAs } from '../packages/viewer/src/copyas.ts';
 import { loadDocCorpus } from './support/doc-corpus.ts';
 import { DEFAULT_INSTANCE_ID, withDefaultInstance } from './support/parity.ts';
@@ -304,10 +305,12 @@ function expected({ n, layout, scrollY, negativeGap }: Walked): { decls: CssDecl
 }
 
 describe('codegen: declarations per property same as css.ts', () => {
-  it.each(corpus.map((c): [string, LakarDocument] => [c.label, c.doc]))('%s', (_label, doc) => {
-    const icons = glyphsOf(doc);
+  it.each(corpus.map((c): [string, LakarDocument] => [c.label, c.doc]))('%s', (_label, stored) => {
+    const icons = glyphsOf(stored);
     let checked = 0;
-    for (const b of boards(doc)) {
+    for (const b of boards(stored)) {
+      // v27: the code shows a board in its initial states.
+      const { doc } = stillDocument(stored, b.id);
       const tree = buildTree(doc, { nodeId: b.id, icons }, []);
       const classes = assignClassNames(tree.root);
       const css = parseCssModule(generateCode(doc, { nodeId: b.id, target: 'react-css', icons, components: false }).files[1]!.contents);

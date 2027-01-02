@@ -10,6 +10,7 @@ import { componentIssues } from './component-issues.js';
 import { breakpointIssues } from './breakpoint-issues.js';
 import { AnimationEasing, KeyframesTable, LayerAnimations } from './animation.js';
 import { NODE_ADDRESS_PATTERN } from './selection.js';
+import { StateStyles, SwitchId, Switches, SwitchState } from './switches.js';
 
 // v4 (epic editor-canvas story 7, AD-13) adds `layout:'grid'` + typed tracks, `columnGap`/`rowGap`, and child
 // placement `gridColumn`/`gridRow`; v3 documents migrate as identity (`@lakar/core` MIGRATIONS[3]).
@@ -61,7 +62,9 @@ import { NODE_ADDRESS_PATTERN } from './selection.js';
 // strokes, `fills`/`wrapStyle`/`maxLines`/`features`/`variations`/`textStroke` on text, backgrounds per text range, and more
 // complete typed animations (animation.ts); font weight may be any integer. v25 documents migrate as identity
 // (`@lakar/core` MIGRATIONS[25]).
-export const SCHEMA_VERSION = 26 as const;
+// v27 (plan-interactive-states) adds `switches` on boards, `stateStyles` on child nodes (switches.ts) and the interaction
+// actions `setSwitch` and `scrollTo`; v26 documents migrate as identity (`@lakar/core` MIGRATIONS[26]).
+export const SCHEMA_VERSION = 27 as const;
 
 // ---------------------------------------------------------------------------
 // Primitif
@@ -513,11 +516,19 @@ export const Transition = z
   .strict();
 export type Transition = z.infer<typeof Transition>;
 
-/** Interaction action: `navigate` to a board (`boardId`), `back` to the previous board (Present history), or `openLink`. */
+/**
+ * Interaction action: `navigate` to a board (`boardId`), `back` to the previous board (Present history), `openLink`, and
+ * since v27 `setSwitch` (move a switch of this board `to` a state, or one `step`) and `scrollTo` (a layer of this board).
+ */
 export const InteractionAction = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('navigate'), boardId: Id }).strict(),
   z.object({ kind: z.literal('back') }).strict(),
   z.object({ kind: z.literal('openLink'), url: z.string().min(1) }).strict(),
+  z
+    .object({ kind: z.literal('setSwitch'), switchId: SwitchId, to: SwitchState.optional(), step: z.enum(['next', 'previous']).optional() })
+    .strict()
+    .refine((a) => (a.to === undefined) !== (a.step === undefined), 'setSwitch: give either to (a state name) or step ("next" or "previous")'),
+  z.object({ kind: z.literal('scrollTo'), nodeId: Id }).strict(),
 ]);
 export type InteractionAction = z.infer<typeof InteractionAction>;
 
@@ -563,7 +574,10 @@ const interactionShape = {
 /** Per-layer animation (v17): every childShape uses it through childBase, and the board root (spec-animation amendment). */
 const animationShape = { animations: LayerAnimations.optional() };
 
-const childBase = { name: Name, ...positionShape, ...gridItemShape, ...interactionShape, ...animationShape };
+/** Looks per switch state (v27): every child node, not the board itself. */
+const stateShape = { stateStyles: StateStyles.optional() };
+
+const childBase = { name: Name, ...positionShape, ...gridItemShape, ...interactionShape, ...animationShape, ...stateShape };
 
 /**
  * Semantic HTML tag for export (v7, AD-1): only tags whose UA reset codegen writes (`tagResetDecls` in render
@@ -590,7 +604,7 @@ export const VISIBLE_BIND = 'visible';
 const ComponentName = z.string().regex(COMPONENT_NAME_PATTERN, `component prop/slot name must match ${COMPONENT_NAME_PATTERN.source} (e.g. "title", "showBadge")`);
 /** Node properties that may be overridden/bound (filled after all shapes are defined; used at parse time). */
 const overridableSet = new Set<string>();
-/** Subset that may be the target of a component prop bind; the runtime arrays `animations`/`interactions` are not bindable. */
+/** Subset that may be the target of a component prop bind; the runtime arrays `animations`/`interactions`/`stateStyles` are not bindable. */
 const bindableSet = new Set<string>();
 const OverridableKey = z.string().refine((p) => overridableSet.has(p), {
   message: 'property cannot be overridden/bound (type, id, children, and component are forbidden; use node property names)',
@@ -730,6 +744,8 @@ const boardShape = {
   ...interactionShape,
   /** Board root animation (v17, amendment: boards may be animated). */
   ...animationShape,
+  /** v27: switches of this board; a breakpoint board without its own list has those of its base. */
+  switches: Switches.optional(),
   /** v19: breakpoint metadata; absent = base/ordinary board. */
   breakpoint: BreakpointDef.optional(),
 };
@@ -1012,12 +1028,12 @@ for (const shape of [frameShape, textShape, rectShape, ellipseShape, pathShape, 
   for (const k of Object.keys(shape)) {
     if (k === 'type' || k === 'component') continue;
     overridableSet.add(k);
-    if (k !== 'animations' && k !== 'interactions') bindableSet.add(k);
+    if (k !== 'animations' && k !== 'interactions' && k !== 'stateStyles') bindableSet.add(k);
   }
 }
 /** Properties that may be instance override keys (alphabetical). */
 export const OVERRIDABLE_PROPS: readonly string[] = Object.freeze([...overridableSet].sort());
-/** Properties that may be component prop bind targets (alphabetical; `animations`/`interactions` are not included). */
+/** Properties that may be component prop bind targets (alphabetical; `animations`/`interactions`/`stateStyles` are not included). */
 export const BINDABLE_PROPS: readonly string[] = Object.freeze([...bindableSet].sort());
 
 // ---------------------------------------------------------------------------

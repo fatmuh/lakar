@@ -5,9 +5,10 @@ import { resolveDocument, resolvedBoard, type Interaction, type InteractionTrigg
 import { api, errorText } from './api';
 import { docHash } from './files';
 import { activityHub } from './activity';
-import { followsScroll, liveScroller, loadBoardDeps, mountLive, RenderDepsCache, repaintAssets, stopLiveMotion } from './liveBoard';
+import { useTimed } from './boardPlay';
+import { followHeight, followsScroll, inPlace, liveScroller, loadBoardDeps, mountLive, RenderDepsCache, repaintAssets, runInPlace, stopLiveMotion, SWITCHED } from './liveBoard';
 import { Icon } from './icons';
-import { interactionsAt, timedInteractions, type NodeEntry } from './interactions';
+import { interactionsAt, timedInteractions, type Fired, type NodeEntry } from './interactions';
 import { runTransitionPreset, wait } from './prototypeTransitions';
 import { runSmartAnimate } from './prototypeSmart';
 
@@ -29,15 +30,15 @@ function nodeIndex(root: { pages: readonly { children: readonly unknown[] }[] })
 const firstBoardId = (doc: ResolvedDocument): string | undefined => doc.pages.flatMap((p) => p.children).find((b) => (b as { type?: string }).type === 'board')?.id as string | undefined;
 const canonKind = (t: Transition | undefined): Transition['kind'] => (t?.kind === 'slide' ? 'slideIn' : (t?.kind ?? 'instant'));
 
-function PresentBoard({ doc, boardId, zoom, hidden, onReady }: { doc: ResolvedDocument; boardId: string; zoom: 'fit' | 'fill' | 'full'; hidden?: boolean; onReady?: (() => void) | undefined }) {
+function PresentBoard({ doc, boardId, scrolls, zoom, hidden, onReady }: { doc: ResolvedDocument; boardId: string; /** Something on the board scrolls to a layer. */ scrolls: boolean; zoom: 'fit' | 'fill' | 'full'; hidden?: boolean; onReady?: (() => void) | undefined }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string>();
   const [measured, setMeasured] = useState<number>();
   const [scale, setScale] = useState(1);
   const board = doc.pages.flatMap((p) => p.children).find((b) => (b as { id: string }).id === boardId && (b as { type?: string }).type === 'board') as { id: string; width: number; height: number | 'hug' } | undefined;
   const bh = isNum(board?.height) ? board.height : measured;
-  // A board that moves with the scroll position is shown as a page: full width, with the rest below the fold.
-  const page = useMemo(() => !!board && followsScroll(board as never), [board]);
+  // A board that uses the scroll position is shown as a page: full width, with the rest below the fold.
+  const page = useMemo(() => !!board && (scrolls || followsScroll(board as never)), [board, scrolls]);
   const [screenHeight, setScreenHeight] = useState(0);
   useEffect(() => {
     if (!board) return;
@@ -60,13 +61,14 @@ function PresentBoard({ doc, boardId, zoom, hidden, onReady }: { doc: ResolvedDo
     const host = hostRef.current;
     if (!host || !board) return;
     let live = true;
+    let unfollow: (() => void) | undefined;
     loadBoardDeps(host.ownerDocument, depsCache, board as never, doc.fonts).then((d) => {
       if (!live) return;
       const el = mountLive(host, doc, boardId, d, { animationMode: 'present', scrolls: page });
-      if (!isNum(board.height)) setMeasured(el.offsetHeight || undefined);
+      if (!isNum(board.height)) unfollow = followHeight(el, (h) => setMeasured(h || undefined));
       onReady?.();
     }).catch((e) => live && setError(errorText(e)));
-    return () => { live = false; stopLiveMotion(host); };
+    return () => { live = false; unfollow?.(); stopLiveMotion(host); };
   }, [doc, boardId, board, page]);
   if (!board) return <div className="present-error">Board not found</div>;
   const shown = page && screenHeight ? Math.min(screenHeight, bh ?? screenHeight) : (bh ?? 'auto');
@@ -84,10 +86,13 @@ export function PresentView({ slug, flowId, onExit }: { slug: string; flowId?: s
   const [hotspots, setHotspots] = useState(false);
   const [spots, setSpots] = useState<{ id: string; x: number; y: number; w: number; h: number }[]>([]);
   const [zoom, setZoom] = useState<(typeof ZOOMS)[number]>('fit');
-  const [mounted, setMounted] = useState(0);
+  /** The `nav` whose board is mounted. */
+  const [mounted, setMounted] = useState(-1);
   const stackRef = useRef<string[]>([]);
   const stageRef = useRef<HTMLDivElement>(null);
   const indexRef = useRef<{ resolved: Map<string, NodeEntry>; stored: Map<string, NodeEntry> } | undefined>(undefined);
+  /** The layer with a hover interaction the pointer is on. */
+  const hoverRef = useRef<HTMLElement | undefined>(undefined);
   const temporaryRef = useRef<{ trigger: 'hover' | 'press'; target: string; from: string; transition?: Transition | undefined } | undefined>(undefined);
   const pickStart = useCallback((d: LakarDocument, r: ResolvedDocument) => {
     const flow = flowId ? d.flows?.find((f) => f.id === flowId) : d.flows?.[0];
@@ -119,13 +124,17 @@ export function PresentView({ slug, flowId, onExit }: { slug: string; flowId?: s
     if (start) { setNav((n) => n + 1); setCurrent({ boardId: start }); }
   }, [doc, resolved, pickStart]);
 
-  const go = useCallback((i: Interaction, temporary = false) => {
-    if (!resolved || !current) return;
+  const go = useCallback(({ i, from }: Fired, temporary = false) => {
+    if (!resolved || !doc || !current) return;
+    if (inPlace(i.action)) {
+      runInPlace(stageRef.current?.querySelector<HTMLElement>(`.present-board[data-board-id="${CSS.escape(current.boardId)}"] .present-host`), i.action, from, doc);
+      return;
+    }
     const transition = i.transition;
     if (i.action.kind === 'openLink') { open(i.action.url, '_blank', 'noopener'); return; }
     let target: string | undefined;
     if (i.action.kind === 'navigate') target = i.action.boardId;
-    else target = stackRef.current.pop();
+    else if (i.action.kind === 'back') target = stackRef.current.pop();
     if (!target || !indexRef.current?.resolved.has(target)) return;
     if (!temporary) {
       if (i.action.kind === 'navigate') stackRef.current.push(current.boardId);
@@ -135,7 +144,7 @@ export function PresentView({ slug, flowId, onExit }: { slug: string; flowId?: s
     const animated = kind !== 'instant' && target !== current.boardId;
     setNav((n) => n + 1);
     setCurrent({ boardId: target, ...(transition ? { transition } : {}), outgoing: animated ? { boardId: current.boardId, ...(transition ? { transition } : {}) } : undefined });
-  }, [current, resolved]);
+  }, [current, doc, resolved]);
 
   // Run the preset/smart animate once both boards are mounted; the outgoing board is removed after the transition duration.
   useEffect(() => {
@@ -157,11 +166,11 @@ export function PresentView({ slug, flowId, onExit }: { slug: string; flowId?: s
     return () => clearTimeout(timer);
   }, [current, resolved, mounted]);
 
-  // afterDelay timer: recalculated for each active board; the first valid interaction runs.
-  useEffect(() => {
-    if (!resolved || !current || !indexRef.current) return;
+  // afterDelay timers: once per visit of a board; the end of its transition does not start them again.
+  const timed = (): Fired[] => {
+    if (!current || !indexRef.current) return [];
     const root = indexRef.current.resolved.get(current.boardId) as ({ children?: unknown[] } & NodeEntry) | undefined;
-    if (!root) return;
+    if (!root) return [];
     const ids: string[] = [];
     const walk = (n: NodeEntry & { id?: string; children?: unknown[]; slots?: Record<string, unknown[]> }) => {
       if (n.id) ids.push(n.id);
@@ -170,24 +179,23 @@ export function PresentView({ slug, flowId, onExit }: { slug: string; flowId?: s
     };
     walk(root as never);
     const { resolved: now, stored } = indexRef.current;
-    const timers = timedInteractions(ids, (id) => interactionsAt(now, stored, id, 'afterDelay')).map((i) => setTimeout(() => go(i), i.delayMs ?? 1));
-    return () => timers.forEach(clearTimeout);
-  }, [resolved, current, go]);
+    return timedInteractions(ids, (id) => interactionsAt(now, stored, id, 'afterDelay'));
+  };
+  useTimed(resolved && current ? `${nav} ${current.boardId}` : undefined, mounted === nav, timed, go);
 
   // Pointer triggers + temporary hover/press revert.
   useEffect(() => {
     const stage = stageRef.current; const idx = indexRef.current;
     if (!stage || !idx) return;
-    const hit = (e: Event, trigger: InteractionTrigger): { el: HTMLElement; i: Interaction } | undefined => {
+    const hit = (e: Event, trigger: InteractionTrigger): (Fired & { el: HTMLElement }) | undefined => {
       for (const el of e.composedPath() as HTMLElement[]) {
         if (!(el instanceof HTMLElement) || !el.dataset.lakarId) continue;
         const ints = interactionsAt(idx.resolved, idx.stored, el.dataset.lakarId, trigger);
-        if (ints.length) return { el, i: ints[0]! };
+        if (ints.length) return { el, i: ints[0]!, from: el.dataset.lakarId };
       }
       return undefined;
     };
-    const hovered = new Set<HTMLElement>();
-    let drag: { i: Interaction; x: number; y: number } | undefined; let dragFired = false;
+    let drag: (Fired & { x: number; y: number }) | undefined; let dragFired = false;
     const revert = (trigger: 'hover' | 'press') => {
       const t = temporaryRef.current;
       if (t?.trigger === trigger && current?.boardId === t.target) {
@@ -197,25 +205,26 @@ export function PresentView({ slug, flowId, onExit }: { slug: string; flowId?: s
         setCurrent({ boardId: t.from, ...(trans ? { transition: trans } : {}), outgoing: canonKind(trans) !== 'instant' ? { boardId: t.target, ...(trans ? { transition: trans } : {}) } : undefined });
       }
     };
-    const onOver = (e: PointerEvent) => { const h = hit(e, 'hover'); if (h && !hovered.has(h.el)) { hovered.add(h.el); go(h.i); } };
-    const onOut = (e: PointerEvent) => { for (const el of e.composedPath()) if (el instanceof HTMLElement) hovered.delete(el); revert('hover'); };
-    const onDown = (e: PointerEvent) => { const p = hit(e, 'press'); if (p) go(p.i); const d = hit(e, 'drag'); drag = d ? { i: d.i, x: e.clientX, y: e.clientY } : undefined; dragFired = false; };
-    const onMove = (e: PointerEvent) => { if (!drag || dragFired || Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) <= DRAG_PX) return; dragFired = true; go(drag.i); };
+    // Between two layers of one board only `pointermove` gets here: over and out stay inside its shadow root.
+    const onOver = (e: PointerEvent) => { const h = hit(e, 'hover'); if (h?.el === hoverRef.current) return; hoverRef.current = h?.el; if (h) go(h); };
+    const onOut = () => { hoverRef.current = undefined; revert('hover'); };
+    const onDown = (e: PointerEvent) => { const p = hit(e, 'press'); if (p) go(p); const d = hit(e, 'drag'); drag = d ? { i: d.i, from: d.from, x: e.clientX, y: e.clientY } : undefined; dragFired = false; };
+    const onMove = (e: PointerEvent) => { onOver(e); if (!drag || dragFired || Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) <= DRAG_PX) return; dragFired = true; go(drag); };
     const onUp = () => { drag = undefined; revert('press'); };
-    const onClick = (e: MouseEvent) => { if (dragFired) { dragFired = false; return; } const t = hit(e, 'click'); if (t) go(t.i); };
+    const onClick = (e: MouseEvent) => { if (dragFired) { dragFired = false; return; } const t = hit(e, 'click'); if (t) go(t); };
     stage.addEventListener('click', onClick); stage.addEventListener('pointerdown', onDown); stage.addEventListener('pointermove', onMove); stage.addEventListener('pointerup', onUp); stage.addEventListener('pointercancel', onUp); stage.addEventListener('pointerover', onOver); stage.addEventListener('pointerout', onOut);
     return () => { stage.removeEventListener('click', onClick); stage.removeEventListener('pointerdown', onDown); stage.removeEventListener('pointermove', onMove); stage.removeEventListener('pointerup', onUp); stage.removeEventListener('pointercancel', onUp); stage.removeEventListener('pointerover', onOver); stage.removeEventListener('pointerout', onOut); };
   }, [resolved, current, go]);
 
   const orderedIds = useCallback(() => resolved ? resolved.pages.flatMap((p) => p.children).filter((b) => (b as { type?: string }).type === 'board').map((b) => (b as { id: string }).id) : [], [resolved]);
-  const keyInteraction = useCallback((key: string): Interaction | undefined => {
+  const keyInteraction = useCallback((key: string): Fired | undefined => {
     if (!current || !indexRef.current) return undefined;
     const root = indexRef.current.resolved.get(current.boardId) as (NodeEntry & { id: string; children?: unknown[]; slots?: Record<string, unknown[]> }) | undefined;
     if (!root) return undefined;
     const norm = (k: string) => (k.length === 1 ? k.toLowerCase() : k);
-    let found: Interaction | undefined;
+    let found: Fired | undefined;
     const walk = (n: NodeEntry & { id: string; children?: unknown[]; slots?: Record<string, unknown[]> }) => {
-      for (const i of interactionsAt(indexRef.current!.resolved, indexRef.current!.stored, n.id, 'key')) if (!found && norm(i.key ?? '') === norm(key)) found = i;
+      for (const i of interactionsAt(indexRef.current!.resolved, indexRef.current!.stored, n.id, 'key')) if (!found && norm(i.key ?? '') === norm(key)) found = { i, from: n.id };
       for (const c of n.children ?? []) walk(c as never);
       for (const list of Object.values(n.slots ?? {})) for (const c of list) walk(c as never);
     };
@@ -255,22 +264,39 @@ export function PresentView({ slug, flowId, onExit }: { slug: string; flowId?: s
     host.shadowRoot!.querySelectorAll<HTMLElement>('[data-lakar-id]').forEach((el) => {
       const id = el.dataset.lakarId!;
       if (!interactionsAt(indexRef.current!.resolved, indexRef.current!.stored, id).length) return;
-      const r = el.getBoundingClientRect(); out.push({ id, x: r.left - sr.left, y: r.top - sr.top, w: r.width, h: r.height });
+      const r = el.getBoundingClientRect();
+      // A layer the current switch states hide has no box.
+      if (!r.width && !r.height) return;
+      out.push({ id, x: r.left - sr.left, y: r.top - sr.top, w: r.width, h: r.height });
     });
     setSpots(out);
     };
     mark();
     const scroller = liveScroller(host as HTMLElement);
     scroller?.addEventListener('scroll', mark, { passive: true });
-    return () => scroller?.removeEventListener('scroll', mark);
+    // Switches move layers: at once, and again when their transitions are done.
+    host.addEventListener(SWITCHED, mark);
+    host.shadowRoot.addEventListener('transitionend', mark);
+    return () => {
+      scroller?.removeEventListener('scroll', mark);
+      host.removeEventListener(SWITCHED, mark);
+      host.shadowRoot?.removeEventListener('transitionend', mark);
+    };
   }, [hotspots, current, resolved, mounted]);
+
+  /** Boards with a layer that scrolls to another one. */
+  const scrolling = useMemo(() => {
+    const index = resolved && doc ? { resolved: nodeIndex(resolved), stored: nodeIndex(doc) } : undefined;
+    const has = (n: { id: string; children?: readonly unknown[] }): boolean => interactionsAt(index!.resolved, index!.stored, n.id).some((i) => i.action.kind === 'scrollTo') || (n.children ?? []).some((c) => has(c as never));
+    return new Set((index ? resolved!.pages.flatMap((p) => p.children) : []).filter((b) => has(b as never)).map((b) => b.id));
+  }, [doc, resolved]);
 
   if (error) return <div className="present"><div className="present-empty"><strong>Cannot present this file</strong><span>{error}</span><button type="button" onClick={onExit}>Back to file</button></div></div>;
   const boardName = current && indexRef.current?.resolved.get(current.boardId)?.name;
   return <div className="present" role="application" aria-label="Present">
     <div ref={stageRef} className="present-stage">
-      {resolved && current?.outgoing && <PresentBoard key={`${current.outgoing.boardId}:${nav - 1}`} doc={resolved} boardId={current.outgoing.boardId} zoom={zoom} />}
-      {resolved && current && <PresentBoard key={`${current.boardId}:${nav}`} doc={resolved} boardId={current.boardId} zoom={zoom} onReady={() => setMounted(nav)} />}
+      {resolved && current?.outgoing && <PresentBoard key={`${current.outgoing.boardId}:${nav - 1}`} doc={resolved} boardId={current.outgoing.boardId} scrolls={scrolling.has(current.outgoing.boardId)} zoom={zoom} />}
+      {resolved && current && <PresentBoard key={`${current.boardId}:${nav}`} doc={resolved} boardId={current.boardId} scrolls={scrolling.has(current.boardId)} zoom={zoom} onReady={() => setMounted(nav)} />}
       {!resolved && <Icon name="loaderCircle" size={26} className="spin" />}
       {hotspots && spots.map((s) => <span key={s.id} className="present-hotspot" style={{ left: s.x, top: s.y, width: s.w, height: s.h }} />)}
     </div>
