@@ -26,7 +26,7 @@ const BUILT_MAX = 8_000;
 export const SCRIPTS_TIMEOUT_MS = 40_000;
 /** Time for playing a page to record its motion, and what of it is kept for reading the layers afterwards. */
 export const PLAY_TIMEOUT_MS = 82_000;
-const PLAY_READ_MS = 20_000;
+const PLAY_READ_MS = 22_000;
 /** Time for everything together; the browser is closed after it. */
 export const PAGE_CAPTURE_TIMEOUT_MS = 75_000;
 const REST = "style-src * 'unsafe-inline'; img-src * data: blob:; media-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'";

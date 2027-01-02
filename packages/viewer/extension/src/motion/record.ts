@@ -52,6 +52,7 @@ export class Recording {
   /** Something tried under the pointer → things built the same, which react the same. */
   alike = new Map<Element, Element[]>();
   lost = new Map<string, { reason: string; count: number }>();
+  private odd = new WeakMap<Element, Set<string>>();
   marks = { hover: new Set<Element>(), move: new Set<Element>(), webgl: new Set<Element>(), page: false };
   endless = new Set<Element>();
   /** Moves while nothing is touched, so nothing waits for it while the pointer is tried out. */
@@ -118,6 +119,13 @@ export class Recording {
   /** Time spent, for `scripts/import-motion-check.mjs`. */
   log(what: string): void {
     if (this.tell) console.log(`LKTIME ${what} ${Math.round(now())} ms, ${Object.entries(this.spent).map(([k, v]) => `${k} ${Math.round(v)}`).join(' ')}, page ${Math.round(this.t)}`);
+  }
+  /** A property Lakar has no keyframe for, counted once per element however often it is looked at. */
+  foreign(el: Element, css: string): void {
+    const of = this.odd.get(el) ?? new Set<string>();
+    if (of.has(css)) return;
+    this.odd.set(el, of.add(css));
+    this.skip(css, 'Lakar cannot animate this property');
   }
   skip(name: string, reason: string, count = 1): void {
     const k = `${name}\n${reason}`;
@@ -327,7 +335,7 @@ export class Recording {
     let d: Declared | undefined;
     if (this.declared.length < DECLARED_MAX) {
       try {
-        d = readDeclared(a, (css) => this.skip(css, 'Lakar cannot animate this property'));
+        d = readDeclared(a, (css) => this.foreign(el, css));
       } catch {
         // An animation the browser will not copy is left alone.
       }

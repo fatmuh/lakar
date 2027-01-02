@@ -190,7 +190,7 @@ export function readHovers(rec: Recording, until: number, part?: Element): Hover
           timing.set(k, own);
           a.finish();
         } else if (a instanceof CSSAnimation) {
-          const d = readDeclared(a, (css) => rec.skip(css, 'Lakar cannot animate this property'));
+          const d = readDeclared(a, (css) => rec.foreign(effect.target!, css));
           const from = owner.get(k) ?? group.find((g) => g.on.contains(effect.target))?.on;
           if (d && from) loops.push({ on: from, d });
           a.cancel();
@@ -201,7 +201,7 @@ export function readHovers(rec: Recording, until: number, part?: Element): Hover
         const changes: HoverChange[] = [];
         for (const s of before[i]!) {
           const size = sizeOf(s.el, s.which);
-          const after = numbers(readLook(s.el, s.which), size, s.el, (css) => rec.skip(css, 'Lakar cannot animate this property'));
+          const after = numbers(readLook(s.el, s.which), size, s.el, (css) => rec.foreign(s.el, css));
           if (JSON.stringify(after) === JSON.stringify(s.v)) continue;
           changes.push({ on: g.on, el: s.el, which: s.which, before: s.v, after, size: s.size, timing: timing.get(keyOf(s)) ?? new Map() });
         }

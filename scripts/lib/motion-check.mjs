@@ -8,7 +8,8 @@ import { createRequire } from 'node:module';
 import { gunzipSync } from 'node:zlib';
 import { importCapture } from '../../packages/daemon/dist/paste/capture.js';
 import { ISOLATED_BROWSER_ARGS, capturePage } from '../../packages/daemon/dist/paste/page-capture.js';
-import { CHROMIUM_ARGS } from '../../packages/render/dist/index.js';
+import { CHROMIUM_ARGS, fontFaceInit, fontRequests } from '../../packages/render/dist/index.js';
+import { documentFaces } from '../../packages/render/dist/fonts.js';
 import { applyOps, createDocument, transact } from '../../packages/core/dist/index.js';
 import { resolveDocument } from '../../packages/schema/dist/index.js';
 import { bundleEntry } from '../../packages/viewer/scripts/extension-bundle.mjs';
@@ -58,7 +59,7 @@ const KIND = { load: ['load'], stop: ['inView'], back: ['scroll'], hover: ['hove
  * approximated are counted apart (`load~`). Distances are of the movement (how far each has come
  * from its place at rest), so a layout that is a pixel off does not count twice.
  */
-export async function compareMotion(browser, { payload, imported, truth }, player, { width = 1440, height = 900, limit = 400, /** The tree before its repeated parts became components. */ whole } = {}) {
+export async function compareMotion(browser, { payload, imported, truth }, player, { width = 1440, height = 900, limit = 400, /** Lakar's own fonts, which the board's other texts use. */ registry, /** The tree before its repeated parts became components. */ whole } = {}) {
   const doc = await documentOf(imported);
   const boardId = doc.pages[0].children[0].id;
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
@@ -67,6 +68,9 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
   await page.route('**/*', (route) => {
     const u = new URL(route.request().url());
     if (u.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><style>body{margin:0}#r{position:relative}</style><div id="r"></div>' });
+    const own = registry && /^\/fonts\/([^/]+)\/([^/]+)$/.exec(u.pathname);
+    const path = own && registry.filePath(own[1], own[2]);
+    if (path) return route.fulfill({ path, contentType: 'font/woff2' });
     const body = files.get(u.pathname.split('/').pop());
     return body ? route.fulfill({ body, contentType: 'application/octet-stream' }) : route.abort();
   });
@@ -140,6 +144,14 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
     Player.mountBoard(still, boardId, root, { assetBase: '/assets/' });
     probe();
   }, { doc, boardId });
+  // The app adds fonts next to a board, so the board does not bring them: the site's own, and Lakar's for the rest.
+  const found = documentFaces(fontRequests(doc.pages[0].children[0]), doc.fonts, '/assets/');
+  const faces = [...found.faces, ...(registry ? registry.resolveFaces(found.rest.filter((r) => registry.has(r))) : [])].map((f) => fontFaceInit(f));
+  await page.evaluate((faces) => Promise.race([new Promise((r) => setTimeout(r, 5000)), Promise.allSettled(faces.map((f) => {
+    const face = new FontFace(f.family, f.source, f.descriptors);
+    document.fonts.add(face);
+    return face.load();
+  }))]), [...new Map(faces.map((f) => [f.key, f])).values()]);
   await page.evaluate(() => Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 2000))]));
 
   const rest = new Map(truth.filter((s) => s.kind === 'rest').map((s) => [s.ref, s]));
@@ -355,5 +367,7 @@ export async function compareMotion(browser, { payload, imported, truth }, playe
   await context.close();
   const out = {};
   for (const [kind, k] of Object.entries(kinds)) out[kind] = { layers: k.layers.size, samples: k.samples, meanPx: k.px / k.samples, maxPx: k.maxPx, meanOpacity: k.opacity / k.samples, maxOpacity: k.maxOpacity, over: k.over, worst: k.worst.sort((a, b) => b.px + b.o * 60 - a.px - a.o * 60).slice(0, 40) };
-  return { kinds: out, wrong: [...wrong.keys()], waiting: [...waiting], elsewhere: [...elsewhere], missed: [...missed].map(([ref, kind]) => ({ ref, kind, id: ids.get(ref)?.[0], name: rest.get(ref)?.name })) };
+  // Layers that are wider or narrower than on the page while nothing moves.
+  const sizes = refs.flatMap((r) => { const a = rest.get(r), b = home.get(r); return a && b && Math.abs(b[2] - b[0] - a.w) > 3 ? [{ ref: r, id: ids.get(r)?.[0], name: a.name, page: +a.w.toFixed(1), board: +(b[2] - b[0]).toFixed(1) }] : []; });
+  return { sizes, kinds: out, wrong: [...wrong.keys()], waiting: [...waiting], elsewhere: [...elsewhere], missed: [...missed].map(([ref, kind]) => ({ ref, kind, id: ids.get(ref)?.[0], name: rest.get(ref)?.name })) };
 }
