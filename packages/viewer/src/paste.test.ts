@@ -374,6 +374,17 @@ describe('pasteMotion', () => {
     expect(pasteReportNotes(r)).toMatchObject([{ what: '2 components', why: 'Repeated parts: 9 instances follow them' }]);
     expect(pasteMotion({ ...report, motion: { exact: 0, approximated: 0, skipped: [] } })!.text).toMatch(/No motion/);
   });
+  it('puts everything that stays still for the same reason on one line', () => {
+    const skipped = [
+      { name: 'padding-left', reason: 'Lakar cannot animate this property', count: 2 },
+      { name: 'div.flex', reason: 'it starts at a time of its own, not when it is seen', count: 3 },
+      { name: 'padding-top', reason: 'Lakar cannot animate this property', count: 1 },
+    ];
+    expect(pasteMotion({ ...report, motion: { exact: 1, approximated: 0, skipped } })!.still).toEqual([
+      { icon: 'code', what: '2 × padding-left, padding-top', why: 'Lakar cannot animate this property' },
+      { icon: 'code', what: '3 × div.flex', why: 'It starts at a time of its own, not when it is seen' },
+    ]);
+  });
 });
 
 describe('fontsForNodes', () => {

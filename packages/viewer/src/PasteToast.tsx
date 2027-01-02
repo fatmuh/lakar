@@ -41,7 +41,7 @@ export function PasteToast({ toast, onUndo, onClose }: { toast: PasteToastState;
     const notes = pasteReportNotes(report);
     const motion = pasteMotion(report);
     return (
-      <div className="paste-report canvas-overlay-ui" role="region" aria-label="Paste report">
+      <div className="paste-report canvas-overlay-ui canvas-scroll-ui" role="region" aria-label="Paste report">
         <div className="paste-report-head">
           <span className="undo-skipped-icon paste-icon">
             <Icon name="clipboardCheck" size={14} />
@@ -54,47 +54,58 @@ export function PasteToast({ toast, onUndo, onClose }: { toast: PasteToastState;
             <Icon name="x" size={14} />
           </button>
         </div>
-        {items.length > 0 && (
-          <div className="paste-report-dropped">
-            <div className="paste-report-label">
-              <Icon name="alert" size={12} />
-              <span>Not imported ({items.length})</span>
+        {/* Long reports scroll here, so the title, Close and Undo stay in view. */}
+        <div className="paste-report-body">
+          {items.length > 0 && (
+            <div className="paste-report-dropped">
+              <div className="paste-report-label">
+                <Icon name="alert" size={12} />
+                <span>Not imported ({items.length})</span>
+              </div>
+              {items.map((it) => (
+                <Item it={it} key={it.what} />
+              ))}
             </div>
-            {items.map((it) => (
-              <Item it={it} key={it.what} />
-            ))}
-          </div>
-        )}
-        {motion && (
-          <div className="paste-report-dropped">
-            <div className="paste-report-label">
-              <span>Motion</span>
+          )}
+          {motion && (
+            <div className="paste-report-dropped">
+              <div className="paste-report-label">
+                <span>Motion</span>
+              </div>
+              <p className="undo-skipped-text">{motion.text}</p>
+              {motion.still.length > 0 && (
+                <details className="paste-report-notes">
+                  <summary>
+                    <Icon name="chevronRight" size={12} />
+                    <span>What does not move</span>
+                  </summary>
+                  {motion.still.map((it) => (
+                    <Item it={it} key={it.why} />
+                  ))}
+                </details>
+              )}
             </div>
-            <p className="undo-skipped-text">{motion.text}</p>
-            {motion.still.map((it) => (
-              <Item it={it} key={`${it.what} ${it.why}`} />
-            ))}
-          </div>
-        )}
-        {check && (
-          <div className="paste-report-dropped">
-            <div className="paste-report-label">
-              <span>Fonts to check</span>
+          )}
+          {check && (
+            <div className="paste-report-dropped">
+              <div className="paste-report-label">
+                <span>Fonts to check</span>
+              </div>
+              <Item it={check} />
             </div>
-            <Item it={check} />
-          </div>
-        )}
-        {notes.length > 0 && (
-          <details className="paste-report-dropped paste-report-notes">
-            <summary>
-              <Icon name="chevronRight" size={12} />
-              <span>Details</span>
-            </summary>
-            {notes.map((it) => (
-              <Item it={it} key={it.what} />
-            ))}
-          </details>
-        )}
+          )}
+          {notes.length > 0 && (
+            <details className="paste-report-dropped paste-report-notes">
+              <summary>
+                <Icon name="chevronRight" size={12} />
+                <span>Details</span>
+              </summary>
+              {notes.map((it) => (
+                <Item it={it} key={it.what} />
+              ))}
+            </details>
+          )}
+        </div>
         <div className="paste-report-actions">
           <button type="button" className="link-btn accent" onClick={undo}>
             {toast.undoLabel ?? 'Undo paste'}

@@ -413,17 +413,19 @@ export function fontsToCheck(r: PasteReport): PasteReportItem | undefined {
   return names.length ? { icon: 'type', what: names.join(', '), why: 'From the site. Make sure you’re allowed to use them' } : undefined;
 }
 
-/** What a playable import made of the site's motion: one sentence, and what does not move. */
+/** What a playable import made of the site's motion: one sentence, and what does not move (one line per reason). */
 export function pasteMotion(r: PasteReport): { text: string; still: PasteReportItem[] } | undefined {
   const m = r.kind === 'html' ? r.motion : undefined;
   if (!m || r.kind !== 'html') return undefined;
   const all = m.exact + m.approximated;
   const live = r.live?.length ?? 0;
+  const reasons = new Map<string, string[]>();
+  for (const s of m.skipped) reasons.set(s.reason, [...(reasons.get(s.reason) ?? []), s.count > 1 ? `${s.count} × ${s.name}` : s.name]);
   return {
     text: all ? `${plural(all, 'animation')} added${m.approximated ? `, ${m.approximated} of them close to the original` : ''}. Press Play on the board to see ${all === 1 ? 'it' : 'them'}.` : 'No motion was found that Lakar can play.',
     still: [
       ...(live ? [{ icon: 'code' as const, what: plural(live, 'moving drawing'), why: 'Kept as a still image. Ask your agent to rebuild it as live code' }] : []),
-      ...m.skipped.map((s) => ({ icon: 'code' as const, what: s.count > 1 ? `${s.count} × ${s.name}` : s.name, why: s.reason })),
+      ...[...reasons].map(([reason, names]) => ({ icon: 'code' as const, what: names.join(', '), why: `${reason.slice(0, 1).toUpperCase()}${reason.slice(1)}` })),
     ],
   };
 }
