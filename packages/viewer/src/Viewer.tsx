@@ -83,6 +83,7 @@ import { ACTION_META, EditMenu } from './EditMenu';
 import { QuickActions, type QuickItem } from './QuickActions';
 import { useDocName, useDocTeam } from './docNames';
 import { DRAFTS_NAME, fileErrorText, memberOf, presentHash, slugify } from './files';
+import { presentStart } from './presentStart';
 import { EMPTY_STACKS, recordCommit, settleStep, takeStep, type UndoStacks } from './undoHistory';
 import { attachSelectionReporter } from './selectionSync';
 import { lastAgentLabel, pruneSelection, shareBadgeText, undoSkippedFor } from './liveChanges';
@@ -2439,6 +2440,11 @@ export function Viewer({ slug }: { slug: string }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [editable, runAction, runPlan, flushNudge, styledNodes, copySelection, copyProps, pasteProps, pasteAt]);
+  /** Present, starting at the board being worked on (presentStart.ts). */
+  const present = useCallback(() => {
+    const d = docRef.current;
+    location.hash = presentHash(slug, { board: d && presentStart(d, selectionRef.current, pageIdRef.current)?.id });
+  }, [slug]);
   // View keys (still work read-only): tabs, comments/cursor, outline, shortcuts panel, present, F6.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -2460,12 +2466,12 @@ export function Viewer({ slug }: { slug: string }) {
       else if (v.view === 'outline') setOutline((o) => !o);
       else if (v.view === 'shortcuts') setShortcutsOpen((o) => !o);
       else if (v.view === 'quick-actions') setQuickOpen((o) => !o);
-      else if (v.view === 'present') location.hash = presentHash(slug);
+      else if (v.view === 'present') present();
       else if (v.view === 'focus-cycle') cycleFocusRegion();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [slug, sidebars.collapsed.left, toggleSidebar, cycleFocusRegion]);
+  }, [present, sidebars.collapsed.left, toggleSidebar, cycleFocusRegion]);
   /** Action context menu (live canvas / Layers row) with the selection at the time it opens. */
   const [editMenu, setEditMenu] = useState<{ x: number; y: number; ids: string[] } | undefined>(undefined);
   const openLayerMenu = useCallback((id: string, x: number, y: number) => {
@@ -2838,7 +2844,7 @@ export function Viewer({ slug }: { slug: string }) {
       { id: 'v:outline', label: 'Toggle outline mode', group: 'View', run: () => setOutline((o) => !o) },
       { id: 'v:comments', label: 'Show/hide comments', group: 'View', run: () => setCommentsHidden((h) => !h) },
       { id: 'v:proto', label: 'Switch Design / Prototype', group: 'View', run: () => setTab((t) => (t === 'prototype' ? 'design' : 'prototype')) },
-      { id: 'v:present', label: 'Present', group: 'View', run: () => (location.hash = presentHash(slug)) },
+      { id: 'v:present', label: 'Present', group: 'View', run: present },
     );
     for (const pg of d.pages) out.push({ id: `p:${pg.id}`, label: `Go to ${pg.name}`, group: 'Pages', run: () => choosePage(pg.id) });
     for (const info of index.values()) if (!info.id.includes('/')) out.push({ id: `l:${info.id}`, label: info.name, group: 'Layers', hint: info.type, run: () => select(info.id) });
@@ -3514,7 +3520,7 @@ export function Viewer({ slug }: { slug: string }) {
           {tab === 'comments' && (
             <CommentsPanel threads={commentThreads} currentPageId={page?.id ?? ''} showResolved={showResolved} onShowResolved={setShowResolved} onOpen={openCommentThread} nameOf={(id) => nameOf(id) ?? latestDoc.codePrototypes?.find((p) => p.id === id)?.name} pageNameOf={pageNameOf} disabled={preview !== undefined} />
           )}
-          {tab === 'prototype' && <PrototypePanel slug={slug} doc={latestDoc} selection={selection} editable={editable} onCommit={commitOps} />}
+          {tab === 'prototype' && <PrototypePanel slug={slug} doc={latestDoc} pageId={pageId} selection={selection} editable={editable} onCommit={commitOps} />}
           {tab === 'activity' && <ActivityPanel views={views} connected={activity.connected} offline={offline} follow={follow} onFollow={setFollow} nameOf={nameOf} onLocate={locate} />}
           {tab === 'history' && (
             <HistoryPanel

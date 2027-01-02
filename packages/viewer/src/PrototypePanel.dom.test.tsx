@@ -44,3 +44,12 @@ describe('PrototypePanel: switch and scroll actions', () => {
     expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: CARD, patch: { interactions: LIST.filter((_, i) => i !== 1) } }], 'Edit interactions');
   });
 });
+
+describe('PrototypePanel: Present', () => {
+  it('opens Present at the board of the selected layer', () => {
+    const { name } = panel();
+    fireEvent.click(screen.getByTitle(`Present from “${name}”`));
+    expect(location.hash).toBe(`#/p/${SLUG}?b=${BOARD}`);
+    location.hash = '';
+  });
+});
