@@ -78,8 +78,12 @@ export function breakpointMediaCss(doc: LakarDocument, tree: CodeTree, className
     const bpNodes = indexNodes(bpTree.board.children, bp.id);
     const rules: string[] = [];
     let unsupported = false;
-    /** Layers that look different per state here than on the base board. */
+    /** Layers that look different per state here than on the base board, and layers a click does something else on. */
     const ownLooks = new Set<string>();
+    const ownClicks = new Set<string>();
+    const stateful = !!tree.board.switches?.length || !!bpTree.board.switches?.length;
+    const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+    if (stateful && bpTree.board.interactions?.length && differs(tree.board.interactions, bpTree.board.interactions)) ownClicks.add(bpTree.board.name);
     // The root board is compared too: root width/height are the main breakpoint difference, not in the override map.
     const rootCls = classNames.get(tree.root);
     if (rootCls) {
@@ -103,7 +107,8 @@ export function breakpointMediaCss(doc: LakarDocument, tree: CodeTree, className
         if (be?.svgChild && (declDiff(be.decls, ve.decls).length || declDiff(be.after ?? [], ve.after ?? []).length)) unsupported = true;
       }
       const node = bpNodes.get(key);
-      if (tree.motion?.states && node && JSON.stringify(node.stateStyles) !== JSON.stringify(baseNodes.get(key)?.stateStyles)) ownLooks.add(node.name);
+      if (stateful && node && differs(node.stateStyles, baseNodes.get(key)?.stateStyles)) ownLooks.add(node.name);
+      if (stateful && node && differs(node.interactions ?? [], baseNodes.get(key)?.interactions ?? [])) ownClicks.add(node.name);
       if (node?.type === 'text') {
         const baseNode = baseNodes.get(key);
         if (baseNode?.type === 'text' && (baseNode.content !== node.content || JSON.stringify(baseNode.runs) !== JSON.stringify(node.runs))) {
@@ -119,9 +124,14 @@ export function breakpointMediaCss(doc: LakarDocument, tree: CodeTree, className
         }
       }
     }
-    if (ownLooks.size) {
-      const names = [...ownLooks];
-      warnings.push({ code: 'breakpoint-partial', nodeId: bp.id, message: `Breakpoint "${(bp as { name?: string }).name ?? bp.id}" has its own state looks on ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}; the exported code uses the looks of the base board at every width.` });
+    const on = (names: readonly string[]) => `on ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`;
+    const own = [
+      ...(stateful && differs(tree.board.switches ?? [], bpTree.board.switches ?? []) ? [['its own switches', 'switches']] : []),
+      ...(ownLooks.size ? [[`its own state looks ${on([...ownLooks])}`, 'looks']] : []),
+      ...(ownClicks.size ? [[`its own clicks ${on([...ownClicks])}`, 'clicks']] : []),
+    ];
+    for (const [what, kind] of own) {
+      warnings.push({ code: 'breakpoint-partial', nodeId: bp.id, message: `Breakpoint "${(bp as { name?: string }).name ?? bp.id}" has ${what}; the exported code uses the ${kind} of the base board at every width.` });
     }
     if (unsupported) {
       const once = `${bp.id}|svg`;

@@ -2,8 +2,7 @@
 // every edit. Everything on screen is named by people, so a renamed or removed state is followed through the whole board: its
 // layers, the overrides of its instances and breakpoints, and the components it shows.
 import {
-  expandBreakpoints,
-  expandInstances,
+  resolveDocument,
   STATE_STYLES_MAX,
   SWITCH_NAME_MAX,
   SWITCH_STATES_MAX,
@@ -69,11 +68,73 @@ export function switchOwner(doc: LakarDocument, board: Raw): Raw {
 }
 export const boardSwitches = (doc: LakarDocument, board: Raw | undefined): Switch[] => (board ? switchesOf(switchOwner(doc, board)) : []);
 export const firstState = (s: Switch): string => s.initial ?? s.states[0]!;
+/** The states a preview shows that are not the ones a board starts in. */
+export function otherStates(doc: LakarDocument, preview: StatePreview | undefined): string[] {
+  const board = preview && boardOf(doc, preview.boardId);
+  return boardSwitches(doc, board).flatMap((s) => {
+    const shown = Object.hasOwn(preview!.states, s.id) ? preview!.states[s.id]! : undefined;
+    return shown !== undefined && s.states.includes(shown) && shown !== firstState(s) ? [shown] : [];
+  });
+}
 
 /** The state looks of a layer as they apply: with the overrides of an instance or a breakpoint copy. */
 export function looksAt(doc: LakarDocument, address: string, stored: Raw | undefined): StateStyle[] {
   const n = isComposite(address) || stored?.type === 'instance' ? effectiveNode(doc, address) : stored;
   return (n?.stateStyles as StateStyle[] | undefined) ?? [];
+}
+
+/** Every layer with the values people see (tokens, overrides and masters applied), by address; worked out when first asked. */
+export function shownLayers(doc: LakarDocument): (address: string) => Raw | undefined {
+  let all: Map<string, Raw> | undefined;
+  return (address) => {
+    if (!all) {
+      all = new Map();
+      try {
+        for (const root of rootsOf(resolveDocument(doc) as unknown as LakarDocument)) for (const n of walkStored(root)) all.set(n.id, n);
+      } catch {
+        // A document that cannot be resolved has no values to show.
+      }
+    }
+    return all.get(address);
+  };
+}
+
+/** No color at all, as a color: a look can move to and from it. */
+const CLEAR = '#FFFFFF00';
+/** What a layer of `shownLayers` has now for a value of a look; undefined when a look cannot say it (a gradient). `box` is its measured size. */
+export function valueNow(n: Raw, prop: keyof KeyframeProps, box?: { w: number; h: number }): KeyframeProps[keyof KeyframeProps] {
+  const px = (v: number) => Math.round(v * 100) / 100;
+  switch (prop) {
+    case 'fill': {
+      if (n.type === 'text' || n.type === 'icon') return undefined;
+      const fills = (n.fills as { type: string; color?: string }[] | undefined) ?? [];
+      return fills.length ? (fills.length === 1 && fills[0]!.type === 'solid' ? fills[0]!.color : undefined) : CLEAR;
+    }
+    case 'color':
+      return n.color as string | undefined;
+    case 'strokeColor':
+      return (n.stroke as { color?: string } | undefined)?.color;
+    case 'shadows':
+      return ((n.shadows as KeyframeProps['shadows']) ?? []).slice(0, 8);
+    case 'radius':
+    case 'blur':
+    case 'letterSpacing':
+      return (n[prop] as number | undefined) ?? 0;
+    case 'width':
+    case 'height': {
+      const v = n[prop];
+      const measured = box && (prop === 'width' ? box.w : box.h);
+      return typeof v === 'number' ? v : measured ? px(measured) : undefined;
+    }
+    case 'brightness':
+    case 'contrast':
+    case 'saturate':
+    case 'grayscale':
+    case 'hueRotate':
+      return (n.filters as { type: string; value?: number }[] | undefined)?.find((f) => f.type === prop)?.value;
+    default:
+      return undefined;
+  }
 }
 
 // ---- names ----
@@ -274,7 +335,7 @@ function followOps(doc: LakarDocument, owner: Raw, id: string, f: Follow): DocOp
   // What is left comes from a layer that is not ours to change: an override on this board says it.
   const instances = new Map(mine.flatMap((b) => [...walkStored(b)].filter((n) => n.type === 'instance').map((n) => [n.id, n] as const)));
   try {
-    const expanded = rootsOf(expandBreakpoints(expandInstances(copy)) as unknown as LakarDocument);
+    const expanded = rootsOf(resolveDocument(copy) as unknown as LakarDocument);
     for (const b of expanded) {
       if (!mine.some((m) => m.id === b.id)) continue;
       for (const n of walkStored(b)) {
@@ -402,7 +463,10 @@ export function withLook(list: Looks, id: string, state: string, next: Look | un
 /** Write a layer's looks. On an instance or a breakpoint copy this becomes an override (core decides, like other edits). */
 export const looksOp = (address: string, list: Looks): DocOp => ({ op: 'update', id: address, patch: { stateStyles: list.length ? list : null } });
 
-export function setLook(address: string, list: Looks, sw: Switch, state: string, change: (look: Look) => Look | undefined, label: string): Result {
-  const next = withLook(list, sw.id, state, change(lookIn(list, sw.id, state) ?? {}));
+/** Change how the layer at `address` looks in `state` of switch `id`; both must still be there in `doc`. */
+export function setLook(doc: LakarDocument, board: Raw, address: string, id: string, state: string, change: (look: Look) => Look | undefined, label: string): Result {
+  if (!boardSwitches(doc, board).find((s) => s.id === id)?.states.includes(state)) return { error: `“${state}” was renamed or removed, so the change was not saved.` };
+  const list = looksAt(doc, address, storedNode(doc, address));
+  const next = withLook(list, id, state, change(lookIn(list, id, state) ?? {}));
   return refused(next) ? next : { ops: [looksOp(address, next)], label };
 }

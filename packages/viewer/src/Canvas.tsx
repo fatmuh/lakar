@@ -800,6 +800,7 @@ export function Canvas({
   sceneRef,
   statePreview,
   onStatePreviewEnd,
+  onRefuseGesture,
   viewRef,
   onSceneChange,
   onContextMenu,
@@ -857,6 +858,8 @@ export function Canvas({
   /** States the States panel shows on one board (nothing is saved); playing ends it. */
   statePreview?: StatePreview | undefined;
   onStatePreviewEnd?: (() => void) | undefined;
+  /** Set while another state is shown: layers can be selected, but not moved or resized; called when someone tries. */
+  onRefuseGesture?: (() => void) | undefined;
   /** Filled by Canvas: camera, viewport size and cursor in page coordinates (viewport/cursor paste). */
   viewRef?: MutableRefObject<(() => CanvasView) | null>;
   /** `sceneRef` geometry changed (a board was remounted): the caller recomputes action availability. */
@@ -1059,7 +1062,7 @@ export function Canvas({
     doc: live?.ok ? live.doc : undefined,
     boards,
     penActive: tool === 'pen' && canPen,
-    canEdit: editable && !preview && liveActive && tool === 'select' && onCommit !== undefined,
+    canEdit: editable && !preview && liveActive && tool === 'select' && onCommit !== undefined && !onRefuseGesture,
     selection,
     onCommit,
     onCommitCreate,
@@ -1081,6 +1084,7 @@ export function Canvas({
     active: liveActive,
     hoverable: tool === 'select' && !spaceHeld && !playing,
     canEdit: editable && !preview && tool === 'select' && !spaceHeld && onCommit !== undefined && !playing,
+    onRefuse: onRefuseGesture,
     // Playing hides the selection; it is back when the board stops.
     selection: playing ? NO_SELECTION : selection,
     onSelectIds: selectIds,

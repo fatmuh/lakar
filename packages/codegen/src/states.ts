@@ -1,6 +1,6 @@
 // Switches (v27) in exported React code: which layers look different per state, what a click on a layer does, and the
-// lines that start the script. Only the export of a board with switches gets here; everything else shows the initial
-// states (still.ts).
+// lines that start the script. Only boards get here, in a document where some board has switches; everything else shows the
+// initial states (still.ts).
 import { switchWords, type ClickAction } from '@lakar/render';
 import { copyRoots, scrollTarget, type AnyNode, type Interaction, type LakarDocument, type StateStyle, type Switch } from '@lakar/schema';
 import { layerName } from './names.js';
@@ -11,7 +11,15 @@ const ANCHOR_ATTR = 'data-lakar-anchor';
 export const STATES_FILE = 'lakar-states';
 
 export type StatesContext = {
+  /** Switches of the exported board; empty when only other boards have them. */
   switches: readonly Switch[];
+  /** Switches of every board in the document. */
+  every: readonly Switch[];
+  /**
+   * Layers that belong to a component. Its file is the same whichever board is exported, so what these layers need is
+   * decided over the switches of every board.
+   */
+  shared: (id: string) => boolean;
   /** What a click does, by layer id. */
   clicks: ReadonlyMap<string, ClickAction>;
   /** Layers that clicks scroll to, by id, with the names the clicks use. */
@@ -22,6 +30,12 @@ const childrenOf = (n: AnyNode): readonly AnyNode[] => ('children' in n ? ((n as
 
 /** Switches of the exported layer: only a board has them. */
 export const switchesOf = (root: AnyNode): readonly Switch[] | undefined => (root.type === 'board' && root.switches?.length ? root.switches : undefined);
+
+/** Switches of every board in the document. */
+export const everySwitch = (doc: LakarDocument): Switch[] => doc.pages.flatMap((p) => p.children).flatMap((b) => (b.type === 'board' ? (b.switches ?? []) : []));
+
+/** The looks of a layer that its markup has to be ready for. */
+export const looksFor = (n: AnyNode, s: StatesContext | undefined): StateStyle[] => looksHere(n, s && (s.shared(n.id) ? s.every : s.switches));
 
 /** The looks of a layer that can show on this board. */
 export const looksHere = (n: AnyNode, switches: readonly Switch[] | undefined): StateStyle[] =>
@@ -47,44 +61,73 @@ function exported(i: Interaction, switches: readonly Switch[]): ClickAction | un
 
 const isClick = (i: Interaction) => i.trigger === 'click' || i.trigger === 'tap';
 
+/** Interactions an instance has itself; they are not part of its expanded root. */
+function instanceInteractions(id: string, stored: StoredIndex | undefined): readonly Interaction[] {
+  const inst = stored?.get(id);
+  return inst?.type === 'instance' ? ((inst.interactions as Interaction[] | undefined) ?? []) : [];
+}
+
 /**
- * Interactions of a layer. An instance's own ones are not part of its expanded root; `stored` is left out for the tree of
- * a component, where every layer belongs to the component.
+ * Interactions of a layer, in the order Play asks them: those of an instance before those of its component. `stored` is
+ * left out for the tree of a component, where every layer belongs to the component.
  */
 function interactionsOf(n: AnyNode, stored: StoredIndex | undefined): readonly Interaction[] {
-  const own = n.interactions ?? [];
-  const inst = stored?.get(n.id);
-  const extra = inst?.type === 'instance' ? ((inst.interactions as Interaction[] | undefined) ?? []) : [];
-  return [...own, ...extra.filter((i) => !own.some((o) => o.id === i.id))];
+  const mine = instanceInteractions(n.id, stored);
+  return [...mine, ...(n.interactions ?? []).filter((i) => !mine.some((o) => o.id === i.id))];
+}
+
+/** Ids of the layers that are part of an instance or a component under `root`. */
+function sharedIds(root: AnyNode, stored: StoredIndex | undefined): ReadonlySet<string> {
+  const out = new Set<string>();
+  const walk = (n: AnyNode, inside: boolean) => {
+    const here = inside || stored?.get(n.id)?.type === 'instance' || (n as { component?: unknown }).component !== undefined;
+    if (here) out.add(n.id);
+    childrenOf(n).forEach((c) => walk(c, here));
+  };
+  walk(root, false);
+  return out;
 }
 
 /** `copyRoots` per document: components ask for it once per combination of their props. */
 const rootsOf = new WeakMap<LakarDocument, ReturnType<typeof copyRoots>>();
 
-/** What the layers under `root` do on a board with `switches`. `stored`: the document's layers, for a whole board. */
-export function statesContext(doc: LakarDocument, root: AnyNode, switches: readonly Switch[], stored: StoredIndex | undefined): StatesContext {
-  const nodes: AnyNode[] = [];
-  const walk = (n: AnyNode) => {
-    nodes.push(n);
-    childrenOf(n).forEach(walk);
-  };
-  walk(root);
+/**
+ * What the layers under `root` do on a board with `switches`. `stored`: the document's layers, for a whole board; without
+ * it `root` is the tree of a component.
+ */
+export function statesContext(doc: LakarDocument, root: AnyNode, switches: readonly Switch[], every: readonly Switch[], stored: StoredIndex | undefined): StatesContext {
+  const ids = new Set<string>();
+  const inComponents = stored && sharedIds(root, stored);
+  const shared = (id: string) => !inComponents || inComponents.has(id);
   const clicks = new Map<string, ClickAction>();
-  const anchors = new Map<string, string[]>();
-  const ids = new Set(nodes.map((n) => n.id));
-  const isRoot = (owner: string, nodeId: string) => (rootsOf.get(doc) ?? rootsOf.set(doc, copyRoots(doc)).get(doc)!)(owner, nodeId);
-  for (const n of nodes) {
-    // As in Play, only the first click of a layer runs.
+  /** `over`: the closest layer around with a click does something. */
+  const walk = (n: AnyNode, over: boolean) => {
+    ids.add(n.id);
+    // As in Play, only the first click of a layer runs, and the layers around it do not get that click.
     const first = interactionsOf(n, stored).find(isClick);
     const action = first && exported(first, switches);
-    if (!action) continue;
-    clicks.set(n.id, action);
-    const at = action.kind === 'scrollTo' ? scrollTarget(n.id, action.nodeId, (id) => ids.has(id), isRoot) : undefined;
-    if (at === undefined || action.kind !== 'scrollTo') continue;
+    const mine = first !== undefined && instanceInteractions(n.id, stored).includes(first);
+    if (action) {
+      if (switches.length || (shared(n.id) && !mine)) clicks.set(n.id, action);
+    } else if (first) {
+      // Only where something else would run: an action around it, or the one of the component an instance stands for.
+      // Inside components that is not known here.
+      const stops = mine ? over || (n.interactions ?? []).some(isClick) : over;
+      if ((shared(n.id) && !mine) || (switches.length > 0 && stops)) clicks.set(n.id, { kind: 'none' });
+    }
+    for (const c of childrenOf(n)) walk(c, first ? action !== undefined : over);
+  };
+  walk(root, false);
+  const anchors = new Map<string, string[]>();
+  const isRoot = (owner: string, nodeId: string) => (rootsOf.get(doc) ?? rootsOf.set(doc, copyRoots(doc)).get(doc)!)(owner, nodeId);
+  for (const [id, action] of clicks) {
+    if (action.kind !== 'scrollTo') continue;
+    const at = scrollTarget(id, action.nodeId, (x) => ids.has(x), isRoot);
+    if (at === undefined || (!switches.length && !shared(at))) continue;
     const names = anchors.get(at) ?? anchors.set(at, []).get(at)!;
     if (!names.includes(action.nodeId)) names.push(action.nodeId);
   }
-  return { switches, clicks, anchors };
+  return { switches, every, shared, clicks, anchors };
 }
 
 /** Attribute that names a scroll target, if `id` is one. Sorted, so copies of a layer agree. */

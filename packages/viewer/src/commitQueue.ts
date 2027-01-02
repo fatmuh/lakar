@@ -4,13 +4,15 @@ import type { DocOp } from '@lakar/schema';
 import { ApiError } from './api';
 
 export type Commit = (ops: DocOp[], description: string, onError?: (error: unknown) => void, onSuccess?: (rev: number) => void) => Promise<boolean>;
-/** Builds one commit from the newest state; `done` runs after it is saved. Undefined = nothing to do. */
-export type QueueJob<S> = (state: S) => { ops: DocOp[]; label: string; done?: (() => void) | undefined } | undefined;
+/** Builds one commit from the newest state; `done` runs after it is saved, `failed` when it is not. Undefined = nothing to do. */
+export type QueueJob<S> = (state: S) => { ops: DocOp[]; label: string; done?: (() => void) | undefined; failed?: ((error: unknown) => void) | undefined } | undefined;
+/** Adds an edit to the queue. */
+export type Queue<S> = (job: QueueJob<S>) => void;
 
 const PENDING_MAX_MS = 3000;
 
 /** Inspector edit queue: quick input does not overwrite a stale document; jobs are evaluated on the latest document. */
-export function useCommitQueue<S>(now: S, rev: number, onCommit: Commit, onError: (error: unknown) => void): (job: QueueJob<S>) => void {
+export function useCommitQueue<S>(now: S, rev: number, onCommit: Commit, onError?: (error: unknown) => void): Queue<S> {
   const queue = useRef<QueueJob<S>[]>([]);
   const running = useRef(false);
   const state = useRef(now);
@@ -43,7 +45,7 @@ export function useCommitQueue<S>(now: S, rev: number, onCommit: Commit, onError
         const ok = await commit.current(
           built.ops,
           built.label,
-          (e) => error.current(e),
+          (e) => (built.failed ?? error.current)?.(e),
           (rev) => {
             committedRev = rev;
             built.done?.();

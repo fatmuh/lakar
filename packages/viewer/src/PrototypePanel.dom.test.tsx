@@ -37,7 +37,7 @@ describe('PrototypePanel: switch and scroll actions', () => {
   it('deletes one and leaves the others exactly as they are', () => {
     const { onCommit } = panel();
     fireEvent.click(screen.getAllByLabelText('Delete interaction')[1]!);
-    expect(onCommit).toHaveBeenCalledWith([{ op: 'update', id: CARD, patch: { interactions: LIST.filter((_, i) => i !== 1) } }], 'Edit interactions');
+    expect(onCommit.mock.calls[0]!.slice(0, 2)).toEqual([[{ op: 'update', id: CARD, patch: { interactions: LIST.filter((_, i) => i !== 1) } }], 'Edit interactions']);
   });
 });
 

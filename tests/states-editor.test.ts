@@ -116,9 +116,39 @@ describe.skipIf(!browserInstalled || !existsSync(join(viewerDir, 'index.html')))
     expect((await doc()).rev).toBe(rev);
   }, 60_000);
 
+  it('while another state is shown, layers can be selected but not moved, resized or grouped', async () => {
+    await select(ids.b!);
+    await chip('Pricing').click();
+    await expect.poll(() => shown(panels()), SLOW).toEqual([false, true, false]);
+    await select(ids.panel1!);
+    await expect.poll(() => states().getByText('Panel / Pricing in “Pricing”').count(), SLOW).toBe(1);
+    const before = await doc();
+    const toast = page.getByText('Showing Pricing. Press Esc to move or resize layers.');
+    const refused = async (attempt: () => Promise<void>) => {
+      await attempt();
+      await toast.waitFor();
+      await page.locator('.toast-close').click();
+      await toast.waitFor({ state: 'detached' });
+    };
+    const box = (await layer(ids.panel1!).boundingBox())!;
+    await refused(async () => {
+      await page.mouse.move(box.x + 30, box.y + box.height - 8);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 90, box.y + 200, { steps: 4 });
+      await page.mouse.up();
+    });
+    await refused(() => page.keyboard.press('ArrowRight'));
+    await refused(() => page.keyboard.press('Control+g'));
+    await page.keyboard.press('Escape');
+    await expect.poll(() => shown(panels()), SLOW).toEqual([true, false, false]);
+    expect((await doc()).pages).toEqual(before.pages);
+  }, 60_000);
+
   it('a row of cards becomes a carousel, each card at its own place', async () => {
-    // Between two cards, where the row itself is.
+    // Between two cards, where the row itself is. Another state is shown; the slides are measured after it is gone.
     await click(ids.cards!, ['Control'], 208);
+    await chip('Pricing').click();
+    await expect.poll(() => shown(panels()), SLOW).toEqual([false, true, false]);
     await states().getByRole('button', { name: 'Add states' }).click();
     await page.locator('.menu-layer').getByText('Make carousel').click();
     await expect.poll(async () => (await named('Track'))?.stateStyles?.map((l: Any) => l.props.translate), SLOW).toEqual([[-216, 0], [-472, 0]]);

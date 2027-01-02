@@ -14,16 +14,20 @@ export type ExportFile = { path: string; contents: string };
 
 /** Rule line of a codegen CSS module: `.class {` or `.class::after {`. */
 const RULE_LINE = /^(\s*)\.([A-Za-z_][\w-]*)(::after)? \{$/;
+/** The class in front of `[data-lakar-…]`, at the start of a selector in a one-line rule. */
+const ROOT_CLASS = /(^|[{},])\.([A-Za-z_][\w-]*)(?= ?(?::is\()?\[data-lakar-)/g;
 
 /**
  * CSS modules scoping like a bundler: every class selector `.name` is replaced with `.<scoped(name)>`. Only selector
  * lines are touched (values like `0.5` or `url(a.png)` are not), because codegen modules only hold flat class
- * rules. A rule line of another shape → Error (the module format changed, the helper must be updated).
+ * rules. The motion rules of a board with switches are one line each and start their selectors with the root class.
+ * A rule line of another shape → Error (the module format changed, the helper must be updated).
  */
 export function scopeCssModule(css: string, scoped: (name: string) => string): string {
   return css
     .split('\n')
     .map((line) => {
+      if (/^[.@].*\}$/.test(line)) return line.replace(ROOT_CLASS, (_m, before: string, name: string) => `${before}.${scoped(name)}`);
       if (!line.endsWith('{')) return line;
       if (/^@media \(max-width: \d+(?:\.\d+)?px\) \{$/.test(line)) return line;
       const m = RULE_LINE.exec(line);

@@ -250,7 +250,7 @@ export function buildTree(doc: LakarDocument, opts: TreeOptions, warnings: Codeg
     root.decls = [...boardDecls(b), ...(bg.length ? bg : ([['background-color', BOARD_DEFAULT_BACKGROUND]] as CssDecl[]))];
     root.children = childElements(ctx, b.children.map((c) => hugBoardChild(b, c)), 'column', 0, undefined);
     if (ctx.motion) prepareMotion(ctx.motion, root, b as AnyNode);
-    if (ctx.motion?.states) root.attrs.push([SWITCH_ATTR, initialStates(ctx.motion.states.switches)]);
+    if (ctx.motion?.states?.switches.length) root.attrs.push([SWITCH_ATTR, initialStates(ctx.motion.states.switches)]);
   } else {
     // Child node root: a column flow child (like a direct board child); the root's absolute position is ignored.
     root = nodeElement(ctx, unpositioned(hit.node), 'column', 0, undefined);

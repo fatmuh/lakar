@@ -4,7 +4,8 @@
 // (first segment), so what is written matches the Present mode hit-test. v27: clicks can also change a state of the board
 // (StatesSection makes those) or scroll to a layer.
 import { useMemo } from 'react';
-import type { Flow, Interaction, Transition } from '@lakar/schema';
+import type { Flow, Interaction, LakarDocument, Transition } from '@lakar/schema';
+import { useCommitQueue } from './commitQueue';
 import { effectiveNode, isComposite } from './componentModel';
 import { presentHash } from './files';
 import { presentStart } from './presentStart';
@@ -63,6 +64,9 @@ const select = (v: string, opts: readonly SelectOption[], onChange: (v: string) 
   <Select size="sm" className="proto-select" aria-label={label} value={v} disabled={disabled} onChange={onChange} options={opts} />
 );
 
+/** The layer whose interactions are edited: in a component copy as it applies, otherwise as stored. */
+const nodeAt = (doc: LakarDocument, id: string) => (isComposite(id) ? effectiveNode(doc, id) : storedNode(doc, id)) as Raw | undefined;
+
 export function PrototypePanel({ slug, doc, pageId, selection, editable, onCommit, preview, onPreview, scene, onSelect }: { slug: string; pageId?: string | undefined } & Omit<StatesProps, 'selected'>) {
   const roots = useMemo(() => doc.pages.flatMap((p) => p.children as unknown as Raw[]), [doc]);
   const boards = useMemo(() => roots.filter((r) => r.type === 'board'), [roots]);
@@ -70,7 +74,7 @@ export function PrototypePanel({ slug, doc, pageId, selection, editable, onCommi
   const selectedId = selection[selection.length - 1];
   const start = useMemo(() => presentStart(doc, selection, pageId), [doc, selection, pageId]);
   // Selected node: composite address → expanded node (master interactions + overrides); instance id → stored node.
-  const selected = useMemo((): Raw | undefined => (!selectedId ? undefined : ((isComposite(selectedId) ? effectiveNode(doc, selectedId) : storedNode(doc, selectedId)) as Raw | undefined)), [doc, selectedId]);
+  const selected = useMemo((): Raw | undefined => (selectedId ? nodeAt(doc, selectedId) : undefined), [doc, selectedId]);
   const interactions = selected?.interactions ?? [];
 
   const board = useMemo(() => (selectedId ? boardOf(doc, selectedId) : undefined), [doc, selectedId]);
@@ -82,22 +86,30 @@ export function PrototypePanel({ slug, doc, pageId, selection, editable, onCommi
   }, [doc, board, selectedId]);
 
   const setFlows = (next: Flow[] | null) => void onCommit([{ op: 'setFlows', flows: next as never }], 'Edit flows');
-  const setInteractions = (next: Interaction[]) =>
-    selectedId && void onCommit([{ op: 'update', id: selectedId, patch: { interactions: next.length ? next : null } }], 'Edit interactions');
-  const patchInteraction = (id: string, p: Partial<Interaction>) => setInteractions(interactions.map((i) => (i.id === id ? { ...i, ...p } : i)));
+  const queue = useCommitQueue(doc, doc.rev, onCommit);
+  /** Change the newest list: another edit may still be on its way. */
+  const editInteractions = (change: (list: Interaction[]) => Interaction[]) =>
+    queue((now) => {
+      const node = selectedId ? nodeAt(now, selectedId) : undefined;
+      if (!node) return undefined;
+      const list = node.interactions ?? [];
+      const next = change(list);
+      if (next.length === list.length && next.every((i, at) => i === list[at])) return undefined;
+      return { ops: [{ op: 'update', id: selectedId!, patch: { interactions: next.length ? next : null } }], label: 'Edit interactions' };
+    });
+  const changeInteraction = (id: string, change: (i: Interaction) => Interaction) => editInteractions((list) => list.map((i) => (i.id === id ? change(i) : i)));
+  const patchInteraction = (id: string, p: Partial<Interaction>) => changeInteraction(id, (i) => ({ ...i, ...p }));
+  const deleteInteraction = (id: string) => editInteractions((list) => list.filter((i) => i.id !== id));
   // A conditional trigger carries its required fields; other triggers' fields are dropped so the document stays valid v18.
   const changeTrigger = (id: string, trigger: Interaction['trigger']) =>
-    setInteractions(
-      interactions.map((i) => {
-        if (i.id !== id) return i;
-        const clean: Interaction = { id: i.id, trigger, action: i.action, ...(i.transition ? { transition: i.transition } : {}) };
-        if (trigger === 'afterDelay') clean.delayMs = i.delayMs ?? 800;
-        if (trigger === 'key') clean.key = i.key ?? 'Enter';
-        return clean;
-      }),
-    );
+    changeInteraction(id, (i) => {
+      const clean: Interaction = { id: i.id, trigger, action: i.action, ...(i.transition ? { transition: i.transition } : {}) };
+      if (trigger === 'afterDelay') clean.delayMs = i.delayMs ?? 800;
+      if (trigger === 'key') clean.key = i.key ?? 'Enter';
+      return clean;
+    });
   const patchTransition = (id: string, p: Partial<Transition> | null) =>
-    patchInteraction(id, { transition: p === null ? undefined : { ...(interactions.find((i) => i.id === id)?.transition ?? { kind: 'instant' }), ...p } });
+    changeInteraction(id, (i) => ({ ...i, transition: p === null ? undefined : { ...(i.transition ?? { kind: 'instant' }), ...p } }));
 
   /** What a new action of each kind starts with; undefined when the board has nothing for it yet. */
   const fresh = (kind: Kind): Action | undefined => {
@@ -177,7 +189,7 @@ export function PrototypePanel({ slug, doc, pageId, selection, editable, onCommi
         )}
       </section>
 
-      <StatesSection doc={doc} selection={selection} selected={selected as Node | undefined} editable={editable} onCommit={onCommit} preview={preview} onPreview={onPreview} scene={scene} onSelect={onSelect} />
+      <StatesSection doc={doc} selection={selection} selected={selected as Node | undefined} editable={editable} queue={queue} preview={preview} onPreview={onPreview} scene={scene} onSelect={onSelect} />
 
       <section className="proto-section">
         <h3>Interactions</h3>
@@ -194,7 +206,7 @@ export function PrototypePanel({ slug, doc, pageId, selection, editable, onCommi
                   <span className="proto-fixed">
                     {TRIGGERS.find((t) => t.value === i.trigger)?.label ?? i.trigger}: Made in a newer version of Lakar
                   </span>
-                  <button type="button" className="proto-icon-btn" aria-label="Delete interaction" disabled={!editable} onClick={() => setInteractions(interactions.filter((x) => x.id !== i.id))}>
+                  <button type="button" className="proto-icon-btn" aria-label="Delete interaction" disabled={!editable} onClick={() => deleteInteraction(i.id)}>
                     <Icon name="x" size={12} />
                   </button>
                 </div>
@@ -210,7 +222,7 @@ export function PrototypePanel({ slug, doc, pageId, selection, editable, onCommi
                     'Action',
                     !editable,
                   )}
-                  <button type="button" className="proto-icon-btn" aria-label="Delete interaction" disabled={!editable} onClick={() => setInteractions(interactions.filter((x) => x.id !== i.id))}>
+                  <button type="button" className="proto-icon-btn" aria-label="Delete interaction" disabled={!editable} onClick={() => deleteInteraction(i.id)}>
                     <Icon name="x" size={12} />
                   </button>
                 </div>
@@ -269,7 +281,7 @@ export function PrototypePanel({ slug, doc, pageId, selection, editable, onCommi
               </div>
               ),
             )}
-            <button type="button" className="proto-add" disabled={!editable || !boards.length} onClick={() => setInteractions([...interactions, { id: newId(), trigger: 'click', action: { kind: 'navigate', boardId: boards[0]!.id } }])}>
+            <button type="button" className="proto-add" disabled={!editable || !boards.length} onClick={() => editInteractions((list) => [...list, { id: newId(), trigger: 'click', action: { kind: 'navigate', boardId: boards[0]!.id } }])}>
               <Icon name="plus" size={12} /> Add interaction
             </button>
             {selected.type === 'board' && interactions.length === 0 && <p className="proto-hint">Board-level interactions apply to taps anywhere on the board.</p>}

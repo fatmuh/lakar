@@ -1,36 +1,54 @@
 // Small inputs shared by the Animation panel: text that commits on Enter or blur, a select, an on/off row, and the easing
 // picker of a single step.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AnimationEasing } from '@lakar/schema';
 import { formatCubicBezier, NAMED_EASINGS, parseCubicBezier } from './animationModel';
 import { parseNumber } from './designValues';
 import { Icon } from './icons';
 import { Select } from './Select';
 
-/** Small text input: commits on Enter/blur; an invalid value is rejected by the caller and the draft returns to the document value. */
-export function TextEdit({ label, value, placeholder, onCommit, disabled, mono }: { label: string; value: string; placeholder?: string; onCommit: (text: string) => boolean; disabled?: boolean; mono?: boolean }) {
-  const [draft, setDraft] = useState<string | undefined>(undefined);
-  const shown = draft ?? value;
-  const commit = () => {
-    if (draft !== undefined && draft !== value) onCommit(draft);
-    setDraft(undefined);
+/**
+ * Text typed in an input and not saved yet. `commit` saves it (Enter, blur) and `drop` forgets it (Escape). With `keep` it is
+ * also saved when the input goes away: a click on another layer removes the input before it can lose the focus.
+ */
+export function useDraft(value: string, save: (text: string) => void, keep = false) {
+  const [, setDraft] = useState<string | undefined>(undefined);
+  const typed = useRef<string | undefined>(undefined);
+  const set = (text: string | undefined) => {
+    typed.current = text;
+    setDraft(text);
   };
+  const commit = () => {
+    const text = typed.current;
+    set(undefined);
+    if (text !== undefined && text !== value) save(text);
+  };
+  // The last one rendered saves to the target the text was typed for.
+  const last = useRef(commit);
+  last.current = commit;
+  useEffect(() => () => void (keep && last.current()), [keep]);
+  return { shown: typed.current ?? value, set, commit, drop: () => set(undefined) };
+}
+
+/** Small text input: commits on Enter/blur; an invalid value is rejected by the caller and the draft returns to the document value. */
+export function TextEdit({ label, value, placeholder, onCommit, disabled, mono, keep }: { label: string; value: string; placeholder?: string; onCommit: (text: string) => boolean; disabled?: boolean; mono?: boolean; /** See `useDraft`. */ keep?: boolean | undefined }) {
+  const draft = useDraft(value, onCommit, keep);
   return (
     <label className={`dp-field anim-field${mono ? ' anim-mono' : ''}`}>
       <span className="dp-field-label">{label}</span>
       <input
         className="dp-inline"
         aria-label={label}
-        value={shown}
+        value={draft.shown}
         placeholder={placeholder}
         disabled={disabled}
-        onChange={(e) => setDraft(e.currentTarget.value)}
-        onBlur={commit}
+        onChange={(e) => draft.set(e.currentTarget.value)}
+        onBlur={draft.commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            commit();
-          } else if (e.key === 'Escape') setDraft(undefined);
+            draft.commit();
+          } else if (e.key === 'Escape') draft.drop();
         }}
       />
     </label>

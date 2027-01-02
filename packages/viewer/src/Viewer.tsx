@@ -104,7 +104,7 @@ import { IconPicker } from './IconPicker';
 import { api, ApiError, errorText, OfflineError, type FontFamily, type HistoryEntry, type ImportUrlBody, type InspectResult } from './api';
 import { Canvas, type CanvasPeer, type CanvasTool, type CanvasPreview, type CanvasView, type Focus, type Highlight, type InsertPoint } from './Canvas';
 import { repaintAssets } from './liveBoard';
-import type { StatePreview } from './stateModel';
+import { otherStates, type StatePreview } from './stateModel';
 import { peerViews, ROOM_PREFIX, unsharedText, useRoomPeers, type PeerView } from './rooms';
 import { followersOf, followersText, layerPeers, lockConflict, lockedText, lockOwners, onPage, parsePresence, spotlightPeer, type LayerPeer, type LockOwner, type PeerPresence, type ViewRect } from './collab';
 import type { PathEditPanel } from './pathTools';
@@ -307,6 +307,8 @@ const typingTarget = (e: Event) => {
   return t instanceof HTMLElement && (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t.isContentEditable);
 };
 
+/** Actions that read nothing from the canvas, so they also run while it shows another state. */
+const UNMEASURED: ReadonlySet<EditAction> = new Set<EditAction>(['copy-png', 'delete', 'detach', 'hide', 'lock', 'flip-h', 'flip-v']);
 const NO_ACTIONS = Object.fromEntries(EDIT_ACTIONS.map((a) => [a, false])) as Record<EditAction, boolean>;
 
 /** Message for a failed Restore; CONFLICT = stale version (there are newer changes) or the current version. */
@@ -1371,6 +1373,14 @@ export function Viewer({ slug }: { slug: string }) {
   /** States the States panel shows on the canvas; never saved. */
   const [statePreview, setStatePreview] = useState<StatePreview | undefined>(undefined);
   const endStatePreview = useCallback(() => setStatePreview(undefined), []);
+  const shownStates = doc.state === 'ok' ? otherStates(doc.value.doc, statePreview).join(', ') : '';
+  const shownStatesRef = useRef(shownStates);
+  shownStatesRef.current = shownStates;
+  /** While another state is shown, layers are not where their own values say: nothing measured on the canvas is saved. */
+  const refuseMeasured = useCallback((): boolean => {
+    if (shownStatesRef.current) setToast(`Showing ${shownStatesRef.current}. Press Esc to move or resize layers.`);
+    return shownStatesRef.current !== '';
+  }, [setToast]);
   const currentScene = useCallback(() => sceneRef.current?.() ?? [], []);
   /** Commit a canvas gesture: the commit rev (the preview is held until the board is mounted from that rev), undefined on failure. */
   const commitGesture = useCallback((ops: DocOp[], description: string): Promise<number | undefined> => applyEdit(ops, description).then((r) => r?.rev), [applyEdit]);
@@ -1862,12 +1872,13 @@ export function Viewer({ slug }: { slug: string }) {
     (dragId: string, targetId: string, zone: LayerDropZone) => {
       const scene = sceneRef.current?.();
       if (!scene || !editableRef.current || editing.current > 0) return;
+      if (refuseMeasured()) return;
       const ops = layerDropOps(scene, dragId, targetId, zone);
       if (!ops?.length) return;
       const name = findNode(docRef.current!, dragId)?.name ?? 'layer';
       void applyEdit(ops, `Move ${name}`);
     },
-    [applyEdit],
+    [applyEdit, refuseMeasured],
   );
   /** F6 (Figma parity): cycle focus between regions — left sidebar, canvas, right panel. The region container is
    * focusable (`tabIndex={-1}`): F6 moves focus to the region, Tab/Shift+Tab still belong to the elements inside. */
@@ -2183,6 +2194,7 @@ export function Viewer({ slug }: { slug: string }) {
    */
   const pasteAt = useCallback(
     async (mode: 'over' | 'replace') => {
+      if (refuseMeasured()) return;
       const pick = await readClipboardPick();
       if (!pick) {
         setToast('Nothing to paste.');
@@ -2226,7 +2238,7 @@ export function Viewer({ slug }: { slug: string }) {
         if (plan && !('error' in plan)) void runPlan(plan, false);
       } : undefined);
     },
-    [pasteContent, pastePick, readClipboardPick, runPlan, setToast],
+    [pasteContent, pastePick, readClipboardPick, refuseMeasured, runPlan, setToast],
   );
   /** Run an action for `ids` (default the selection): action not applicable → toast/silent; one write request at a time. */
   const runAction = useCallback(
@@ -2237,6 +2249,7 @@ export function Viewer({ slug }: { slug: string }) {
         copyPng(ids ?? selectionRef.current);
         return;
       }
+      if (!UNMEASURED.has(kind) && refuseMeasured()) return;
       const plan = planAction(kind, sceneRef.current?.() ?? [], ids ?? selectionRef.current, pageIdRef.current, layerNamer(docRef.current));
       if (!plan) return;
       if ('error' in plan) {
@@ -2245,7 +2258,7 @@ export function Viewer({ slug }: { slug: string }) {
       }
       void runPlan(plan, kind === 'delete');
     },
-    [runPlan, setToast, copyPng],
+    [runPlan, setToast, copyPng, refuseMeasured],
   );
   // Arrow nudge: Δ accumulates while a commit runs; sent after the document has loaded at the previous commit rev, with
   // x/y from the stored document (canvas geometry is only re-measured after the board is remounted).
@@ -2412,6 +2425,10 @@ export function Viewer({ slug }: { slug: string }) {
         }
         return;
       }
+      if (('rotate' in s || 'resize' in s) && refuseMeasured()) {
+        e.preventDefault();
+        return;
+      }
       if ('rotate' in s) {
         const plan = rotateOps(styledNodes(), s.rotate);
         if (plan) {
@@ -2444,13 +2461,14 @@ export function Viewer({ slug }: { slug: string }) {
       // Arrows on a Layers row = tree navigation, not nudge.
       if (e.target instanceof HTMLElement && e.target.closest('[role="treeitem"]')) return;
       e.preventDefault();
+      if (refuseMeasured()) return;
       nudge.current.dx += s.nudge[0];
       nudge.current.dy += s.nudge[1];
       flushNudge();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [editable, runAction, runPlan, flushNudge, styledNodes, copySelection, copyProps, pasteProps, pasteAt]);
+  }, [editable, runAction, runPlan, refuseMeasured, flushNudge, styledNodes, copySelection, copyProps, pasteProps, pasteAt]);
   /** Present, starting at the board being worked on (presentStart.ts). */
   const present = useCallback(() => {
     const d = docRef.current;
@@ -3428,6 +3446,7 @@ export function Viewer({ slug }: { slug: string }) {
         onSceneChange={onSceneChange}
         statePreview={statePreview}
         onStatePreviewEnd={endStatePreview}
+        onRefuseGesture={shownStates ? refuseMeasured : undefined}
         onContextMenu={(x, y, ids) => setEditMenu({ x, y, ids })}
         components={latestComponents}
         pastedTag={pasteToast?.report.kind === 'html' && pasteToast.nodeId ? { id: pasteToast.nodeId, label: pasteToast.layer } : undefined}

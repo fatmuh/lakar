@@ -2,7 +2,7 @@
 // inner parts, and clipping that does not get in the way of scroll timelines. Exports without them never get here.
 import { ANIMATION_PRESETS, type AnyNode, type KeyframesDef, type LakarDocument } from '@lakar/schema';
 import { animationNeeds, motionSpecs, usesRichMotion, type CssDecl, type MotionNeeds } from '@lakar/render';
-import { anchorAttr, looksHere, statesContext, switchesOf, type StatesContext } from './states.js';
+import { anchorAttr, everySwitch, looksFor, looksHere, statesContext, switchesOf, type StatesContext } from './states.js';
 import type { CodeElement, StoredIndex } from './tree.js';
 
 export type MotionContext = {
@@ -11,7 +11,7 @@ export type MotionContext = {
   ids: ReadonlySet<string>;
   /** Clip with `overflow: clip`. `hidden` makes a scroll container, and a view timeline would follow that one. */
   clip: boolean;
-  /** Set when the exported board has switches. */
+  /** Set when a board of the document has switches. */
   states?: StatesContext | undefined;
 };
 
@@ -47,20 +47,23 @@ export const hoversOutside = (n: AnyNode, depth = 0): boolean =>
   (n.animations ?? []).some((a) => a.trigger === 'hover' && (a.hoverUp ?? 0) > depth) || childrenOf(n).some((c) => hoversOutside(c, depth + 1));
 
 /**
- * Context for exporting `root`, or undefined when it has neither v26 motion nor switches. `like`: a component of an export
- * that has; `stored`: the document's layers, for the exported layer itself.
+ * Context for exporting `root`, or undefined when it has no v26 motion and no board of the document has switches. `like`: a
+ * component of an export with a context; `stored`: the document's layers, for the exported layer itself.
  */
 export function motionContext(doc: LakarDocument, root: AnyNode, like?: Pick<MotionContext, 'clip' | 'states'>, stored?: StoredIndex): MotionContext | undefined {
+  const every = like ? (like.states?.every ?? []) : everySwitch(doc);
   const switches = like ? like.states?.switches : switchesOf(root);
-  if (!like && !switches && !isRich(doc, root)) return undefined;
+  if (!like && !every.length && !isRich(doc, root)) return undefined;
+  const states = every.length ? statesContext(doc, root, switches ?? [], every, stored) : undefined;
   return {
     needs: (n) => {
-      const looks = looksHere(n, switches);
+      const looks = looksFor(n, states);
       return n.animations?.length || looks.length ? animationNeeds({ ...n, stateStyles: looks } as AnyNode, keyframesOf(doc), ANIMATION_PRESETS) : undefined;
     },
-    ids: sourceIds(root),
+    // The rules of a board with switches are tied to its id.
+    ids: new Set([...sourceIds(root), ...(!like && switches ? [root.id] : [])]),
     clip: like?.clip ?? motionSpecs(root, keyframesOf(doc), ANIMATION_PRESETS).some((s) => s.type === 'scroll' && s.source === 'view'),
-    ...(switches ? { states: statesContext(doc, root, switches, stored) } : {}),
+    ...(states ? { states } : {}),
   };
 }
 
@@ -73,7 +76,7 @@ const SIZE_PROPS = /^(width|height|flex|align-self|(min|max)-(width|height))/;
  * state, its click). `parent` = layout of the parent.
  */
 export function prepareMotion(m: MotionContext, e: CodeElement, n: AnyNode, parent?: string): void {
-  const looks = looksHere(n, m.states?.switches);
+  const looks = looksFor(n, m.states);
   const click = m.states?.clicks.get(n.id);
   if ((n.animations?.length || looks.length || click || m.ids.has(n.id)) && !e.attrs.some(([k]) => k === 'data-lakar-id')) e.attrs.push(['data-lakar-id', n.id]);
   if (n.animations?.length) e.motion = JSON.stringify(n.animations);

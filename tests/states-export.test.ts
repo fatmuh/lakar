@@ -6,8 +6,9 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { generateCode, type CodegenOptions } from '../packages/codegen/src/index.ts';
+import { STATES_RUNTIME_JS } from '../packages/codegen/src/states-runtime.ts';
 import { LakarDocument, SCHEMA_VERSION } from '../packages/schema/src/index.ts';
-import { browserInstalled, start, stop } from '../packages/render/test/harness.ts';
+import { browserInstalled, freshPage, start, stop } from '../packages/render/test/harness.ts';
 import { openReact, type OpenOptions } from './support/react-page.ts';
 // @ts-expect-error plain script without types
 import { generatedStates } from '../scripts/gen-motion-runtime.mjs';
@@ -156,6 +157,80 @@ describe.skipIf(!browserInstalled)('exported states in Chromium', () => {
       await expect.poll(() => words(page), SLOW).toMatch(/^tabs:1 /);
       await page.waitForTimeout(900);
       expect(errors).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  }, 60_000);
+
+  it('two boards in one folder: a shared component shows the states of the board around it', async () => {
+    const make = (id: string, name: string, states: string[], x: number): Loose => ({ type: 'board', id, name, x, y: 0, width: 200, height: 100, screen: 'app', switches: [{ id: 'tabs', name: 'Tabs', states }], children: [{ type: 'instance', id: `Inst${id.slice(4)}`, name: 'Dot', componentId: 'Dot00001' }] });
+    const shared = LakarDocument.parse({ schemaVersion: SCHEMA_VERSION, id: 'Doc00001', rev: 1, pages: [{ id: 'Page0001', name: 'Page', children: [
+      make('Board001', 'First', ['On', 'Off'], 0),
+      make('Board002', 'Second', ['Off', 'On'], 300),
+      { type: 'board', id: 'Board003', name: 'Parts', x: 600, y: 0, width: 200, height: 100, screen: 'app', children: [frame('Dot00001', { component: { props: [], slots: [] } }, [frame('Inner001', { ...step('tabs'), ...looks('tabs', { On: { props: { fill: '#00FF00' }, durationMs: 0 } }) })])] },
+    ] }] });
+    const files = ['Board001', 'Board002'].flatMap((nodeId) => generateCode(shared, { nodeId, target: 'react-css' }).files);
+    const both = `import First from './First';\nimport Second from './Second';\nexport default function Both() {\n  return <><First /><Second /></>;\n}\n`;
+    const page = await openReact([{ path: 'Both.tsx', contents: both }, ...files], join(WORK, 'both'));
+    const colors = () => Promise.all([0, 1].map((i) => css(page, 'Inner001', 'background-color', i)));
+    try {
+      await expect.poll(colors, SLOW).toEqual(['rgb(0, 255, 0)', 'rgb(221, 221, 221)']);
+      await at(page, 'Inner001', 1).click();
+      await expect.poll(colors, SLOW).toEqual(['rgb(0, 255, 0)', 'rgb(0, 255, 0)']);
+      await at(page, 'Inner001', 0).click();
+      await expect.poll(colors, SLOW).toEqual(['rgb(221, 221, 221)', 'rgb(0, 255, 0)']);
+    } finally {
+      await page.close();
+    }
+  }, 60_000);
+
+  it('the keyboard reaches every layer with an action, and the server markup stays as it was', async () => {
+    const page = await open();
+    try {
+      expect(await page.evaluate(() => (globalThis as Loose).serverHtml)).not.toMatch(/role=|tabindex=/i);
+      await expect.poll(() => at(page, 'TabOne01').getAttribute('role'), SLOW).toBe('button');
+      expect(await css(page, 'TabOne01', 'cursor')).toBe('pointer');
+      expect(await at(page, 'Ticker01').getAttribute('tabindex')).toBeNull();
+      await at(page, 'TabOne01').focus();
+      await page.keyboard.press('Enter');
+      await expect.poll(() => shown(page), SLOW).toEqual([true, false]);
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Space');
+      await expect.poll(() => shown(page), SLOW).toEqual([false, true]);
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+    } finally {
+      await page.close();
+    }
+  }, 60_000);
+
+  it('the script on its own: a click without an action stops, <body> can be the scroller, and stopping takes everything away', async () => {
+    const page = await freshPage();
+    const BODY = `<div id="b" data-lakar-sw="t:0"><div data-lakar-id="Outer"><p data-lakar-id="Stop">stop</p><p id="in">inner</p></div><button data-lakar-id="Native">x</button><p data-lakar-id="Go" style="color: red;">go</p><div style="height:2000px"></div><p data-lakar-anchor="End">end</p><div style="height:2000px"></div></div>`;
+    try {
+      for (const own of [true, false]) {
+        await page.emulateMedia({ reducedMotion: own ? 'reduce' : 'no-preference' });
+        await page.setContent(`<!doctype html><style>html,body{margin:0}${own ? 'html{height:100%;overflow:hidden}body{height:100%;overflow:auto;scroll-behavior:smooth}' : 'body{overflow-y:auto}'}</style>${BODY}`);
+        const before = await page.locator('#b').evaluate((el) => el.outerHTML);
+        await page.addScriptTag({ type: 'module', content: `${STATES_RUNTIME_JS}
+const set = { kind: 'setSwitch', switchId: 't', step: 'next' };
+globalThis.stop = startStates(document.getElementById('b'), [{ id: 't', states: ['a', 'b', 'c'] }], { Outer: set, Stop: { kind: 'none' }, Native: set, Go: { kind: 'scrollTo', nodeId: 'End' } });` });
+        await expect.poll(() => page.locator('[tabindex]').count(), SLOW).toBe(2);
+        const word = () => page.locator('#b').getAttribute('data-lakar-sw');
+        const tabs = () => page.locator('[tabindex]').evaluateAll((l) => l.map((el) => el.getAttribute('data-lakar-id')));
+        expect(await tabs()).toEqual(['Outer', 'Go']);
+        await at(page, 'Stop').click();
+        expect(await word()).toContain('t:0');
+        await page.locator('#in').click();
+        expect(await word()).toMatch(/^t:1/);
+        const top = () => page.evaluate(() => Math.round(document.querySelector('[data-lakar-anchor]')!.getBoundingClientRect().top));
+        await at(page, 'Go').click();
+        // With reduced motion it is there at once, also where the page asks for smooth scrolling.
+        if (own) expect(await top()).toBe(0);
+        await expect.poll(top, SLOW).toBe(0);
+        expect(await page.evaluate(() => [document.body.scrollTop > 0, scrollY > 0])).toEqual([own, !own]);
+        await page.evaluate(() => (globalThis as Loose).stop());
+        expect((await page.locator('#b').evaluate((el) => el.outerHTML)).replace(/ data-lakar-sw="[^"]*"/, '')).toBe(before.replace(/ data-lakar-sw="[^"]*"/, ''));
+      }
     } finally {
       await page.close();
     }

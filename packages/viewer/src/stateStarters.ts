@@ -4,7 +4,7 @@
 import { SWITCH_STATES_MAX, type DocOp, type Interaction, type LakarDocument, type StateStyle, type Switch } from '@lakar/schema';
 import { effectiveNode, isComposite } from './componentModel.js';
 import type { Box } from './gesture.js';
-import { boardOf, kidsOf, looksAt, newSwitch, refused, stateNames, type Raw, type Refused } from './stateModel.js';
+import { boardOf, kidsOf, looksAt, newSwitch, refused, shownLayers, stateNames, valueNow, walkStored, type Raw, type Refused } from './stateModel.js';
 
 export type StarterKind = 'tabs' | 'carousel' | 'openClose';
 /** A starter that can run on the selection; `plan` needs the layers to be on screen. */
@@ -169,33 +169,35 @@ const onlyIn = (doc: LakarDocument, n: Raw, sw: Switch, state: string): Record<s
 
 // ---- tabs ----
 
-const fillOf = (n: Raw): unknown => {
-  const f = (n as Styled).fills;
-  return f?.length === 1 && f[0]!.type === 'solid' && typeof f[0]!.color === 'string' ? f[0]!.color : undefined;
-};
 /**
- * How existing buttons show which one is on. Often the design already says it: the first button looks different from the rest.
- * Then that look moves along; otherwise the others are dimmed.
+ * How existing buttons show which one is on. Often the design already says it: one button looks different from the rest. Then
+ * that look moves along; otherwise the others are dimmed. Looks take plain colors, so a token is written as its value.
  */
 function activeOps(doc: LakarDocument, buttons: readonly Raw[], sw: Switch): Map<string, StateStyle[]> {
   const out = new Map<string, StateStyle[]>();
   const add = (n: Raw, l: StateStyle) => out.set(n.id, [...(out.get(n.id) ?? looksAt(doc, n.id, n)), l]);
-  const label = (b: Raw) => (b.type === 'instance' ? undefined : textsIn(doc, b)[0]);
-  const [first, second] = [buttons[0]!, buttons[1]!];
-  const plain = (b: Raw | undefined, key: 'fill' | 'color') => (b ? (key === 'fill' ? fillOf(drawn(doc, b)) : typeof b.color === 'string' ? b.color : undefined) : undefined);
-  const fill = { on: plain(first, 'fill'), off: plain(second, 'fill') };
-  const color = { on: plain(label(first), 'color'), off: plain(label(second), 'color') };
-  // A button without a fill is transparent: that can be animated to and from as well.
-  const fills = first.type !== 'text' && fill.on !== fill.off && (fill.on ?? fill.off) !== undefined && [first, second].every((b) => !(drawn(doc, b) as Styled).fills?.length || fillOf(drawn(doc, b)));
-  const colors = color.on !== undefined && color.off !== undefined && color.on !== color.off;
-  buttons.forEach((b, i) => {
+  const shown = shownLayers(doc);
+  const color = (n: Raw | undefined, prop: 'fill' | 'color') => {
+    const now = n && shown(n.id);
+    return now && (valueNow(now, prop) as string | undefined)?.toUpperCase();
+  };
+  const all = buttons.map((b) => {
+    const label = b.type === 'instance' ? undefined : textsIn(doc, b)[0];
+    return { b, label, fill: b.type === 'text' ? undefined : color(b, 'fill'), color: color(label, 'color') };
+  });
+  const same = (x: (typeof all)[number], y: (typeof all)[number]) => x.fill === y.fill && x.color === y.color;
+  // With two buttons there is no telling which one is different, so it is the first.
+  const odd = all.length === 2 ? 0 : all.findIndex((x, i) => all.every((y) => y === x || (!same(x, y) && same(y, all[i ? 0 : 1]!))));
+  const [on, off] = odd < 0 ? [] : [all[odd]!, all[odd ? 0 : 1]!];
+  const fills = on?.fill !== undefined && off?.fill !== undefined && on.fill !== off.fill;
+  const colors = on?.color !== undefined && off?.color !== undefined && on.color !== off.color;
+  all.forEach(({ b, label }, i) => {
     const own = sw.states[i]!;
     const rest = sw.states.filter((s) => s !== own);
-    // The first button wears the look of being on, so it changes when it is not; the others change when they are.
-    const entry = (on: unknown, off: unknown, key: 'fill' | 'color'): StateStyle => ({ switch: sw.id, states: i ? [own] : rest, props: { [key]: ((i ? on : off) as string | undefined) ?? '#FFFFFF00' }, durationMs: 150 });
-    const text = label(b);
-    if (fills) add(b, entry(fill.on, fill.off, 'fill'));
-    if (colors && text) add(text, entry(color.on, color.off, 'color'));
+    // The one that wears the look of being on changes when it is not; the others change when they are.
+    const entry = (key: 'fill' | 'color'): StateStyle => ({ switch: sw.id, states: i === odd ? rest : [own], props: { [key]: (i === odd ? off : on)![key]! }, durationMs: 150 });
+    if (fills) add(b, entry('fill'));
+    if (colors && label) add(label, entry('color'));
     if (!fills && !colors) add(b, { switch: sw.id, states: rest, props: { opacity: 0.6 }, durationMs: 150 });
   });
   return out;
@@ -206,19 +208,22 @@ function tabsStarter(doc: LakarDocument, selection: readonly string[]): Starter 
   if ('error' in at) return at;
   const { board, list } = at;
   // One frame that holds the row and the group counts as selecting both.
-  const pair = list.length === 2 ? list.map((p) => p.node) : list.length === 1 && isFrame(list[0]!.node) && kidsOf(list[0]!.node).length === 2 ? kidsOf(list[0]!.node) : undefined;
-  if (pair) {
-    const rows = pair.map((n) => buttonLabels(doc, n));
-    const row = rows[0] ? 0 : rows[1] ? 1 : -1;
-    const group = pair[1 - row];
-    if (row >= 0 && group) {
-      const panels = isFrame(group) ? kidsOf(group) : [];
-      const labels = rows[row]!;
-      if (panels.length !== labels.length) return { error: panels.length ? `There are ${labels.length} buttons but ${panels.length} panels. Make them the same number.` : TABS_HINT };
-      if (labels.length > SWITCH_STATES_MAX) return { error: `There can be up to ${SWITCH_STATES_MAX} tabs.` };
-      return { board, plan: ({ id }) => wireTabs(doc, board, kidsOf(pair[row]!), labels, group, panels, id, list.length === 1 ? [list[0]!.node.id] : [pair[row]!.id, group.id]) };
+  const inOne = list.length === 1 && isFrame(list[0]!.node) && kidsOf(list[0]!.node).length === 2;
+  const pair = inOne ? kidsOf(list[0]!.node) : list.length === 2 ? list.map((p) => p.node) : [];
+  let uneven: string | undefined;
+  for (const [row, group] of [pair, [...pair].reverse()]) {
+    const labels = row && buttonLabels(doc, row);
+    const panels = group && isFrame(group) ? kidsOf(group) : [];
+    // Two rows of short texts are two panels, not buttons and their panels.
+    if (!labels || !panels.length || panels.some((p) => p.type === 'text' || p.type === 'icon')) continue;
+    if (panels.length !== labels.length) {
+      uneven ??= `There are ${labels.length} buttons but ${panels.length} panels. Make them the same number.`;
+      continue;
     }
+    if (labels.length > SWITCH_STATES_MAX) return { error: `There can be up to ${SWITCH_STATES_MAX} tabs.` };
+    return { board, plan: ({ id }) => wireTabs(doc, board, kidsOf(row), labels, group!, panels, id, inOne ? [list[0]!.node.id] : [row.id, group!.id]) };
   }
+  if (inOne && uneven) return { error: uneven };
   if (list.length < 2) return { error: TABS_HINT };
   if (!sameParent(list)) return { error: 'The panels must be in the same frame.' };
   if (list.length > SWITCH_STATES_MAX) return { error: `There can be up to ${SWITCH_STATES_MAX} tabs.` };
@@ -263,16 +268,46 @@ function wireTabs(doc: LakarDocument, board: Raw, buttons: Raw[], labels: string
 const PREVIOUS = /^(previous|prev|back|‹|←|<|«)$/i;
 const NEXT = /^(next|forward|›|→|>|»)$/i;
 const words = (doc: LakarDocument, n: Raw): string[] => [n.name.split('/').pop()!.trim(), labelOf(doc, n) ?? ''].map((s) => s.replace(/\b(button|arrow|slide|icon)\b/gi, '').trim());
-/** The layers people would click to move on and back, near the slides. */
-function findArrows(doc: LakarDocument, near: readonly Raw[]): { previous?: Raw; next?: Raw } {
-  const out: { previous?: Raw; next?: Raw } = {};
-  const look = (n: Raw) => {
-    const w = words(doc, n);
-    if (!out.previous && w.some((s) => PREVIOUS.test(s))) out.previous = n;
-    else if (!out.next && w.some((s) => NEXT.test(s))) out.next = n;
-    else kidsOf(n).forEach(look);
-  };
-  near.forEach(look);
+type Arrows = { previous?: Raw; next?: Raw };
+const arrowOf = (doc: LakarDocument, n: Raw): keyof Arrows | undefined => {
+  if (!small(drawn(doc, n).height)) return undefined;
+  const w = words(doc, n);
+  return w.some((s) => PREVIOUS.test(s)) ? 'previous' : w.some((s) => NEXT.test(s)) ? 'next' : undefined;
+};
+const clicks = (doc: LakarDocument, n: Raw): boolean => [n, drawn(doc, n)].some((x) => (x.interactions as Interaction[] | undefined)?.some((i) => i.trigger === 'click' || i.trigger === 'tap'));
+/** The layers in `n` people would click to move on and back, that do nothing yet. */
+function arrowsIn(doc: LakarDocument, n: Raw, out: Arrows = {}): Arrows {
+  if (clicks(doc, n)) return out;
+  const kind = arrowOf(doc, n);
+  if (kind) out[kind] ??= n;
+  else kidsOf(n).forEach((k) => arrowsIn(doc, k, out));
+  return out;
+}
+/** An arrow, or a group of nothing but arrows: in a frame with slides it is not one of them. */
+const isControl = (doc: LakarDocument, n: Raw): boolean => arrowOf(doc, n) !== undefined || (isFrame(n) && kidsOf(n).length > 0 && kidsOf(n).every((k) => isControl(doc, k)));
+
+const NEAR = 96;
+/** The arrows next to the frame: in it, or else the closest ones beside it. Another part of the page keeps its own. */
+function findArrows(doc: LakarDocument, place: Place, slides: readonly Raw[], box: (id: string) => Box | undefined): Arrows {
+  const inside: Arrows = {};
+  for (const k of kidsOf(place.node)) if (!slides.includes(k)) arrowsIn(doc, k, inside);
+  if (inside.previous && inside.next) return inside;
+  const out: Arrows = {};
+  const best = { previous: NEAR, next: NEAR };
+  const f = box(place.node.id)!;
+  for (const s of place.siblings) {
+    const b = s === place.node ? undefined : box(s.id);
+    if (!b) continue;
+    // A tall layer, or one that cuts its content off, is a part of the page of its own.
+    if (!isControl(doc, s) && (b.h > 2 * BUTTON_MAX || [...walkStored(s)].some((x) => x.clip === true && kidsOf(x).length > 1))) continue;
+    const gap = Math.hypot(Math.max(0, b.x - f.x - f.w, f.x - b.x - b.w), Math.max(0, b.y - f.y - f.h, f.y - b.y - b.h));
+    const found = arrowsIn(doc, s);
+    for (const kind of ['previous', 'next'] as const) {
+      if (!found[kind] || gap > best[kind]) continue;
+      best[kind] = gap;
+      out[kind] = found[kind];
+    }
+  }
   return out;
 }
 const MOVED_TO_TRACK = ['gap', 'columnGap', 'rowGap', 'wrap', 'gridTemplateColumns', 'gridTemplateRows', 'align'] as const;
@@ -285,9 +320,7 @@ function carouselStarter(doc: LakarDocument, selection: readonly string[]): Star
   const frame = place.node;
   if (list.length !== 1 || !isFrame(frame)) return { error: CAROUSEL_HINT };
   const inFlow = flows(frame);
-  const inside = findArrows(doc, kidsOf(frame));
-  const arrows = new Set([inside.previous?.id, inside.next?.id]);
-  const slides = kidsOf(frame).filter((k) => !arrows.has(k.id) && k.hidden !== true && !(inFlow && k.position === 'absolute'));
+  const slides = kidsOf(frame).filter((k) => !isControl(doc, k) && k.hidden !== true && !(inFlow && k.position === 'absolute'));
   if (slides.length < 2) return { error: CAROUSEL_HINT };
   if (slides.length > SWITCH_STATES_MAX) return { error: `There can be up to ${SWITCH_STATES_MAX} slides.` };
   return { board, plan: ({ box, id }) => planCarousel(doc, board, place, slides, box, id) };
@@ -348,9 +381,19 @@ function planCarousel(doc: LakarDocument, board: Raw, place: Place, slides: Raw[
   // --- the window: the frame itself, or a new one inside its padding ---
   const padded = layout !== 'none' && frame.padding !== undefined && [frame.padding].flat().some((p) => p !== 0);
   const offset = layout === 'none' && (Number(slides[0]!.x ?? 0) !== 0 || Number(slides[0]!.y ?? 0) !== 0);
-  const inner = padded || offset;
-  const inset = { x: padded ? Math.max(0, Math.min(...all.map((b) => b.x)) - measured.x) : 0, y: padded ? Math.max(0, Math.min(...all.map((b) => b.y)) - measured.y) : 0 };
-  const seen = { w: layout === 'none' && offset ? measured.w - 2 * Number(slides[0]!.x ?? 0) : measured.w - 2 * inset.x, h: measured.h - 2 * inset.y };
+  // Arrows in the frame stay beside the window, which cuts off everything in it.
+  const arrows = kidsOf(frame).filter((k) => !slides.includes(k) && k.hidden !== true && isControl(doc, k));
+  const loose = (k: Raw) => layout === 'none' || k.position === 'absolute';
+  const inner = padded || offset || arrows.length > 0;
+  const beside = arrows.flatMap((k) => (loose(k) ? [] : [box(k.id)])).filter((b) => b !== undefined);
+  const inFlow = [...all, ...beside];
+  const inset = { x: padded ? Math.max(0, Math.min(...inFlow.map((b) => b.x)) - measured.x) : 0, y: padded ? Math.max(0, Math.min(...inFlow.map((b) => b.y)) - measured.y) : 0 };
+  const gap = typeof frame.gap === 'number' ? frame.gap : 0;
+  const taken = (size: 'w' | 'h') => beside.reduce((sum, b) => sum + b[size] + gap, 0);
+  const seen = {
+    w: (layout === 'none' && offset ? measured.w - 2 * Number(slides[0]!.x ?? 0) : measured.w - 2 * inset.x) - (line === 'row' ? taken('w') : 0),
+    h: measured.h - 2 * inset.y - (line === 'column' ? taken('h') : 0),
+  };
   // A frame that already cuts its slides off keeps its size; one that shows them all gets the size of one slide.
   const cutsX = right > seen.w + 1 && seen.w >= widest / 2;
   const cutsY = bottom > seen.h + 1 && seen.h >= tallest / 2;
@@ -375,7 +418,9 @@ function planCarousel(doc: LakarDocument, board: Raw, place: Place, slides: Raw[
   trackNode.children = [];
 
   const windowLayout = layout === 'none' ? 'none' : layout === 'column' ? 'column' : 'row';
-  const firstAt = kidsOf(frame).indexOf(slides[0]!);
+  let firstAt = kidsOf(frame).indexOf(slides[0]!);
+  // Arrows that lie on top of the slides stay on top of the window.
+  while (arrows.some((k) => loose(k) && k === kidsOf(frame)[firstAt - 1])) firstAt--;
   if (inner) {
     const size: Record<string, unknown> = {};
     if (alongX) size.width = cutsX && !hugs(frame.width) && layout !== 'none' ? 'fill' : w;
@@ -386,8 +431,8 @@ function planCarousel(doc: LakarDocument, board: Raw, place: Place, slides: Raw[
     ops.push({ op: 'insert', parentId: frame.id, index: firstAt, node: { type: 'frame', id: windowId, name: 'Window', ...from, layout: windowLayout, clip: true, ...size, children: [trackNode] } });
     const patch: Record<string, unknown> = {};
     if (layout === 'grid') Object.assign(patch, { layout: 'column', gridTemplateColumns: null, gridTemplateRows: null });
-    // A frame that showed every slide shrinks around the window.
-    if (alongX && !cutsX && typeof frame.width === 'number' && layout !== 'none') patch.width = null;
+    // A frame that showed every slide shrinks around the window, unless arrows have their place in it.
+    if (alongX && !cutsX && typeof frame.width === 'number' && !arrows.some(loose) && layout !== 'none') patch.width = null;
     if (Object.keys(patch).length) ops.push({ op: 'update', id: frame.id, patch });
   } else {
     const patch: Record<string, unknown> = { clip: true };
@@ -407,7 +452,7 @@ function planCarousel(doc: LakarDocument, board: Raw, place: Place, slides: Raw[
   });
 
   // --- buttons: the ones already there, or new ones under the window ---
-  const near = findArrows(doc, [...kidsOf(frame).filter((k) => !slides.includes(k)), ...place.siblings.filter((k) => k !== frame)]);
+  const near = findArrows(doc, place, slides, box);
   const step = (dir: 'next' | 'previous') => click(id, { kind: 'setSwitch', switchId: sw.id, step: dir });
   if (near.previous && near.next) {
     for (const [n, dir] of [[near.previous, 'previous'], [near.next, 'next']] as const) ops.push({ op: 'update', id: n.id, patch: { interactions: addClick(n, step(dir)) } });

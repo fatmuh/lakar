@@ -3,9 +3,9 @@
 // edits are saved, one commit each. The ops come from stateModel.ts and stateStarters.ts.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { STATE_DURATION_DEFAULT, SWITCH_AUTO_MAX, SWITCH_AUTO_MIN, SWITCH_STATES_MAX, SWITCH_STATES_MIN, type KeyframeProps, type LakarDocument, type StateStyle, type Switch } from '@lakar/schema';
-import { SelectEdit, SwitchEdit, TextEdit } from './AnimationFields';
+import { SelectEdit, SwitchEdit, TextEdit, useDraft } from './AnimationFields';
 import { formatCubicBezier, NAMED_EASINGS, parseCubicBezier } from './animationModel';
-import { commitErrorText, useCommitQueue, type Commit } from './commitQueue';
+import { commitErrorText, type Commit, type Queue } from './commitQueue';
 import { formatNumber, parseNumber } from './designValues';
 import { Menu, type Item } from './FileMenu';
 import { indexGeo, type GeoNode } from './gesture';
@@ -31,8 +31,9 @@ import {
   renameState,
   renameSwitch,
   setLook,
+  shownLayers,
   stateNameProblem,
-  storedNode,
+  valueNow,
   type Look,
   type Raw,
   type Result,
@@ -46,6 +47,7 @@ const STARTERS: { kind: StarterKind; label: string; icon: IconName; what: string
   { kind: 'openClose', label: 'Make open and close', icon: 'toggleRight', what: 'A layer that shows after a click.' },
 ];
 const AUTO_START_MS = 4000;
+const SHOWN_MS = 60;
 
 export type StatesProps = {
   doc: LakarDocument;
@@ -62,12 +64,11 @@ export type StatesProps = {
   onSelect?: ((ids: string[]) => void) | undefined;
 };
 
-export function StatesSection({ doc, selection, selected, editable, onCommit, preview, onPreview, scene, onSelect }: StatesProps) {
+export function StatesSection({ doc, selection, selected, editable, queue, preview, onPreview, scene, onSelect }: Omit<StatesProps, 'onCommit'> & { /** Shared with the other edits of the panel. */ queue: Queue<LakarDocument> }) {
   const [error, setError] = useState<string | undefined>(undefined);
   const [menu, setMenu] = useState<{ x: number; y: number; items: (close: () => void) => Item[] } | undefined>(undefined);
   /** The state picked last: its look is the one being edited. */
   const [picked, setPicked] = useState<{ switchId: string; state: string } | undefined>(undefined);
-  const queue = useCommitQueue(doc, doc.rev, onCommit, (e) => setError(commitErrorText(e)));
   const address = selection[selection.length - 1];
   const board = useMemo(() => (address ? boardOf(doc, address) : undefined), [doc, address]);
   const switches = boardSwitches(doc, board);
@@ -84,7 +85,7 @@ export function StatesSection({ doc, selection, selected, editable, onCommit, pr
         setError(made.error);
         return undefined;
       }
-      return made;
+      return { ...made, failed: (e) => setError(commitErrorText(e)) };
     });
   };
 
@@ -98,22 +99,42 @@ export function StatesSection({ doc, selection, selected, editable, onCommit, pr
   const showing = switches.flatMap((s) => (states[s.id] === undefined ? [] : [states[s.id]!]));
   const previewRef = useRef(onPreview);
   previewRef.current = onPreview;
+  const previewNow = useRef(preview);
+  previewNow.current = preview;
+  /** A commit can finish after the section is gone; the canvas then stays as it is. */
+  const here = useRef(true);
+  const show = (next: StatePreview | undefined) => here.current && previewRef.current?.(next);
   const away = preview !== undefined && preview.boardId !== board?.id;
   useEffect(() => {
     if (away) previewRef.current?.(undefined);
   }, [away]);
   // Another tab of the panel: nobody would see why the canvas looks different.
-  useEffect(() => () => previewRef.current?.(undefined), []);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      previewRef.current?.(undefined);
+    };
+  }, []);
   const pick = (s: Switch, state: string) => {
     setPicked({ switchId: s.id, state });
-    if (board) onPreview?.({ boardId: board.id, states: { ...states, [s.id]: state } });
+    if (board) show({ boardId: board.id, states: { ...states, [s.id]: state } });
   };
-  const stop = () => onPreview?.(undefined);
+  const stop = () => show(undefined);
+  /** A state that is shown stays shown under its new name. */
+  const renamed = (boardId: string, switchId: string, from: string, to: string) => {
+    const now = previewNow.current;
+    if (now?.boardId !== boardId || now.states[switchId] !== from) return;
+    setPicked((p) => (p?.switchId === switchId && p.state === from ? { switchId, state: to } : p));
+    show({ boardId, states: { ...now.states, [switchId]: to } });
+  };
+  // What was refused belongs to the layer and the state it was for.
+  useEffect(() => setError(undefined), [address, picked?.switchId, picked?.state]);
   /** A chip stays picked only as long as the canvas shows it. */
   const isPicked = (s: Switch) => picked?.switchId === s.id && states[s.id] === picked.state;
 
   const starters = useMemo(() => STARTERS.map((s) => ({ ...s, found: starter(s.kind, doc, selection) })), [doc, selection]);
-  const start = (kind: StarterKind) => {
+  const make = (kind: StarterKind) => {
     run((now) => {
       const found = starter(kind, now, selection);
       if (refused(found)) return found;
@@ -128,8 +149,37 @@ export function StatesSection({ doc, selection, selected, editable, onCommit, pr
       return refused(plan) ? plan : { ops: plan.ops, label: plan.label, done: () => onSelect?.(plan.select) };
     });
   };
+  // A starter measures the slides where they are at the start: another state that is shown goes first.
+  const [waiting, setWaiting] = useState<StarterKind | undefined>(undefined);
+  const start = (kind: StarterKind) => {
+    if (!showing.length) return make(kind);
+    stop();
+    setWaiting(kind);
+  };
+  const makeRef = useRef(make);
+  makeRef.current = make;
+  useEffect(() => {
+    if (!waiting || preview) return;
+    // The canvas has the first states by now; its places are measured with the next render.
+    const timer = setTimeout(() => {
+      setWaiting(undefined);
+      makeRef.current(waiting);
+    }, SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, preview]);
   const addProblem = board ? addSwitchProblem(doc, board) : 'Select a board first.';
   const add = () => run((d, b) => addSwitch(d, b));
+
+  /** Value a look starts with: what the canvas shows, so that adding it changes nothing yet. */
+  const shownValue = (f: KeyframeField): NonNullable<KeyframeProps[typeof f.prop]> => {
+    let value: unknown;
+    for (const l of looksAt(doc, address!, layer)) {
+      const s = switches.find((x) => x.id === l.switch);
+      if (s && l.states.includes(states[s.id] ?? firstState(s))) value = l.props?.[f.prop] ?? value;
+    }
+    const now = shownLayers(doc)(address!);
+    return structuredClone(value ?? (now && valueNow(now, f.prop, indexGeo(scene?.() ?? []).get(address!)?.box)) ?? f.start) as never;
+  };
 
   const openMenu = (e: MouseEvent<HTMLElement>, items: (close: () => void) => Item[]) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -195,9 +245,9 @@ export function StatesSection({ doc, selection, selected, editable, onCommit, pr
           </button>
         </>
       )}
-      {board && !layer && switches.map((s) => <SwitchRow key={s.id} sw={s} shown={states[s.id] ?? firstState(s)} picked={isPicked(s)} editable={editable} onPick={(state) => pick(s, state)} run={run} onMenu={openMenu} onRenamed={(from, to) => states[s.id] === from && pick(s, to)} />)}
+      {board && !layer && switches.map((s) => <SwitchRow key={`${board.id}:${s.id}`} sw={s} shown={states[s.id] ?? firstState(s)} picked={isPicked(s)} editable={editable} onPick={(state) => pick(s, state)} run={run} onMenu={openMenu} onRenamed={(from, to) => renamed(board.id, s.id, from, to)} />)}
       {board && layer && switches.length > 0 && (
-        <LayerLooks key={address} address={address!} layer={layer} list={looksAt(doc, address!, layer)} switches={switches} states={states} picked={switches.find(isPicked)} editable={editable} onPick={pick} run={run} onError={setError} />
+        <LayerLooks key={address} address={address!} layer={layer} list={looksAt(doc, address!, layer)} switches={switches} states={states} picked={switches.find(isPicked)} editable={editable} onPick={pick} run={run} shownValue={shownValue} onError={setError} />
       )}
       {menu && <Menu x={menu.x} y={menu.y} items={menu.items(() => setMenu(undefined))} onClose={() => setMenu(undefined)} />}
     </section>
@@ -206,43 +256,67 @@ export function StatesSection({ doc, selection, selected, editable, onCommit, pr
 
 type Run = (make: (doc: LakarDocument, board: Raw) => (Result & { done?: () => void }) | undefined) => void;
 
+type Rename = { editing: string | undefined; begin: (state: string) => void; save: (state: string, name: string) => void; end: () => void; problem: (state: string, name: string) => string | undefined };
+
+/** The name of a state while it is changed. Enter and leaving the input save it, Escape does not. */
+function ChipInput({ state, rename, onProblem, problem, onLeave }: { state: string; rename: Rename; problem: string | undefined; onProblem: (why: string | undefined) => void; /** Done with the keyboard: back to the chip. */ onLeave: () => void }) {
+  // A name that cannot be used is not saved; the reason was shown while typing.
+  const draft = useDraft(state, (name) => void (!rename.problem(state, name) && name.trim() !== state && rename.save(state, name.trim())), true);
+  const end = () => {
+    onProblem(undefined);
+    rename.end();
+  };
+  return (
+    <input
+      className={`proto-chip-input${problem ? ' invalid' : ''}`}
+      aria-label={`Name of state ${state}`}
+      aria-invalid={problem !== undefined}
+      title={problem}
+      value={draft.shown}
+      autoFocus
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => {
+        draft.set(e.currentTarget.value);
+        onProblem(rename.problem(state, e.currentTarget.value));
+      }}
+      onBlur={() => {
+        draft.commit();
+        end();
+      }}
+      onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const why = rename.problem(state, e.currentTarget.value);
+          if (why) return onProblem(why);
+          draft.commit();
+        } else if (e.key === 'Escape') draft.drop();
+        else return;
+        onLeave();
+        end();
+      }}
+    />
+  );
+}
+
 /** The states of a switch in order; one is always shown. */
-function Chips({ sw, shown, marked, onPick, rename }: { sw: Switch; shown: string; /** States in which the selected layer looks different. */ marked?: ReadonlySet<string>; onPick: (state: string) => void; rename?: { editing: string | undefined; begin: (state: string) => void; end: (state: string, name: string | undefined) => void; problem: (state: string, name: string) => string | undefined } | undefined }) {
+function Chips({ sw, shown, marked, onPick, rename }: { sw: Switch; shown: string; /** States in which the selected layer looks different. */ marked?: ReadonlySet<string>; onPick: (state: string) => void; rename?: Rename | undefined }) {
   const [problem, setProblem] = useState<string | undefined>(undefined);
+  /** The chip that gets the focus back after its name was typed. */
+  const back = useRef<number | undefined>(undefined);
   return (
     <>
-      {sw.states.map((state) =>
+      {sw.states.map((state, i) =>
         rename?.editing === state ? (
-          <input
-            key={state}
-            className={`proto-chip-input${problem ? ' invalid' : ''}`}
-            aria-label={`Name of state ${state}`}
-            aria-invalid={problem !== undefined}
-            title={problem}
-            defaultValue={state}
-            autoFocus
-            onFocus={(e) => e.currentTarget.select()}
-            onChange={(e) => setProblem(rename.problem(state, e.currentTarget.value))}
-            onBlur={(e) => {
-              setProblem(undefined);
-              // A name that cannot be used is not saved; the reason was shown while typing.
-              rename.end(state, rename.problem(state, e.currentTarget.value) ? undefined : e.currentTarget.value.trim());
-            }}
-            onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                const why = rename.problem(state, e.currentTarget.value);
-                if (why) setProblem(why);
-                else e.currentTarget.blur();
-              } else if (e.key === 'Escape') {
-                e.currentTarget.value = state;
-                e.currentTarget.blur();
-              }
-            }}
-          />
+          <ChipInput key={`edit:${state}`} state={state} rename={rename} problem={problem} onProblem={setProblem} onLeave={() => (back.current = i)} />
         ) : (
           <button
-            key={state}
+            // By place, so a chip keeps the focus when its state gets another name.
+            key={i}
+            ref={(el) => {
+              if (!el || back.current !== i) return;
+              back.current = undefined;
+              el.focus();
+            }}
             type="button"
             className={`proto-chip${state === shown ? ' shown' : ''}${marked?.has(state) ? ' marked' : ''}`}
             aria-pressed={state === shown}
@@ -292,23 +366,30 @@ function SwitchRow({ sw, shown, picked, editable, onPick, run, onMenu, onRenamed
       { label: 'Delete', key: 'delete-all', icon: 'trash', danger: true, separator: true, run: go(() => run((d, b) => removeSwitch(d, b, sw.id))) },
     ];
   };
+  const name = useDraft(sw.name, (text) => void (text.trim() && text.trim() !== sw.name && run((d, b) => renameSwitch(d, b, sw.id, text.trim()))), true);
+  const auto = useDraft(
+    sw.autoMs === undefined ? '' : String(sw.autoMs / 1000),
+    (text) => {
+      const ms = Math.round(Number(text) * 1000);
+      const ok = ms >= SWITCH_AUTO_MIN && ms <= SWITCH_AUTO_MAX;
+      setAutoProblem(ok ? undefined : `Use ${SWITCH_AUTO_MIN / 1000} to ${SWITCH_AUTO_MAX / 1000} seconds.`);
+      if (ok && ms !== sw.autoMs) set({ autoMs: ms }, 'Change time between states');
+    },
+    true,
+  );
   const facts = [...(first !== sw.states[0] ? [`Starts with ${first}`] : []), ...(sw.loop ? ['Loops'] : [])];
   return (
     <div className="proto-switch" role="group" aria-label={sw.name}>
       <div className="proto-row">
         <input
-          key={sw.name}
           className="proto-name"
-          defaultValue={sw.name}
+          value={name.shown}
           aria-label="Name of these states"
           disabled={!editable}
-          onBlur={(e) => {
-            const v = e.currentTarget.value.trim();
-            if (!v) e.currentTarget.value = sw.name;
-            else if (v !== sw.name) run((d, b) => renameSwitch(d, b, sw.id, v));
-          }}
+          onChange={(e) => name.set(e.currentTarget.value)}
+          onBlur={name.commit}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') e.currentTarget.value = sw.name;
+            if (e.key === 'Escape') name.drop();
             if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
           }}
         />
@@ -327,14 +408,12 @@ function SwitchRow({ sw, shown, picked, editable, onPick, run, onMenu, onRenamed
                   editing,
                   begin: setEditing,
                   problem: (state, name) => stateNameProblem(sw, state, name),
-                  end: (state, name) => {
-                    setEditing(undefined);
-                    if (name === undefined || name === state) return;
+                  end: () => setEditing(undefined),
+                  save: (state, to) =>
                     run((d, b) => {
-                      const made = renameState(d, b, sw.id, state, name);
-                      return refused(made) ? made : { ...made, done: () => onRenamed(state, name) };
-                    });
-                  },
+                      const made = renameState(d, b, sw.id, state, to);
+                      return refused(made) ? made : { ...made, done: () => onRenamed(state, to) };
+                    }),
                 }
               : undefined
           }
@@ -349,22 +428,19 @@ function SwitchRow({ sw, shown, picked, editable, onPick, run, onMenu, onRenamed
           <label className="proto-auto">
             Change by itself every
             <input
-              key={sw.autoMs}
               className="proto-num"
               type="number"
               min={SWITCH_AUTO_MIN / 1000}
               max={SWITCH_AUTO_MAX / 1000}
               step={0.5}
-              defaultValue={sw.autoMs / 1000}
+              value={auto.shown}
               disabled={!editable}
               aria-label="Seconds between states"
-              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-              onBlur={(e) => {
-                const ms = Math.round(Number(e.currentTarget.value) * 1000);
-                const ok = ms >= SWITCH_AUTO_MIN && ms <= SWITCH_AUTO_MAX;
-                setAutoProblem(ok ? undefined : `Use ${SWITCH_AUTO_MIN / 1000} to ${SWITCH_AUTO_MAX / 1000} seconds.`);
-                if (!ok) e.currentTarget.value = String(sw.autoMs! / 1000);
-                else if (ms !== sw.autoMs) set({ autoMs: ms }, 'Change time between states');
+              onChange={(e) => auto.set(e.currentTarget.value)}
+              onBlur={auto.commit}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') auto.drop();
+                if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
               }}
             />
             s
@@ -381,29 +457,21 @@ function SwitchRow({ sw, shown, picked, editable, onPick, run, onMenu, onRenamed
   );
 }
 
-const own = (layer: Raw, f: KeyframeField, list: readonly StateStyle[]): NonNullable<KeyframeProps[typeof f.prop]> => {
-  const near = list.find((l) => l.props?.[f.prop] !== undefined)?.props?.[f.prop];
-  const solid = (v: unknown) => (Array.isArray(v) && v.length === 1 && v[0]?.type === 'solid' ? v[0].color : undefined);
-  // What the layer has now, so adding a value changes nothing yet.
-  const now = f.prop === 'fill' ? solid(layer.fills) : ['color', 'width', 'height', 'radius', 'blur', 'letterSpacing'].includes(f.prop) ? layer[f.prop] : undefined;
-  const kind = typeof f.start;
-  return structuredClone(near ?? (typeof now === kind ? now : undefined) ?? f.start) as never;
-};
 const CURVE = 'curve';
 
-function LayerLooks({ address, layer, list, switches, states, picked, editable, onPick, run, onError }: { address: string; layer: Raw; list: readonly StateStyle[]; switches: readonly Switch[]; states: Readonly<Record<string, string>>; picked: Switch | undefined; editable: boolean; onPick: (s: Switch, state: string) => void; run: Run; onError: (message: string | undefined) => void }) {
+function LayerLooks({ address, layer, list, switches, states, picked, editable, onPick, run, shownValue, onError }: { address: string; layer: Raw; list: readonly StateStyle[]; switches: readonly Switch[]; states: Readonly<Record<string, string>>; picked: Switch | undefined; editable: boolean; onPick: (s: Switch, state: string) => void; run: Run; shownValue: (f: KeyframeField) => NonNullable<KeyframeProps[keyof KeyframeProps]>; onError: (message: string | undefined) => void }) {
   const state = picked && states[picked.id];
   const look = picked && state !== undefined ? lookIn(list, picked.id, state) : undefined;
   const isFirst = picked !== undefined && state === firstState(picked);
   const props = look?.props ?? {};
   const write = (change: (look: Look) => Look | undefined, label: string) => {
     if (!picked || state === undefined) return;
-    run((d) => setLook(address, looksAt(d, address, storedNode(d, address)), picked, state, change, label));
+    run((d, b) => setLook(d, b, address, picked.id, state, change, label));
   };
   const writeProps = (update: (current: KeyframeProps) => KeyframeProps, label: string) => write((l) => ({ ...l, props: update(l.props ?? {}) }), label);
   const time = (key: 'durationMs' | 'delayMs', label: string, fallback: number) => (
     <TextEdit
-      key={`${key}:${look?.[key]}`}
+      keep
       label={label}
       value={look?.[key] === undefined ? '' : formatNumber(look[key])}
       placeholder={String(fallback)}
@@ -437,12 +505,12 @@ function LayerLooks({ address, layer, list, switches, states, picked, editable, 
           <p className="proto-target">
             <Icon name="eye" size={11} /> {layer.name} in “{state}”
           </p>
-          {isFirst && <p className="proto-hint">“{state}” shows first, so the layer itself is how it looks here. Change it in the Design tab.</p>}
+          {isFirst && <p className="proto-hint">{look ? `“${state}” shows first, and the layer has its own look here.` : `“${state}” shows first, so the layer itself is how it looks here. Change it in the Design tab.`}</p>}
           <SwitchEdit label="Hidden here" on={look?.hidden === true} disabled={!editable} onChange={(on) => write(({ hidden: _old, ...l }) => (on ? { ...l, hidden: true } : l), on ? `Hide in ${state}` : `Show in ${state}`)} />
           {(!isFirst || look?.props) && (
             <>
               <div className="anim-step-grid">
-                <KeyframePropFields key={`${picked.id}:${state}`} props={props} what="state" disabled={!editable} write={writeProps} onError={onError} />
+                <KeyframePropFields key={`${picked.id}:${state}`} props={props} what="state" disabled={!editable} write={writeProps} onError={onError} keep />
               </div>
               <Select
                 size="sm"
@@ -455,7 +523,8 @@ function LayerLooks({ address, layer, list, switches, states, picked, editable, 
                 options={KEYFRAME_FIELDS.filter((f) => props[f.prop] === undefined).map((f) => ({ value: f.prop as string, label: f.label }))}
                 onChange={(prop) => {
                   const f = KEYFRAME_FIELDS.find((x) => x.prop === prop);
-                  if (f) writeProps((current) => withProp(current, f.prop, own(layer, f, list)), `Add state ${f.label.toLowerCase()}`);
+                  const value = f && shownValue(f);
+                  if (f) writeProps((current) => withProp(current, f.prop, value), `Add state ${f.label.toLowerCase()}`);
                 }}
               />
             </>
@@ -473,6 +542,7 @@ function LayerLooks({ address, layer, list, switches, states, picked, editable, 
               />
               {curve && (
                 <TextEdit
+                  keep
                   label="Curve"
                   value={formatCubicBezier(curve)}
                   mono

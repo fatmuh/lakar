@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { SWITCHES_MAX, SWITCH_STATES_MAX, type DocOp, type LakarDocument } from '@lakar/schema';
 import { PrototypePanel } from './PrototypePanel';
+import type { GeoNode } from './gesture';
 import type { StatePreview } from './stateModel';
 import { pickOption, renderUi, selectValue } from './test/dom';
 import { BOARD, CARD, makeDoc, SLUG } from './test/fixtures';
@@ -12,25 +13,54 @@ import { BOARD, CARD, makeDoc, SLUG } from './test/fixtures';
 type Loose = Record<string, any>;
 const TABS = { id: 'tabs', name: 'Plans', states: ['Overview', 'Pricing', 'FAQ'] };
 
-function setup(change: (board: Loose, card: Loose) => void, selection: string[], over: { editable?: boolean } = {}) {
-  const doc = makeDoc(1) as unknown as { pages: { children: Loose[] }[] };
+type Over = { editable?: boolean; scene?: (shown: StatePreview | undefined) => GeoNode[]; /** Saved edits show up in the document, as in the app. */ live?: boolean };
+function setup(change: (board: Loose, card: Loose) => void, selection: string[], over: Over = {}) {
+  let doc = makeDoc(1) as unknown as { rev: number; pages: { children: Loose[] }[] };
   const board = doc.pages[0]!.children[0]!;
   change(board, board.children[0]);
-  const onCommit = vi.fn(async (_ops: DocOp[], _label: string, _error?: unknown, ok?: (rev: number) => void) => (ok?.(1), true));
+  /** Saves wait for `release` while this is set. */
+  const gate: { wait?: Promise<void> | undefined } = {};
+  let redraw = (_n: number) => {};
+  const onCommit = vi.fn(async (ops: DocOp[], _label: string, _error?: unknown, ok?: (rev: number) => void) => {
+    await gate.wait;
+    if (over.live) {
+      const next = structuredClone(doc);
+      const all = (list: Loose[]): Loose[] => list.flatMap((n) => [n, ...all(n.children ?? [])]);
+      for (const o of ops as unknown as { id: string; patch: Loose }[]) {
+        const node = all(next.pages.flatMap((p) => p.children)).find((n) => n.id === o.id)!;
+        for (const [k, v] of Object.entries(o.patch)) if (v === null) delete node[k];
+        else node[k] = v;
+      }
+      next.rev++;
+      doc = next;
+      act(() => redraw(next.rev));
+    }
+    ok?.(doc.rev);
+    return true;
+  });
   const onSelect = vi.fn();
   const seen: (StatePreview | undefined)[] = [];
-  function Host({ ids }: { ids: string[] }) {
+  function Host({ ids, open = true }: { ids: string[]; open?: boolean }) {
     const [preview, setPreview] = useState<StatePreview | undefined>(undefined);
+    redraw = useState(0)[1];
     seen.push(preview);
-    return <PrototypePanel slug={SLUG} doc={doc as unknown as LakarDocument} selection={ids} editable={over.editable ?? true} onCommit={onCommit} preview={preview} onPreview={setPreview} onSelect={onSelect} />;
+    return open ? <PrototypePanel slug={SLUG} doc={doc as unknown as LakarDocument} selection={ids} editable={over.editable ?? true} onCommit={onCommit} preview={preview} onPreview={setPreview} onSelect={onSelect} scene={over.scene && (() => over.scene!(seen.at(-1)))} /> : null;
   }
   const ui = renderUi(<Host ids={selection} />);
   const ops = async (n = 1): Promise<{ ops: DocOp[]; label: string }> => {
-    await waitFor(() => expect(onCommit).toHaveBeenCalledTimes(n));
+    await waitFor(() => expect(onCommit).toHaveBeenCalledTimes(n), { timeout: 5000 });
     const [list, label] = onCommit.mock.calls[n - 1]!;
     return { ops: list, label };
   };
-  return { ...ui, board, onCommit, onSelect, ops, preview: () => seen.at(-1), reselect: (ids: string[]) => ui.rerender(<Host ids={ids} />) };
+  const hold = () => {
+    let release = () => {};
+    gate.wait = new Promise<void>((r) => (release = r));
+    return async () => {
+      gate.wait = undefined;
+      await act(async () => release());
+    };
+  };
+  return { ...ui, board, onCommit, onSelect, ops, hold, preview: () => seen.at(-1), doc: () => doc, reselect: (ids: string[]) => ui.rerender(<Host ids={ids} />), close: () => ui.rerender(<Host ids={selection} open={false} />) };
 }
 const states = () => within(screen.getByRole('region', { name: 'States' }));
 const chip = (name: string) => states().getByRole('button', { name });
@@ -102,15 +132,88 @@ describe('board selected', () => {
   });
 
   it('start here, loop, change by itself, move and delete are one commit each', async () => {
-    const a = setup((b) => (b.switches = [TABS]), [BOARD]);
-    const list = async (n: number) => patchOf((await a.ops(n)).ops[0]!).switches;
+    const a = setup((b) => (b.switches = [TABS]), [BOARD], { live: true });
+    const [one, two, three] = TABS.states as [string, string, string];
+    fireEvent.click(chip(two));
+    const steps: [string, Loose | null][] = [
+      ['Start here', { ...TABS, initial: two }],
+      ['Loop', { ...TABS, initial: two, loop: true }],
+      ['Change by itself', { ...TABS, initial: two, loop: true, autoMs: 4000 }],
+      ['Move earlier', { ...TABS, states: [two, one, three], loop: true, autoMs: 4000 }],
+      ['Move later', { ...TABS, initial: two, loop: true, autoMs: 4000 }],
+      ['Delete state', { ...TABS, states: [one, three], loop: true, autoMs: 4000 }],
+      ['Delete', null],
+    ];
+    for (const [i, [name, after]] of steps.entries()) {
+      openOptions();
+      act(() => menuItem(name).click());
+      const { ops } = await a.ops(i + 1);
+      expect(ops).toEqual([{ op: 'update', id: BOARD, patch: { switches: after && [after] } }]);
+    }
+    await states().findByText(/A board can change while people use it/);
+    expect(a.onCommit).toHaveBeenCalledTimes(steps.length);
+  });
+
+  it('a rename that is saved after the panel was left does not show the state again', async () => {
+    const a = setup((b) => (b.switches = [TABS]), [BOARD], { live: true });
+    const release = a.hold();
     fireEvent.click(chip('Pricing'));
-    const run = (name: string) => (openOptions(), act(() => menuItem(name).click()));
-    run('Start here');
-    expect(await list(1)).toEqual([{ ...TABS, initial: 'Pricing' }]);
-    run('Loop');
-    await waitFor(() => expect(a.onCommit).toHaveBeenCalledTimes(2), { timeout: 5000 });
-    expect(await list(2)).toEqual([{ ...TABS, loop: true }]);
+    fireEvent.doubleClick(chip('Pricing'));
+    const input = screen.getByLabelText('Name of state Pricing');
+    fireEvent.change(input, { target: { value: 'Prices' } });
+    fireEvent.blur(input);
+    a.close();
+    expect(a.preview()).toBeUndefined();
+    await release();
+    expect((await a.ops()).label).toBe('Rename state Pricing to Prices');
+    expect(a.preview()).toBeUndefined();
+  });
+
+  it('after a rename the state stays shown under its new name, and its chip has the focus', async () => {
+    const a = setup((b) => (b.switches = [TABS]), [BOARD], { live: true });
+    fireEvent.click(chip('Pricing'));
+    for (const key of ['Escape', 'Enter']) {
+      fireEvent.keyDown(chip('Pricing'), { key: 'F2' });
+      const input = screen.getByLabelText('Name of state Pricing');
+      fireEvent.change(input, { target: { value: 'Prices' } });
+      fireEvent.keyDown(input, { key });
+      if (key === 'Escape') expect(document.activeElement).toBe(chip('Pricing'));
+    }
+    await waitFor(() => expect(a.preview()?.states).toEqual({ tabs: 'Prices' }));
+    expect(document.activeElement).toBe(chip('Prices'));
+    expect(a.onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('what is being typed is saved on the board it was typed for when another one is clicked; Escape drops it', async () => {
+    const twoBoards = (b: Loose) => {
+      b.switches = [{ ...TABS, autoMs: 4000 }];
+      const other = { ...structuredClone(b), id: 'Board002', name: 'Other', x: 900, children: [] };
+      return other;
+    };
+    const fields: [string, string, Loose][] = [
+      ['Name of these states', 'Prices', { name: 'Prices' }],
+      ['Seconds between states', '2', { autoMs: 2000 }],
+      ['Name of state FAQ', 'Help', { states: ['Overview', 'Pricing', 'Help'] }],
+    ];
+    for (const [label, value, after] of fields) {
+      for (const key of ['', 'Escape']) {
+        let pages: Loose[] = [];
+        const a = setup((b) => void (pages = [twoBoards(b)]), [BOARD]);
+        a.onCommit.mockClear();
+        // The second board joins the same page.
+        a.doc().pages[0]!.children.push(...pages);
+        a.reselect([BOARD]);
+        if (label.startsWith('Name of state ')) fireEvent.doubleClick(chip('FAQ'));
+        const field = screen.getByLabelText(label);
+        fireEvent.change(field, { target: { value } });
+        if (key) fireEvent.keyDown(field, { key });
+        a.reselect(['Board002']);
+        if (key) expect(a.onCommit).not.toHaveBeenCalled();
+        else expect((await a.ops()).ops).toEqual([{ op: 'update', id: BOARD, patch: { switches: [{ ...TABS, autoMs: 4000, ...after }] } }]);
+        expect(screen.queryByDisplayValue(value)).toBeNull();
+        a.unmount();
+      }
+    }
   });
 
   it('keeps at least two states, and stops adding at the limit', () => {
@@ -132,6 +235,11 @@ describe('board selected', () => {
     fireEvent.change(field, { target: { value: '2.5' } });
     fireEvent.blur(field);
     expect(patchOf((await a.ops()).ops[0]!).switches[0].autoMs).toBe(2500);
+    fireEvent.change(field, { target: { value: '9' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(field.value).toBe('4');
+    fireEvent.blur(field);
+    expect(a.onCommit).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -170,6 +278,72 @@ describe('layer selected', () => {
     fireEvent.blur(opacity);
     expect(states().getByRole('alert').textContent).toMatch(/between 0 and 100/);
     expect(a.onCommit).not.toHaveBeenCalled();
+    // It belongs to that state.
+    fireEvent.click(chip('Pricing'));
+    expect(states().queryByRole('alert')).toBeNull();
+  });
+
+  it('a value typed for a layer is saved on it when another layer is clicked', async () => {
+    const a = setup((b) => {
+      b.switches = [TABS];
+      b.children.push({ type: 'frame', id: 'Card0002', name: 'Second', width: 10, height: 10, children: [] });
+    }, [CARD]);
+    fireEvent.click(chip('FAQ'));
+    fireEvent.change(screen.getByLabelText('Opacity %'), { target: { value: '40' } });
+    a.reselect(['Card0002']);
+    expect((await a.ops()).ops).toEqual([{ op: 'update', id: CARD, patch: { stateStyles: [{ switch: 'tabs', states: ['FAQ'], props: { opacity: 0.4 } }] } }]);
+    expect(screen.getByLabelText<HTMLInputElement>('Opacity %').value).toBe('');
+  });
+
+  it('a look for a state that got another name meanwhile is not saved, with the reason', async () => {
+    const a = setup((b) => (b.switches = [TABS]), [CARD], { live: true });
+    const release = a.hold();
+    fireEvent.click(chip('FAQ'));
+    fireEvent.click(screen.getByRole('switch', { name: 'Hidden here' }));
+    await a.ops();
+    // Queued behind the first edit; the state is renamed by someone else before it runs.
+    fireEvent.change(screen.getByLabelText('Opacity %'), { target: { value: '40' } });
+    fireEvent.blur(screen.getByLabelText('Opacity %'));
+    a.doc().pages[0]!.children[0]!.switches = [{ ...TABS, states: ['Overview', 'Pricing', 'Help'] }];
+    await release();
+    expect((await states().findByRole('alert')).textContent).toBe('“FAQ” was renamed or removed, so the change was not saved.');
+    expect(a.onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('a property starts with the value the layer shows, so adding it changes nothing', async () => {
+    const scene = [{ id: CARD, box: { x: 20, y: 20, w: 120.5, h: 80 }, children: [] }] as unknown as GeoNode[];
+    const a = setup((b, card) => {
+      b.switches = [TABS, { id: 'menu', name: 'Menu', states: ['Closed', 'Open'] }];
+      Object.assign(card, {
+        fills: [{ type: 'solid', color: { $token: 'brand' } }],
+        stroke: { color: '#112233', width: 1, align: 'inside' },
+        radius: [4, 4, 0, 0],
+        width: 'fill',
+        shadows: [{ x: 0, y: 2, blur: 4, color: '#00000040' }],
+        filters: [{ type: 'brightness', value: 0.8 }],
+        // Another state that is shown now wins from the layer's own value; one that is not shown does not.
+        stateStyles: [{ switch: 'menu', states: ['Closed'], props: { blur: 6 } }, { switch: 'menu', states: ['Open'], props: { blur: 9 } }],
+      });
+    }, [CARD], { scene: () => scene });
+    (a.doc() as unknown as Loose).tokens = { brand: { type: 'color', value: '#0E7490' } };
+    fireEvent.click(chip('FAQ'));
+    const values: Loose = { fill: '#0E7490', strokeColor: '#112233', radius: [4, 4, 0, 0], width: 120.5, height: 80, shadows: [{ x: 0, y: 2, blur: 4, color: '#00000040' }], brightness: 0.8, blur: 6, contrast: 1 };
+    let n = 0;
+    for (const [prop, value] of Object.entries(values)) {
+      pickOption(screen.getByLabelText('Add a value to this state'), prop);
+      const list = patchOf((await a.ops(++n)).ops[0]!).stateStyles as Loose[];
+      expect(list.find((l) => l.states[0] === 'FAQ')!.props).toEqual({ [prop]: value });
+    }
+  });
+
+  it('the first state says so differently when the layer has a look for it', () => {
+    setup((b, card) => {
+      b.switches = [TABS];
+      card.stateStyles = [{ switch: 'tabs', states: ['Overview'], props: { opacity: 0.5 } }];
+    }, [CARD]);
+    fireEvent.click(chip('Overview'));
+    expect(states().getByText(/the layer has its own look here/)).toBeTruthy();
+    expect(states().queryByText(/so the layer itself/)).toBeNull();
   });
 });
 
@@ -185,6 +359,26 @@ describe('starters', () => {
     expect(label).toBe('Make tabs');
     expect(ops.filter((o) => o.op === 'move').map((o) => (o as { id: string }).id)).toEqual([CARD, 'Card0002']);
     await waitFor(() => expect(a.onSelect).toHaveBeenCalledTimes(1));
+  });
+
+  it('from another state that is shown, a starter measures after the first ones are back', async () => {
+    const when: (StatePreview | undefined)[] = [];
+    const slides = ['Slide001', 'Slide002'];
+    const a = setup((b, card) => {
+      b.switches = [TABS];
+      card.children = slides.map((id) => ({ type: 'frame', id, name: id, width: 10, height: 10, children: [] }));
+    }, [CARD], {
+      scene: (shown) => {
+        when.push(shown);
+        return [{ id: CARD, box: { x: 0, y: 0, w: 20, h: 10 }, children: slides.map((id, i) => ({ id, box: { x: i * 10, y: 0, w: 10, h: 10 }, children: [] })) }] as unknown as GeoNode[];
+      },
+    });
+    fireEvent.click(chip('Pricing'));
+    fireEvent.click(states().getByLabelText('Add states'));
+    fireEvent.click(menuItem('Make carousel'));
+    expect((await a.ops()).label).toBe('Make carousel');
+    expect(when.length).toBeGreaterThan(0);
+    expect(when.every((p) => p === undefined)).toBe(true);
   });
 
   it('a carousel needs to see its slides', async () => {
@@ -220,6 +414,18 @@ describe('interactions that change a state or scroll', () => {
     expect(await written(a, 2)).toEqual({ kind: 'setSwitch', switchId: 'tabs', to: 'FAQ' });
     pickOption(screen.getByRole('combobox', { name: 'States' }), 'menu');
     expect(await written(a, 3)).toEqual({ kind: 'setSwitch', switchId: 'menu', step: 'next' });
+  });
+
+  it('two quick edits both stay, each made on the newest list', async () => {
+    const a = setup((b, card) => {
+      withClick({ kind: 'setSwitch', switchId: 'tabs', to: 'Pricing' })(b, card);
+      card.interactions.push({ id: 'Inter002', trigger: 'click', action: { kind: 'back' } });
+    }, [CARD], { live: true });
+    const release = a.hold();
+    pickOption(screen.getByLabelText('Show'), 'to:FAQ');
+    fireEvent.click(screen.getAllByLabelText('Delete interaction')[1]!);
+    await release();
+    expect(patchOf((await a.ops(2)).ops[0]!).interactions).toEqual([click({ kind: 'setSwitch', switchId: 'tabs', to: 'FAQ' })]);
   });
 
   it('a missing target is shown as missing and can be fixed', async () => {

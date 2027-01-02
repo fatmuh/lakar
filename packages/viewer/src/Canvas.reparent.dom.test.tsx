@@ -135,6 +135,31 @@ describe('Canvas — reparenting from a drag (spec-figma-parity-next §D)', () =
 describe('Canvas — move and resize modifiers like Figma', () => {
   const handle = (h: string) => document.querySelector<HTMLElement>(`[data-handle="${h}"]`)!;
 
+  it('while another state is shown, layers can be selected but a drag or a resize is refused, with one hint each', async () => {
+    const onCommit = vi.fn(async () => 2);
+    const onRefuseGesture = vi.fn();
+    const onSelectIds = vi.fn();
+    const props = baseProps({ editable: true, onCommit, onSelectIds, onRefuseGesture });
+    const view = renderUi(<Canvas {...props} selection={[]} />);
+    await mounted(CARD);
+    down(0, 0, { ctrlKey: true });
+    up(0, 0, { ctrlKey: true });
+    expect(onSelectIds).toHaveBeenLastCalledWith([CARD]);
+    expect(onRefuseGesture).not.toHaveBeenCalled();
+    view.rerender(<Canvas {...props} selection={[CARD]} />);
+    down(0, 0);
+    move(100, 50);
+    move(200, 90);
+    up(200, 90);
+    expect(onRefuseGesture).toHaveBeenCalledTimes(1);
+    fireEvent.pointerDown(handle('se'), { clientX: 0, clientY: 0, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse' });
+    move(80, 60);
+    up(80, 60);
+    expect(onRefuseGesture).toHaveBeenCalledTimes(2);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
   it('Shift while moving: motion locked to the dominant axis', async () => {
     const onCommit = vi.fn(async () => 2);
     renderUi(<Canvas {...baseProps({ editable: true, selection: [CARD], onCommit })} />);

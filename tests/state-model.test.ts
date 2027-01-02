@@ -156,24 +156,27 @@ describe('renaming and removing follows everything', () => {
 });
 
 describe('the look of a layer in one state', () => {
-  const sw = { ...TABS };
   it('writes that state only, and keeps the others', () => {
     const list: StateStyle[] = [{ switch: 'tabs', states: ['1', '2'], props: { opacity: 0.5 }, durationMs: 100 }, { switch: 'other', states: ['x'], hidden: true }];
     expect(model.lookIn(list, 'tabs', '3')).toBeUndefined();
-    const r = ok(model.setLook('L', list, sw, '2', (l) => ({ ...l, hidden: true }), 'x'));
+    const set = (stateStyles: StateStyle[], state: string, change: Parameters<typeof model.setLook>[5]) => {
+      const doc = docOf(board([frame('L', { stateStyles })], { switches: [TABS] }));
+      return model.setLook(doc, onBoard(doc), 'L', 'tabs', state, change, 'x');
+    };
+    const r = ok(set(list, '2', (l) => ({ ...l, hidden: true })));
     expect(r.ops).toEqual([
       { op: 'update', id: 'L', patch: { stateStyles: [{ switch: 'tabs', states: ['1'], props: { opacity: 0.5 }, durationMs: 100 }, { switch: 'tabs', states: ['2'], props: { opacity: 0.5 }, durationMs: 100, hidden: true }, list[1]] } },
     ]);
     // An emptied look goes away.
-    expect(ok(model.setLook('L', [{ switch: 'tabs', states: ['2'], hidden: true }], sw, '2', ({ hidden: _h, ...l }) => l, 'x')).ops).toEqual([{ op: 'update', id: 'L', patch: { stateStyles: null } }]);
+    expect(ok(set([{ switch: 'tabs', states: ['2'], hidden: true }], '2', ({ hidden: _h, ...l }) => l)).ops).toEqual([{ op: 'update', id: 'L', patch: { stateStyles: null } }]);
+    // The state was renamed or removed while the edit waited.
+    expect(set(list, 'Old name', (l) => ({ ...l, hidden: true }))).toEqual({ error: '“Old name” was renamed or removed, so the change was not saved.' });
   });
 
   it('on an instance and a breakpoint copy it is an override', async () => {
     let doc = everywhere();
     for (const id of ['Insta002/MasIn001', 'Insta002', 'Board002/Layer002']) {
-      const node = find(doc, id);
-      const list = model.looksAt(doc, id, node);
-      doc = await apply(doc, ok(model.setLook(id, list, sw, '3', () => ({ props: { opacity: 0 } }), 'x')).ops);
+      doc = await apply(doc, ok(model.setLook(doc, model.boardOf(doc, id)!, id, 'tabs', '3', () => ({ props: { opacity: 0 } }), 'x')).ops);
       expect(model.lookIn(model.looksAt(doc, id, find(doc, id)), 'tabs', '3')).toEqual({ props: { opacity: 0 } });
     }
     expect(JSON.stringify(find(doc, 'Master01'))).not.toContain('"opacity"');
@@ -184,8 +187,8 @@ describe('the look of a layer in one state', () => {
 
 describe('starters', () => {
   const boxes = (map: Record<string, [number, number, number, number]>) => (id: string) => (map[id] ? { x: map[id]![0], y: map[id]![1], w: map[id]![2], h: map[id]![3] } : undefined);
+  let n = 0;
   const run = async (kind: StarterKind, doc: LakarDocument, selection: string[], map: Parameters<typeof boxes>[0] = {}) => {
-    let n = 0;
     const plan = ok(ok(starter(kind, doc, selection)).plan({ box: boxes(map), id: () => `New${String(++n).padStart(5, '0')}` }));
     const next = await apply(doc, plan.ops);
     expect(missing(next)).toEqual([]);
@@ -230,8 +233,34 @@ describe('starters', () => {
     expect(find(next, 'Butto001').stateStyles).toEqual([{ switch: 'tabs', states: ['Yearly', 'Yearly 2'], props: { fill: '#FFFFFF' }, durationMs: 150 }]);
     expect(find(next, 'Butto002').stateStyles).toEqual([{ switch: 'tabs', states: ['Yearly'], props: { fill: '#101828' }, durationMs: 150 }]);
     expect(find(next, 'Panel003')).toMatchObject({ x: 0, y: 0, stateStyles: [{ states: ['Monthly', 'Yearly'], hidden: true }] });
-    const short = docOf(board([frame('Row00001', { layout: 'row', children: [button('Butto001', 'A'), button('Butto002', 'B')] }), frame('Group001', { layout: 'column', children: [panel('Panel001')] })]));
-    expect(why('tabs', short, ['Row00001', 'Group001'])).toMatch(/2 buttons but 1 panels/);
+    const short = docOf(board([frame('Both0001', { layout: 'column', children: [frame('Row00001', { layout: 'row', children: [button('Butto001', 'A'), button('Butto002', 'B')] }), frame('Group001', { layout: 'column', children: [panel('Panel001')] })] })]));
+    expect(why('tabs', short, ['Both0001'])).toMatch(/2 buttons but 1 panels/);
+  });
+
+  it('two panels that hold a few short texts are panels, not buttons and a group', async () => {
+    const facts = (id: string) => frame(id, { layout: 'row', children: [text(`A${id.slice(1)}`, 'Price'), text(`B${id.slice(1)}`, '$10')] });
+    const { next, plan } = await run('tabs', docOf(board([facts('Panel001'), facts('Panel002')])), ['Panel001', 'Panel002']);
+    expect(plan.select).toHaveLength(1);
+    expect(model.kidsOf(model.kidsOf(find(next, plan.select[0]!))[1]!).map((n) => n.id)).toEqual(['Panel001', 'Panel002']);
+    expect(find(next, 'Aanel001')).not.toHaveProperty('interactions');
+  });
+
+  it('the button that looks different is the one that is on, also when it is not the first and its colors are tokens', async () => {
+    const colored = (id: string, label: string, color: unknown, ink: unknown) => frame(id, { layout: 'row', height: 32, fills: [{ type: 'solid', color }], children: [text(`T${id.slice(1)}`, label, { color: ink })] });
+    const [off, on, soft, white] = [{ $token: 'soft' }, { $token: 'ink' }, '#F2F4F7', '#FFFFFF'];
+    const doc = docOf(
+      board([
+        frame('Row00001', { layout: 'row', children: [colored('Butto001', 'A', off, on), colored('Butto002', 'B', on, white), colored('Butto003', 'C', soft, '#101828')] }),
+        frame('Group001', { layout: 'column', children: [panel('Panel001'), panel('Panel002'), panel('Panel003')] }),
+      ]),
+    );
+    (doc as unknown as { tokens: object }).tokens = { ink: { type: 'color', value: '#101828' }, soft: { type: 'color', value: soft } };
+    const { next } = await run('tabs', doc, ['Row00001', 'Group001']);
+    const look = (states: string[], props: object) => [{ switch: 'tabs', states, props, durationMs: 150 }];
+    expect(find(next, 'Butto002').stateStyles).toEqual(look(['A', 'C'], { fill: soft }));
+    expect(find(next, 'Tutto002').stateStyles).toEqual(look(['A', 'C'], { color: '#101828' }));
+    for (const [id, state] of [['Butto001', 'A'], ['Butto003', 'C']] as const) expect(find(next, id).stateStyles).toEqual(look([state], { fill: '#101828' }));
+    expect(find(next, 'Tutto003').stateStyles).toEqual(look(['C'], { color: white }));
   });
 
   it('says what to select when the selection is wrong', () => {
@@ -264,12 +293,57 @@ describe('starters', () => {
   it('a carousel keeps a frame that already cuts its slides off, its padding, and uses the arrows that are there', async () => {
     const slide = (id: string) => frame(id, { width: 300, height: 120 });
     const doc = docOf(board([frame('Slides01', { layout: 'row', clip: true, width: 340, padding: 20, children: [slide('Slide001'), slide('Slide002')] }), frame('Nav00001', { layout: 'row', children: [button('Arrow001', 'Back'), button('Arrow002', '→')] })]));
-    const { next, plan } = await run('carousel', doc, ['Slides01'], { Slides01: [0, 0, 340, 160], Slide001: [20, 20, 300, 120], Slide002: [320, 20, 300, 120] });
+    const { next, plan } = await run('carousel', doc, ['Slides01'], { Slides01: [0, 0, 340, 160], Slide001: [20, 20, 300, 120], Slide002: [320, 20, 300, 120], Nav00001: [0, 176, 200, 32] });
     expect(plan.select).toEqual(['Slides01']);
     expect(find(next, 'Slides01')).toMatchObject({ width: 340, padding: 20 });
     expect(model.kidsOf(find(next, 'Slides01'))[0]).toMatchObject({ name: 'Window', clip: true });
     expect(find(next, 'Arrow001').interactions).toMatchObject([{ action: { step: 'previous' } }]);
     expect(find(next, 'Arrow002').interactions).toMatchObject([{ action: { step: 'next' } }]);
+  });
+
+  const nav = (id: string) => frame(id, { layout: 'row', children: [button(`P${id.slice(1)}`, 'Previous'), button(`X${id.slice(1)}`, 'Next')] });
+  const row = (id: string) => frame(id, { layout: 'row', clip: true, width: 300, children: [1, 2].map((i) => frame(`${id.slice(0, 7)}${i}`, { width: 300, height: 120 })) });
+  const steps = (doc: LakarDocument, id: string) => ((find(doc, id).interactions as { action: { step: string; switchId: string } }[] | undefined) ?? []).map((i) => `${i.action.switchId}:${i.action.step}`);
+
+  it('each carousel of a section gets its own arrows, whichever is made first', async () => {
+    const doc = docOf(board([row('SlidesA0'), nav('NavA0000'), row('SlidesB0'), nav('NavB0000')]));
+    const at = { SlidesA0: [0, 0, 300, 120], SlidesA1: [0, 0, 300, 120], SlidesA2: [300, 0, 300, 120], NavA0000: [0, 136, 200, 32], SlidesB0: [0, 184, 300, 120], SlidesB1: [0, 184, 300, 120], SlidesB2: [300, 184, 300, 120], NavB0000: [0, 320, 200, 32] } as Parameters<typeof boxes>[0];
+    for (const order of [['SlidesA0', 'SlidesB0'], ['SlidesB0', 'SlidesA0']]) {
+      const one = await run('carousel', doc, [order[0]!], at);
+      const { next } = await run('carousel', one.next, [order[1]!], at);
+      const id = (slides: string) => (order[0] === slides ? 'carousel' : 'carousel-2');
+      expect([steps(next, 'PavA0000'), steps(next, 'XavA0000')]).toEqual([[`${id('SlidesA0')}:previous`], [`${id('SlidesA0')}:next`]]);
+      expect(steps(next, 'PavB0000')).toEqual([`${id('SlidesB0')}:previous`]);
+    }
+  });
+
+  it('a carousel leaves arrows alone that do something already, are far away, or belong to another part of the page', async () => {
+    const at = { SlidesA0: [0, 0, 300, 120], SlidesA1: [0, 0, 300, 120], SlidesA2: [300, 0, 300, 120] } as Parameters<typeof boxes>[0];
+    const used = nav('NavA0000');
+    for (const k of used.children as Raw[]) k.interactions = [go(`Int${k.id.slice(0, 5)}`, { kind: 'back' })];
+    const cases: [Raw, [number, number, number, number]][] = [
+      [used, [0, 136, 200, 32]],
+      [nav('NavA0000'), [0, 400, 200, 32]],
+      [frame('Form0001', { layout: 'column', children: [nav('NavA0000'), frame('Fields01', { height: 300 })] }), [0, 136, 300, 340]],
+    ];
+    for (const [other, box] of cases) {
+      const { next, plan } = await run('carousel', docOf(board([row('SlidesA0'), other])), ['SlidesA0'], { ...at, [other.id]: box });
+      expect(find(next, 'PavA0000').interactions).toEqual(other === used ? [go('IntPavA0', { kind: 'back' })] : undefined);
+      expect(model.kidsOf(find(next, plan.select[0]!)).map((n) => n.name)).toEqual(['SlidesA0', 'Carousel buttons']);
+    }
+  });
+
+  it('arrows in the row with the slides stay beside the window', async () => {
+    const slide = (id: string) => frame(id, { width: 300, height: 120 });
+    const doc = docOf(board([frame('Slides01', { layout: 'row', gap: 8, align: 'center', width: 900, children: [button('Arrow001', 'Previous', { width: 80 }), slide('Slide001'), slide('Slide002'), button('Arrow002', 'Next', { width: 80 })] })]));
+    const at = { Slides01: [0, 0, 900, 120], Arrow001: [0, 44, 80, 32], Slide001: [88, 0, 300, 120], Slide002: [396, 0, 300, 120], Arrow002: [704, 44, 80, 32] } as Parameters<typeof boxes>[0];
+    const { next, plan } = await run('carousel', doc, ['Slides01'], at);
+    const kids = model.kidsOf(find(next, plan.select[0]!));
+    expect(kids.map((n) => n.name)).toEqual(['Arrow001', 'Window', 'Arrow002']);
+    expect(find(next, 'Slides01')).not.toHaveProperty('clip');
+    expect(kids[1]).toMatchObject({ clip: true, width: 300 });
+    expect(model.kidsOf(model.kidsOf(kids[1]!)[0]!).map((n) => n.id)).toEqual(['Slide001', 'Slide002']);
+    expect([steps(next, 'Arrow001'), steps(next, 'Arrow002')]).toEqual([['carousel:previous'], ['carousel:next']]);
   });
 
   it('a carousel from slides stacked on each other lays them out in a row', async () => {

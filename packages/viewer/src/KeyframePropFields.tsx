@@ -7,7 +7,7 @@ import { fieldsOf, withProp } from './keyframeFields';
 
 const num = (v: number | undefined): string => (v === undefined ? '' : formatNumber(v));
 
-export function KeyframePropFields({ props, what, disabled, write, onError }: { props: KeyframeProps; /** Names the edit in the history: `keyframe`, `state`. */ what: string; disabled: boolean; write: (update: (current: KeyframeProps) => KeyframeProps, label: string) => void; onError: (message: string) => void }) {
+export function KeyframePropFields({ props, what, disabled, write, onError, keep = false }: { props: KeyframeProps; /** Names the edit in the history: `keyframe`, `state`. */ what: string; disabled: boolean; write: (update: (current: KeyframeProps) => KeyframeProps, label: string) => void; onError: (message: string) => void; /** Save what is being typed when the fields go away (`useDraft`). */ keep?: boolean }) {
   const invalid = (message: string) => {
     onError(message);
     return false;
@@ -20,6 +20,9 @@ export function KeyframePropFields({ props, what, disabled, write, onError }: { 
     return n;
   };
 
+  /** Without `keep` a value that changed elsewhere starts the field over. */
+  const keyOf = (name: string, value: unknown) => (keep ? name : `${name}:${String(value)}`);
+
   const translate = props.translate;
   const scale = props.scale;
   const sx = scale === undefined ? '' : Array.isArray(scale) ? num(scale[0]) : num(scale);
@@ -31,7 +34,8 @@ export function KeyframePropFields({ props, what, disabled, write, onError }: { 
   return (
     <>
       <TextEdit
-        key={`opacity:${props.opacity}`}
+        keep={keep}
+        key={keyOf('opacity', props.opacity)}
         label="Opacity %"
         value={props.opacity === undefined ? '' : formatNumber(props.opacity * 100)}
         placeholder="—"
@@ -55,7 +59,8 @@ export function KeyframePropFields({ props, what, disabled, write, onError }: { 
       />
       {[0, 1].map((axis) => (
         <TextEdit
-          key={`translate:${axis}:${translate?.[axis as 0 | 1]}`}
+          keep={keep}
+          key={keyOf(`translate:${axis}`, translate?.[axis as 0 | 1])}
           label={axis === 0 ? 'Move X' : 'Move Y'}
           value={translate?.[axis as 0 | 1] === undefined ? '' : num(translate[axis as 0 | 1])}
           placeholder="—"
@@ -80,7 +85,8 @@ export function KeyframePropFields({ props, what, disabled, write, onError }: { 
       ))}
       {[0, 1].map((axis) => (
         <TextEdit
-          key={`scale:${axis}:${Array.isArray(scale) ? scale[axis as 0 | 1] : scale}`}
+          keep={keep}
+          key={keyOf(`scale:${axis}`, Array.isArray(scale) ? scale[axis as 0 | 1] : scale)}
           label={axis === 0 ? 'Scale X' : 'Scale Y'}
           value={axis === 0 ? sx : sy}
           placeholder="—"
@@ -120,7 +126,8 @@ export function KeyframePropFields({ props, what, disabled, write, onError }: { 
       />
       {!is3d && (
         <TextEdit
-          key={`rotate:${rot2d}`}
+          keep={keep}
+          key={keyOf('rotate', rot2d)}
           label="Angle °"
           value={rot2d === undefined ? '' : num(rot2d)}
           placeholder="—"
@@ -142,7 +149,8 @@ export function KeyframePropFields({ props, what, disabled, write, onError }: { 
         <>
           {(['x', 'y', 'z', 'angle'] as const).map((key) => (
             <TextEdit
-              key={`rot3:${key}:${rot3d[key]}`}
+              keep={keep}
+              key={keyOf(`rot3:${key}`, rot3d[key])}
               label={key === 'angle' ? 'Angle °' : `Axis ${key.toUpperCase()}`}
               value={num(rot3d[key])}
               disabled={disabled}
@@ -159,6 +167,7 @@ export function KeyframePropFields({ props, what, disabled, write, onError }: { 
       {fieldsOf(props).flatMap((f) =>
         f.inputs.map((input) => (
           <TextEdit
+            keep={keep}
             key={`${f.prop}:${input.label}`}
             label={input.label}
             value={input.read(props[f.prop]!)}
