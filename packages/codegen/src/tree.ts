@@ -59,6 +59,9 @@ export type CodegenWarning = {
     | 'mesh-fill'
     /** v26: a document font whose licence still has to be checked. */
     | 'font-license'
+    /** v27: switches stay at their initial states. */
+    | 'switch-not-exported'
+    | 'switch-state-skipped'
     | 'icon-glyph-missing'
     | 'token-var-collision'
     | 'instance-inlined'

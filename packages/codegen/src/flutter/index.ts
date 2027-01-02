@@ -2,7 +2,7 @@
 // (`ThemeExtension` per mode) + `lakar_support.dart` (only when used). Instances are inlined (components as
 // widgets = story 2). Deterministic: same input → same bytes.
 import { iconKey } from '@lakar/render';
-import { expandInstances, LakarError, resolveDocument, type IconGlyph, type LakarDocument, type ResolvedChildNode } from '@lakar/schema';
+import { expandBreakpoints, expandInstances, LakarError, resolveDocument, type IconGlyph, type LakarDocument, type ResolvedChildNode } from '@lakar/schema';
 import { layerName, NameAllocator, pascalName, words } from '../names.js';
 import { locate, unpositioned } from '../tree.js';
 import { FlutterComponents, type FlutterComponent } from './components.js';
@@ -106,7 +106,7 @@ function fileHead(source: string, what: string, used: Usage, prefix: string, imp
 }
 
 export function generateFlutter(doc: LakarDocument, opts: FlutterOptions): FlutterResult {
-  const expanded = expandInstances(doc);
+  const expanded = expandBreakpoints(expandInstances(doc));
   const hit = locate(expanded, opts.nodeId);
   if (!hit) throw new LakarError('NOT_FOUND', `node ${opts.nodeId} does not exist`, { hint: 'nodeId must be a board id or child node id in this document' });
   const className = widgetClassName(pascalName(opts.componentName ?? hit.node.name));

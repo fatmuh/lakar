@@ -29,6 +29,7 @@ export const SKILL_NAMES = [
   'variants',
   'export-code',
   'motion',
+  'states',
 ] as const;
 export type SkillName = (typeof SKILL_NAMES)[number];
 
@@ -41,8 +42,8 @@ export const DOMAIN_SKILLS = ['layout', 'typography', 'color', 'accessibility', 
 /** Screen type skills. */
 export const SCREEN_SKILLS = ['landing', 'mobile', 'webapp'] as const satisfies readonly SkillName[];
 
-/** Optional skills outside the per-screen load: worst-case data, N variations in different directions (spec-design-skills-emil), design → code, motion. */
-export const OPTIONAL_SKILLS = ['break-ui', 'variants', 'export-code', 'motion'] as const satisfies readonly SkillName[];
+/** Optional skills outside the per-screen load: worst-case data, N variations in different directions (spec-design-skills-emil), design → code, motion, states that change on a click. */
+export const OPTIONAL_SKILLS = ['break-ui', 'variants', 'export-code', 'motion', 'states'] as const satisfies readonly SkillName[];
 
 /** Old skill names that no longer exist → replacement message (not an alias; `read_skill` still returns NOT_FOUND). */
 export const RETIRED_SKILLS: Readonly<Record<string, string>> = {

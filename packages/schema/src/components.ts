@@ -146,12 +146,31 @@ function masterIndex(doc: Doc): MasterIndex {
  * does not refer to a master. Read-only, for introspection (spec-perceptual-parity); no structural validation.
  */
 export function masterForInstance(doc: Doc, inst: { componentId: string; variant?: Record<string, string> | undefined }): MasterNode | undefined {
-  const { masters, variantSets } = masterIndex(doc);
+  return pickMaster(masterIndex(doc), inst);
+}
+
+function pickMaster({ masters, variantSets }: MasterIndex, inst: { componentId: string; variant?: Record<string, string> | undefined }): MasterNode | undefined {
   const anchor = masters.get(inst.componentId);
   if (!anchor) return undefined;
   const vo = (anchor as { variantOf?: { set: string } }).variantOf;
   if (inst.variant && vo) return variantSets.get(vo.set)?.get(variantKey(inst.variant)) ?? anchor;
   return anchor;
+}
+
+/**
+ * Tells whether stored node `owner` shows a copy that starts at `nodeId`: the master of an instance (by its `componentId`
+ * or its variant, like override keys), or the base of a breakpoint board.
+ */
+export function copyRoots(doc: Doc): (owner: string, nodeId: string) => boolean {
+  const index = masterIndex(doc);
+  const roots = new Map<string, readonly (string | undefined)[]>();
+  for (const b of doc.pages.flatMap((p) => p.children)) if (b.type === 'board' && b.breakpoint) roots.set(b.id, [b.breakpoint.baseId]);
+  visitStored(doc, ({ node }) => {
+    if (node.type !== 'instance') return;
+    const inst = node as unknown as InstanceNode;
+    roots.set(inst.id, [inst.componentId, pickMaster(index, inst as Parameters<typeof pickMaster>[1])?.id]);
+  });
+  return (owner, nodeId) => roots.get(owner)?.includes(nodeId) === true;
 }
 
 /** Expansion factory for one document that passed `componentIssues`. */
@@ -214,6 +233,8 @@ function expander(doc: Doc): Expander {
     // v17: `animations` directly on the instance replaces the master root list; without it the master animation
     // still applies. A `<instanceId>` root override can still remove or replace it after this.
     if (inst.animations !== undefined) root.animations = inst.animations;
+    // v27: the same for state looks.
+    if (inst.stateStyles !== undefined) root.stateStyles = inst.stateStyles;
     const index = new Map<string, Mut>();
     const walk = (n: Mut) => {
       index.set(n.id, n);

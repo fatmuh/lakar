@@ -2,6 +2,13 @@
 
 Handover notes for continuing in another ADE or IDE. The repo rules and pitfalls are in [AGENTS.md](AGENTS.md).
 
+## Update 2027-01-02 — boards that change on a click
+
+- **Schema v27:** a board holds `switches` (named states, optional `loop` and `autoMs`), a layer has `stateStyles` (its look, or `hidden`, per state), and interactions know `setSwitch` and `scrollTo`. Carousels, tabs, accordions and menus play in place, on the canvas and in Present; the board is never mounted again. An older app cannot open a v27 file.
+- How it works: the board element carries its states in one attribute (`data-lakar-sw="tabs:1"`), `render/src/state-css.ts` compiles the looks to rules on it, and `render/src/switch-driver.ts` moves it. Helpers that other readers share are in `schema/src/switches.ts`. PNG, SVG, video, checks, the editing canvas and code export show the initial states.
+- Agents set it up through `execute` (new skill `states`); `listFlows()` reports names that do not exist as `missingTargets`.
+- Not there yet: a panel to edit switches (the Prototype panel shows the new actions read-only), switches in exported code (`switch-not-exported` warning), and reading clicks during import. Plan and limits: `lakar-meta`, `plan-interactive-states.md`.
+
 ## Update 2027-01-01 — imports that look like the page, still or playing
 
 - **Import from URL and Lakar Capture** copy the site's fonts into the file (`doc.fonts`; license unknown → "check license"), text backgrounds per line, masks, clips, filters, transforms and drawings inside SVG. Site scripts run in a separate Chromium that has no network of its own; every request goes through `fetchPublic`. They stay off where Chromium's process sandbox is missing, unless `LAKAR_IMPORT_SCRIPTS=on`. Measure with `scripts/import-fidelity.mjs <url…>` (share of pixels that differ).

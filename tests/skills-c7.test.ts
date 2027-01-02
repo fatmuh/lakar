@@ -70,8 +70,8 @@ describe('C7: skill text is free of forbidden sources', () => {
     if (!sources.missing.length) expect(phrases.size).toBeGreaterThan(50);
   });
 
-  it('20 skill files exist (design-process + 8 domains + selection + optional ones, no polish)', () => {
-    expect(skillFiles).toEqual(['accessibility.md', 'api.md', 'break-ui.md', 'color.md', 'core.md', 'design-process.md', 'export-code.md', 'icons.md', 'interface.md', 'landing.md', 'layout.md', 'mobile.md', 'motion.md', 'review.md', 'selection.md', 'typography.md', 'ui.md', 'variants.md', 'webapp.md', 'writing.md']);
+  it('21 skill files exist (design-process + 8 domains + selection + optional ones, no polish)', () => {
+    expect(skillFiles).toEqual(['accessibility.md', 'api.md', 'break-ui.md', 'color.md', 'core.md', 'design-process.md', 'export-code.md', 'icons.md', 'interface.md', 'landing.md', 'layout.md', 'mobile.md', 'motion.md', 'review.md', 'selection.md', 'states.md', 'typography.md', 'ui.md', 'variants.md', 'webapp.md', 'writing.md']);
   });
 
   it.each(skillFiles)('%s has no source phrases or forbidden tokens', (f) => {

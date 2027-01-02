@@ -426,7 +426,7 @@ function effects(ctx: FlutterCtx, n: Record<string, unknown> & { id: string }, w
   if (isNum(n.opacity) && n.opacity < 1) out = call('Opacity', [['opacity', num(n.opacity)], ['child', out]]);
   out = matrixWidget(ctx, n, out);
   if (isNum(n.rotation) && n.rotation) out = call('Transform.rotate', [['angle', num((n.rotation * Math.PI) / 180)], ['child', out]]);
-  // Mirroring (v20) after rotation, like CSS `scale()`; hidden = Visibility (takes no layout space).
+  // Mirroring (v20) after rotation, like CSS `scale()`; hidden = Visibility (only absolute layers and roots; hidden flow children are left out above).
   if (n.flipX === true || n.flipY === true)
     out = call('Transform.flip', [...(n.flipX === true ? [['flipX', 'true'] as [string, string]] : []), ...(n.flipY === true ? [['flipY', 'true'] as [string, string]] : []), ['child', out]]);
   if (n.hidden === true) out = call('Visibility', [['visible', 'false'], ['child', out]]);
@@ -619,7 +619,8 @@ function frameContent(ctx: FlutterCtx, n: ExpandedFrameNode | (ExpandedBoardNode
   const f = n as ExpandedFrameNode;
   const layout = board ? 'column' : frameLayout(f);
   const kids = board ? (n as ExpandedBoardNode).children.map((c) => hugBoardChild(n as ExpandedBoardNode, c)) : f.children;
-  const flowKids = layout === 'none' ? [] : kids.filter((c) => (c as { position?: unknown }).position !== 'absolute');
+  // A hidden child is left out: `spacing` would keep its gap, while CSS `display: none` takes none.
+  const flowKids = layout === 'none' ? [] : kids.filter((c) => (c as { position?: unknown }).position !== 'absolute' && (c as { hidden?: unknown }).hidden !== true);
   const absKids = kids.filter((c) => layout === 'none' || (c as { position?: unknown }).position === 'absolute');
   const size = { w: isNum(n.width) ? n.width : undefined, h: isNum(n.height) ? n.height : undefined };
   const align = board ? 'start' : (f.align as string | undefined);

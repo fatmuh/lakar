@@ -14,6 +14,7 @@ import { generateFlutter, type FlutterFontFace } from './flutter/index.js';
 import { breakpointMediaCss, breakpointUnsupportedWarning, hasResponsiveBreakpoints } from './breakpoints.js';
 import { exportAnimationCss, exportMotion, flutterAnimationWarnings, MOTION_FILE, type MotionExport } from './animation.js';
 import { MOTION_RUNTIME_JS, MOTION_RUNTIME_TS } from './motion-runtime.js';
+import { stillDocument } from './still.js';
 import { fontExport, FONTS_FILE, usedDocumentFonts, type CodegenFontFile, type FontExport } from './fonts.js';
 
 export const PACKAGE = '@lakar/codegen';
@@ -163,6 +164,12 @@ ${a.css}` });
  * `LakarError('NOT_FOUND')`.
  */
 export function generateCode(doc: LakarDocument, options: CodegenOptions): CodegenResult {
+  const still = stillDocument(doc, options.nodeId);
+  const r = generate(still.doc, options);
+  return still.warnings.length ? { ...r, warnings: [...r.warnings, ...still.warnings] } : r;
+}
+
+function generate(doc: LakarDocument, options: CodegenOptions): CodegenResult {
   // Document icons need not be sent by the caller: their drawings are in the document itself.
   const opts: CodegenOptions = doc.icons ? { ...options, icons: [...glyphMap(options.icons, doc.icons).values()] } : options;
   if (opts.target === 'flutter') {

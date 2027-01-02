@@ -1,7 +1,9 @@
 // Prototype read model (v18): flow graph between boards and name-path matching for smart-animate.
 // Pure: no IO; input not mutated. The analysis reports SCCs on purpose, not an enumeration of all cycles.
+import { copyRoots } from './components.js';
 import { resolveDocument } from './resolve.js';
 import type { Interaction, LakarDocument } from './nodes.js';
+import { scrollTarget, type Switch } from './switches.js';
 import type { ResolvedDocument } from './tokens.js';
 
 type NodeEntry = {
@@ -11,6 +13,7 @@ type NodeEntry = {
   interactions?: Interaction[];
   children?: unknown[];
   slots?: Record<string, unknown[]>;
+  switches?: Switch[];
 };
 
 const childrenOf = (n: NodeEntry): NodeEntry[] => [...(n.children ?? []), ...Object.values(n.slots ?? {}).flat()] as NodeEntry[];
@@ -57,6 +60,8 @@ export type PrototypeFlowAnalysis = {
   cycles: string[][];
   flows: PrototypeFlowPart[];
   dangling: { interactionId: string; nodeId: string; fromBoardId: string; toBoardId: string }[];
+  /** v27: in-board actions that do nothing because their switch, state or layer is not on the board. `target` names it. */
+  missingTargets: { interactionId: string; nodeId: string; boardId: string; kind: 'switch' | 'state' | 'scrollTo'; target: string }[];
 };
 
 const unique = (list: Iterable<string>): string[] => [...new Set(list)];
@@ -107,14 +112,43 @@ export function analyzePrototypeFlows(doc: LakarDocument): PrototypeFlowAnalysis
   const sIndex = prototypeNodeIndex(doc);
   const boards: PrototypeBoardInfo[] = resolved.pages.flatMap((p) => p.children.filter((b) => b.type === 'board').map((b) => ({ id: b.id, name: b.name, pageId: p.id, pageName: p.name })));
   const boardIds = new Set(boards.map((b) => b.id));
+  const isRoot = copyRoots(doc);
   const edges: PrototypeEdge[] = [];
   const dangling: PrototypeFlowAnalysis['dangling'] = [];
+  const missingTargets: PrototypeFlowAnalysis['missingTargets'] = [];
   const edgeSeen = new Set<string>();
+  const missingSeen = new Set<string>();
   for (const b of boards) {
     const root = rIndex.get(b.id);
     if (!root) continue;
+    const onBoard = new Set<string>();
+    const collect = (n: NodeEntry) => {
+      onBoard.add(n.id);
+      childrenOf(n).forEach(collect);
+    };
+    collect(root);
+    const missing = (i: Interaction, nodeId: string): void => {
+      const a = i.action;
+      const sw = a.kind === 'setSwitch' ? root.switches?.find((s) => s.id === a.switchId) : undefined;
+      const hit =
+        a.kind === 'setSwitch'
+          ? !sw
+            ? ({ kind: 'switch', target: a.switchId } as const)
+            : a.to !== undefined && !sw.states.includes(a.to)
+              ? ({ kind: 'state', target: a.to } as const)
+              : undefined
+          : a.kind === 'scrollTo' && scrollTarget(nodeId, a.nodeId, (id) => onBoard.has(id), isRoot) === undefined
+            ? ({ kind: 'scrollTo', target: a.nodeId } as const)
+            : undefined;
+      // Every layer inside an instance answers for the instance, so its own interactions are reported once.
+      const key = JSON.stringify([b.id, nodeId.split('/')[0], i.id, a]);
+      if (!hit || missingSeen.has(key)) return;
+      missingSeen.add(key);
+      missingTargets.push({ interactionId: i.id, nodeId, boardId: b.id, ...hit });
+    };
     const walk = (n: NodeEntry) => {
       for (const i of prototypeInteractionsAt(rIndex, sIndex, n.id)) {
+        missing(i, n.id);
         if (i.action.kind !== 'navigate') continue;
         const to = i.action.boardId;
         if (!boardIds.has(to)) {
@@ -183,7 +217,7 @@ export function analyzePrototypeFlows(doc: LakarDocument): PrototypeFlowAnalysis
       cycles: allCycles.map((c) => c.filter((id) => reach.has(id))).filter((c) => c.length > 0),
     };
   });
-  return { boards, edges, startingPoints: starts, reachable, unreachable, deadEnds, cycles: allCycles, flows, dangling };
+  return { boards, edges, startingPoints: starts, reachable, unreachable, deadEnds, cycles: allCycles, flows, dangling, missingTargets };
 }
 
 // ---------------------------------------------------------------------------

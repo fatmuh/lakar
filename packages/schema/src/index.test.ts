@@ -75,8 +75,8 @@ describe('@lakar/schema', () => {
     expect(BoardNode.safeParse({ ...node, id: 'short' }).success).toBe(false);
   });
 
-  it('LakarDocument: schemaVersion = SCHEMA_VERSION (26) and at least 1 page; v1..v25 only through migration (@lakar/core)', () => {
-    expect(SCHEMA_VERSION).toBe(26);
+  it('LakarDocument: schemaVersion = SCHEMA_VERSION (27) and at least 1 page; v1..v26 only through migration (@lakar/core)', () => {
+    expect(SCHEMA_VERSION).toBe(27);
     const doc = { schemaVersion: SCHEMA_VERSION, id: 'Dddddddd', rev: 0, pages: [{ id: 'Pppppppp', name: 'Page 1', children: [] }] };
     expect(LakarDocument.safeParse(doc).success).toBe(true);
     expect(LakarDocument.safeParse({ ...doc, schemaVersion: 16 }).success).toBe(false);
@@ -140,7 +140,7 @@ describe('@lakar/schema', () => {
     // Unknown triggers/actions/keys and short ids are refused.
     expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [node([{ ...tap, trigger: 'click' }])] }])).success).toBe(true);
     expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [node([{ ...tap, trigger: 'wheel' }])] }])).success).toBe(false);
-    expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [node([{ ...tap, action: { kind: 'scrollTo', nodeId: 'Rrrrrrr1' } }])] }])).success).toBe(false);
+    expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [node([{ ...tap, action: { kind: 'setVariable', nodeId: 'Rrrrrrr1' } }])] }])).success).toBe(false);
     expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [node([{ ...tap, id: 'short' }])] }])).success).toBe(false);
     expect(LakarDocument.safeParse(docWith([{ ...board, id: 'Bbbbbbb1', children: [node([{ ...tap, foo: 1 }])] }])).success).toBe(false);
     // flows: {id, name, startBoardId}; strict.

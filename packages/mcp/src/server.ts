@@ -239,9 +239,10 @@ export const READ_SKILL_DESCRIPTION =
   'selection when the request refers to nodes the user selected in the viewer (responsive variants, consistency check); ' +
   'optional: break-ui when asked to test worst-case data/edge cases, variants when asked for several variations/alternative directions, ' +
   'export-code when asked to implement the design as code/a project (design → code, Next.js/React) or to export tokens, ' +
-  'motion when the user wants animation, hover, scroll or pointer effects, or a playable copy of a site. ' +
+  'motion when the user wants animation, hover, scroll or pointer effects, or a playable copy of a site; ' +
+  'states when something must change on a click without leaving the board (carousel, tabs, accordion, menu, toggle). ' +
   'Without name → list {skills:[{name, available}]}; with name → the skill content. ' +
-  'Names: core, design-process, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api, selection, break-ui, variants, export-code, motion. ' +
+  'Names: core, design-process, landing, mobile, webapp, layout, typography, color, accessibility, ui, interface, writing, review, icons, api, selection, break-ui, variants, export-code, motion, states. ' +
   'Other names or skills not yet available → NOT_FOUND with the list of available ones (polish has been split into the eight domain skills).';
 
 /** MCP server instructions (sent on initialize): the short working order. */
@@ -262,7 +263,8 @@ export const SERVER_INSTRUCTIONS =
   'Your own wrong step (execute/paste/fix_check): undo {steps?} (redo repeats it); rejected when there are other edits after it, then fix forward through execute. ' +
   'Optional: read_skill break-ui when asked to test worst-case data/edge cases; variants when asked for several variations/alternatives; ' +
   'export-code when asked to implement the design as code/a project (design → code) or to export tokens; ' +
-  'motion when the user wants animation, hover, scroll or pointer effects, or a playable copy of a site. ' +
+  'motion when the user wants animation, hover, scroll or pointer effects, or a playable copy of a site; ' +
+  'states when something must change on a click without leaving the board (carousel, tabs, accordion, menu, toggle). ' +
   'When a tool result contains an "Open in Lakar: <url>" line (cloud workspace), share that link with the user after the change.';
 
 /** Description of the `list_boards` tool. */
@@ -426,7 +428,8 @@ export const EXECUTE_DESCRIPTION =
   'detach(instanceId) → id of an ordinary node, get(address) effective node; removing a master detaches its instances; ' +
   "setTokens({'colors.primary':'#0F62FE','spacing.4':16}) merges tokens, null removes (typed: {type, value, modes?}); " +
   "setTokenModes(['light','dark']) theme modes, board themeMode; " +
-  "setFlows([{id, name, startBoardId}]|null) list of prototype flows (Present entry points), null removes; setInteractions(id, interactions|null) replaces node/board interactions (trigger click/hover/press/afterDelay/key; tap/drag old aliases; transition smartAnimate/moveIn/moveOut/push/slideIn/slideOut/dissolve/instant), getInteractions(id?) reads interactions, listFlows() analyzes starting point/reachable/dead end/cycle; the old update(id,{interactions:[...]}) stays valid; " +
+  "setFlows([{id, name, startBoardId}]|null) list of prototype flows (Present entry points), null removes; setInteractions(id, interactions|null) replaces node/board interactions (trigger click/hover/press/afterDelay/key; tap/drag old aliases; transition smartAnimate/moveIn/moveOut/push/slideIn/slideOut/dissolve/instant; action navigate/back/openLink, or on the board itself {kind:'setSwitch', switchId, to|step:'next'|'previous'} and {kind:'scrollTo', nodeId}), getInteractions(id?) reads interactions, listFlows() analyzes starting point/reachable/dead end/cycle; the old update(id,{interactions:[...]}) stays valid; " +
+  "switches (carousel, tabs, accordion, menu; skill states): update(board,{switches:[{id, name, states:['A','B'], initial?, loop?, autoMs?}]}), and on a layer update(id,{stateStyles:[{switch, states, props?, hidden?:true, durationMs?, delayMs?, easing?}]}) = its look in those states; still images show the initial states; " +
   'getTokens() → {tokens, modes} reads tokens and modes; renameToken(from, to) renames a token + all refs; ' +
   'animation: getKeyframes() reads named keyframes, setKeyframes({name:{steps:[{offset,props,easing?}]}}) writes or deletes (null), renameKeyframe(from, to) renames with every keyframesRef; put them on a layer with update(id,{animations:[{presetId:\'fade\'}|{keyframesRef:\'name\', trigger?:\'load\'|\'inView\'|\'hover\'|\'scroll\'|\'pointer\'}]}); ' +
   "getFonts() lists the file's own fonts (from import_url; use the name as family), setFonts({name: {license, faces}|null}) adds, replaces or removes them; " +
@@ -1556,6 +1559,11 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
       z.object({ kind: z.literal('navigate'), boardId: z.string().length(8) }).strict(),
       z.object({ kind: z.literal('back') }).strict(),
       z.object({ kind: z.literal('openLink'), url: z.string().min(1) }).strict(),
+      z
+        .object({ kind: z.literal('setSwitch'), switchId: z.string().min(1).max(32), to: z.string().min(1).max(120).optional(), step: z.enum(['next', 'previous']).optional() })
+        .strict()
+        .refine((a) => (a.to === undefined) !== (a.step === undefined), 'setSwitch: give either to (a state name) or step'),
+      z.object({ kind: z.literal('scrollTo'), nodeId: z.string().length(8) }).strict(),
     ]),
     transition: z.object({
       kind: z.enum(['instant','dissolve','smartAnimate','moveIn','moveOut','push','slideIn','slideOut','slide']),
@@ -1571,7 +1579,8 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     'set_interactions',
     {
       annotations: toolAnnotations('set_interactions'),
-      description: 'Replace the list of prototype interactions on one node/board. Triggers: click/hover/press/afterDelay/key (tap/drag are old aliases). For smartAnimate, give layers consistent names across screens because matching uses the name path.',
+      description: 'Replace the list of prototype interactions on one node/board. Triggers: click/hover/press/afterDelay/key (tap/drag are old aliases). For smartAnimate, give layers consistent names across screens because matching uses the name path. ' +
+        "Actions: navigate, back, openLink; on the board itself setSwitch {switchId, to: state name | step:'next'|'previous'} and scrollTo {nodeId} (switches and stateStyles are set through execute: skill states).",
       inputSchema: z.object({ id: z.string().min(1), interactions: z.array(InteractionInput).nullable() }).strict(),
     },
     ({ id, interactions }) => guarded(async () => asText(await client.call('/execute', { code: `setInteractions(${JSON.stringify(id)}, ${JSON.stringify(interactions)});`, description: 'set prototype interactions' }))),
@@ -1591,7 +1600,7 @@ export function createLakarMcpServer(backend: string | LakarTransport, opts: Lak
     'list_flows',
     {
       annotations: toolAnnotations('list_flows'),
-      description: 'Analyse the prototype graph: starting points, reachable/unreachable frames, dead ends, cycles (SCC) and missing navigate targets. Use it to check the flow after set_interactions.',
+      description: 'Analyse the prototype graph: starting points, reachable/unreachable frames, dead ends, cycles (SCC), missing navigate targets (dangling) and switches, states or layers an action names that are not on the board (missingTargets). Use it to check the flow after set_interactions.',
       inputSchema: z.object({}).strict(),
     },
     () => guarded(async () => asText(await client.call('/execute', { code: 'listFlows();', description: 'analyze prototype flows' }))),

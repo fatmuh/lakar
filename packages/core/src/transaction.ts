@@ -686,7 +686,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
       if (loc.slot) pruneSlots(loc.slot.instance, loc.slot.name);
       return { id: null, inv: [back] };
     }
-    const built = detachedNode(expanded, inst, () => ids.next());
+    const built = detachedNode(w, expanded, inst, () => ids.next());
     const parsed = ChildNode.safeParse(built.node);
     if (!parsed.success) throw zodToLakarError(parsed.error, `${opName} instance ${iid}`);
     const restore = remapAfterDetach(w, iid, built.map);
@@ -891,10 +891,11 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
         let own: unknown = patch;
         let over: ReturnType<typeof prepareOverride> | undefined;
         if (loc.node.type === 'instance' && isPlainObject(patch)) {
-          // Non-instance keys on an instance = root override (componentId key), e.g. fills from the Design panel.
+          // Non-instance keys on an instance = root override (componentId key), e.g. fills from the Design panel. So are its
+          // motion and state looks: an override can also remove what the master has.
           const mine: Record<string, unknown> = {};
           const rest: Record<string, unknown> = {};
-          for (const [k, v] of Object.entries(patch)) ((INSTANCE_KEYS.includes(k) && k !== 'animations') || Object.hasOwn(FORBIDDEN_PATCH_KEYS, k) ? mine : rest)[k] = v;
+          for (const [k, v] of Object.entries(patch)) ((INSTANCE_KEYS.includes(k) && k !== 'animations' && k !== 'stateStyles') || Object.hasOwn(FORBIDDEN_PATCH_KEYS, k) ? mine : rest)[k] = v;
           if (Object.keys(rest).length) {
             over = prepareOverride(w, 'update', loc.node, loc.node.id, rest);
             own = mine;
@@ -1337,7 +1338,7 @@ export function beginTransaction(doc: Doc, opts: TransactionOptions): Transactio
     setInteractions(id, raw) {
       op('setInteractions', (w, undo) => {
         const r = raw === null ? { success: true as const, data: null } : Interaction.array().safeParse(raw);
-        if (!r.success) throw new LakarError('SCHEMA_INVALID', zodToLakarError(r.error, 'setInteractions').message, { hint: 'setInteractions(id, interactions|null): interactions holds v18 Interaction objects; null removes the key' });
+        if (!r.success) throw new LakarError('SCHEMA_INVALID', zodToLakarError(r.error, 'setInteractions').message, { hint: 'setInteractions(id, interactions|null): interactions holds Interaction objects {id, trigger, action, transition?}; null removes the key' });
         const value = r.data;
         const patch = { interactions: value };
         if (isComposite(id)) {

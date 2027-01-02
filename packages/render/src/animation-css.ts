@@ -58,7 +58,7 @@ const fillAnimatable = (n: AnyNode): boolean => {
   return !fills.length || fills[0]!.type === 'solid';
 };
 
-/** What the renderer and the code export have to prepare on a node for its animations. */
+/** What the renderer and the code export have to prepare on a node for its animations and state looks. */
 export type MotionNeeds = {
   /** Paint the bottom solid fill as `background-color`, so a colour keyframe is not hidden behind a gradient layer. */
   liftFill: boolean;
@@ -396,9 +396,14 @@ export class NodeMotion {
     return result;
   }
 
-  /** The node held at one set of values (a hover state): the same declarations a keyframe step would get. */
-  state(props: KeyframeProps): Partial<Record<MotionPart, CssDecl[]>> {
-    const steps = this.keyframes({ steps: [{ offset: 1, props }], easing: 'linear', composition: 'replace' });
+  /**
+   * The node held at one set of values (a hover or switch state): the same declarations a keyframe step would get. `also`:
+   * values other states of the node use; the ones that share a CSS list with `props` are written out at rest, because a
+   * browser only blends lists that line up.
+   */
+  state(props: KeyframeProps, also?: KeyframeProps): Partial<Record<MotionPart, CssDecl[]>> {
+    const beside = also ? Object.fromEntries(this.families().filter((f) => f.some((p) => props[p] !== undefined)).flatMap((f) => f.flatMap((p) => (also[p] === undefined ? [] : [[p, also[p]]])))) : {};
+    const steps = this.keyframes({ steps: [...(Object.keys(beside).length ? [{ offset: 0, props: beside as KeyframeProps }] : []), { offset: 1, props }], easing: 'linear', composition: 'replace' });
     return Object.fromEntries(MOTION_PARTS.flatMap((p) => (steps[p] ? [[p, steps[p]!.find((s) => s.offset === 1)?.decls ?? []]] : [])));
   }
 
@@ -412,6 +417,15 @@ export class NodeMotion {
     }
     if (trimStart && this.trim) out.stroke = trimDecls(trimStart, this.trim);
     return out;
+  }
+
+  /** Properties that end up in the same CSS property of this node, so one value cannot be set without the others. */
+  families(): readonly (readonly Prop[])[] {
+    return [
+      this.shadowsInFilter ? [...FILTER_PROPS, 'shadows'] : FILTER_PROPS,
+      ['skew', 'matrix'],
+      ...(this.kind === 'box' && boxShadowWithStrokeCss(strokeOf(this.ctx.node), undefined) ? [['shadows', 'strokeColor'] as const] : []),
+    ];
   }
 
   /** Whether a hover transition needs `value` spelled out at rest: the browser cannot blend from the node's own one. */

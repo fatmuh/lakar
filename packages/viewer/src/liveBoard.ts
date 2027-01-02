@@ -4,8 +4,8 @@
 // (`GET /viewer/render-deps`) and are cached per key; image assets from `/assets/:hash` (same origin).
 // Not `renderBoard`: strict FONT_MISSING/ICON_UNKNOWN checks and measuring stay with the daemon render (PNG pixel reference).
 // Unknown fonts show with the browser fallback; icons without a glyph show as empty boxes.
-import { documentFaces, fontFaceInit, fontRequests, iconKey, iconRefs, motionSpecs, mountBoard, startMotion, usedFaces, type FontFaceSource } from '@lakar/render';
-import { ANIMATION_PRESETS, CUSTOM_ICON_LIB, customIconNames, type DocumentFonts, type IconGlyph, type ResolvedBoardNode, type ResolvedDocument, type ResolvedChildNode } from '@lakar/schema';
+import { documentFaces, fontFaceInit, fontRequests, iconKey, iconRefs, motionSpecs, mountBoard, startMotion, startSwitches, usedFaces, type FontFaceSource, type SwitchDriver } from '@lakar/render';
+import { ANIMATION_PRESETS, CUSTOM_ICON_LIB, copyRoots, customIconNames, scrollTarget, type DocumentFonts, type IconGlyph, type Interaction, type LakarDocument, type ResolvedBoardNode, type ResolvedDocument, type ResolvedChildNode } from '@lakar/schema';
 import { viewerHost } from './host.js';
 
 /** Base URL of image assets (same as the daemon render page). */
@@ -159,6 +159,7 @@ export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: str
   }
   stopLiveMotion(host);
   const playing = opts.animationMode === 'present';
+  const again = host.hasAttribute('data-lakar-scrolls');
   host.toggleAttribute('data-lakar-scrolls', opts.scrolls === true);
   const el = mountBoard(doc, boardId, root, { assetBase: viewerHost().assetBase ?? LIVE_ASSET_BASE, icons: deps.icons, presets: ANIMATION_PRESETS, animationMode: opts.animationMode ?? 'canvas', posterWhenReduced: true });
   (host as MotionHost)[PLAYING] = playing;
@@ -167,26 +168,73 @@ export function mountLive(host: HTMLElement, doc: ResolvedDocument, boardId: str
   if (!playing) root.removeAttribute('tabindex');
   if (playing) {
     root.scrollTop = 0;
+    // Restarted while it still glides to a layer: Chromium applies one more step of that glide after this.
+    if (again) requestAnimationFrame(() => void (root.scrollTop = 0));
     const board = doc.pages.flatMap((p) => p.children).find((b) => b.id === boardId);
     if (board) (host as MotionHost)[DRIVER] = startMotion(root, motionSpecs(board as never, doc.keyframes, ANIMATION_PRESETS, { inView: true }), { board: boardId, scroller: opts.scrolls ? root : undefined });
+    const switches = board?.type === 'board' ? board.switches : undefined;
+    if (switches?.length) (host as MotionHost)[SWITCHES] = startSwitches(el, switches, { onChange: () => void host.dispatchEvent(new Event(SWITCHED)) });
   }
   return el;
 }
 
 const DRIVER = Symbol('lakarMotionDriver');
 const PLAYING = Symbol('lakarPlaying');
-type MotionHost = HTMLElement & { [DRIVER]?: (() => void) | undefined; [PLAYING]?: boolean | undefined };
+const SWITCHES = Symbol('lakarSwitches');
+/** Event on the host of a playing board after one of its switches moved. */
+export const SWITCHED = 'lakar:switched';
+type MotionHost = HTMLElement & { [DRIVER]?: (() => void) | undefined; [SWITCHES]?: SwitchDriver | undefined; [PLAYING]?: boolean | undefined };
 
-/** Stop following the scroll position and the pointer on a live board (before it is mounted again or removed). */
+/** Stop the timed switches and following the scroll position and the pointer on a live board (before it is mounted again or removed). */
 export function stopLiveMotion(host: HTMLElement): void {
   (host as MotionHost)[DRIVER]?.();
   (host as MotionHost)[DRIVER] = undefined;
+  (host as MotionHost)[SWITCHES]?.stop();
+  (host as MotionHost)[SWITCHES] = undefined;
+}
+
+/** Reports the height of a playing board now and whenever its content changes it (an accordion opens). Returns how to stop. */
+export function followHeight(board: HTMLElement, report: (height: number) => void): () => void {
+  const now = () => report(board.offsetHeight);
+  now();
+  if (typeof ResizeObserver !== 'function') return () => {};
+  const ro = new ResizeObserver(now);
+  ro.observe(board);
+  return () => ro.disconnect();
 }
 
 /** The scrolling element of a board mounted with `scrolls`. */
 export const liveScroller = (host: HTMLElement | null | undefined): HTMLElement | undefined =>
   host?.hasAttribute('data-lakar-scrolls') ? (host.shadowRoot?.querySelector<HTMLElement>('.root') ?? undefined) : undefined;
 
+/** Actions that happen on the playing board itself instead of opening another one. */
+type InPlace = Extract<Interaction['action'], { kind: 'setSwitch' | 'scrollTo' }>;
+export const inPlace = (action: Interaction['action']): action is InPlace => action.kind === 'setSwitch' || action.kind === 'scrollTo';
+
+/**
+ * Run an in-place action on the board playing in `host`, without mounting it again. `from` = address of the layer it
+ * was set on, `stored` = the document as it is stored. A switch, state or layer that is not there changes nothing.
+ */
+export function runInPlace(host: HTMLElement | null | undefined, action: InPlace, from: string, stored: LakarDocument): void {
+  if (!host) return;
+  if (action.kind === 'setSwitch') {
+    const driver = (host as MotionHost)[SWITCHES];
+    if (action.step !== undefined) driver?.step(action.switchId, action.step);
+    else if (action.to !== undefined) driver?.set(action.switchId, action.to);
+    return;
+  }
+  const page = liveScroller(host);
+  const layer = (id: string) => page?.querySelector<HTMLElement>(`[data-lakar-id="${CSS.escape(id)}"]`);
+  const address = scrollTarget(from, action.nodeId, (id) => !!layer(id), copyRoots(stored));
+  const target = address === undefined ? undefined : layer(address);
+  // A hidden layer has no place to scroll to.
+  if (!page || !target?.getClientRects().length) return;
+  const at = page.getBoundingClientRect();
+  // The board may be drawn at any zoom; scrolling counts in its own pixels.
+  const zoom = at.height / page.offsetHeight || 1;
+  const reduced = host.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  page.scrollTo({ top: page.scrollTop + (target.getBoundingClientRect().top - at.top) / zoom, behavior: reduced ? 'auto' : 'smooth' });
+}
 
 /**
  * Reload images `ids` that failed earlier on all live boards (`arrived` of shared files). Browsers do not retry
@@ -328,8 +376,9 @@ const someNode = (n: MotionNode, test: (n: MotionNode) => boolean): boolean => t
 /** Whether anything on the board follows the scroll position. */
 export const followsScroll = (board: ResolvedBoardNode): boolean => someNode(board as unknown as MotionNode, (n) => n.animations?.some((a) => a.trigger === 'scroll') ?? false);
 
-/** Whether the board has something to play: an animation, or an interaction that runs in place (`interactive`). */
-export const playable = (board: ResolvedBoardNode, interactive: (id: string) => boolean): boolean => someNode(board as unknown as MotionNode, (n) => !!n.animations?.length || interactive(n.id));
+/** Whether the board has something to play: an animation, a timed switch, or an interaction that runs in place (`interactive`). */
+export const playable = (board: ResolvedBoardNode, interactive: (id: string) => boolean): boolean =>
+  (board.switches ?? []).some((s) => s.autoMs) || someNode(board as unknown as MotionNode, (n) => !!n.animations?.length || interactive(n.id));
 
 /** Document icons used by a board; replacing an icon's SVG remounts only the boards using it. */
 export const boardIconDeps = (board: ResolvedBoardNode | undefined, icons: Readonly<Record<string, unknown>> | undefined): unknown =>

@@ -15,8 +15,8 @@ describe('@lakar/skills', () => {
 
   it('exports the package name and the closed list of names', () => {
     expect(PACKAGE).toBe('@lakar/skills');
-    expect(SKILL_NAMES).toEqual(['core', 'design-process', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code', 'motion']);
-    expect(OPTIONAL_SKILLS).toEqual(['break-ui', 'variants', 'export-code', 'motion']);
+    expect(SKILL_NAMES).toEqual(['core', 'design-process', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code', 'motion', 'states']);
+    expect(OPTIONAL_SKILLS).toEqual(['break-ui', 'variants', 'export-code', 'motion', 'states']);
     expect(PROCESS_SKILLS).toEqual(['design-process']);
     expect(DOMAIN_SKILLS).toEqual(['layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review']);
     expect(isSkillName('core')).toBe(true);

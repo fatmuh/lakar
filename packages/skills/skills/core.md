@@ -77,7 +77,7 @@ Installed fonts (weights): Inter 100–900, DM Sans 100–900, Plus Jakarta Sans
 - Board `[WIP] Product / Screen · <landing|app|mobile> · <Archetype>`, positioned with `place()`; landing `height:'hug'`. Revisions: change only what was asked (`update`).
 - Flex everywhere; absolute only for `Overlay / …`. One content wrapper per board.
 - Prefixes: `Section /`, `Overlay /` (overlaps on purpose), `Crop /` (cuts on purpose), `Scroll /` (scroll area), `Extra /`, `Image /`, `Button /`, `IconButton /`, `Input /`, `Tab /`, `Link /`, `Badge /`, `KPI / Value`, `Display /`.
-- Selection (responsive variants, consistency check): `selection`; worst-case data: `break-ui`; N variations: `variants`; animation: `motion`.
+- Responsive, consistency: `selection`; worst-case data: `break-ui`; variations: `variants`; animation: `motion`; states on click: `states`.
 - Repeated cards/rows/buttons: use an existing master (`find().filter(n=>n.component)`) as an instance, don't rebuild it; fill through `props` (`update(i,{props:{...get(i).props,…}})`), override only where there is no prop.
 - Text is left-aligned (centered only in landing heroes/section headers).
 

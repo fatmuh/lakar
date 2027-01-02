@@ -27,6 +27,7 @@ export * from './override-map.js';
 export * from './random.js';
 export * from './resolve.js';
 export * from './selection.js';
+export * from './switches.js';
 export * from './tokens.js';
 export * from './version.js';
 

@@ -15,7 +15,7 @@ import { chromiumInstalled, DEFAULT_BROWSERS_PATH } from '../../../tests/support
 import { testLog } from '../../../tests/support/log.ts';
 
 /** Skill v1 (packages/skills; mcp does not depend on that package, it only reads the file for comparison). */
-const SKILL_NAMES = ['core', 'design-process', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code', 'motion'] as const;
+const SKILL_NAMES = ['core', 'design-process', 'landing', 'mobile', 'webapp', 'layout', 'typography', 'color', 'accessibility', 'ui', 'interface', 'writing', 'review', 'icons', 'api', 'selection', 'break-ui', 'variants', 'export-code', 'motion', 'states'] as const;
 const readSkill = (name: string) => readFile(fileURLToPath(new URL(`../../skills/skills/${name}.md`, import.meta.url)), 'utf8');
 
 const PNG_B64 = Buffer.from('fake-png').toString('base64');
@@ -308,6 +308,18 @@ describe('@lakar/mcp', () => {
     expect(fake.seen.length).toBe(count);
     const tool = (await c.listTools()).tools.find((t) => t.name === 'set_keyframes')!;
     expect(tool.description).toContain('trim');
+  });
+
+  it('set_interactions passes switch and scroll actions on, and rejects an action that says both or neither', async () => {
+    const c = await connect(url);
+    const call = (action: unknown) => c.callTool({ name: 'set_interactions', arguments: { id: 'Ffffffff', interactions: [{ id: 'Inter001', trigger: 'click', action }] } }).catch((e: unknown) => ({ isError: true, e }));
+    for (const action of [{ kind: 'setSwitch', switchId: 'tabs', to: 'Pricing' }, { kind: 'setSwitch', switchId: 'tabs', step: 'next' }, { kind: 'scrollTo', nodeId: 'Gggggggg' }, { kind: 'back' }]) {
+      await call(action);
+      expect((fake.seen.filter((r) => r.path === '/execute').at(-1)!.body as { code: string }).code).toBe(`setInteractions("Ffffffff", ${JSON.stringify([{ id: 'Inter001', trigger: 'click', action }])});`);
+    }
+    const count = fake.seen.length;
+    for (const action of [{ kind: 'setSwitch', switchId: 'tabs' }, { kind: 'setSwitch', switchId: 'tabs', to: 'A', step: 'next' }, { kind: 'scrollTo' }]) expect(await call(action)).toMatchObject({ isError: true });
+    expect(fake.seen.length).toBe(count);
   });
 
   it('exports the package name', () => {

@@ -179,3 +179,91 @@ describe('PresentView — boards that follow the scroll position', () => {
     expect(host().style.height).toBe('300px');
   });
 });
+
+describe('PresentView — switches', () => {
+  const act = (id: string, action: Interaction['action'], trigger: Interaction['trigger'] = 'click') => node(id, [inter(`I${id.slice(1)}`, trigger, action)]);
+  const withSwitches = (children: Record<string, unknown>[]) => {
+    const doc = makeDoc() as unknown as { pages: { children: Record<string, unknown>[] }[] };
+    Object.assign(doc.pages[0]!.children[0]!, { switches: [{ id: 'tabs', name: 'Tabs', states: ['A', 'B', 'C'] }], children });
+    return doc as unknown as LakarDocument;
+  };
+  const words = () => host().shadowRoot!.querySelector(`[data-lakar-id="${A}"]`)!.getAttribute('data-lakar-sw');
+
+  it('moves the switch on the mounted board; Back still works as before', async () => {
+    await present(withSwitches([act('Next0001', { kind: 'setSwitch', switchId: 'tabs', step: 'next' }), act('Hover001', { kind: 'setSwitch', switchId: 'tabs', to: 'C' }, 'hover'), act('GoToB001', NAV_B), act('Back0001', { kind: 'back' })]));
+    const next = await el('Next0001');
+    const mounted = host();
+    fireEvent.click(next);
+    expect(words()).toBe('tabs:1 <tabs:0');
+    fireEvent.pointerOver(await el('Hover001'));
+    expect(words()).toBe('tabs:2 <tabs:1');
+    // Leaving does not turn it back: only screens opened by a hover close again.
+    fireEvent.pointerOut(await el('Hover001'));
+    fireEvent.click(await el('Back0001'));
+    expect(words()).toBe('tabs:2 <tabs:1');
+    expect(host()).toBe(mounted);
+    expect(await el('Next0001')).toBe(next);
+    fireEvent.click(await el('GoToB001'));
+    await onBoard('Screen B');
+  });
+
+  it('a short timed step waits for the board, and runs once even when a transition ends after it', async () => {
+    const doc = makeDoc() as unknown as { pages: { children: Record<string, unknown>[] }[] };
+    const [a, b] = doc.pages[0]!.children as [Record<string, unknown>, Record<string, unknown>];
+    a.children = [node('GoToB001', [{ ...inter('IntGoToB', 'click', NAV_B), transition: { kind: 'dissolve', durationMs: 60 } } as Interaction])];
+    // The icon keeps the board waiting for its files.
+    Object.assign(b, { switches: [{ id: 'tabs', name: 'Tabs', states: ['A', 'B', 'C', 'D'] }], interactions: [{ ...inter('IntStep1', 'afterDelay', { kind: 'setSwitch', switchId: 'tabs', step: 'next' }), delayMs: 1 }], children: [{ type: 'icon', id: 'Icon0001', name: 'Icon', lib: 'lucide', icon: 'star', size: 20, color: '#101828' }] });
+    let arrive = () => {};
+    const files = new Promise<void>((r) => (arrive = r));
+    dom().daemon.on('GET', '/viewer/render-deps', () => files.then(() => ({ fonts: [], icons: [], missing: { fonts: [], icons: ['lucide/star'] } })));
+    await present(doc as unknown as LakarDocument);
+    fireEvent.click(await el('GoToB001'));
+    await onBoard('Screen B');
+    await new Promise((r) => setTimeout(r, 30));
+    arrive();
+    const state = () => document.querySelector(`.present-board[data-board-id="${B}"] .present-host`)?.shadowRoot?.querySelector(`[data-lakar-id="${B}"]`)?.getAttribute('data-lakar-sw');
+    await waitFor(() => expect(state()).toBe('tabs:1 <tabs:0'));
+    await waitFor(() => expect(document.querySelectorAll('.present-board')).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(state()).toBe('tabs:1 <tabs:0');
+  });
+
+  it('a board that scrolls to a layer is shown as a page, and scrolls', async () => {
+    await present(withSwitches([act('Down0001', { kind: 'scrollTo', nodeId: 'Far00001' }), node('Far00001', [])]));
+    const button = await el('Down0001');
+    await waitFor(() => expect(host()).toHaveAttribute('data-lakar-scrolls'));
+    const page = host().shadowRoot!.querySelector<HTMLElement>('.root')!;
+    const scrollTo = vi.fn();
+    Object.assign(page, { scrollTo });
+    page.getBoundingClientRect = () => ({ top: 0, height: 0 }) as DOMRect;
+    const far = await el('Far00001');
+    far.getBoundingClientRect = () => ({ top: 640 }) as DOMRect;
+    far.getClientRects = () => [{}] as unknown as DOMRectList;
+    fireEvent.click(button);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 640, behavior: 'smooth' });
+  });
+
+  it('hotspots follow the switch and leave out layers that are not shown', async () => {
+    await present(withSwitches([act('Next0001', { kind: 'setSwitch', switchId: 'tabs', step: 'next' }), act('Other001', NAV_B)]));
+    const size = (id: string, width: number) => el(id).then((n) => void (n.getBoundingClientRect = () => ({ left: 0, top: 0, width, height: width }) as DOMRect));
+    await size('Next0001', 20);
+    await size('Other001', 0);
+    fireEvent.click(screen.getByTitle('Show hotspots'));
+    await waitFor(() => expect(document.querySelectorAll('.present-hotspot')).toHaveLength(1));
+    await size('Other001', 20);
+    fireEvent.click(await el('Next0001'));
+    await waitFor(() => expect(document.querySelectorAll('.present-hotspot')).toHaveLength(2));
+  });
+});
+
+it('fits the screen above the bar, not behind it', async () => {
+  const box = (k: 'clientWidth' | 'clientHeight', v: number) => vi.spyOn(HTMLElement.prototype, k, 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('present-stage') ? v : 0; });
+  const spies = [box('clientWidth', 900), box('clientHeight', 450)];
+  try {
+    await present();
+    // 400 x 300 in 900 x 450.
+    await waitFor(() => expect(document.querySelector<HTMLElement>('.present-board')!.style.transform).toContain('scale(1.5)'));
+  } finally {
+    spies.forEach((s) => s.mockRestore());
+  }
+});

@@ -18,8 +18,8 @@ const message = (node: Record<string, unknown>) => {
 };
 
 describe('schema v6: vectors (AD-14)', () => {
-  it('SCHEMA_VERSION 26 (v6 + … + variant set + animation)', () => {
-    expect(SCHEMA_VERSION).toBe(26);
+  it('SCHEMA_VERSION 27 (v6 + … + variant set + animation)', () => {
+    expect(SCHEMA_VERSION).toBe(27);
   });
 
   it('a path with every typed attribute and the svg allowlist is valid (document and NodeInput)', () => {
