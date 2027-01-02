@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LakarDocument } from '@lakar/schema';
-import { presentStart } from './presentStart';
+import { presentStart } from './presentStart.ts';
 
 const board = (id: string, children: unknown[] = []) => ({ type: 'board', id, name: `Name ${id}`, children });
 const doc = (flows?: unknown[]) =>
