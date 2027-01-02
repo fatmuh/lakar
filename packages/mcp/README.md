@@ -1,28 +1,28 @@
 # @lakar/mcp
 
-Server MCP stdio `lakar` (10 tool v1: status, read_skill, open_doc, list_boards, execute, inspect,
-layout_check, screenshot, export, icon_search) yang meneruskan ke lakard lewat HTTP. Stateless: semua state di
-daemon, di balik sessionId.
+The `lakar` stdio MCP server (10 v1 tools: status, read_skill, open_doc, list_boards, execute, inspect,
+layout_check, screenshot, export, icon_search) that forwards to lakard over HTTP. Stateless: all state is in the
+daemon, behind a sessionId.
 
-- **AD terkait:** AD-1, AD-11 (tool dan pemetaan error), AD-17 (sesi malas, ulang sekali saat 401).
-- **Arah dependensi:** `mcp → schema` saja (tidak mengimpor daemon).
+- **Related AD:** AD-1, AD-11 (tools and error mapping), AD-17 (lazy session, retry once on 401).
+- **Dependency direction:** `mcp → schema` only (does not import the daemon).
 
-## Ekspor utama
+## Main exports
 
-- `createLakarMcpServer`, `DaemonClient`, deskripsi tool (`EXECUTE_DESCRIPTION`, …), `SERVER_INSTRUCTIONS`.
-- Entry `dist/main.js` (`LAKAR_URL`, default `DEFAULT_LAKARD_URL`), didaftarkan di `.mcp.json` root.
+- `createLakarMcpServer`, `DaemonClient`, tool descriptions (`EXECUTE_DESCRIPTION`, …), `SERVER_INSTRUCTIONS`.
+- Entry `dist/main.js` (`LAKAR_URL`, default `DEFAULT_LAKARD_URL`), registered in the root `.mcp.json`.
 
-## Batasan
+## Constraints
 
-- Nama, deskripsi, inputSchema, dan instructions tool beku untuk putaran bench; dibandingkan lewat dump
-  `listTools` sebelum/sesudah perubahan.
-- Teks deskripsi hanya bahasa aturan produk (C7).
+- Tool names, descriptions, inputSchema, and instructions are frozen for a bench round; compare with a
+  `listTools` dump before/after a change.
+- Description texts only use product rule language (C7).
 
-## Tes
+## Tests
 
 ```bash
 /opt/node-26/bin/pnpm build
 /opt/node-26/bin/pnpm exec vitest run packages/mcp
 ```
 
-Semua tes repo: `/opt/node-26/bin/pnpm test` (dari root).
+All repo tests: `/opt/node-26/bin/pnpm test` (from the root).
