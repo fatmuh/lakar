@@ -8346,6 +8346,8 @@ input.icon-manage-name:focus {
   display: flex;
   flex-direction: column;
   width: min(420px, calc(100% - 32px));
+  /* 72px below and 16px above: a long report never grows out of the canvas. */
+  max-height: min(480px, calc(100% - 88px));
   box-sizing: border-box;
   border-radius: 10px;
   background: var(--modal);
@@ -8354,8 +8356,25 @@ input.icon-manage-name:focus {
   transform: translateX(-50%);
   animation: undo-skipped-in 200ms ease-out;
 }
+.paste-report-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  border-top: 1px solid var(--border);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-muted) 50%, transparent) transparent;
+}
+.paste-report-body:empty {
+  display: none;
+}
+.paste-report-body > :first-child {
+  border-top: 0;
+}
 .paste-report-head {
   display: flex;
+  flex: none;
   align-items: flex-start;
   gap: 12px;
   padding: 12px 14px;
@@ -8416,8 +8435,15 @@ input.icon-manage-name:focus {
 .paste-report-why {
   color: var(--text-muted);
 }
+.paste-report-dropped > p {
+  margin: 0;
+}
+.paste-report-dropped > .paste-report-notes {
+  padding-top: 6px;
+}
 .paste-report-actions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 16px;
   padding: 10px 14px;
