@@ -27,6 +27,22 @@ describe('htmlTextLength', () => {
   });
 });
 
+describe('pages made to keep the daemon busy', () => {
+  it.each(['<link ', '<meta http-equiv=', '<!--', '<svg ', '<svg></svgx>', '<', '<link rel=rel='])('%s, repeated to 3 MB, takes no time', (part) => {
+    const html = part.repeat(3_000_000 / part.length);
+    const start = performance.now();
+    inertHtml(html);
+    htmlTextLength(html);
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+
+  it('unclosed parts hide nothing that comes after them', () => {
+    expect(htmlTextLength('<p>one</p><!-- <p>two</p>')).toBe('one two'.length);
+    expect(htmlTextLength('<svg><p>one</p><header>two</header>')).toBe('one two'.length);
+    expect(inertHtml('<link rel=icon href=a><p>x</p><link rel=preconnect')).toBe('<link rel=icon href=a><p>x</p><link rel=preconnect');
+  });
+});
+
 describe('capturePage', () => {
   it('a browser that does not start ends in an error, after trying with and without scripts', async () => {
     let starts = 0;

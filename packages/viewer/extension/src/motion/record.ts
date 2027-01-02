@@ -60,6 +60,8 @@ export class Recording {
   /** Those of them that were seen moving while nothing at all happened. */
   idle = new Set<Element>();
   hidden?: ReturnType<typeof watchHidden>;
+  /** Whoever asked for the recording closed the bar: every wait ends here. */
+  signal?: AbortSignal | undefined;
   lastChange = 0;
   /** Places of everything that moved, to check what is made of it. */
   truth: Truth[] = [];
@@ -198,6 +200,7 @@ export class Recording {
   async frames(n = 1, ms = FRAME): Promise<void> {
     const t = now();
     await raf();
+    this.signal?.throwIfAborted();
     this.spent.raf += now() - t;
     this.paint += (Math.min(400, now() - t) - this.paint) * 0.2;
     const from = now();

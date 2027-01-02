@@ -95,23 +95,71 @@ export type PageCaptureOptions = {
  * connections itself), `<meta>` refresh, and the site's own CSP (it blocks the daemon from reading images; ours is stricter).
  */
 export function inertHtml(html: string): string {
-  return html
-    .replace(/<link\b[^>]*>/gi, (tag) => (/\brel\s*=\s*["']?[^"'>]*\b(preconnect|dns-prefetch|prefetch|prerender|modulepreload|manifest)\b/i.test(tag) ? '' : tag))
-    .replace(/<meta\b[^>]*\bhttp-equiv\s*=\s*["']?\s*(refresh|content-security-policy)[^>]*>/gi, '');
+  return eachTag(html, /<(?:link|meta)\b/gi, (tag) => {
+    const drop = /^<link/i.test(tag)
+      ? /\brel\s*=\s*["']?[^"'>]{0,200}\b(preconnect|dns-prefetch|prefetch|prerender|modulepreload|manifest)\b/i
+      : /\bhttp-equiv\s*=\s*(?:["']\s*)?(refresh|content-security-policy)/i;
+    return drop.test(tag) ? '' : tag;
+  });
 }
 
 /** Style sheets of other hosts can only be looked into (for their `:hover` rules) when the page asked for that. */
-const readableStyles = (html: string) => html.replace(/<link\b(?=[^>]*\brel\s*=\s*["']?stylesheet)(?![^>]*\bcrossorigin\b)/gi, '<link crossorigin="anonymous"');
+const readableStyles = (html: string) =>
+  eachTag(html, /<link\b/gi, (tag) => (/\brel\s*=\s*["']?stylesheet/i.test(tag) && !/\bcrossorigin\b/i.test(tag) ? `<link crossorigin="anonymous"${tag.slice(5)}` : tag));
 
-/** Amount of readable text in raw HTML, as a rough measure. */
+/**
+ * Replaces each tag that `open` finds, up to its `>`. Pages can be 10 MB and hostile: this passes over the text once, where
+ * `<link[^>]*>` would start again at every `<link` that is never closed.
+ */
+function eachTag(html: string, open: RegExp, replace: (tag: string) => string): string {
+  let out = '';
+  let at = 0;
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    const end = html.indexOf('>', m.index) + 1;
+    if (!end) break;
+    out += html.slice(at, m.index) + replace(html.slice(m.index, end));
+    at = open.lastIndex = end;
+  }
+  return out + html.slice(at);
+}
+
+/** Parts of a page whose text nobody reads. */
+const SILENT = /(script|style|noscript|template|svg|head)\b/iy;
+/** Amount of readable text in raw HTML, as a rough measure. One pass, for the same reason as `eachTag`. */
 export function htmlTextLength(html: string): number {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(script|style|noscript|template|svg|head)\b[\s\S]*?<\/\1\s*>/gi, '')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&[a-z0-9#]+;/gi, 'x')
-    .replace(/\s+/g, ' ')
-    .trim().length;
+  const text: string[] = [];
+  // Where the next closing tag of a kind is; only looked up again once it has been passed.
+  const closing = new Map<string, number>();
+  const closeOf = (name: string, from: number): number => {
+    const known = closing.get(name);
+    if (known !== undefined && (known < 0 || known >= from)) return known;
+    const find = new RegExp(`</${name}\\b`, 'gi');
+    find.lastIndex = from;
+    const at = find.exec(html)?.index ?? -1;
+    closing.set(name, at);
+    return at;
+  };
+  let comments = true;
+  let at = 0;
+  for (let open = html.indexOf('<'); open >= 0; open = html.indexOf('<', at)) {
+    text.push(html.slice(at, open));
+    if (comments && html.startsWith('<!--', open)) {
+      const end = html.indexOf('-->', open + 4);
+      if (end >= 0) {
+        at = end + 3;
+        continue;
+      }
+      comments = false;
+    }
+    SILENT.lastIndex = open + 1;
+    const name = SILENT.exec(html)?.[1]?.toLowerCase();
+    const close = name ? closeOf(name, open) : -1;
+    if (close < 0) text.push(' ');
+    const end = html.indexOf('>', close < 0 ? open : close);
+    at = end < 0 ? html.length : end + 1;
+  }
+  text.push(html.slice(at));
+  return text.join('').replace(/&[a-z0-9#]+;/gi, 'x').replace(/\s+/g, ' ').trim().length;
 }
 
 /** JavaScript world of the reader, apart from the page's own. */

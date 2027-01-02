@@ -1332,7 +1332,7 @@ export function buildServer({
   app.get<{ Params: { hash: string } }>('/assets/:hash', async (req, reply) => {
     const asset = await assetOf(req.params.hash);
     if (!asset) throw fileNotFound(`asset ${req.params.hash}`);
-    return reply.type(asset.type).header('cache-control', asset.cache).send(asset.body);
+    return reply.type(asset.type).header('cache-control', asset.cache).header('x-content-type-options', 'nosniff').send(asset.body);
   });
 
   // Rejoin remembered rooms (in the background; an unreachable server does not hold up start).

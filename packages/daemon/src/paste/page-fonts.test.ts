@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { brotliCompressSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CaptureFont, CaptureFonts } from '@lakar/codegen/capture';
 import { createDocument } from '@lakar/core';
@@ -61,6 +62,21 @@ describe('font files', () => {
     const start = performance.now();
     expect(readFontFile(Buffer.concat([head, cmap]))?.chars ?? []).toEqual([]);
     expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it('small files that unpack to huge ones share one limit', () => {
+    const data = brotliCompressSync(Buffer.alloc(39 * 1024 * 1024));
+    const bomb = Buffer.concat([Buffer.alloc(50), data]);
+    bomb.write('wOF2', 0, 'latin1');
+    bomb.writeUInt16BE(1, 12);
+    bomb.writeUInt32BE(data.length, 20);
+    bomb[48] = 1;
+    expect(bomb.length).toBeLessThan(1000);
+    const budget = { left: 50 * 1024 * 1024 };
+    for (let i = 0; i < 20; i++) expect(readFontFile(bomb, budget)).toBeUndefined();
+    expect(budget.left).toBe(0);
+    expect(readFontFile(sans, budget)).toBeUndefined();
+    expect(readFontFile(sans)).toBeDefined();
   });
 
   it('ranges are merged and written as CSS within the limit', () => {

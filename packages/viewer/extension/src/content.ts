@@ -163,7 +163,7 @@ function start(): void {
         }
         await ask<boolean>({ type: 'clock' }).catch(() => false);
       }
-      const opts = { skip: (el: Element) => el === host, ask: (url: string) => ask<ImageAnswer>({ type: 'image', url }), onStep };
+      const opts = { skip: (el: Element) => el === host, ask: (url: string, plain?: boolean) => ask<ImageAnswer>({ type: 'image', url, ...(plain ? { plain } : {}) }), onStep, signal: stop.signal };
       const done = mode === 'static' ? await capture(target, opts) : await captureMotion(target, mode, opts);
       const paste = /Mac/.test(navigator.platform) ? '[⌘] [V]' : '[Ctrl] [V]';
       live.replaceChildren(row(svg('badge', ICONS.check), say(target === 'page' ? 'Page copied' : `${nameOf(target)} copied`), make('div', 'rule'), keys('', `Paste in Lakar with ${paste}`), closeButton()));
@@ -173,6 +173,7 @@ function start(): void {
       if (done.missing) bar.append(access ? note(`${left}. The browser couldn’t read ${done.missing === 1 ? 'it' : 'them'}.`, false) : note(`${left}. Allow images from other sites to include them.`, true));
       else if (!done.truncated) setTimeout(close, 6000);
     } catch (e) {
+      if (stop.signal.aborted) return;
       if (!(e instanceof CaptureError)) console.error('Lakar Capture:', e);
       const again = button('plain', 'Try again', () => {
         close();

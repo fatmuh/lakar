@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import type { CaptureFont, CaptureFonts } from '@lakar/codegen/capture';
 import { DOCUMENT_FONT_FACES_MAX, DOCUMENT_FONT_NAME_MAX, DOCUMENT_FONTS_MAX, DocumentFont, type DocOp, type DocumentFontFace, type LakarDocument } from '@lakar/schema';
-import { covers, mergeRanges, readFontFile, unicodeRangeCss, type CharRanges, type FontFile } from '../font-file.js';
+import { FONTS_UNPACKED_MAX, covers, mergeRanges, readFontFile, unicodeRangeCss, type CharRanges, type FontFile } from '../font-file.js';
 import type { SystemFontLookup } from '../system-fonts.js';
 import { UI_FAMILY, UI_MONO_FAMILY } from './generic-names.js';
 import type { FontLookup, ImportedNode } from './html.js';
@@ -82,8 +82,9 @@ type Family = { link: FontLink; faces: DocumentFontFace[]; files: Map<string, Lo
 
 export function pageFonts(capture: CaptureFonts, opts: { host?: string; system: SystemFontLookup; registered: FontLookup; fallback: { sans: string; mono: string } }): PageFonts {
   const files = new Map<number, Loaded | undefined>();
+  const budget = { left: FONTS_UNPACKED_MAX };
   const load = (bytes: Buffer): Loaded | undefined => {
-    const info = readFontFile(bytes);
+    const info = readFontFile(bytes, budget);
     return info && { sha: createHash('sha256').update(bytes).digest('hex'), bytes, info };
   };
   const fileAt = (i: number): Loaded | undefined => {

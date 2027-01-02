@@ -166,6 +166,57 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture with motion', (
     expect(found).toEqual([expect.objectContaining({ trigger: 'hover', props: 'translate', durationMs: 250, delayMs: 50 })]);
   }, 60_000);
 
+  it('Escape ends a recording: the page is given back at once and nothing is copied', async () => {
+    const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
+    const page = await context.newPage();
+    await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: PAGE }));
+    const cdp = await context.newCDPSession(page);
+    await page.goto('http://motion.test/');
+    const { frameTree } = await cdp.send('Page.getFrameTree');
+    const { executionContextId: contextId } = await cdp.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'extension' });
+    const run = (expression: string, awaitPromise = false) => cdp.send('Runtime.evaluate', { expression, contextId, awaitPromise, returnByValue: true });
+    await run(`globalThis.chrome ??= {}; globalThis.copies = 0; chrome.runtime = { sendMessage: async (m) => m.type === 'resume' ? undefined : false };
+      const set = DataTransfer.prototype.setData; DataTransfer.prototype.setData = function (t, v) { copies++; set.call(this, t, v); };`);
+    await run(files.content!);
+    await run(`void (globalThis.ended = lakarRun('page', 'playable'))`);
+    await page.waitForTimeout(1500);
+    expect((await run('globalThis.lakarRecording !== undefined')).result.value).toBe(true);
+    await page.keyboard.press('Escape');
+    const start = Date.now();
+    await run('ended', true);
+    expect(Date.now() - start).toBeLessThan(3000);
+    expect((await run('globalThis.lakarRecording === undefined && copies')).result.value).toBe(0);
+    expect(await page.evaluate(() => ({ y: scrollY, opacity: getComputedStyle(document.documentElement).opacity, bar: !!document.querySelector('lakar-capture') }))).toEqual({ y: 0, opacity: '1', bar: false });
+    await page.evaluate(() => void (document.body.innerHTML += '<a id="go" href="/next" style="position:fixed;top:0;left:0">Next</a>'));
+    await page.click('#go');
+    await page.waitForURL('**/next');
+    await context.close();
+  }, 60_000);
+
+  it('only real fonts are copied, and files of other sites are asked for without cookies unless they are images', async () => {
+    const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
+    const page = await context.newPage();
+    const body = `<!doctype html><style>@font-face{font-family:Trap;src:url(https://victim.test/api/me)}</style><p style="font-family:Trap,serif">Hello</p>`;
+    await page.route('**/*', (r) => (r.request().url().startsWith('http://motion.test/') ? r.fulfill({ contentType: 'text/html', body }) : r.abort()));
+    const cdp = await context.newCDPSession(page);
+    await page.goto('http://motion.test/');
+    const { frameTree } = await cdp.send('Page.getFrameTree');
+    const { executionContextId: contextId } = await cdp.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'extension' });
+    const run = (expression: string, awaitPromise = false) => cdp.send('Runtime.evaluate', { expression, contextId, awaitPromise, returnByValue: true, userGesture: true });
+    // The page's own fonts all failed to load, so the browser says nothing about this one.
+    await run(`Object.defineProperty(document, 'fonts', { value: Object.assign([], { ready: Promise.resolve(), add() {}, delete() {} }) });
+      globalThis.chrome ??= {}; globalThis.asked = []; globalThis.html = '';
+      chrome.runtime = { sendMessage: async (m) => { asked.push(m); return m.type === 'image' ? { type: 'application/json', base64: btoa('{"secret":"cookie"}') } : undefined; } };
+      const set = DataTransfer.prototype.setData; DataTransfer.prototype.setData = function (t, v) { if (t === 'text/html') html = v; set.call(this, t, v); };`);
+    await run(files.content!);
+    await run(`lakarRun('page', 'static')`, true);
+    const got = (await run('({ html, asked: asked.filter((m) => m.type === "image") })')).result.value as { html: string; asked: unknown[] };
+    await context.close();
+    expect(got.asked).toEqual([{ type: 'image', url: 'https://victim.test/api/me', plain: true }]);
+    const data = JSON.parse(gunzipSync(Buffer.from(readCapture(got.html)!.payload, 'base64')).toString('utf8')) as CaptureData;
+    expect(data.fonts).toMatchObject({ files: [], failed: ['Trap'] });
+  }, 60_000);
+
   it('the background loads the tab again and puts the clock, the recorder and the bar in it, in that order', async () => {
     const run = async (fail?: 'reload' | 'inject') => {
       const calls: string[] = [];

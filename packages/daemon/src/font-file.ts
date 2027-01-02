@@ -18,6 +18,9 @@ export type FontFile = {
 };
 
 const UNPACKED_MAX = 40 * 1024 * 1024;
+/** How much all fonts of one import may unpack to together, bytes. A font of 100 bytes can unpack to 40 MB. */
+export const FONTS_UNPACKED_MAX = 120 * 1024 * 1024;
+export type UnpackBudget = { left: number };
 const TABLES_MAX = 128;
 const RANGES_MAX = 20_000;
 const NOTE_MAX = 300;
@@ -28,6 +31,19 @@ const NEEDED = new Set(['cmap', 'name', 'fvar']);
 const OPEN = /SIL Open Font|Open Font License|\bOFL\b|openfontlicense\.org|scripts\.sil\.org|Apache License|apache\.org\/licenses|Ubuntu Font Licen[cs]e|Creative Commons Zero|\bCC0\b|public domain|\bMIT License|opensource\.org\/licenses|GNU General Public License|Bitstream Vera/i;
 
 type Tables = Map<string, Buffer>;
+function unpack(how: typeof inflateSync | typeof brotliDecompressSync, packed: Buffer, budget: UnpackBudget): Buffer {
+  const max = Math.min(UNPACKED_MAX, budget.left);
+  if (max <= 0) throw new RangeError('too much font data');
+  // Work that ends in an error counts as well.
+  let used = max;
+  try {
+    const out = how(packed, { maxOutputLength: max });
+    used = out.length;
+    return out;
+  } finally {
+    budget.left -= used;
+  }
+}
 const slice = (b: Buffer, at: number, length: number): Buffer => {
   if (at < 0 || length < 0 || at + length > b.length) throw new RangeError('font table outside the file');
   return b.subarray(at, at + length);
@@ -44,7 +60,7 @@ function sfntTables(b: Buffer): Tables {
   return out;
 }
 
-function woffTables(b: Buffer): Tables {
+function woffTables(b: Buffer, budget: UnpackBudget): Tables {
   const out: Tables = new Map();
   const n = Math.min(b.readUInt16BE(12), TABLES_MAX);
   for (let i = 0; i < n; i++) {
@@ -53,12 +69,12 @@ function woffTables(b: Buffer): Tables {
     if (!NEEDED.has(tag)) continue;
     const packed = slice(b, b.readUInt32BE(at + 4), b.readUInt32BE(at + 8));
     const length = b.readUInt32BE(at + 12);
-    out.set(tag, packed.length < length ? inflateSync(packed, { maxOutputLength: UNPACKED_MAX }) : packed);
+    out.set(tag, packed.length < length ? unpack(inflateSync, packed, budget) : packed);
   }
   return out;
 }
 
-function woff2Tables(b: Buffer): Tables {
+function woff2Tables(b: Buffer, budget: UnpackBudget): Tables {
   // Font collections have another directory; sites do not use them.
   if (b.toString('latin1', 4, 8) === 'ttcf') throw new RangeError('font collection');
   const n = Math.min(b.readUInt16BE(12), TABLES_MAX);
@@ -83,7 +99,7 @@ function woff2Tables(b: Buffer): Tables {
     const changed = tag === 'glyf' || tag === 'loca' ? version !== 3 : version !== 0;
     list.push({ tag, length: changed ? number() : original });
   }
-  const data = brotliDecompressSync(slice(b, at, b.readUInt32BE(20)), { maxOutputLength: UNPACKED_MAX });
+  const data = unpack(brotliDecompressSync, slice(b, at, b.readUInt32BE(20)), budget);
   const out: Tables = new Map();
   let from = 0;
   for (const t of list) {
@@ -195,11 +211,11 @@ function axesOf(t: Buffer): FontFile['axes'] {
 
 const FORMATS: Record<string, FontFormat> = { 'font/woff2': 'woff2', 'font/woff': 'woff', 'font/otf': 'opentype', 'font/ttf': 'truetype' };
 
-export function readFontFile(bytes: Buffer): FontFile | undefined {
+export function readFontFile(bytes: Buffer, budget: UnpackBudget = { left: UNPACKED_MAX }): FontFile | undefined {
   const format = FORMATS[fontType(bytes) ?? ''];
   if (!format) return undefined;
   try {
-    const t = format === 'woff2' ? woff2Tables(bytes) : format === 'woff' ? woffTables(bytes) : sfntTables(bytes);
+    const t = format === 'woff2' ? woff2Tables(bytes, budget) : format === 'woff' ? woffTables(bytes, budget) : sfntTables(bytes);
     const cmap = t.get('cmap');
     if (!cmap) return undefined;
     const name = t.get('name');

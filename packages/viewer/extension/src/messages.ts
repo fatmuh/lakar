@@ -1,7 +1,9 @@
 // Messages from the page script → extension background.
 import type { MotionMode } from '@lakar/codegen/capture';
 
-export type Request = { type: 'access' } | { type: 'options' } | { type: 'image'; url: string }
+export type Request = { type: 'access' } | { type: 'options' }
+  /** A file of another site. `plain` = without the user's cookies: style sheets and fonts, whose bytes are copied as they are. */
+  | { type: 'image'; url: string; plain?: boolean }
   /** Load the tab again and record it from its first frame; the answer is false when that is impossible. */
   | { type: 'reload'; mode: MotionMode }
   /** Put the clock in the page as it is now. */

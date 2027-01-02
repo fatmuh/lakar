@@ -1,5 +1,6 @@
 // Document fonts (v26) end to end in lakard: the screenshot uses the file from the asset store, a missing file says so,
 // and exported code comes with its font files. The test font's letters are exactly weight / 10 px wide at 100px.
+import { deflateSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,7 +9,7 @@ import { SCHEMA_VERSION, type DocumentFonts, type LakarDocument } from '@lakar/s
 import { buildServer, loadConfig, startDaemon, type RunningDaemon } from './index.js';
 import { writeFontAsset } from './assets.js';
 import { FontRegistry } from './fonts.js';
-import { woffToSfnt, writeFlutterBundle } from './flutter-bundle.js';
+import { pubspecSnippet, woffToSfnt, writeFlutterBundle } from './flutter-bundle.js';
 import { decodePng } from './png.js';
 import { chromiumInstalled } from '../../../tests/support/browser.ts';
 import { postJson } from '../../../tests/support/http.ts';
@@ -137,6 +138,24 @@ describe('exported code with document fonts', () => {
     const plain = await exportCode(textDoc('Inter', {}), dir, { target: 'react-tailwind' });
     expect(plain.bundle).toBeUndefined();
     expect(plain.files.map((f) => f.path)).not.toContain('fonts.css');
+  });
+
+  it('Flutter: a font name cannot change pubspec.yaml, and a table that unpacks to more than it says is refused', () => {
+    const font = (family: string) => pubspecSnippet([{ family, weight: 400, style: 'normal', path: '/x/a.ttf' }], undefined);
+    expect(font('DM Sans')).toContain('- family: DM Sans\n');
+    expect(font('Foo: Bar #1')).toContain('- family: "Foo: Bar #1"\n');
+    expect(font('null')).toContain('- family: "null"\n');
+    const packed = deflateSync(Buffer.alloc(1_000_000));
+    const woff = Buffer.concat([Buffer.alloc(64), packed]);
+    woff.write('wOFF', 0, 'latin1');
+    woff.writeUInt16BE(1, 12);
+    woff.write('glyf', 44, 'latin1');
+    woff.writeUInt32BE(64, 48);
+    woff.writeUInt32BE(packed.length, 52);
+    woff.writeUInt32BE(packed.length + 1, 56);
+    expect(() => woffToSfnt(woff)).toThrow();
+    woff.writeUInt32BE(4_000_000_000, 56);
+    expect(() => woffToSfnt(woff)).toThrow('too large');
   });
 
   it('Flutter: TTF and WOFF are bundled with the weight of the file, WOFF2 and missing files are reported', async () => {

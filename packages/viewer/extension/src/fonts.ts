@@ -12,7 +12,12 @@ const TOTAL_MAX = 9 * 1024 * 1024;
 const PARALLEL = 6;
 const GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[a-z-]+|math|emoji|-apple-system|blinkmacsystemfont|inherit|initial)$/;
 
-type Ask = (url: string) => Promise<ImageAnswer>;
+type Ask = (url: string, plain?: boolean) => Promise<ImageAnswer>;
+/** A page names any address it likes as a font, so only what starts like a font file is copied. */
+async function isFont(blob: Blob): Promise<boolean> {
+  const head = String.fromCharCode(...new Uint8Array(await blob.slice(0, 4).arrayBuffer()));
+  return ['wOF2', 'wOFF', 'OTTO', 'true', 'ttcf', '\0\x01\0\0'].includes(head);
+}
 type Face = { family: string; weight: string; style: string; range: string; /** Files in the order of `src`. */ urls: string[]; local: string[]; over: Partial<Pick<CaptureFont, 'ascent' | 'descent' | 'gap' | 'size'>> };
 
 const unquote = (s: string) => s.trim().replace(/^(["'])(.*)\1$/, '$2').trim();
@@ -163,7 +168,8 @@ function installed(family: string): boolean {
 }
 
 /** Fonts used by `body` → capture data. */
-export async function collectFonts(body: SnapElement, ask: Ask): Promise<CaptureFonts> {
+export async function collectFonts(body: SnapElement, askAny: Ask): Promise<CaptureFonts> {
+  const ask = (url: string) => askAny(url, true);
   const all = await faces(ask);
   const named = new Map<string, Face[]>();
   for (const f of all) named.set(f.family.toLowerCase(), [...(named.get(f.family.toLowerCase()) ?? []), f]);
@@ -201,7 +207,7 @@ export async function collectFonts(body: SnapElement, ask: Ask): Promise<Capture
   const asked = new Map<string, Promise<void>>();
   const get = async (url: string) => {
     const blob = await fetchBytes(url, ask).catch(() => undefined);
-    if (!blob?.size || blob.size > FILE_MAX || total + blob.size > TOTAL_MAX) return;
+    if (!blob?.size || blob.size > FILE_MAX || total + blob.size > TOTAL_MAX || !(await isFont(blob))) return;
     total += blob.size;
     const data = await toBase64(blob);
     byUrl.set(url, files.length);

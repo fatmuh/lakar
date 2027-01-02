@@ -31,6 +31,7 @@ type Options = Omit<Parameters<typeof capture>[1], 'motion' | 'scrolled' | 'hold
 export async function captureMotion(target: Element | 'page', mode: Exclude<MotionMode, 'static'>, opts: Options): Promise<Captured> {
   const early = begun();
   const rec = begin();
+  rec.signal = opts.signal;
   const at = { x: scrollX, y: scrollY };
   try {
     if (target === 'page' && !early) rec.skip('opening', 'the page could not be loaded again, so what it shows first was not recorded');

@@ -13,6 +13,8 @@ import type { FontRegistry } from './fonts.js';
 
 /** Fontsource subset that is bundled (Basic Latin + Latin-1 + common punctuation). */
 export const BUNDLE_SUBSET = 'latin';
+/** Site fonts end up here too: how much one may unpack to, bytes. */
+const UNPACKED_MAX = 64 * 1024 * 1024;
 
 /**
  * WOFF 1.0 → sfnt (TTF/OTF) as is: tables are inflated when compressed, the table directory is rewritten in tag order,
@@ -24,6 +26,7 @@ export function woffToSfnt(woff: Buffer): Buffer {
   const num = woff.readUInt16BE(12);
   if (woff.length < 44 + num * 20) throw new Error('WOFF table directory is truncated');
   const tables: { tag: string; checksum: number; data: Buffer }[] = [];
+  let total = 0;
   for (let i = 0; i < num; i++) {
     const o = 44 + i * 20;
     const tag = woff.toString('latin1', o, o + 4);
@@ -32,7 +35,8 @@ export function woffToSfnt(woff: Buffer): Buffer {
     const orig = woff.readUInt32BE(o + 12);
     if (off + comp > woff.length) throw new Error(`table ${tag} is truncated`);
     const raw = woff.subarray(off, off + comp);
-    const data = comp < orig ? inflateSync(raw) : Buffer.from(raw);
+    if ((total += Math.max(comp, orig)) > UNPACKED_MAX) throw new Error('WOFF font is too large');
+    const data = comp < orig ? inflateSync(raw, { maxOutputLength: orig }) : Buffer.from(raw);
     if (data.length !== orig) throw new Error(`table ${tag} length mismatch`);
     tables.push({ tag, checksum: woff.readUInt32BE(o + 16), data });
   }
@@ -82,6 +86,9 @@ export type FlutterBundle = {
 
 export const fileSafe = (s: string) => s.replace(/[^A-Za-z0-9_-]+/g, '_');
 
+/** A name as YAML reads it back: plain when it is an ordinary name, quoted otherwise. */
+const yamlName = (s: string) => (/^[a-z][\w-]*( [\w-]+)*$/i.test(s) && !/^(true|false|null|yes|no|on|off|y|n)$/i.test(s) ? s : JSON.stringify(s));
+
 /** Pubspec snippet for fonts (grouped per family, input order) and the asset folder. */
 export function pubspecSnippet(fonts: FlutterBundle['fonts'], assetBase: string | undefined): string {
   const L = ['flutter:'];
@@ -90,7 +97,7 @@ export function pubspecSnippet(fonts: FlutterBundle['fonts'], assetBase: string 
     L.push('  fonts:');
     const families = [...new Set(fonts.map((f) => f.family))];
     for (const fam of families) {
-      L.push(`    - family: ${fam}`, '      fonts:');
+      L.push(`    - family: ${yamlName(fam)}`, '      fonts:');
       for (const f of fonts.filter((x) => x.family === fam)) {
         L.push(`        - asset: fonts/${f.path.split('/').pop()}`, `          weight: ${f.weight}`);
         if (f.style === 'italic') L.push('          style: italic');

@@ -1342,7 +1342,7 @@ export const DocumentFont = z
   .strict();
 export type DocumentFont = z.infer<typeof DocumentFont>;
 export const DocumentFonts = z
-  .record(z.string().trim().min(1).max(DOCUMENT_FONT_NAME_MAX).regex(/^[^"\\<>{};]+$/, 'font name must not contain " \\ < > { } ;'), DocumentFont)
+  .record(z.string().trim().min(1).max(DOCUMENT_FONT_NAME_MAX).regex(/^[^"\\<>{};\x00-\x1f\x7f\u2028\u2029]+$/, 'font name must not contain " \\ < > { } ; or line breaks'), DocumentFont)
   .refine((r) => Object.keys(r).length <= DOCUMENT_FONTS_MAX, `at most ${DOCUMENT_FONTS_MAX} font families per document`);
 export type DocumentFonts = z.infer<typeof DocumentFonts>;
 

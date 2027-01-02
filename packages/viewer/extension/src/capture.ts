@@ -25,18 +25,19 @@ function backdrop(el: Element | null): string {
 }
 
 /** Scrolls once to the bottom so lazy images and reveal animations load too, then back to the top. */
-export async function settlePage(): Promise<{ show(): () => void }> {
+export async function settlePage(signal?: AbortSignal): Promise<{ show(): () => void }> {
   const hidden = watchHidden();
   const step = Math.max(300, innerHeight * 0.9);
   const end = performance.now() + 9000;
   // What appears on scroll is told so once per frame, and a heavy page draws few of them.
   const drawn = () => Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), wait(450)]);
-  for (let y = 0; y < Math.min(document.documentElement.scrollHeight, 40_000) && performance.now() < end; y += step) {
+  for (let y = 0; y < Math.min(document.documentElement.scrollHeight, 40_000) && performance.now() < end && !signal?.aborted; y += step) {
     scrollTo({ top: y, behavior: 'instant' });
     await Promise.all([drawn(), wait(90)]);
     hidden.look();
   }
   scrollTo({ top: 0, behavior: 'instant' });
+  if (signal?.aborted) return hidden;
   const pending = [...document.images].filter((i) => !i.complete);
   await Promise.race([Promise.allSettled(pending.map((i) => i.decode())), wait(1500)]);
   await wait(250);
@@ -88,7 +89,7 @@ function copy(html: string, text: string): boolean {
 
 export type Captured = { title: string; missing: number; truncated: boolean };
 
-type Options = { /** Playable import: what was recorded, described for the page as it stands now. Called right before the tree is read. */ motion?: () => { mode: MotionMode; recording: CaptureRecording; refs: (el: Element, pseudo?: string) => string | undefined }; /** Called once animations and canvases are done, right before the tree is read. */ onStill?: () => void; /** Leave animations stopped and the page at the top. */ hold?: boolean; /** The page was scrolled through already; `show` brings back what was only visible then. */ scrolled?: { show(): () => void }; skip: (el: Element) => boolean; ask: (url: string) => Promise<ImageAnswer>; /** `part` 0–1 when the progress is known. */ onStep: (text: string, part?: number) => void };
+type Options = { /** Playable import: what was recorded, described for the page as it stands now. Called right before the tree is read. */ motion?: () => { mode: MotionMode; recording: CaptureRecording; refs: (el: Element, pseudo?: string) => string | undefined }; /** Called once animations and canvases are done, right before the tree is read. */ onStill?: () => void; /** Leave animations stopped and the page at the top. */ hold?: boolean; /** The page was scrolled through already; `show` brings back what was only visible then. */ scrolled?: { show(): () => void }; skip: (el: Element) => boolean; /** Reads a file of another site; `plain` = without the user's cookies. */ ask: (url: string, plain?: boolean) => Promise<ImageAnswer>; /** The user closed the bar: give the page back and copy nothing. */ signal?: AbortSignal; /** `part` 0–1 when the progress is known. */ onStep: (text: string, part?: number) => void };
 
 /** Run `run` with the page prepared for measuring, then restore the page, even on failure. */
 function still<T>(root: Element, shadowOf: ShadowOf, run: (flat: ReturnType<typeof flattenTransforms>) => T): T {
@@ -125,8 +126,10 @@ async function readNow(target: Element | 'page', opts: Options, mode: CaptureMod
   if (mode === 'page') {
     opts.onStep('Loading the whole page…');
     if (hidden) await calm();
-    else hidden = await settlePage();
+    else hidden = await settlePage(opts.signal);
+    if (opts.signal?.aborted) scrollTo({ left: at.x, top: at.y, behavior: 'instant' });
   }
+  opts.signal?.throwIfAborted();
   opts.onStep('Reading layers…');
   // Give the browser one frame to show the status before the read that blocks the page.
   await wait(30);
@@ -153,6 +156,7 @@ async function readNow(target: Element | 'page', opts: Options, mode: CaptureMod
   const el = snap.body;
   const body = mode === 'page' ? el : { ...el, tag: 'body', children: [el], style: {}, spec: {}, text: undefined, img: undefined, svg: undefined, field: undefined, id: undefined, cls: undefined, label: undefined, svgComplex: undefined };
   const { images, missing } = await collectImages(body, opts.ask, (done, total) => opts.onStep(`Copying images… ${done} of ${total}`, done / total));
+  opts.signal?.throwIfAborted();
   opts.onStep('Copying fonts…', 1);
   const fonts = await collectFonts(body, opts.ask).catch(() => undefined);
   const title = document.title.trim() || location.hostname || 'Page';
@@ -166,6 +170,7 @@ async function readNow(target: Element | 'page', opts: Options, mode: CaptureMod
 
 export async function capture(target: Element | 'page', opts: Options): Promise<Captured> {
   const { payload, mode, address, ...done } = await read(target, opts);
+  opts.signal?.throwIfAborted();
   if (!copy(captureHtml(payload, mode, 'Captured with Lakar Capture. Update Lakar to paste it as layers.'), `${done.title}\n${address}`)) {
     throw new CaptureError('The browser didn’t allow copying. Click the page once, then try again.');
   }

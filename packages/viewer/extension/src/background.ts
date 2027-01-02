@@ -18,10 +18,10 @@ chrome.action.onClicked.addListener((tab) => {
   });
 });
 
-async function image(url: string): Promise<ImageAnswer> {
+async function image(url: string, plain = false): Promise<ImageAnswer> {
   if (!/^https?:/i.test(url) || !(await chrome.permissions.contains(ALL_SITES))) return undefined;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS), credentials: 'include' });
+    const res = await fetch(url, { signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS), credentials: plain ? 'omit' : 'include' });
     if (!res.ok) return undefined;
     const blob = await res.blob();
     return blob.size > IMAGE_BYTES_MAX ? undefined : { type: blob.type, base64: await toBase64(blob) };
@@ -67,7 +67,7 @@ chrome.runtime.onMessage.addListener((message, sender, answer) => {
   const m = message as Request;
   if (m.type === 'options') void chrome.runtime.openOptionsPage();
   else if (m.type === 'access') void chrome.permissions.contains(ALL_SITES).then(answer);
-  else if (m.type === 'image') void image(m.url).then(answer);
+  else if (m.type === 'image') void image(m.url, m.plain).then(answer);
   else if (m.type === 'reload' || m.type === 'clock' || m.type === 'resume') {
     const tabId = sender.tab?.id;
     if (tabId === undefined) answer(undefined);
