@@ -4401,11 +4401,15 @@ button.panel-tab:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
-/* When the field has a chip, the token button flows after the chip (not on top of it). */
+/* With a chip the field has to fit five digits too: the token button lies over the empty end of the value, before the chip. */
+.dp-field:has(> .dp-chip) {
+  gap: 4px;
+  padding-right: 4px;
+}
 .dp-field:has(> .dp-chip) > .dp-token-btn {
   position: static;
-  margin: 0 -4px 0 -2px;
-  background: transparent;
+  width: 18px;
+  margin-left: -22px;
 }
 /* Dimmed hint at the end of the field (e.g. "wrap only" on Row gap). */
 .dp-field-hint {

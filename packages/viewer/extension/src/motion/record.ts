@@ -3,6 +3,7 @@
 // clock of `@lakar/codegen/capture-motion/clock` in the page's world every frame is exactly as long as it says.
 import { CLOCK_EVENT, CLOCK_MARK } from '@lakar/codegen/capture-motion/clock';
 import { watchHidden } from '../reveal';
+import { unroll } from '../unroll';
 import { readDeclared, type Declared } from './declared';
 import { readLook, sizeOf, type Look } from './style';
 import type { Place } from './replay';
@@ -80,6 +81,8 @@ export class Recording {
   private names = new WeakMap<Element, string>();
   private seq = 0;
   private curtain?: CSSStyleSheet;
+  /** Undoes what let the document scroll instead of an element in it. */
+  private roll?: () => void;
   private ready?: () => void;
   private opened: Promise<void>;
   /** While the scroll position or the pointer drives the page, transitions are only the way there. */
@@ -485,6 +488,7 @@ export class Recording {
     this.leave();
     this.send('mark');
     if (part) return;
+    this.roll = unroll();
     this.hidden = watchHidden();
     await this.rows(share(0.31));
     this.log('strips');
@@ -672,6 +676,8 @@ export class Recording {
     this.veil(false);
     this.stop();
     this.send('free');
+    this.roll?.();
+    delete this.roll;
     for (const k of this.declared) if (!k.scroll && !k.done && k.anim.playState === 'paused') try {
       k.anim.play();
     } catch {

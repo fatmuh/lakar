@@ -8,6 +8,7 @@ import { buildRecording } from './motion/build';
 import { playAll } from './motion/play';
 import { Recording } from './motion/record';
 import { elementsIn } from './prepare';
+import { unroll } from './unroll';
 
 /** Sets images that scripts deferred (`data-src`); shows flow content hidden for reveal animations. */
 function wake(): void {
@@ -125,6 +126,7 @@ export async function openPage(opts: { scripts?: boolean; generics?: Generics } 
   }
   if (opts.generics) pinGenerics(opts.generics);
   showAll();
+  unroll();
   scrolled = await settlePage();
 }
 

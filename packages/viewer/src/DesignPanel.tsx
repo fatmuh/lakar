@@ -709,8 +709,8 @@ function Field({ label, icon, state, format, parse, onCommit, disabled, scrub, p
         />
       )}
       {hint !== undefined && <span className="dp-field-hint">{hint}</span>}
-      {trailing}
       {slot && !token && scrubText === undefined && <TokenButton spec={slot.spec} ctx={slot.ctx} disabled={disabled} />}
+      {trailing}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { collectImages } from './images';
 import { toBase64, type ImageAnswer } from './messages';
 import { watchHidden } from './reveal';
 import { calm, elementsIn, flattenTransforms, freezeAnimations, materializePseudo, readCanvases, type ShadowOf } from './prepare';
+import { unroll } from './unroll';
 
 /** A message that may be shown to the user as is. */
 export class CaptureError extends Error {}
@@ -114,10 +115,14 @@ export async function read(
   const mode: CaptureMode = target === 'page' ? 'page' : 'element';
   const at = { x: scrollX, y: scrollY };
   const undo = showAll();
+  const roll = mode === 'page' ? unroll() : () => undefined;
   try {
     return await readNow(target, opts, mode, at);
   } finally {
-    if (!opts.hold) undo();
+    if (!opts.hold) {
+      roll();
+      undo();
+    }
   }
 }
 

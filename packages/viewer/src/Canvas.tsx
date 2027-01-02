@@ -25,7 +25,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { findBoard } from '@lakar/render';
 import { findRoot, resolveDocument, type CodePrototype, type CommentPrototype, type DocOp, type Interaction, type InteractionTrigger, type LakarDocument, type ResolvedBoardNode, type ResolvedDocument } from '@lakar/schema';
 import { boardFontDeps, boardIconDeps, boardKeyframeDeps, boardSignature, boardSource, getPlayMotion, liveScroller, loadBoardDeps, mountLive, playable, RenderDepsCache, setEditMotionSuppressed, setPlayMotion, stopLiveMotion, subscribePlayMotion } from './liveBoard';
-import { BoardPlayTools, PLAY_HEIGHT, PLAY_TRIGGERS, PLAY_TOOLS_MIN, scrollsInside, useBoardPlay, type BoardPlay } from './boardPlay';
+import { BoardPlayTools, PLAY_TRIGGERS, PLAY_TOOLS_MIN, playHeight, scrollsInside, useBoardPlay, type BoardPlay } from './boardPlay';
 import { interactionsAt, type NodeEntry } from './interactions';
 import { api, errorText } from './api';
 import type { CommentThread } from './api';
@@ -718,7 +718,7 @@ const BoardLive = memo(function BoardLive({
         ref={host}
         className={`board-live${board.free ? ' free' : ''}`}
         data-live-board={board.id}
-        style={{ width: board.free ? undefined : board.width, height: play !== undefined ? Math.min(PLAY_HEIGHT, board.height) : board.hug || board.free ? undefined : board.height, transform: `scale(${zoom})`, visibility: state.mounted && !state.error ? 'visible' : 'hidden' }}
+        style={{ width: board.free ? undefined : board.width, height: play !== undefined ? Math.min(playHeight(board.width), board.height) : board.hug || board.free ? undefined : board.height, transform: `scale(${zoom})`, visibility: state.mounted && !state.error ? 'visible' : 'hidden' }}
       />
       {state.error ? <BoardError message={state.error} /> : !state.mounted && <div className="skeleton" />}
     </>
@@ -1988,7 +1988,7 @@ export function Canvas({
         const ob = edit.boardBox(b.id);
         const bw = ob?.w ?? b.width;
         const play = playing?.id === b.id ? playing : undefined;
-        const bh = play ? Math.min(PLAY_HEIGHT, b.height) : (ob?.h ?? b.height);
+        const bh = play ? Math.min(playHeight(b.width), b.height) : (ob?.h ?? b.height);
         const left = cam.x + (ob?.x ?? b.x) * cam.z;
         const top = cam.y + (ob?.y ?? b.y) * cam.z;
         const selected = highlight?.boardId === b.id && !highlight.bounds;

@@ -610,7 +610,8 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     for (const k of el.childNodes) walk(k, base, base.textDecorationLine, undefined, 0);
     // Block elements set to inline (<p style="display:inline">) make innerText insert empty lines.
     if (content.replace(/\s+/g, '') !== text.replace(/\s+/g, '')) return undefined;
-    content = text.trimEnd();
+    // A no-break space at the end is content: it keeps the next element apart.
+    content = text.replace(/[ \t\n\r\f]+$/, '');
     const runs = parts.map((p) => ({ ...p, length: Math.min(p.length, content.length - p.start) })).filter((p) => p.length > 0 && Object.keys(p.style).length);
     return { content, runs: runs.length ? runs.slice(0, 500) : undefined };
   };
@@ -678,6 +679,13 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     for (const p of opts.styleProps) node.style[p] = plain(cs.getPropertyValue(p));
     const moved = opts.transforms && opts.transforms.get(el);
     if (moved) node.style.transform = moved;
+    // A squircle bulges further into its corner than a circle of the same radius; layers only have circles, so take the
+    // one that leaves as much of the corner open.
+    if (opts.capture) for (const c of ['top-left', 'top-right', 'bottom-right', 'bottom-left']) {
+      const k = /^(?:superellipse\(([\d.]+)\)|(squircle))$/.exec(cs.getPropertyValue('corner-' + c + '-shape'));
+      const n = k ? 2 ** (k[2] ? 2 : +k[1]) : 2;
+      if (n > 2) { const p = 'border-' + c + '-radius'; node.style[p] = (node.style[p] || '0px').replace(/[\d.]+/g, (v) => r2(+v * (1 - 2 ** (-1 / n)) / (1 - Math.SQRT1_2))); }
+    }
     // A transparent underline (shows on hover) is not an underline.
     if (opts.capture && /,\s*0\)$|\/\s*0%?\)$|^transparent$/.test(cs.getPropertyValue('text-decoration-color'))) node.style['text-decoration-line'] = 'none';
     for (const p of opts.specProps) node.spec[p] = specified(el, p);
@@ -756,12 +764,12 @@ export const SNAPSHOT_FN = String.raw`(opts) => {
     for (const n of kidsOf(el)) {
       if (n.nodeType === 3) {
         const raw = opts.capture ? cased(n.data, cs.textTransform) : n.data;
-        const content = pre ? raw : raw.replace(/\s+/g, ' ').trim();
+        const content = pre ? raw : opts.capture ? raw.replace(/[ \t\n\r\f]+/g, ' ').replace(/^ | $/g, '') : raw.replace(/\s+/g, ' ').trim();
         if (!content.trim()) continue;
         const range = document.createRange();
         range.selectNodeContents(n);
         // Spaces at the edges are not part of the content, so they are not part of its box either.
-        if (opts.capture && !pre) { range.setStart(n, n.data.search(/\S/)); range.setEnd(n, n.data.trimEnd().length); }
+        if (opts.capture && !pre) { range.setStart(n, n.data.search(/[^ \t\n\r\f]/)); range.setEnd(n, n.data.replace(/[ \t\n\r\f]+$/, '').length); }
         const r = range.getBoundingClientRect();
         if (r.width <= 0 && r.height <= 0) continue;
         const broken = opts.capture && !pre ? brokenLines(n, cs.textTransform) : undefined;

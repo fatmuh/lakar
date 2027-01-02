@@ -28,6 +28,12 @@ const PAGE = `<!doctype html><html><head><title>Motion</title><style>
 <script>const t0=performance.now();const el=document.getElementById('js');const step=()=>{const k=Math.min(1,(performance.now()-t0)/500);el.style.transform='translateX('+(1-k)*80+'px)';if(k<1)requestAnimationFrame(step)};step();</script>
 </body></html>`;
 
+/** The document never scrolls: `<main>` does, and its second part appears on the way. */
+const INNER = `<!doctype html><html><head><title>Inner</title><style>html,body{height:100%;margin:0;overflow:hidden}main{height:100vh;overflow-y:auto}
+  section{height:900px}#late{width:300px;height:80px;background:#04c;opacity:0;transform:translateY(40px);transition:opacity .5s,transform .5s}#late.in{opacity:1;transform:none}
+</style></head><body><main><section></section><section><div id="late"></div></section></main>
+<script>new IntersectionObserver((all)=>all.forEach((e)=>e.isIntersecting&&e.target.classList.add('in'))).observe(document.getElementById('late'))</script></body></html>`;
+
 type Found = { name: string; trigger: string; props: string; durationMs?: number; delayMs?: number; iterations?: unknown };
 type Node = { name: string; children?: Node[]; animations?: ({ keyframesRef: string; trigger?: string } & Partial<Found>)[] };
 
@@ -50,10 +56,10 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture with motion', (
   });
 
   /** Open the page with the extension and call its `run`. `reloads` = the browser lets the page be loaded again. */
-  async function record(call: string | ((page: Page) => Promise<void>), reloads: boolean) {
+  async function record(call: string | ((page: Page) => Promise<void>), reloads: boolean, body = PAGE) {
     const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
     const page = await context.newPage();
-    await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: PAGE }));
+    await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body }));
     const cdp = await context.newCDPSession(page);
     let html = '';
     let copied: () => void = () => undefined;
@@ -144,6 +150,12 @@ describe.skipIf(!chromiumInstalled(browsersPath))('Lakar Capture with motion', (
     expect(after).toMatchObject({ y: 0, opacity: '1', marked: 0 });
     expect(after.running).toBeGreaterThan(0);
     expect(later).toBeGreaterThan(after.clock);
+  }, 100_000);
+
+  it('a page that scrolls inside an element is played to its end too', async () => {
+    const { data, found } = await record(`lakarRun('page', 'playable')`, true, INNER);
+    expect(data).toMatchObject({ width: 800, height: 1800 });
+    for (const props of ['translate', 'opacity']) expect(found).toContainEqual(expect.objectContaining({ name: 'late', trigger: 'inView', props, durationMs: 500 }));
   }, 100_000);
 
   it('Playable chosen in the bar: records from now on and says so when the page cannot be loaded again', async () => {
